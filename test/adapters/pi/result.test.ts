@@ -78,6 +78,22 @@ test('provider failures read before the end are the error when nothing was submi
   expect(limited.result).toMatchObject({ outcome: 'error', reason: 'usage_limit' });
 });
 
+test("Copilot's spent quota is usage_limit, with its try-again time when it gives one", () => {
+  const now = new Date('2026-10-30T01:00:00.000Z');
+  const bare = end({ reader: state({ failures: ['402 You have no quota'] }), now });
+  const timed = end({ reader: state({ failures: ['402 You have no quota. Try again in ~30 min'] }), now });
+  expect(
+    [bare, timed].map(({ result, endReason }) => [
+      result.outcome,
+      endReason,
+      'resetsAt' in result ? result.resetsAt : null,
+    ]),
+  ).toEqual([
+    ['error', 'usage_limit', null],
+    ['error', 'usage_limit', '2026-10-30T01:30:00.000Z'],
+  ]);
+});
+
 test("Codex's limit is usage_limit with its try-again time, and only the last failure read decides", () => {
   const now = new Date('2026-10-30T01:00:00.000Z');
   const codex = end({ reader: state({ failures: ['Codex error: The usage limit has been reached'] }), now });

@@ -1,7 +1,8 @@
 // Recognising a pi provider's usage limit from its text alone (ADW-381). pi-ai words the limits that outlast a retry
 // (quota, billing, a subscription's usage limit) and Codex's own ("The usage limit has been reached", "You have hit
 // your ChatGPT usage limit"); a rate limit or a 429 reaches the session only once pi's auto-retry gave up on it, so it
-// counts too. The reset time is Claude's "resets 3pm (zone)" or pi-ai's "try again in ~N min"; a provider that rewords
+// counts too. Copilot's spent quota ("402 You have no quota", a premium request refusal) is worded after GitHub's own
+// messages, since pi's Copilot provider words none. The reset time is Claude's "resets 3pm (zone)" or pi-ai's "try again in ~N min"; a provider that rewords
 // its error ends the step as `harness` until its wording is added here.
 import { resetsFromText as resetsFromClaudeText } from '../claude-code/usage-limit';
 
@@ -19,6 +20,9 @@ const LIMIT = new RegExp(
     'too many requests',
     'resource.?exhausted',
     '(?<![a-z0-9])429(?![a-z0-9])',
+    '(?<![a-z0-9])402(?![a-z0-9])',
+    'no quota',
+    'premium requests?',
   ].join('|'),
   'i',
 );
