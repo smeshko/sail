@@ -606,9 +606,18 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
   };
 
   /**
-   * Holds the workflow on each route whose every key has an active machine hold that its own runs did not make, until
-   * the first of that route's holds ends: a route with a free key has a backup to run on.
+   * Holds the workflow on each route whose every key has an active machine hold, until the first of that route's holds
+   * ends: a route with a free key has a backup to run on. A hold its own suspended run made is left to that run's
+   * reconcile; one its own running run made, which went on on a backup, holds the dispatch like any other.
    */
+  const runningRun = (runId: string): boolean => {
+    try {
+      return readStatus(join(options.runsDir, runId)).status === 'running';
+    } catch {
+      return false;
+    }
+  };
+
   const mirrorHolds = () => {
     if (options.machineDir === undefined) return;
     const own = new Set(dispatchedItems().map((item) => item.runId));
@@ -618,7 +627,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
       const holds = activeHolds(options.machineDir, route, now());
       if (holds.length < new Set(route).size) continue;
       const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
-      if (first === undefined || own.has(first.hold.runId)) continue;
+      if (first === undefined || (own.has(first.hold.runId) && !runningRun(first.hold.runId))) continue;
       const { key, hold } = first;
       store.hold(hold.until, hold.runId, `${key} hit the usage limit in ${hold.repository}: ${hold.reason}`, key);
     }

@@ -69,7 +69,7 @@ async function world(
     pullBlocked?: () => string | undefined;
     onHeld?: () => void;
     ignorePrerequisites?: boolean;
-    machine?: { dir: string; keys: string[]; repository: string };
+    machine?: { dir: string; keys: string[]; repository: string; routes?: string[][] };
   } = {},
 ): Promise<World> {
   writeTickets(writeStub(repo.dir), designated(count));
@@ -120,6 +120,7 @@ async function world(
         : {
             machineDir: options.machine.dir,
             harnessKeys: () => options.machine?.keys ?? [],
+            ...(options.machine.routes === undefined ? {} : { harnessRoutes: () => options.machine?.routes ?? [] }),
             repository: options.machine.repository,
           }),
     });
@@ -2362,6 +2363,39 @@ test('a hold on the first key of a route whose backup key is free holds nothing,
     await t.b.tick();
     expect(spawnedKeys(t.w.spawner)).toEqual(['FAKE-1', 'FAKE-2', 'FAKE-3']);
     t.cleanup();
+  });
+});
+
+test('a hold its own still-running run wrote holds the dispatch when one of its routes has no free key (review R3)', async () => {
+  await withTempRepo(async (repo) => {
+    const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
+    const w = await world(repo, 3, 2, {
+      machine: {
+        dir: machine,
+        keys: ['fake', 'fake:second'],
+        repository: 'alpha',
+        routes: [['fake'], ['fake', 'fake:second']],
+      },
+    });
+    const dispatcher = w.dispatcher();
+    await dispatcher.tick();
+    expect(spawnedKeys(w.spawner)).toEqual(['FAKE-1', 'FAKE-2']);
+    // FAKE-1's run hit the limit on its first model, held the key, and goes on running on its backup.
+    const run1 = w.spawner.run('FAKE-1').runId;
+    mkdirSync(join(w.runs, run1), { recursive: true });
+    writeStatus(join(w.runs, run1), 'running');
+    const until = new Date(Date.parse(START) + 3_600_000).toISOString();
+    writeHold(
+      machine,
+      'fake',
+      { until, reason: 'fake hit the usage limit', runId: run1, repository: 'alpha' },
+      w.clock(),
+    );
+    await w.spawner.end('FAKE-2');
+    await dispatcher.tick();
+    expect(spawnedKeys(w.spawner)).toEqual(['FAKE-1', 'FAKE-2']);
+    expect(eventsOf(w.runs, 'queue:held').map((event) => event.until)).toEqual([until]);
+    rmSync(machine, { recursive: true, force: true });
   });
 });
 
