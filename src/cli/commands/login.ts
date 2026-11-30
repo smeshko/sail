@@ -3,7 +3,7 @@
 // terminal, the redirect URL it holds finishes the login instead of the browser's callback. `--device` logs in with a
 // code entered on another device, for a machine with no browser. Anything but `codex` is refused with exit code 3.
 import type { AuthEvent, AuthInteraction, AuthPrompt } from '@earendil-works/pi-ai';
-import { CODEX_PROVIDER, keychainCodexStore } from '../../adapters/pi/codex-login';
+import { keychainLoginStore, loginNamed } from '../../adapters/pi/login';
 import { EXIT_OK, type ExitCode } from '../exit-codes';
 import type { Io, Parsed } from '../index';
 import { refuseAs } from './run-workflow';
@@ -19,13 +19,14 @@ export const untilAborted = (signal: AbortSignal | undefined) =>
 export async function login(args: Parsed, io: Io): Promise<ExitCode> {
   const refuse = refuseAs(io, COMMAND);
   const [provider] = args.positionals;
-  if (provider !== 'codex') {
+  const codex = loginNamed('codex');
+  if (provider !== 'codex' || codex === undefined) {
     return refuse(
       provider === undefined ? 'name what to log in to: codex' : `no login for '${provider}': codex is the one`,
     );
   }
   const env = io.env ?? process.env;
-  const store = keychainCodexStore(env);
+  const store = keychainLoginStore(codex, env);
   const interaction: AuthInteraction = {
     async prompt(prompt: AuthPrompt) {
       if (prompt.type === 'select') return args.values.device === true ? 'device_code' : 'browser';
@@ -51,7 +52,7 @@ export async function login(args: Parsed, io: Io): Promise<ExitCode> {
   const { ModelRuntime } = await import('@earendil-works/pi-coding-agent');
   try {
     const runtime = await ModelRuntime.create({ credentials: store, modelsPath: null, refreshOnCreate: false });
-    await runtime.login(CODEX_PROVIDER, 'oauth', interaction);
+    await runtime.login(codex.provider, 'oauth', interaction);
   } catch (error) {
     return refuse(`the Codex login failed: ${error instanceof Error ? error.message : String(error)}`);
   }

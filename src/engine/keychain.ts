@@ -1,5 +1,5 @@
-// macOS's `security` program, run on an environment's PATH: the keychain items sail reads, the Codex login and the
-// credential sources among them.
+// macOS's `security` program, run on an environment's PATH: the keychain items sail reads, the Codex and Copilot
+// logins and the credential sources among them.
 
 import type { Env } from '../ports/adapter';
 

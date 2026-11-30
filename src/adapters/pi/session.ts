@@ -10,8 +10,8 @@ import { join } from 'node:path';
 import type { Provider } from '@earendil-works/pi-ai';
 import type { Env } from '../../ports/adapter';
 import type { Effort } from '../../sdk/steps';
-import { CODEX_PROVIDER, keychainCodexStore, NO_LOGIN } from './codex-login';
 import type { ExtensionHost } from './gate';
+import { keychainLoginStore, loginOf, noLogin } from './login';
 import type { PiEvent } from './messages';
 import type { BashRunner } from './process';
 import { keyNames } from './providers';
@@ -73,8 +73,8 @@ export async function findPiModel(params: PiModelParams) {
   // pi's grep and find fetch an unpinned rg or fd from GitHub and run it when none is found; offline, they never do.
   process.env.PI_OFFLINE = '1';
   const [sdk, ai] = await Promise.all([import('@earendil-works/pi-coding-agent'), import('@earendil-works/pi-ai')]);
-  const codex = provider === CODEX_PROVIDER;
-  const credentials = codex ? keychainCodexStore(params.env) : new ai.InMemoryCredentialStore();
+  const login = loginOf(provider);
+  const credentials = login ? keychainLoginStore(login, params.env) : new ai.InMemoryCredentialStore();
   // No models.json and no auth.json: the catalog is pi's own, and the one credential is the one given here.
   const runtime = await sdk.ModelRuntime.create({
     credentials,
@@ -84,8 +84,8 @@ export async function findPiModel(params: PiModelParams) {
   for (const extra of params.providers ?? []) runtime.registerNativeProvider(extra);
   if (provider === '' || modelId === '') throw new Error(`no model ${params.model}`);
   // The credential comes before the model: pi refreshes the catalog of a provider only once it has one.
-  if (codex) {
-    if ((await credentials.read(CODEX_PROVIDER)) === undefined) throw new Error(NO_LOGIN);
+  if (login) {
+    if ((await credentials.read(login.provider)) === undefined) throw new Error(noLogin(login));
   } else {
     const names = keyNames(provider);
     if (names.length > 0) {

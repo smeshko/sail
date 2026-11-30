@@ -1,4 +1,4 @@
-// The Codex login: the keychain item as pi's credential store, through a stand-in `security`, the lock file its writes
+// The Codex and Copilot logins: the keychain item as pi's credential store, through a stand-in `security`, the lock file its writes
 // hold, and pi's own refresh run through it. Nothing here reaches the real keychain or OpenAI: the token endpoint is a
 // stubbed fetch.
 import { afterAll, afterEach, expect, test } from 'bun:test';
@@ -9,13 +9,15 @@ import type { Credential } from '@earendil-works/pi-ai';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import {
   accountOf,
-  KEYCHAIN_SERVICE,
   keychainStore,
+  LOGINS,
+  loginNamed,
+  loginOf,
   type Security,
   type SecurityEnd,
   systemSecurity,
   withLock,
-} from '../../../src/adapters/pi/codex-login';
+} from '../../../src/adapters/pi/login';
 import { codexJwt, fakeKeychain } from '../../helpers/pi';
 import { rejection } from '../../helpers/ports';
 
@@ -29,12 +31,15 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+const CODEX = LOGINS[0] as (typeof LOGINS)[number];
+const COPILOT = LOGINS[1] as (typeof LOGINS)[number];
+
 const LOGIN: Credential = { type: 'oauth', access: 'access-1', refresh: 'refresh-1', expires: 1_000_000_000 };
 const ok = (stdout = ''): SecurityEnd => ({ exitCode: 0, stdout, stderr: '' });
 
 /** A keychain store over `security`, its lock `lockFile`: one in a fresh directory unless named. */
-const storeOver = (security: Security, lockFile = join(fresh(), 'codex.lock')) =>
-  keychainStore({ account: 'ivo', security, lockFile, lock: { pollMs: 5 } });
+const storeOver = (security: Security, lockFile = join(fresh(), 'codex.lock'), login = CODEX) =>
+  keychainStore({ login, account: 'ivo', security, lockFile, lock: { pollMs: 5 } });
 
 test("the store reads none, the login, nothing for another provider, and refuses what isn't a login or what security refuses", async () => {
   const answers: Record<string, SecurityEnd> = {
@@ -46,7 +51,7 @@ test("the store reads none, the login, nothing for another provider, and refuses
   };
   const read = (name: string, provider = 'openai-codex') =>
     storeOver(async () => answers[name] as SecurityEnd).read(provider);
-  const notALogin = `Error: the keychain's ${KEYCHAIN_SERVICE} item is not a Codex login: run sail login codex`;
+  const notALogin = `Error: the keychain's sail-openai-codex item is not a Codex login: run sail login codex`;
   expect({
     none: await read('none'),
     login: await read('login'),
@@ -195,7 +200,9 @@ test("a lock whose holder is dead is taken; a live holder's is refused after the
   const took = await withLock(stale, async () => 'took');
   const live = join(dir, 'live.lock');
   writeFileSync(live, `${process.pid}\n`);
-  const refused = await rejection(withLock(live, async () => 'never', { waitMs: 30, pollMs: 5 }));
+  const refused = await rejection(
+    withLock(live, async () => 'never', { waitMs: 30, pollMs: 5, what: 'the Codex login' }),
+  );
   expect({ took, refused: String(refused), kept: readFileSync(live, 'utf8') }).toEqual({
     took: 'took',
     refused: `Error: the Codex login stayed locked by pid ${process.pid}: ${live}`,
@@ -256,4 +263,94 @@ test('pi refreshes one with under five minutes left once, however many sessions 
     keys: auths.map((auth) => auth?.auth.apiKey === codexJwt('acct-1')),
     held: { access: held.access === codexJwt('acct-1'), refresh: held.refresh },
   }).toEqual({ spent: ['refresh-1'], keys: [true, true, true], held: { access: true, refresh: 'refresh-2' } });
+});
+
+const COPILOT_LOGIN: Credential = {
+  type: 'oauth',
+  access: 'tid=1',
+  refresh: 'gho_1',
+  expires: 1_000_000_000,
+  availableModelIds: ['gemini-3.8-flash'],
+};
+
+test('the Copilot login is kept in its own sail-github-copilot item', async () => {
+  const keychain = fakeKeychain(fresh());
+  const calls: (readonly string[])[] = [];
+  const security = systemSecurity(keychain.env);
+  const store = storeOver(
+    async (args) => {
+      calls.push(args);
+      return security(args);
+    },
+    join(fresh(), 'copilot.lock'),
+    COPILOT,
+  );
+  await store.modify('github-copilot', async () => COPILOT_LOGIN);
+  const read = await store.read('github-copilot');
+  const refused = await rejection(store.modify('openai-codex', async () => LOGIN));
+  keychain.hold({ nonsense: true } as unknown as Credential, 'sail-github-copilot');
+  const junk = await rejection(store.read('github-copilot'));
+  expect({
+    read,
+    write: calls.find((call) => call[0] === 'add-generic-password'),
+    copilot: keychain.held('sail-github-copilot'),
+    codex: keychain.held(),
+    refused: String(refused),
+    junk: String(junk),
+  }).toEqual({
+    read: COPILOT_LOGIN,
+    write: [
+      'add-generic-password',
+      '-U',
+      '-a',
+      'ivo',
+      '-s',
+      'sail-github-copilot',
+      '-l',
+      'sail: Copilot login',
+      '-w',
+      JSON.stringify(COPILOT_LOGIN),
+    ],
+    copilot: { nonsense: true },
+    codex: undefined,
+    refused: "Error: the keychain holds the Copilot login, not openai-codex's",
+    junk: "Error: the keychain's sail-github-copilot item is not a Copilot login: run sail login copilot",
+  });
+});
+
+test("the two logins never read each other's item", async () => {
+  const keychain = fakeKeychain(fresh());
+  const security = systemSecurity(keychain.env);
+  const codex = storeOver(security, join(fresh(), 'a.lock'), CODEX);
+  const copilot = storeOver(security, join(fresh(), 'b.lock'), COPILOT);
+  await copilot.modify('github-copilot', async () => COPILOT_LOGIN);
+  const afterCopilot = {
+    codexRead: await codex.read('openai-codex'),
+    codexList: await codex.list(),
+    codexOther: await codex.read('github-copilot'),
+  };
+  await codex.modify('openai-codex', async () => LOGIN);
+  await copilot.delete('github-copilot');
+  expect({
+    afterCopilot,
+    copilotGone: await copilot.read('github-copilot'),
+    copilotList: await copilot.list(),
+    codexKept: await codex.read('openai-codex'),
+    copilotOther: await copilot.read('openai-codex'),
+  }).toEqual({
+    afterCopilot: { codexRead: undefined, codexList: [], codexOther: undefined },
+    copilotGone: undefined,
+    copilotList: [],
+    codexKept: LOGIN,
+    copilotOther: undefined,
+  });
+});
+
+test('a login is found by its name and by its provider', () => {
+  expect([loginNamed('copilot'), loginOf('github-copilot'), loginNamed('claude'), loginOf('groq')]).toEqual([
+    COPILOT,
+    COPILOT,
+    undefined,
+    undefined,
+  ]);
 });
