@@ -173,7 +173,9 @@ test('in a group whose member ends on an unavailable port while another hits the
       status: 'suspended',
       stopReason: 'usage_limit',
       journal: ['a#1', 'intake#1'],
-      suspended: [{ type: 'run:suspended', stopReason: 'usage_limit', key: 'c#1', resetsAt: RESETS_AT, harnessKey: 'fake' }],
+      suspended: [
+        { type: 'run:suspended', stopReason: 'usage_limit', key: 'c#1', resetsAt: RESETS_AT, harnessKey: 'fake' },
+      ],
     });
   });
 });
