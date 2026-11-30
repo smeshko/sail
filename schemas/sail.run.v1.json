@@ -222,6 +222,20 @@
       "patternProperties": { "^(passed|failed|error)$": { "type": "array", "items": { "type": "integer" } } },
       "additionalProperties": false
     },
+    "backups": {
+      "description": "the targets a call on the step's model alias is retried on, in order, when it hits the usage limit; absent when the alias has none",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "model": { "type": "string", "minLength": 1 },
+          "harness": { "type": "string", "minLength": 1 }
+        },
+        "required": ["model"],
+        "additionalProperties": false
+      }
+    },
     "intakeEntry": {
       "description": "a roster entry plus the intake's name",
       "type": "object",
@@ -235,6 +249,7 @@
           "type": "string",
           "minLength": 1
         },
+        "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
@@ -263,6 +278,7 @@
           "type": "string",
           "minLength": 1
         },
+        "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
@@ -291,6 +307,7 @@
           "type": "string",
           "minLength": 1
         },
+        "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },

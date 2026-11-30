@@ -467,3 +467,32 @@ test('harnessesReached counts the agent steps of a multi-step stage and ignores 
   const last = script('last', { run: './r.sh', output: Out, network: 'none' });
   expect(harnessesReached(loadedOf([stage('two', { output: Out, steps: [first, last] })]), NAMED)).toEqual(['third']);
 });
+
+const BACKED: ProjectConfig = {
+  ...NAMED,
+  models: {
+    ...NAMED.models,
+    safe: { model: 'model-safe', backups: ['model-b1', { harness: 'third', model: 'model-b2' }] },
+  },
+};
+
+test('an agent whose alias has backups records them in order, and one whose alias has none records no backups key', () => {
+  expect(entryOf(agentOf('a', 'safe'), BACKED)).toMatchObject({
+    model: 'model-safe',
+    backups: [{ model: 'model-b1' }, { model: 'model-b2', harness: 'third' }],
+  });
+  expect(entryOf(agentOf('a', 'deep'), BACKED)).not.toHaveProperty('backups');
+  expect(entryOf(agentOf('a'), CONFIG)).not.toHaveProperty('backups');
+});
+
+test('a step of a multi-step stage records the backups of its own alias', () => {
+  const first = agent('first', { prompt: './p.md', output: Out, permissions, budget, model: 'safe' });
+  const last = agent('last', { prompt: './p.md', output: Out, permissions, budget });
+  const steps = entryOf(stage('two', { output: Out, steps: [first, last] }), BACKED)?.steps;
+  expect(steps?.[0]).toMatchObject({ backups: [{ model: 'model-b1' }, { model: 'model-b2', harness: 'third' }] });
+  expect(steps?.[1]).not.toHaveProperty('backups');
+});
+
+test('harnessesReached names a harness only a backup names', () => {
+  expect(harnessesReached(loadedOf([agentOf('a', 'safe')]), BACKED)).toEqual(['third']);
+});

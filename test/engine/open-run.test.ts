@@ -1282,6 +1282,43 @@ test('openRun reaching a named harness whose variable is set records its origin 
   });
 });
 
+/** Gives `deep` a backup on the named harness `harness`, which the copy's config defines. */
+function backUpOn(sail: string, harness: string): void {
+  edit(sail, 'project.yaml', '  workspace: { use: fake }\n', SECOND);
+  edit(
+    sail,
+    'project.yaml',
+    'deep: claude-opus-5-5',
+    `deep: { model: claude-opus-5-5, backups: [{ harness: ${harness}, model: echo-1 }] }`,
+  );
+}
+
+test('openRun records a backup and the named harness it names in run.json, validating against sail.run.v1', async () => {
+  await withTempRepo(async (repo) => {
+    backUpOn(copyFixture(repo.dir), 'second');
+    const run = await openStub(repo.dir, { ticket: 'FAKE-1' });
+    if ('refused' in run) throw new Error(run.refused);
+    expect(run.header.adapters.harnesses).toEqual({ second: { use: 'fake', origin: 'builtin' } });
+    expect(Object.keys(run.harnesses)).toEqual(['second']);
+    expect(run.header.stages.spec).toMatchObject({
+      model: 'claude-opus-5-5',
+      backups: [{ model: 'echo-1', harness: 'second' }],
+    });
+    expect(run.header.stages.implement).not.toHaveProperty('backups');
+    expect(validateRunDir(run.dir).issues).toEqual([]);
+  });
+});
+
+test('openRun refuses a start whose backup names a harness that needs a variable that is not set', async () => {
+  await withTempRepo(async (repo) => {
+    backUpOn(copyFixture(repo.dir), 'echo');
+    const run = await openStub(repo.dir, { ticket: 'FAKE-1' });
+    expect(run).toEqual({
+      refused: '.sail/project.yaml  /adapters/harnesses/echo needs ECHO_HARNESS_TOKEN, which is not set',
+    });
+  });
+});
+
 /** A suspended run that reached `second`, copied into `to` with its `.sail/`. */
 async function suspendedOnSecond(to: string): Promise<OpenedRun> {
   return withTempRepo(async (from) => {

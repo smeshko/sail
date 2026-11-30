@@ -14,7 +14,7 @@ import {
   type StageDefinition,
   type Step,
 } from '../sdk/steps';
-import { aliasOf, type ProjectConfig } from './config';
+import { aliasOf, type ProjectConfig, routeOf } from './config';
 import type { LoadedWorkflow } from './load-workflow';
 
 /** One step of a multi-step stage or intake. */
@@ -24,6 +24,8 @@ export interface StepRosterEntry {
   model?: string;
   /** The named harness the step's model alias names. Left out for the default harness. */
   harness?: string;
+  /** The targets tried in order after a usage limit, left out when the alias has none. */
+  backups?: { model: string; harness?: string }[];
   /** An agent step's reasoning effort, when it sets one. */
   effort?: Effort;
   output?: string;
@@ -42,6 +44,8 @@ export interface RosterEntry {
   model?: string;
   /** The named harness the step's model alias names. Left out for the default harness. */
   harness?: string;
+  /** The targets tried in order after a usage limit, left out when the alias has none. */
+  backups?: { model: string; harness?: string }[];
   /** An agent step's reasoning effort, when it sets one. */
   effort?: Effort;
   output?: string;
@@ -147,8 +151,10 @@ export function harnessesReached(loaded: LoadedWorkflow, config: ProjectConfig):
     const steps: readonly Step[] =
       definition.kind === 'agent' || definition.kind === 'script' ? [definition] : (definition.steps ?? []);
     return steps.flatMap((step) => {
-      const harness = step.kind === 'agent' ? aliasOf(config, step.model ?? 'default')?.harness : undefined;
-      return harness === undefined ? [] : [harness];
+      if (step.kind !== 'agent') return [];
+      return (routeOf(config, step.model ?? 'default') ?? []).flatMap(({ harness }) =>
+        harness === undefined ? [] : [harness],
+      );
     });
   });
   return [...new Set(names)].sort();
@@ -164,12 +170,14 @@ function stepFields(
   const own = { ...field('output', name(step.output)), ...field('produces', produces) };
   if (step.kind === 'agent') {
     const { model, harness } = aliasOf(config, step.model ?? 'default') ?? {};
+    const backups = (routeOf(config, step.model ?? 'default') ?? []).slice(1);
     // An empty list is recorded: it appends none, where a step that names none gets the project's.
     const conventions = step.conventions === undefined ? {} : { conventions: [...step.conventions] };
     return {
       kind: 'agent',
       ...field('model', model),
       ...field('harness', harness),
+      ...field('backups', backups),
       ...field('effort', step.effort),
       ...own,
       permissions: step.permissions,
