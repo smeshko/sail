@@ -807,7 +807,7 @@ _Avoid_: lock, branch lock, reservation
 **Adoption**:
 A restarted watcher taking charge again of a run that is still alive, counting it against its cap.
 A run whose process died is resumed from its journal instead, once, as a detached `sail resume` of its own; a resume that leaves the run unended parks its item with the reason.
-A run suspended on the usage limit is the exception: it is held until the limit resets, which holds the dispatch of every watched workflow on the machine that reaches its harness key, then resumed, and again each time a resume hits the limit anew; only a resume that leaves it on the same limit parks its item.
+A run suspended on the usage limit is the exception: it is held until the limit resets, or a key of its limited call's model alias is released, which holds the dispatch of every watched workflow on the machine with a model alias whose every key, its first model's and its backups', is held, then resumed, and again each time a resume hits the limit anew; only a resume that leaves it on the same limit parks its item.
 So is a run suspended on an unavailable port: its item is held for a growing back-off, then resumed, and parked only after a bounded run of resumes that all hit an unavailable port again.
 A stopped run's item is parked too.
 A held run is neither adopted past a live holder nor resumed: the watcher leaves it to a person.

@@ -422,7 +422,7 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
       return keep(`it now polls ${next.kind === 'pr' ? 'pull requests' : 'tickets'}: unwatch and watch it again`);
     }
     target.harnessKeys = next.harnessKeys ?? [];
-    target.harnessRoutes = next.harnessRoutes ?? [];
+    target.aliasKeys = next.aliasKeys ?? [];
     const ignorePrerequisites = next.ignorePrerequisites === true;
     const labelChanged = next.label !== target.label;
     if (
@@ -495,7 +495,7 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
       ignorePrerequisites: target.ignorePrerequisites === true,
       machineDir: dirname(options.registryDir),
       harnessKeys: () => target.harnessKeys ?? [],
-      harnessRoutes: () => target.harnessRoutes ?? [],
+      aliasKeys: () => target.aliasKeys ?? [],
       repository: options.entry.name,
       paused: () => configProblem !== undefined,
       pullBlocked: () => notFastForwarded,

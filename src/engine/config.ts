@@ -39,7 +39,7 @@ export interface ModelTarget {
 }
 
 /** The alias's targets in order: its first model, then each backup. Undefined when `models` doesn't define it. */
-export function routeOf(config: Pick<ProjectConfig, 'models'>, alias: string): ModelTarget[] | undefined {
+export function targetsOf(config: Pick<ProjectConfig, 'models'>, alias: string): ModelTarget[] | undefined {
   if (!Object.hasOwn(config.models, alias)) return undefined;
   const value = config.models[alias] as ModelAlias;
   if (typeof value === 'string') return [{ model: value }];
@@ -51,7 +51,7 @@ export function routeOf(config: Pick<ProjectConfig, 'models'>, alias: string): M
 
 /** The model id `alias` names, and its named harness when it has one. Undefined when `models` doesn't define it. */
 export function aliasOf(config: Pick<ProjectConfig, 'models'>, alias: string): ModelTarget | undefined {
-  return routeOf(config, alias)?.[0];
+  return targetsOf(config, alias)?.[0];
 }
 
 export interface ProjectConfig {
@@ -123,7 +123,7 @@ export function readConfig(sailDir: string, version: string = pkg.version): Proj
   if (range) return { issues: [range] };
   const config = { ...data, models: data.models ?? {}, budgets: data.budgets ?? {} };
   const undefinedHarness = Object.keys(config.models).flatMap((alias): SchemaIssue[] =>
-    (routeOf(config, alias) ?? []).flatMap(({ harness }, index): SchemaIssue[] => {
+    (targetsOf(config, alias) ?? []).flatMap(({ harness }, index): SchemaIssue[] => {
       if (harness === undefined || Object.hasOwn(config.adapters.harnesses ?? {}, harness)) return [];
       return [
         {

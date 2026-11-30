@@ -20,7 +20,7 @@
 // - **A held dispatch**: a run `suspended usage_limit` holds the workflow's dispatch (`queue:held`) until its reset time,
 //   or the back-off after it hit the limit, and the limit is machine-wide per harness key (`holds.ts`): the dispatch
 //   writes the hold of the run's key, and each tick holds the workflow too while a hold, written by any watcher or run
-//   on the machine, is active on every key of one of its routes (a model alias's first model and its backups): a route
+//   on the machine, is active on every key of one of its model aliases (its first model's and its backups'): an alias
 //   with a free key has a backup to run on, and holds nothing. While held, nothing starts and no run is resumed, and no item's attempt is
 //   counted, failed or parked. A tick past the hold releases it (`queue:released`), and the run is resumed with the
 //   rest of the dispatch; a run that hits the limit again is held again.
@@ -150,11 +150,11 @@ export interface DispatcherOptions {
   /** The harness keys the workflow reaches now: a usage-limit hold on one holds its dispatch. */
   harnessKeys?: () => readonly string[];
   /**
-   * The workflow's routes now: the ordered harness keys of each agent step's model alias, its first model's then each
-   * backup's. A usage-limit hold holds the dispatch only while every key of some route is held. Left out, each of
-   * `harnessKeys` is a route of one.
+   * The workflow's alias keys now: the ordered harness keys of each agent step's model alias, its first model's then
+   * each backup's. A usage-limit hold holds the dispatch only while every key of some alias is held. Left out, each of
+   * `harnessKeys` stands alone.
    */
-  harnessRoutes?: () => readonly (readonly string[])[];
+  aliasKeys?: () => readonly (readonly string[])[];
   /** The registry entry this dispatcher's repository is recorded under, named in the holds it writes. */
   repository?: string;
 }
@@ -605,11 +605,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     }
   };
 
-  /**
-   * Holds the workflow on each route whose every key has an active machine hold, until the first of that route's holds
-   * ends: a route with a free key has a backup to run on. A hold its own suspended run made is left to that run's
-   * reconcile; one its own running run made, which went on on a backup, holds the dispatch like any other.
-   */
+  /** Whether run `runId` reads as running. */
   const runningRun = (runId: string): boolean => {
     try {
       return readStatus(join(options.runsDir, runId)).status === 'running';
@@ -618,14 +614,19 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     }
   };
 
+  /**
+   * Holds the workflow on each model alias whose every key has an active machine hold, until the first of that alias's
+   * holds ends: an alias with a free key has a backup to run on. A hold its own suspended run made is left to that run's
+   * reconcile; one its own running run made, which went on on a backup, holds the dispatch like any other.
+   */
   const mirrorHolds = () => {
     if (options.machineDir === undefined) return;
     const own = new Set(dispatchedItems().map((item) => item.runId));
-    const routes = options.harnessRoutes?.() ?? (options.harnessKeys?.() ?? []).map((key) => [key]);
-    for (const route of routes) {
-      if (route.length === 0) continue;
-      const holds = activeHolds(options.machineDir, route, now());
-      if (holds.length < new Set(route).size) continue;
+    const aliases = options.aliasKeys?.() ?? (options.harnessKeys?.() ?? []).map((key) => [key]);
+    for (const keys of aliases) {
+      if (keys.length === 0) continue;
+      const holds = activeHolds(options.machineDir, keys, now());
+      if (holds.length < new Set(keys).size) continue;
       const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
       if (first === undefined || (own.has(first.hold.runId) && !runningRun(first.hold.runId))) continue;
       const { key, hold } = first;
@@ -642,7 +643,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     const machine = options.machineDir;
     if (held?.harnessKey === undefined || machine === undefined) return false;
     const key = held.harnessKey;
-    const alongside = (options.harnessRoutes?.() ?? []).filter((each) => each.includes(key)).flat();
+    const alongside = (options.aliasKeys?.() ?? []).filter((each) => each.includes(key)).flat();
     return [...new Set([key, ...alongside])].some((each) => (releasedAt(machine, each) ?? 0) > Date.parse(held.at));
   };
 

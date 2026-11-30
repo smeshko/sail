@@ -14,7 +14,7 @@ import {
   type PortAdapters,
 } from '../ports/adapter';
 import type { Harness } from '../ports/harness';
-import { type AdapterConfig, PORTS, type Port, type ProjectConfig, type RunPort, routeOf } from './config';
+import { type AdapterConfig, PORTS, type Port, type ProjectConfig, type RunPort, targetsOf } from './config';
 import { type CredentialLookup, fillCredentials, systemCredentials } from './credentials';
 import { registerSail } from './definitions';
 import { origin } from './roster';
@@ -147,10 +147,10 @@ async function find(port: Port, use: string, options: ResolveOptions<Port>): Pro
   return { definition, origin: origin(root, path) };
 }
 
-/** The model ids `config`'s aliases and their backups route to the named harness `harness`, or to the default one when it is undefined. */
+/** The model ids `config`'s aliases and their backups name on the named harness `harness`, or to the default one when it is undefined. */
 function modelsOf(config: ProjectConfig, harness: string | undefined): string[] {
   const ids = Object.keys(config.models).flatMap((alias) =>
-    (routeOf(config, alias) ?? []).filter((target) => target.harness === harness).map((target) => target.model),
+    (targetsOf(config, alias) ?? []).filter((target) => target.harness === harness).map((target) => target.model),
   );
   return [...new Set(ids)];
 }
@@ -477,7 +477,7 @@ export async function checkModelAliases(
 ): Promise<SchemaIssue[]> {
   const { config } = options;
   const harnesses = new Set(
-    Object.keys(config.models).flatMap((alias) => (routeOf(config, alias) ?? []).map((target) => target.harness)),
+    Object.keys(config.models).flatMap((alias) => (targetsOf(config, alias) ?? []).map((target) => target.harness)),
   );
   const issues: SchemaIssue[] = [];
   for (const name of harnesses) {
@@ -494,7 +494,7 @@ export async function checkModelAliases(
     }
     for (const { model, problem } of problems) {
       for (const alias of Object.keys(config.models)) {
-        (routeOf(config, alias) ?? []).forEach((target, index) => {
+        (targetsOf(config, alias) ?? []).forEach((target, index) => {
           if (target.model !== model || target.harness !== name) return;
           const on = name === undefined ? adapter.use : `${name} (${adapter.use})`;
           const path = index === 0 ? `/models/${alias}` : `/models/${alias}/backups/${index - 1}`;

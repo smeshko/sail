@@ -431,15 +431,15 @@ export async function runStageCall(request: CallRequest, stage: Stage, hooks: St
       };
       const agent = request.agent as AgentExecution;
       const own = agent.steps?.[step.name];
-      const { harnessName: _stage, steps: _steps, routes, key: _key, backups: _backups, ...rest } = agent;
+      const { harnessName: _stage, steps: _steps, stepBackups, key: _key, backups: _backups, ...rest } = agent;
       const onName = own === undefined ? agent.harnessName : own.name;
-      const route = routes?.[step.name];
+      const backed = stepBackups?.[step.name];
       const on: AgentExecution = {
         ...rest,
         model: modelOf(agent, step),
         harness: own?.harness ?? agent.harness,
         ...(onName === undefined ? {} : { harnessName: onName }),
-        ...(route === undefined ? {} : { key: route.key, backups: route.backups }),
+        ...(backed === undefined ? {} : { key: backed.key, backups: backed.backups }),
       };
       ran = await runAgentTries(request, step as AgentStep, on, site, supplied);
     } else {

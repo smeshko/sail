@@ -30,7 +30,7 @@ import type { TicketSource } from '../ports/ticket-source';
 import { PullRequest, Ticket } from '../ports/types';
 import type { WorkspacePort } from '../ports/workspace';
 import type { SourceKind } from '../sdk/intake';
-import { harnessKeysOf, harnessRoutesOf } from './holds';
+import { aliasKeysOf, harnessKeysOf } from './holds';
 import type { Command } from './inbox';
 import { DEFAULT_QUEUE_POLICY, openQueue, type QueuePolicy, type QueueStore } from './queue-store';
 
@@ -48,7 +48,7 @@ export interface WatchDeclaration {
   /** The harness keys its agent steps reach: a usage-limit hold on one holds its dispatch. None when left out. */
   harnessKeys?: string[];
   /** The ordered keys of each agent step's model alias, its first model's then each backup's. None when left out. */
-  harnessRoutes?: string[][];
+  aliasKeys?: string[][];
   /** Its tickets don't wait on open prerequisites. */
   ignorePrerequisites?: boolean;
 }
@@ -101,7 +101,7 @@ function declaration(
     everyMs,
     maxConcurrentRuns,
     harnessKeys: models === undefined || adapters === undefined ? [] : harnessKeysOf(loaded, { models, adapters }),
-    harnessRoutes: models === undefined || adapters === undefined ? [] : harnessRoutesOf(loaded, { models, adapters }),
+    aliasKeys: models === undefined || adapters === undefined ? [] : aliasKeysOf(loaded, { models, adapters }),
     ...(workflow.ignorePrerequisites === true ? { ignorePrerequisites: true } : {}),
   };
 }

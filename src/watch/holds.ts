@@ -4,10 +4,10 @@
 //
 // The harness key of a call is its harness's adapter (`use`), for `pi` the provider of the model too, as in
 // `pi:openai-codex`, and for the fake harness its `account`, as in `fake:second`: the account a limit counts against.
-// `harnessKeyOf` works it out from a run's header and roster, `harnessKeysOf` and `harnessRoutesOf` from a loaded
-// workflow's agent steps. A route is the ordered keys of one model alias: its first model's, then each backup's. A call
+// `harnessKeyOf` works it out from a run's header and roster, `harnessKeysOf` and `aliasKeysOf` from a loaded
+// workflow's agent steps. An alias's keys are the ordered keys of one model alias: its first model's, then each backup's. A call
 // whose entry or model can't be found falls back to the default harness's key, so a hold is never lost.
-import { type ProjectConfig, routeOf } from '../engine/config';
+import { type ProjectConfig, targetsOf } from '../engine/config';
 import { harnessKey, keyOf } from '../engine/holds';
 import type { LoadedWorkflow } from '../engine/load-workflow';
 import type { RosterEntry } from '../engine/roster';
@@ -46,28 +46,25 @@ export function harnessKeyOf(
 }
 
 /**
- * The routes the agent steps of `loaded` reach: per step, the keys of its alias's targets in order, each key once. The
- * routes are distinct and sorted.
+ * The keys of the model aliases the agent steps of `loaded` reach: per step, its alias's targets' keys in order, each key once.
+ * The lists are distinct and sorted.
  */
-export function harnessRoutesOf(
-  loaded: LoadedWorkflow,
-  config: Pick<ProjectConfig, 'models' | 'adapters'>,
-): string[][] {
+export function aliasKeysOf(loaded: LoadedWorkflow, config: Pick<ProjectConfig, 'models' | 'adapters'>): string[][] {
   const definitions = [loaded.intake.definition, ...loaded.stages.map((stage) => stage.definition)];
-  const routes = definitions.flatMap((definition) => {
+  const aliases = definitions.flatMap((definition) => {
     const steps: readonly Step[] =
       definition.kind === 'agent' || definition.kind === 'script' ? [definition] : (definition.steps ?? []);
     return steps.flatMap((step) => {
       if (step.kind !== 'agent') return [];
-      const targets = routeOf(config, step.model ?? 'default') ?? [{ model: step.model ?? 'default' }];
+      const targets = targetsOf(config, step.model ?? 'default') ?? [{ model: step.model ?? 'default' }];
       return [[...new Set(targets.map((t) => harnessKey(config.adapters, t.harness, t.model)))]];
     });
   });
-  const distinct = new Map(routes.map((route) => [route.join('\n'), route]));
-  return [...distinct.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, route]) => route);
+  const distinct = new Map(aliases.map((keys) => [keys.join('\n'), keys]));
+  return [...distinct.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, keys]) => keys);
 }
 
 /** The harness keys the agent steps of `loaded` reach, backups included: sorted, each once. */
 export function harnessKeysOf(loaded: LoadedWorkflow, config: Pick<ProjectConfig, 'models' | 'adapters'>): string[] {
-  return [...new Set(harnessRoutesOf(loaded, config).flat())].sort();
+  return [...new Set(aliasKeysOf(loaded, config).flat())].sort();
 }

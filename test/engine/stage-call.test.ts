@@ -919,7 +919,9 @@ test("a step that hits the usage limit is retried on its own backup: its step:st
           models: { describe: MODEL },
           conventions: [],
           limits: { held: () => false, limited: (key) => limited.push(key) },
-          routes: { describe: { key: 'main', backups: [{ harness: backup, model: 'backup-model', key: 'second' }] } },
+          stepBackups: {
+            describe: { key: 'main', backups: [{ harness: backup, model: 'backup-model', key: 'second' }] },
+          },
         },
       }),
       publish,

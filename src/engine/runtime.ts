@@ -361,7 +361,7 @@ function executionOf(
         step.harness === undefined ? [] : [[step.step, { harness: named(step.harness), name: step.harness }] as const],
       ),
     );
-    const routes = Object.fromEntries(
+    const stepBackups = Object.fromEntries(
       entry.steps.flatMap((step) =>
         step.backups === undefined || step.model === undefined
           ? []
@@ -375,7 +375,7 @@ function executionOf(
       model: first,
       models,
       ...(Object.keys(steps).length === 0 ? {} : { steps }),
-      ...(Object.keys(routes).length === 0 ? {} : { routes, limits }),
+      ...(Object.keys(stepBackups).length === 0 ? {} : { stepBackups, limits }),
     };
   }
   const model = entry?.model;

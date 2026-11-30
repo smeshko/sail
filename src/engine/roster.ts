@@ -14,7 +14,7 @@ import {
   type StageDefinition,
   type Step,
 } from '../sdk/steps';
-import { aliasOf, type ProjectConfig, routeOf } from './config';
+import { aliasOf, type ProjectConfig, targetsOf } from './config';
 import type { LoadedWorkflow } from './load-workflow';
 
 /** One step of a multi-step stage or intake. */
@@ -152,7 +152,7 @@ export function harnessesReached(loaded: LoadedWorkflow, config: ProjectConfig):
       definition.kind === 'agent' || definition.kind === 'script' ? [definition] : (definition.steps ?? []);
     return steps.flatMap((step) => {
       if (step.kind !== 'agent') return [];
-      return (routeOf(config, step.model ?? 'default') ?? []).flatMap(({ harness }) =>
+      return (targetsOf(config, step.model ?? 'default') ?? []).flatMap(({ harness }) =>
         harness === undefined ? [] : [harness],
       );
     });
@@ -170,7 +170,7 @@ function stepFields(
   const own = { ...field('output', name(step.output)), ...field('produces', produces) };
   if (step.kind === 'agent') {
     const { model, harness } = aliasOf(config, step.model ?? 'default') ?? {};
-    const backups = (routeOf(config, step.model ?? 'default') ?? []).slice(1);
+    const backups = (targetsOf(config, step.model ?? 'default') ?? []).slice(1);
     // An empty list is recorded: it appends none, where a step that names none gets the project's.
     const conventions = step.conventions === undefined ? {} : { conventions: [...step.conventions] };
     return {

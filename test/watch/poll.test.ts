@@ -583,11 +583,11 @@ test("readWatch gives a fixture copy's ticket-to-pr its label, interval and cap 
       everyMs: 300_000,
       maxConcurrentRuns: 2,
       harnessKeys: [],
-      harnessRoutes: [],
+      aliasKeys: [],
     });
     const config = readConfig(sail);
     if ('issues' in config) throw new Error('the fixture should load');
-    expect(await readWatch({ ...options, config })).toMatchObject({ harnessKeys: ['fake'], harnessRoutes: [['fake']] });
+    expect(await readWatch({ ...options, config })).toMatchObject({ harnessKeys: ['fake'], aliasKeys: [['fake']] });
     expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
     const source = createFakeTicketSource({
       seed: join(sail, 'fake', 'tickets.json'),
@@ -615,7 +615,7 @@ test("readWatches gives a fixture copy's ticket-to-pr and skips review, and refu
           everyMs: 300_000,
           maxConcurrentRuns: 2,
           harnessKeys: [],
-          harnessRoutes: [],
+          aliasKeys: [],
         },
       ],
     });
@@ -871,7 +871,7 @@ test("committedWatches reads the declaration committed at the default branch, no
         everyMs: 30_000,
         maxConcurrentRuns: 1,
         harnessKeys: [],
-        harnessRoutes: [],
+        aliasKeys: [],
       });
       edit(sail, 'workflows/a/workflow.ts', 'maxConcurrentRuns: 1', 'maxConcurrentRuns: 4');
       expect(await reader.read('a')).toMatchObject({ maxConcurrentRuns: 1 });

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
-import { aliasOf, readConfig, routeOf } from '../../src/engine/config';
+import { aliasOf, readConfig, targetsOf } from '../../src/engine/config';
 
 const FIXTURE_SAIL = join(import.meta.dir, '..', 'fixtures', 'repo', '.sail');
 
@@ -235,21 +235,21 @@ test('a config with only string models reads with no harnesses', () => {
 const withModels = (models: string, adapters = HARNESSES) =>
   sailDir(`name: bare\nsail: ">=0.0.0"\n${adapters}${models}`);
 
-test('an alias with backups reads, and routeOf gives the first model then each backup in order', () => {
+test('an alias with backups reads, and targetsOf gives the first model then each backup in order', () => {
   const models = `models:\n  default: { model: m1, backups: [m2, { harness: second, model: m3 }] }\n`;
   const config = readConfig(withModels(models));
   if ('issues' in config) throw new Error(`unexpected issues: ${JSON.stringify(config.issues)}`);
-  expect(routeOf(config, 'default')).toEqual([{ model: 'm1' }, { model: 'm2' }, { model: 'm3', harness: 'second' }]);
+  expect(targetsOf(config, 'default')).toEqual([{ model: 'm1' }, { model: 'm2' }, { model: 'm3', harness: 'second' }]);
   expect(aliasOf(config, 'default')).toEqual({ model: 'm1' });
-  expect(routeOf(config, 'missing')).toBeUndefined();
+  expect(targetsOf(config, 'missing')).toBeUndefined();
 });
 
 test('a string alias and a { harness, model } alias have one target', () => {
   const models = 'models:\n  default: m1\n  deep: { harness: second, model: m2 }\n';
   const config = readConfig(withModels(models));
   if ('issues' in config) throw new Error(`unexpected issues: ${JSON.stringify(config.issues)}`);
-  expect(routeOf(config, 'default')).toEqual([{ model: 'm1' }]);
-  expect(routeOf(config, 'deep')).toEqual([{ model: 'm2', harness: 'second' }]);
+  expect(targetsOf(config, 'default')).toEqual([{ model: 'm1' }]);
+  expect(targetsOf(config, 'deep')).toEqual([{ model: 'm2', harness: 'second' }]);
 });
 
 test('a backup naming a harness adapters.harnesses does not define is an issue at /models/<alias>/backups/<i>/harness', () => {

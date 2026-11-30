@@ -69,7 +69,7 @@ async function world(
     pullBlocked?: () => string | undefined;
     onHeld?: () => void;
     ignorePrerequisites?: boolean;
-    machine?: { dir: string; keys: string[]; repository: string; routes?: string[][] };
+    machine?: { dir: string; keys: string[]; repository: string; aliasKeys?: string[][] };
   } = {},
 ): Promise<World> {
   writeTickets(writeStub(repo.dir), designated(count));
@@ -120,7 +120,7 @@ async function world(
         : {
             machineDir: options.machine.dir,
             harnessKeys: () => options.machine?.keys ?? [],
-            ...(options.machine.routes === undefined ? {} : { harnessRoutes: () => options.machine?.routes ?? [] }),
+            ...(options.machine.aliasKeys === undefined ? {} : { aliasKeys: () => options.machine?.aliasKeys ?? [] }),
             repository: options.machine.repository,
           }),
     });
@@ -2276,7 +2276,7 @@ test('a start refused as waiting after its workflow stopped ignoring prerequisit
  * Two registry entries on one machine: `a`'s dispatcher (entry `alpha`) has run FAKE-1 suspended on the usage limit of
  * `claude-code` until two hours on, and `b`'s (entry `beta`, reaching `keys`) has FAKE-3 queued. Neither has ticked since.
  */
-async function twoEntries(repo: TempRepo, keys: string[], routes?: string[][]) {
+async function twoEntries(repo: TempRepo, keys: string[], aliasKeys?: string[][]) {
   const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
   const w = await world(repo, 3, 2, { machine: { dir: machine, keys: ['claude-code'], repository: 'alpha' } });
   const a = w.dispatcher();
@@ -2320,7 +2320,7 @@ async function twoEntries(repo: TempRepo, keys: string[], routes?: string[][]) {
     isAlive: w.spawner.isAlive,
     machineDir: machine,
     harnessKeys: () => keys,
-    ...(routes === undefined ? {} : { harnessRoutes: () => routes }),
+    ...(aliasKeys === undefined ? {} : { aliasKeys: () => aliasKeys }),
     repository: 'beta',
   });
   const bEvents = (type: string) => queueEvents(queueDir(w.runs, 'b')).filter((event) => event.type === type);
@@ -2342,7 +2342,7 @@ test("a usage limit in one registry entry holds another's dispatch on the same h
   });
 });
 
-test('a hold on the first key of a route whose backup key is free holds nothing, and holds on both keys hold until the earlier one ends', async () => {
+test('a hold on the first key of an alias whose backup key is free holds nothing, and holds on both keys hold until the earlier one ends', async () => {
   await withTempRepo(async (repo) => {
     const free = await twoEntries(repo, ['claude-code', 'fake:second'], [['claude-code', 'fake:second']]);
     await free.a.tick();
@@ -2366,7 +2366,7 @@ test('a hold on the first key of a route whose backup key is free holds nothing,
   });
 });
 
-test('a hold its own still-running run wrote holds the dispatch when one of its routes has no free key (review R3)', async () => {
+test('a hold its own still-running run wrote holds the dispatch when one of its aliases has no free key (review R3)', async () => {
   await withTempRepo(async (repo) => {
     const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
     const w = await world(repo, 3, 2, {
@@ -2374,7 +2374,7 @@ test('a hold its own still-running run wrote holds the dispatch when one of its 
         dir: machine,
         keys: ['fake', 'fake:second'],
         repository: 'alpha',
-        routes: [['fake'], ['fake', 'fake:second']],
+        aliasKeys: [['fake'], ['fake', 'fake:second']],
       },
     });
     const dispatcher = w.dispatcher();
@@ -2402,9 +2402,9 @@ test('a hold its own still-running run wrote holds the dispatch when one of its 
 test('a release of another key of the limited alias ends the hold and resumes its run (review R4)', async () => {
   await withTempRepo(async (repo) => {
     const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
-    const routes = [['fake', 'fake:second']];
+    const aliasKeys = [['fake', 'fake:second']];
     const w = await world(repo, 3, 2, {
-      machine: { dir: machine, keys: ['fake', 'fake:second'], repository: 'alpha', routes },
+      machine: { dir: machine, keys: ['fake', 'fake:second'], repository: 'alpha', aliasKeys },
     });
     const dispatcher = w.dispatcher();
     await dispatcher.tick();

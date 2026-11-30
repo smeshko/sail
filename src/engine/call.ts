@@ -58,7 +58,7 @@ export interface AgentExecution {
   /** The run's view of the machine's usage-limit holds. Left out with no `backups`. */
   limits?: UsageLimits;
   /** A multi-step stage's: the key and backups of each agent step that has backups, by step name. */
-  routes?: Readonly<Record<string, { key: string; backups: readonly AgentTarget[] }>>;
+  stepBackups?: Readonly<Record<string, { key: string; backups: readonly AgentTarget[] }>>;
 }
 
 /** One model a call may run on, with the harness that runs it and the key a usage limit on it holds. */
@@ -531,7 +531,7 @@ export async function runAgentTries(
   const nextOnDisk = () => (site.tries().at(-1) ?? 0) + 1;
   // The targets a try may run on: the step's own, then each backup. A step with no backups has one and no limits.
   const { limits } = agent;
-  const route: AgentTarget[] =
+  const targets: AgentTarget[] =
     limits === undefined || agent.backups === undefined || agent.backups.length === 0
       ? []
       : [
@@ -545,14 +545,14 @@ export async function runAgentTries(
         ];
   const triedTargets = new Set<number>();
   /** The first target not yet tried by this process whose key has no active hold, or -1. */
-  const nextFree = () => route.findIndex((target, index) => !triedTargets.has(index) && !limits?.held(target.key));
+  const nextFree = () => targets.findIndex((target, index) => !triedTargets.has(index) && !limits?.held(target.key));
   // The first model when every key is held: its limit starts no other try, since each target has been tried then.
   let current = Math.max(nextFree(), 0);
   triedTargets.add(current);
   let tryNumber = Math.max(site.step === undefined ? (request.try ?? 1) : 1, (tries.at(-1)?.try ?? 0) + 1);
   while (true) {
     // Before the try's directory exists, so a try that crashes creating it still shows it started.
-    const target = route[current];
+    const target = targets[current];
     const place: TryTarget | undefined =
       current === 0 || target === undefined
         ? undefined
@@ -629,7 +629,7 @@ export async function runAgentTries(
     emit(site.end(tryNumber, result, runRelative(runDir, paths.result)));
     // A try that hit the usage limit holds its key, and the call goes on at once on the next backup with no hold.
     const hit =
-      route.length > 0 && target !== undefined && result.outcome === 'error' && request.signal?.aborted !== true
+      targets.length > 0 && target !== undefined && result.outcome === 'error' && request.signal?.aborted !== true
         ? (run.outcome === 'error' ? run.errors : []).find((error) => error.reason === 'usage_limit')
         : undefined;
     if (hit !== undefined && target !== undefined) {

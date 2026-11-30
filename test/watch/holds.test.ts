@@ -6,7 +6,7 @@ import type { LoadedWorkflow } from '../../src/engine/load-workflow';
 import type { RunHeader } from '../../src/engine/run-header';
 import { agent, intake, type StageDefinition, stage, type Workflow, z } from '../../src/sdk/index';
 import * as intakes from '../../src/sdk/intakes';
-import { harnessKeyOf, harnessKeysOf, harnessRoutesOf } from '../../src/watch/holds';
+import { aliasKeysOf, harnessKeyOf, harnessKeysOf } from '../../src/watch/holds';
 
 const adapter = (use: string) => ({ use, origin: 'builtin' });
 const header = {
@@ -102,16 +102,12 @@ test('harnessKeysOf lists each key the agent steps reach once, sorted', () => {
   ).toEqual(['pi:openai-codex']);
 });
 
-test('harnessRoutesOf gives each agent step its alias keys in order, a backup on the same key once, routes distinct and sorted', () => {
+test('aliasKeysOf gives each agent step its alias keys in order, a backup on the same key once, the lists distinct and sorted', () => {
   const loaded = loadedOf([agentOf('a'), agentOf('b', 'safe'), agentOf('c', 'safe'), agentOf('d', 'deep')]);
-  expect(harnessRoutesOf(loaded, config)).toEqual([
-    ['claude-code'],
-    ['claude-code', 'fake:second'],
-    ['pi:openai-codex'],
-  ]);
-  expect(harnessRoutesOf(loadedOf([agentOf('a')]), config)).toEqual([['claude-code']]);
+  expect(aliasKeysOf(loaded, config)).toEqual([['claude-code'], ['claude-code', 'fake:second'], ['pi:openai-codex']]);
+  expect(aliasKeysOf(loadedOf([agentOf('a')]), config)).toEqual([['claude-code']]);
 });
 
-test('harnessKeysOf includes the keys of an alias backups, and is the flat routes', () => {
+test('harnessKeysOf includes the keys of an alias backups, and is aliasKeysOf flattened', () => {
   expect(harnessKeysOf(loadedOf([agentOf('b', 'safe')]), config)).toEqual(['claude-code', 'fake:second']);
 });
