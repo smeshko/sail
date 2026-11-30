@@ -14,7 +14,7 @@ import {
   type PortAdapters,
 } from '../ports/adapter';
 import type { Harness } from '../ports/harness';
-import { type AdapterConfig, aliasOf, PORTS, type Port, type ProjectConfig, type RunPort } from './config';
+import { type AdapterConfig, PORTS, type Port, type ProjectConfig, type RunPort, routeOf } from './config';
 import { type CredentialLookup, fillCredentials, systemCredentials } from './credentials';
 import { registerSail } from './definitions';
 import { origin } from './roster';
@@ -147,12 +147,11 @@ async function find(port: Port, use: string, options: ResolveOptions<Port>): Pro
   return { definition, origin: origin(root, path) };
 }
 
-/** The model ids `config`'s aliases route to the named harness `harness`, or to the default one when it is undefined. */
+/** The model ids `config`'s aliases and their backups route to the named harness `harness`, or to the default one when it is undefined. */
 function modelsOf(config: ProjectConfig, harness: string | undefined): string[] {
-  const ids = Object.keys(config.models).flatMap((alias) => {
-    const routed = aliasOf(config, alias);
-    return routed !== undefined && routed.harness === harness ? [routed.model] : [];
-  });
+  const ids = Object.keys(config.models).flatMap((alias) =>
+    (routeOf(config, alias) ?? []).filter((target) => target.harness === harness).map((target) => target.model),
+  );
   return [...new Set(ids)];
 }
 
@@ -477,7 +476,9 @@ export async function checkModelAliases(
   options: Pick<ResolveOptions<Port>, 'sailDir' | 'config' | 'builtins' | 'env'>,
 ): Promise<SchemaIssue[]> {
   const { config } = options;
-  const harnesses = new Set(Object.keys(config.models).map((alias) => aliasOf(config, alias)?.harness));
+  const harnesses = new Set(
+    Object.keys(config.models).flatMap((alias) => (routeOf(config, alias) ?? []).map((target) => target.harness)),
+  );
   const issues: SchemaIssue[] = [];
   for (const name of harnesses) {
     const adapter = name === undefined ? config.adapters.harness : config.adapters.harnesses?.[name];
@@ -493,10 +494,12 @@ export async function checkModelAliases(
     }
     for (const { model, problem } of problems) {
       for (const alias of Object.keys(config.models)) {
-        const routed = aliasOf(config, alias);
-        if (routed?.model !== model || routed.harness !== name) continue;
-        const on = name === undefined ? adapter.use : `${name} (${adapter.use})`;
-        issues.push({ path: `/models/${alias}`, message: `${model} on ${on}: ${problem}` });
+        (routeOf(config, alias) ?? []).forEach((target, index) => {
+          if (target.model !== model || target.harness !== name) return;
+          const on = name === undefined ? adapter.use : `${name} (${adapter.use})`;
+          const path = index === 0 ? `/models/${alias}` : `/models/${alias}/backups/${index - 1}`;
+          issues.push({ path, message: `${model} on ${on}: ${problem}` });
+        });
       }
     }
   }
