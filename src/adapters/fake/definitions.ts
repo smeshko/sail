@@ -74,6 +74,8 @@ export const fakeAdapters: { [P in Port]: AdapterDefinition<PortAdapters[P]> } =
         script: z.string().optional(),
         playback: z.string().optional(),
         onPromptMismatch: z.enum(['fail', 'warn']).optional(),
+        // Names the account the harness stands for: it makes its harness key `fake:<account>`, and nothing else.
+        account: z.string().min(1).optional(),
       };
       const { script, playback, onPromptMismatch } = parse('harness', shape, options);
       if (playback !== undefined && script !== undefined) {

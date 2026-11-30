@@ -272,3 +272,12 @@ test('the jev fake reads its seed from sailDir/<seed>, and refuses an option it 
     expect(await thrown(() => fakeAdapters.jev.create({ sead: 'x' }, ctx))).toMatch(/^fake jev: option sead:/);
   });
 });
+
+test('the harness fake takes an account option, and still refuses an unknown option', async () => {
+  await withTempRepo(async (repo) => {
+    const ctx = context(repo);
+    expect((await fakeAdapters.harness.create({ account: 'second' }, ctx)).name).toBe('fake');
+    expect(() => fakeAdapters.harness.create({ account: '' }, ctx)).toThrow('account');
+    expect(() => fakeAdapters.harness.create({ acount: 'x' }, ctx)).toThrow('acount');
+  });
+});

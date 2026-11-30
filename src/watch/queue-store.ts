@@ -50,6 +50,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { isAlive } from '../adapters/leases';
 import { replaceFile } from '../engine/durable';
+import { USAGE_LIMIT_BACKOFF_MS } from '../engine/holds';
 import type { NewQueueEvent, QueueEvent, ResumedFrom } from '../events/types';
 import { PORT_ERROR_CODES, type PortErrorCode } from '../ports/errors';
 import { type PullRequest, type Ticket, TicketPriority } from '../ports/types';
@@ -173,7 +174,7 @@ export const DEFAULT_QUEUE_POLICY: QueuePolicy = {
   retryDelaysMs: [5 * 60_000, 20 * 60_000],
   pollBackoffMs: [60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000],
   doneKept: 100,
-  usageLimitBackoffMs: 15 * 60_000,
+  usageLimitBackoffMs: USAGE_LIMIT_BACKOFF_MS,
   portUnavailableBackoffMs: [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 30 * 60_000],
 };
 
