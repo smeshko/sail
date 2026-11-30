@@ -1505,3 +1505,22 @@ test.each<[Verbosity, string]>([
     expect(render(events, verbosity)).toBe(expected);
   },
 );
+
+test('a start line of a try on a backup ends with · backup after its harness, and a try on none prints as before', () => {
+  const lines = render(
+    stream([
+      stageStart('spec#1', 'agent', { model: 'backup-model', harness: 'second', backup: true } as never),
+      stageStart('implement#1', 'agent', { model: 'claude-sonnet-5', backup: true } as never),
+      stageStart('tests#1', 'agent', { model: 'claude-sonnet-5' }),
+    ]),
+    'normal',
+    { runsDir: runsWith({}) },
+  )
+    .trimEnd()
+    .split('\n');
+  expect(lines.filter((line) => line.includes('▶')).map((line) => line.slice(line.indexOf('▶')))).toEqual([
+    '▶ spec · agent · backup-model on second · backup',
+    '▶ implement · agent · claude-sonnet-5 · backup',
+    '▶ tests · agent · claude-sonnet-5',
+  ]);
+});

@@ -216,3 +216,20 @@ test('a multi-step call writes no log streams of its own: its steps do', () => {
   expect(streamsOf('agent')).toEqual(['session']);
   expect(streamsOf('script')).toEqual(['stdout', 'stderr']);
 });
+
+test("the overview's model row reads <model> · backup for a call whose latest try ran on a backup", () => {
+  const events = readEvents(GOLDEN_RUN).map((event) =>
+    event.type === 'stage:start' && event.key === 'spec#1' ? { ...event, backup: true } : event,
+  );
+  const model = foldRun(events);
+  const drawn = (key: string) =>
+    renderInspector(
+      model.cards.find((entry) => entry.key === key),
+      model.roster,
+      undefined,
+      undefined,
+      { ...initialUi(0), key, tab: 'overview' },
+    ).value;
+  expect(drawn('spec#1')).toContain('<dt>model</dt><dd>claude-opus-5-5 · backup</dd>');
+  expect(drawn('implement#1')).not.toContain('· backup');
+});

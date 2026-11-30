@@ -83,6 +83,7 @@
         "adapter": { "type": "string" },
         "model": { "type": "string" },
         "provider": { "type": "string" },
+        "backup": { "description": "the try ran on a backup of its step's model alias", "const": true },
         "sessionId": { "type": "string" },
         "turns": { "type": "integer", "minimum": 0 },
         "toolCalls": { "type": "integer", "minimum": 0 },

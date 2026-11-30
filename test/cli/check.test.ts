@@ -393,6 +393,25 @@ test('a model alias naming a harness adapters.harnesses does not define is refus
   });
 });
 
+test('a backup naming a harness adapters.harnesses does not define is refused, naming /models/<alias>/backups/<i>/harness', async () => {
+  await withTempRepo(async (repo) => {
+    const project = join(copyFixture(repo.dir), 'project.yaml');
+    writeFileSync(
+      project,
+      readFileSync(project, 'utf8').replace(
+        'deep: claude-opus-5-5',
+        'deep: { model: claude-opus-5-5, backups: [{ harness: nope, model: backup-model }] }',
+      ),
+    );
+    expect(await runCaptured(['check'], repo.dir)).toEqual({
+      code: EXIT_REFUSED,
+      stdout: '',
+      stderr:
+        ".sail/project.yaml  /models/deep/backups/0/harness names the harness 'nope', which adapters.harnesses doesn't define\n",
+    });
+  });
+});
+
 const SPEC_STAGE_FILE = ['workflows', 'ticket-to-pr', 'stages', 'spec', 'stage.ts'];
 
 /** A fixture whose spec stage takes `effort`, in a repository of its own: a process imports a path once. */

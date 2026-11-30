@@ -51,6 +51,39 @@ export interface AgentExecution {
   steps?: Readonly<Record<string, { harness: Harness; name?: string }>>;
   /** `project.yaml`'s `conventions`. Left out, the defaults are appended. */
   conventions?: readonly string[];
+  /** The harness key of `harness` and `model`: what a usage limit holds. Left out with no `backups`. */
+  key?: string;
+  /** What the call is retried on, in order, when a try hits the usage limit. Left out when its alias has none. */
+  backups?: readonly AgentTarget[];
+  /** The run's view of the machine's usage-limit holds. Left out with no `backups`. */
+  limits?: UsageLimits;
+  /** A multi-step stage's: the key and backups of each agent step that has backups, by step name. */
+  stepBackups?: Readonly<Record<string, { key: string; backups: readonly AgentTarget[] }>>;
+}
+
+/** One model a call may run on, with the harness that runs it and the key a usage limit on it holds. */
+export interface AgentTarget {
+  harness: Harness;
+  model: string;
+  /** The name of `harness` in `adapters.harnesses`. Left out, it is the default harness. */
+  harnessName?: string;
+  key: string;
+}
+
+/** The run's view of the machine's usage-limit holds, for a call that has backups. */
+export interface UsageLimits {
+  /** Whether a hold on `key` is active now. */
+  held(key: string): boolean;
+  /** Holds `key`, which hit the usage limit, until `resetsAt` when the provider gave one. */
+  limited(key: string, resetsAt?: string): void;
+}
+
+/** What a try of an agent step ran on, when it isn't the step's first target. */
+export interface TryTarget {
+  model: string;
+  /** The named harness. Left out for the default harness. */
+  harness?: string;
+  backup: true;
 }
 
 export interface CallRequest {
@@ -287,8 +320,8 @@ export interface TrySite {
   paths(tryNumber: number): CallPaths;
   /** The tries on disk, in order. */
   tries(): number[];
-  /** The event that starts a try: what it runs on, and what it consumes. */
-  start(tryNumber: number): CallEvent;
+  /** The event that starts a try: what it runs on, and what it consumes. `on` names a backup the try runs on. */
+  start(tryNumber: number, on?: TryTarget): CallEvent;
   /** The event that ends a try, from its result: one just written, or one a recovered call found on disk. */
   end(tryNumber: number, result: Record<string, unknown>, resultPath: string): CallEvent;
   /** The type of `start`'s and `end`'s events, which recovery reads a try's events by. */
@@ -304,14 +337,21 @@ function callSite(request: CallRequest, definition: AgentStep): TrySite {
     key: `${stage}#${call}`,
     paths: (tryNumber) => callPaths(runDir, stageIndex, stage, call, tryNumber),
     tries: () => existingTries(runDir, stageIndex, stage, call),
-    start: (tryNumber) => ({
+    start: (tryNumber, on) => ({
       type: 'stage:start',
       stage,
       call,
       try: tryNumber,
       kind: 'agent',
-      model,
-      ...(harnessName === undefined ? {} : { harness: harnessName }),
+      model: on?.model ?? model,
+      ...(on === undefined
+        ? harnessName === undefined
+          ? {}
+          : { harness: harnessName }
+        : on.harness === undefined
+          ? {}
+          : { harness: on.harness }),
+      ...(on === undefined ? {} : { backup: true as const }),
       ...(definition.effort === undefined ? {} : { effort: definition.effort }),
       consumed: suppliedFrom(definition, request.supplied),
       permissions: definition.permissions,
@@ -489,10 +529,39 @@ export async function runAgentTries(
   // Parsed once for the call: each try gets a `$STAGE_IN` of its own, and the same values.
   const bindings = prepareBindings(definition.consumes, supplied);
   const nextOnDisk = () => (site.tries().at(-1) ?? 0) + 1;
+  // The targets a try may run on: the step's own, then each backup. A step with no backups has one and no limits.
+  const { limits } = agent;
+  const targets: AgentTarget[] =
+    limits === undefined || agent.backups === undefined || agent.backups.length === 0
+      ? []
+      : [
+          {
+            harness: agent.harness,
+            model: agent.model,
+            ...(agent.harnessName === undefined ? {} : { harnessName: agent.harnessName }),
+            key: agent.key ?? '',
+          },
+          ...agent.backups,
+        ];
+  const triedTargets = new Set<number>();
+  /** The first target not yet tried by this process whose key has no active hold, or -1. */
+  const nextFree = () => targets.findIndex((target, index) => !triedTargets.has(index) && !limits?.held(target.key));
+  // The first model when every key is held: its limit starts no other try, since each target has been tried then.
+  let current = Math.max(nextFree(), 0);
+  triedTargets.add(current);
   let tryNumber = Math.max(site.step === undefined ? (request.try ?? 1) : 1, (tries.at(-1)?.try ?? 0) + 1);
   while (true) {
     // Before the try's directory exists, so a try that crashes creating it still shows it started.
-    emit(site.start(tryNumber));
+    const target = targets[current];
+    const place: TryTarget | undefined =
+      current === 0 || target === undefined
+        ? undefined
+        : {
+            model: target.model,
+            ...(target.harnessName === undefined ? {} : { harness: target.harnessName }),
+            backup: true,
+          };
+    emit(site.start(tryNumber, place));
     const paths = site.paths(tryNumber);
     createCallDir(paths, { durable: true });
     createScratch(paths);
@@ -522,8 +591,9 @@ export async function runAgentTries(
         emit,
         clock,
         agent: {
-          harness: agent.harness,
-          model: agent.model,
+          harness: target?.harness ?? agent.harness,
+          model: target?.model ?? agent.model,
+          ...(place === undefined ? {} : { backup: true as const }),
           bindings,
           ...(agent.conventions === undefined ? {} : { conventions: agent.conventions }),
           validationTry: found === undefined ? 1 : 2,
@@ -557,6 +627,21 @@ export async function runAgentTries(
       ...(request.redact === undefined ? {} : { redact: request.redact }),
     });
     emit(site.end(tryNumber, result, runRelative(runDir, paths.result)));
+    // A try that hit the usage limit holds its key, and the call goes on at once on the next backup with no hold.
+    const hit =
+      targets.length > 0 && target !== undefined && result.outcome === 'error' && request.signal?.aborted !== true
+        ? (run.outcome === 'error' ? run.errors : []).find((error) => error.reason === 'usage_limit')
+        : undefined;
+    if (hit !== undefined && target !== undefined) {
+      limits?.limited(target.key, (hit as { resetsAt?: string }).resetsAt);
+      const next = nextFree();
+      if (next >= 0) {
+        current = next;
+        triedTargets.add(next);
+        tryNumber = nextOnDisk();
+        continue;
+      }
+    }
     // Checked again now that the try has ended: whoever heard its end may have aborted the call.
     if (!corrected || request.signal?.aborted === true) return { result, paths };
     found = ran.errors;

@@ -119,12 +119,21 @@ import type { StageDefinition } from '../sdk/steps';
 import type { Supplied } from './bindings';
 import { DEFAULT_BRANCH_PREFIX } from './branch';
 import { type BudgetTracker, recordIn, suspension, trackBudget } from './budget';
-import { type AgentExecution, asStep, callProblems, type Ran, runCall } from './call';
+import {
+  type AgentExecution,
+  type AgentTarget,
+  asStep,
+  callProblems,
+  type Ran,
+  runCall,
+  type UsageLimits,
+} from './call';
 import { type CallPaths, nextTry, runRelative } from './call-dir';
 import { type Clock, systemClock } from './clock';
 import type { ContractError } from './contract';
 import { releaseHold, stopNowRequested, suspendRequested, takeControl } from './control';
 import { bindingChanges } from './fingerprint';
+import { activeHolds, harnessKey, USAGE_LIMIT_BACKOFF_MS, writeHold } from './holds';
 import {
   INTAKE_INDEX,
   INTAKE_KEY,
@@ -145,6 +154,7 @@ import {
 } from './journal';
 import { type KeepAwake, type KeepAwakeHold, systemKeepAwake } from './keep-awake';
 import type { LoadedIntake } from './load-workflow';
+import { machineDir } from './machine-dir';
 import {
   type OpenedRun,
   type OpenRunOptions,
@@ -200,6 +210,10 @@ interface Signalled {
 interface Limited {
   key: string;
   resetsAt?: string;
+  /** The harness key the run waits on: the limited call's, or with backups the one whose hold ends first. */
+  harnessKey?: string;
+  /** With backups, the keys of the alias's first model and each backup: a release of any lets the run go on. */
+  harnessKeys?: string[];
 }
 
 export interface RunWorkflowOptions extends OpenRunOptions, EventOptions {
@@ -288,12 +302,17 @@ function entryFrom(
 /**
  * What an agent call runs on: the run's harness, or the named harness its roster entry names, the conventions `project.yaml` lists now, and the model the run's
  * roster froze at its start, which a resume keeps whatever the alias names by then.
+ *
+ * An entry or step with `backups` also gets them, each on its harness and with its harness key, and the run's view of
+ * the machine's usage-limit holds: a try that hits the limit holds its key, as a hold lasts until its reset, or 15
+ * minutes after `now` when the provider gave none.
  */
 function executionOf(
   opened: OpenedRun,
   stage: string,
   entry: RosterEntry | undefined,
   tracker: BudgetTracker | undefined,
+  clock: Clock,
 ): AgentExecution {
   const { conventions } = opened.config;
   // A multi-step stage's agent steps run on these harnesses too, so each of their requests is narrowed as a call's is.
@@ -304,6 +323,34 @@ function executionOf(
     return tracked(harness);
   };
   const on = { harness: tracked(opened.adapters.harness), ...(conventions === undefined ? {} : { conventions }) };
+  const keyOf = (harness: string | undefined, model: string) => harnessKey(opened.config.adapters, harness, model);
+  const backupsOf = (targets: RosterEntry['backups']): AgentTarget[] =>
+    (targets ?? []).map(({ model, harness }) => ({
+      harness: harness === undefined ? on.harness : named(harness),
+      model,
+      ...(harness === undefined ? {} : { harnessName: harness }),
+      key: keyOf(harness, model),
+    }));
+  const machine = machineDir(process.env);
+  const limits: UsageLimits = {
+    held: (key) => activeHolds(machine, [key], clock()).length > 0,
+    limited: (key, resetsAt) => {
+      const now = clock();
+      const reset = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt);
+      const until = reset > now.getTime() ? new Date(reset) : new Date(now.getTime() + USAGE_LIMIT_BACKOFF_MS);
+      writeHold(
+        machine,
+        key,
+        {
+          until: until.toISOString(),
+          reason: `${key} hit the usage limit`,
+          runId: opened.runId,
+          repository: opened.config.name,
+        },
+        now,
+      );
+    },
+  };
   if (entry?.steps !== undefined) {
     // A multi-step stage's roster holds each step's own model, and the named harness it runs on.
     const models = Object.fromEntries(
@@ -314,15 +361,31 @@ function executionOf(
         step.harness === undefined ? [] : [[step.step, { harness: named(step.harness), name: step.harness }] as const],
       ),
     );
+    const stepBackups = Object.fromEntries(
+      entry.steps.flatMap((step) =>
+        step.backups === undefined || step.model === undefined
+          ? []
+          : [[step.step, { key: keyOf(step.harness, step.model), backups: backupsOf(step.backups) }] as const],
+      ),
+    );
     const [first] = Object.values(models);
     if (first === undefined) throw new Error(`run.json's roster holds no model for an agent step of '${stage}'`);
-    return { ...on, model: first, models, ...(Object.keys(steps).length === 0 ? {} : { steps }) };
+    return {
+      ...on,
+      model: first,
+      models,
+      ...(Object.keys(steps).length === 0 ? {} : { steps }),
+      ...(Object.keys(stepBackups).length === 0 ? {} : { stepBackups, limits }),
+    };
   }
   const model = entry?.model;
   if (model === undefined) throw new Error(`run.json's roster holds no model for the agent stage '${stage}'`);
   return {
     ...(entry?.harness === undefined ? on : { ...on, harness: named(entry.harness), harnessName: entry.harness }),
     model,
+    ...(entry?.backups === undefined
+      ? {}
+      : { key: keyOf(entry.harness, model), backups: backupsOf(entry.backups), limits }),
   };
 }
 
@@ -627,16 +690,49 @@ async function drive(
       (error) => error.reason === 'usage_limit',
     );
     if (hit === undefined) return undefined;
-    return { key: callKeyOf(String(result.key)), ...(hit.resetsAt === undefined ? {} : { resetsAt: hit.resetsAt }) };
+    const call = callKeyOf(String(result.key));
+    const waits = earliestHold(result);
+    const resetsAt = waits?.until ?? hit.resetsAt;
+    return {
+      key: call,
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(waits === undefined ? {} : { harnessKey: waits.key }),
+      ...(waits?.keys === undefined ? {} : { harnessKeys: waits.keys }),
+    };
+  };
+  /**
+   * The hold that ends first among the keys of a limited step's alias, when the alias has backups: the run waits for
+   * it. Without backups the provider's own reset time stands, and the run waits on its first model's key, which the
+   * engine names since the run header records no adapter's options, such as a fake harness's `account`.
+   */
+  const earliestHold = (
+    result: Record<string, unknown>,
+  ): { key: string; until?: string; keys?: string[] } | undefined => {
+    const entry = result.stage === INTAKE_STAGE ? header.intake : header.stages[String(result.stage)];
+    const own = typeof result.step === 'string' ? entry?.steps?.find((each) => each.step === result.step) : entry;
+    if (own?.model === undefined) return undefined;
+    if (own.backups === undefined) return { key: harnessKey(opened.config.adapters, own.harness, own.model) };
+    const keys = [
+      harnessKey(opened.config.adapters, own.harness, own.model),
+      ...own.backups.map((backup) => harnessKey(opened.config.adapters, backup.harness, backup.model)),
+    ];
+    const distinct = [...new Set(keys)];
+    const holds = activeHolds(machineDir(process.env), distinct, clock());
+    const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
+    return first === undefined
+      ? { key: keys[0] as string, keys: distinct }
+      : { key: first.key, until: first.hold.until, keys: distinct };
   };
   /** Suspends the run on the usage limit `limit`: the limited call is left unjournaled, and the workspace kept. */
   const limitReached = (limit: Limited): Promise<RunEnd> => {
-    const { key, resetsAt } = limit;
+    const { key, resetsAt, harnessKey: waitsOn, harnessKeys } = limit;
     bus.emit({
       type: 'run:suspended',
       stopReason: 'usage_limit',
       key,
       ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(waitsOn === undefined ? {} : { harnessKey: waitsOn }),
+      ...(harnessKeys === undefined ? {} : { harnessKeys }),
     });
     return finish({
       runId,
@@ -731,7 +827,7 @@ async function drive(
   /** The call's agent execution, its gitDiff patches and its contract's check, or why it can't run. */
   const prepare = async (call: PendingCall, finished: JournalEntry[]): Promise<Ready | { failed: string }> => {
     const agent = runsAgent(call.definition)
-      ? executionOf(opened, call.stage, header.stages[call.stage], tracker)
+      ? executionOf(opened, call.stage, header.stages[call.stage], tracker, clock)
       : undefined;
     const diffs = await gitDiffs(opened, call);
     if ('failed' in diffs) return diffs;
@@ -818,7 +914,7 @@ async function drive(
   const runOwnIntake = async (own: LoadedIntake): Promise<Ran | { failed: string }> => {
     const { definition, path } = own;
     const stage = ownIntakeStage(definition);
-    const agent = runsAgent(stage) ? executionOf(opened, INTAKE_STAGE, header.intake, tracker) : undefined;
+    const agent = runsAgent(stage) ? executionOf(opened, INTAKE_STAGE, header.intake, tracker, clock) : undefined;
     const supplied: Record<string, Supplied> = Object.hasOwn(stage.consumes, 'source')
       ? { source: { kind: 'value', value: header.source, from: 'run.json#/source' } }
       : {};

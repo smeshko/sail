@@ -75,7 +75,7 @@ test('a run whose spec#1 hits the usage limit ends suspended usage_limit: run:su
       },
       status: 'suspended usage_limit\n',
       trail: [
-        { type: 'run:suspended', stopReason: 'usage_limit', key: 'spec#1', resetsAt: RESETS_AT },
+        { type: 'run:suspended', stopReason: 'usage_limit', key: 'spec#1', resetsAt: RESETS_AT, harnessKey: 'fake' },
         {
           type: 'run:end',
           status: 'suspended',
@@ -155,7 +155,7 @@ test('a limit without a reset time suspends the run with no resetsAt on run:susp
         .map(bare),
     }).toEqual({
       message: 'spec#1 hit the usage limit',
-      suspended: [{ type: 'run:suspended', stopReason: 'usage_limit', key: 'spec#1' }],
+      suspended: [{ type: 'run:suspended', stopReason: 'usage_limit', key: 'spec#1', harnessKey: 'fake' }],
     });
   });
 });
@@ -171,7 +171,9 @@ test("a multi-step stage's step that hits the usage limit stops the call unjourn
       journal: keys(suspended.dir).filter((key) => key.startsWith('publish')),
     }).toEqual({
       stopReason: 'usage_limit',
-      suspended: [{ type: 'run:suspended', stopReason: 'usage_limit', key: 'publish#1', resetsAt: RESETS_AT }],
+      suspended: [
+        { type: 'run:suspended', stopReason: 'usage_limit', key: 'publish#1', resetsAt: RESETS_AT, harnessKey: 'fake' },
+      ],
       journal: [],
     });
     await withTempRepo(async (repo) => {
@@ -204,7 +206,9 @@ test('in a group, a member that hits the usage limit is left unjournaled while t
       status: 'suspended',
       stopReason: 'usage_limit',
       journal: ['a#1', 'c#1', 'intake#1'],
-      suspended: [{ type: 'run:suspended', stopReason: 'usage_limit', key: 'b#1', resetsAt: RESETS_AT }],
+      suspended: [
+        { type: 'run:suspended', stopReason: 'usage_limit', key: 'b#1', resetsAt: RESETS_AT, harnessKey: 'fake' },
+      ],
       groupEnded: false,
     });
     await withTempRepo(async (repo) => {

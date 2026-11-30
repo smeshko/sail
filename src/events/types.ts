@@ -128,7 +128,7 @@ interface Payloads {
    */
   'run:suspended':
     | { stopReason: 'budget_exceeded'; budget: 'usd' | 'minutes'; limit: number; used: number }
-    | { stopReason: 'usage_limit'; key: string; resetsAt?: string }
+    | { stopReason: 'usage_limit'; key: string; resetsAt?: string; harnessKey?: string; harnessKeys?: string[] }
     | { stopReason: 'port_unavailable'; key: string };
   /** Whether the process driving the run holds a keep-awake: once per process, with no key. */
   'run:keep_awake': { held: true; by: string } | { held: false; reason: string };
@@ -142,6 +142,8 @@ interface Payloads {
     model?: string;
     /** The named harness the call ran on. Left out for the default harness. */
     harness?: string;
+    /** The try runs on a backup of the step's model alias, after a try on an earlier target hit the usage limit. */
+    backup?: true;
     /** The reasoning effort the call's agent step runs at. Left out when it sets none. */
     effort?: Effort;
     permissions?: Permissions;
@@ -183,6 +185,8 @@ interface Payloads {
     model?: string;
     /** The named harness the step ran on. Left out for the default harness. */
     harness?: string;
+    /** The try runs on a backup of the step's model alias, after a try on an earlier target hit the usage limit. */
+    backup?: true;
     /** The reasoning effort the step runs at. Left out when it sets none. */
     effort?: Effort;
     command?: string;

@@ -44,7 +44,7 @@ function overview(card: StageCard, result: Fields | undefined): SafeHtml {
 <div class="grp"><div class="grp-t">call</div>${kv([
     ['stage', card.stage],
     ['kind', card.kind],
-    ['model', card.model ?? '—'],
+    ['model', card.backup === true ? `${card.model ?? '—'} · backup` : (card.model ?? '—')],
     ...(card.harness === undefined ? [] : [['harness', card.harness] as [string, unknown]]),
     // A multi-step call's steps each name the harness they ran on.
     ...card.steps.flatMap((entry) =>

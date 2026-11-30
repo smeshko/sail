@@ -990,6 +990,27 @@ test('a model alias whose harness cannot run its model is an issue at /models/<a
   });
 });
 
+test('a backup whose harness cannot run its model is an issue at /models/<alias>/backups/<i>, and its model reaches checkModels()', async () => {
+  const { sailDir } = repo();
+  const asked: string[][] = [];
+  const builtins = {
+    ...builtin('checked', 'harness', checking(['typo-1'], asked)),
+    ...builtin('second', 'harness', checking(['typo-2'], asked)),
+  } as Builtins;
+  const config = aliased(
+    { default: { model: 'good-1', backups: ['typo-1', { harness: 'codex', model: 'typo-2' }] } },
+    { codex: { use: 'second' } },
+  );
+  const issues = await checkModelAliases({ sailDir, config, builtins: { ...BUILTINS, ...builtins }, env: {} });
+  expect({ issues, asked }).toEqual({
+    issues: [
+      { path: '/models/default/backups/0', message: 'typo-1 on checked: no model typo-1' },
+      { path: '/models/default/backups/1', message: 'typo-2 on codex (second): no model typo-2' },
+    ],
+    asked: [['good-1', 'typo-1'], ['typo-2']],
+  });
+});
+
 test('a harness with no checkModels(), or one the config does not name, is left to the run, and one that throws refuses its models', async () => {
   const { sailDir } = repo();
   const builtins = {

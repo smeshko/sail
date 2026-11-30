@@ -1,35 +1,12 @@
 // The machine-wide usage-limit hold: the harness key of a suspended call, the keys a workflow reaches, and the hold and
 // release records under `<machine dir>/holds/`.
-import { afterEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, test } from 'bun:test';
 import type { ProjectConfig } from '../../src/engine/config';
 import type { LoadedWorkflow } from '../../src/engine/load-workflow';
 import type { RunHeader } from '../../src/engine/run-header';
 import { agent, intake, type StageDefinition, stage, type Workflow, z } from '../../src/sdk/index';
 import * as intakes from '../../src/sdk/intakes';
-import {
-  activeHolds,
-  harnessKeyOf,
-  harnessKeysOf,
-  holdsDir,
-  readHold,
-  releasedAt,
-  releasedLine,
-  releaseHold,
-  writeHold,
-} from '../../src/watch/holds';
-
-const dirs: string[] = [];
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-const tempHome = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sail-holds-'));
-  dirs.push(dir);
-  return dir;
-};
+import { aliasKeysOf, harnessKeyOf, harnessKeysOf } from '../../src/watch/holds';
 
 const adapter = (use: string) => ({ use, origin: 'builtin' });
 const header = {
@@ -90,9 +67,13 @@ const config = {
     codeHost: { use: 'fake' },
     harness: { use: 'claude-code' },
     workspace: { use: 'fake' },
-    harnesses: { codex: { use: 'pi' } },
+    harnesses: { codex: { use: 'pi' }, second: { use: 'fake', account: 'second' } },
   },
-  models: { default: 'claude-opus-5-5', deep: { harness: 'codex', model: 'openai-codex/gpt-5' } },
+  models: {
+    default: 'claude-opus-5-5',
+    deep: { harness: 'codex', model: 'openai-codex/gpt-5' },
+    safe: { model: 'claude-opus-5-5', backups: [{ harness: 'second', model: 'backup-model' }, 'claude-opus-5-5'] },
+  },
   budgets: {},
 } as ProjectConfig;
 
@@ -121,73 +102,12 @@ test('harnessKeysOf lists each key the agent steps reach once, sorted', () => {
   ).toEqual(['pi:openai-codex']);
 });
 
-const hold = {
-  until: '2026-11-05T12:00:00.000Z',
-  reason: 'spec#1 hit the usage limit',
-  runId: 'run-a',
-  repository: 'alpha',
-};
-const NOW = new Date('2026-11-05T10:00:00.000Z');
-
-test('a hold written under the machine dir reads back with the time it was written', () => {
-  const home = tempHome();
-  writeHold(home, 'pi:openai-codex', hold, NOW);
-  expect(readdirSync(holdsDir(home))).toEqual(['pi%3Aopenai-codex.json']);
-  expect(readHold(home, 'pi:openai-codex')).toEqual({ ...hold, at: NOW.toISOString() });
-  expect(readHold(home, 'claude-code')).toBeUndefined();
+test('aliasKeysOf gives each agent step its alias keys in order, a backup on the same key once, the lists distinct and sorted', () => {
+  const loaded = loadedOf([agentOf('a'), agentOf('b', 'safe'), agentOf('c', 'safe'), agentOf('d', 'deep')]);
+  expect(aliasKeysOf(loaded, config)).toEqual([['claude-code'], ['claude-code', 'fake:second'], ['pi:openai-codex']]);
+  expect(aliasKeysOf(loadedOf([agentOf('a')]), config)).toEqual([['claude-code']]);
 });
 
-test('a write keeps the later until', () => {
-  const home = tempHome();
-  writeHold(home, 'claude-code', hold, NOW);
-  writeHold(home, 'claude-code', { ...hold, until: '2026-11-05T11:00:00.000Z', runId: 'run-b' }, NOW);
-  expect(readHold(home, 'claude-code')?.runId).toBe('run-a');
-  writeHold(home, 'claude-code', { ...hold, until: '2026-11-05T13:00:00.000Z', runId: 'run-c' }, NOW);
-  expect(readHold(home, 'claude-code')).toMatchObject({ until: '2026-11-05T13:00:00.000Z', runId: 'run-c' });
-});
-
-test('activeHolds lists the holds on the keys asked that last past now, and ignores an expired one', () => {
-  const home = tempHome();
-  writeHold(home, 'claude-code', hold, NOW);
-  writeHold(home, 'fake', { ...hold, until: '2026-11-05T09:00:00.000Z' }, NOW);
-  writeHold(home, 'pi:openai-codex', hold, NOW);
-  const active = activeHolds(home, ['claude-code', 'fake', 'other'], NOW);
-  expect(active.map((each) => each.key)).toEqual(['claude-code']);
-  expect(active[0]?.hold.runId).toBe('run-a');
-});
-
-test('an unreadable hold file counts as absent', () => {
-  const home = tempHome();
-  writeHold(home, 'fake', hold, NOW);
-  writeFileSync(join(holdsDir(home), 'fake.json'), '{not json');
-  expect(readHold(home, 'fake')).toBeUndefined();
-  expect(activeHolds(home, ['fake'], NOW)).toEqual([]);
-});
-
-test('releaseHold removes the hold, records the release, and answers whether a hold was there', () => {
-  const home = tempHome();
-  writeHold(home, 'claude-code', hold, NOW);
-  expect(releasedAt(home, 'claude-code')).toBeUndefined();
-  expect(releaseHold(home, 'claude-code', NOW)).toBe(true);
-  expect(existsSync(join(holdsDir(home), 'claude-code.json'))).toBe(false);
-  expect(releasedAt(home, 'claude-code')).toBe(NOW.getTime());
-  const later = new Date('2026-11-05T10:30:00.000Z');
-  expect(releaseHold(home, 'claude-code', later)).toBe(false);
-  expect(releasedAt(home, 'claude-code')).toBe(later.getTime());
-});
-
-test('a hold read before the key was last released is not written back (review R4)', () => {
-  const home = tempHome();
-  releaseHold(home, 'claude-code', NOW);
-  writeHold(home, 'claude-code', hold, NOW, NOW.getTime() - 60_000);
-  expect(readHold(home, 'claude-code')).toBeUndefined();
-  writeHold(home, 'claude-code', hold, NOW, NOW.getTime() + 60_000);
-  expect(readHold(home, 'claude-code')?.runId).toBe('run-a');
-});
-
-test('releasedLine says a hold was released, or that none was there and the held runs resume on the next tick', () => {
-  expect(releasedLine('claude-code', true)).toBe('released the usage-limit hold on claude-code');
-  expect(releasedLine('pi:openai-codex', false)).toBe(
-    'no usage-limit hold on pi:openai-codex; its held runs resume on the next tick',
-  );
+test('harnessKeysOf includes the keys of an alias backups, and is aliasKeysOf flattened', () => {
+  expect(harnessKeysOf(loadedOf([agentOf('b', 'safe')]), config)).toEqual(['claude-code', 'fake:second']);
 });

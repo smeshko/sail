@@ -17,7 +17,7 @@ import type { TicketSource } from '../../src/ports/ticket-source';
 import type { PullRequestDetails } from '../../src/ports/types';
 import type { WorkspacePort } from '../../src/ports/workspace';
 import { createDispatcher, type Settled } from '../../src/watch/dispatch';
-import { readHold, releaseHold } from '../../src/watch/holds';
+import { readHold, releaseHold, writeHold } from '../../src/watch/holds';
 import { itemLine } from '../../src/watch/queue-commands';
 import { openQueue, type QueueStore, queueDir } from '../../src/watch/queue-store';
 import { dispatchLog, spawnResume, spawnRun } from '../../src/watch/spawn';
@@ -69,7 +69,7 @@ async function world(
     pullBlocked?: () => string | undefined;
     onHeld?: () => void;
     ignorePrerequisites?: boolean;
-    machine?: { dir: string; keys: string[]; repository: string };
+    machine?: { dir: string; keys: string[]; repository: string; aliasKeys?: string[][] };
   } = {},
 ): Promise<World> {
   writeTickets(writeStub(repo.dir), designated(count));
@@ -120,6 +120,7 @@ async function world(
         : {
             machineDir: options.machine.dir,
             harnessKeys: () => options.machine?.keys ?? [],
+            ...(options.machine.aliasKeys === undefined ? {} : { aliasKeys: () => options.machine?.aliasKeys ?? [] }),
             repository: options.machine.repository,
           }),
     });
@@ -2275,7 +2276,7 @@ test('a start refused as waiting after its workflow stopped ignoring prerequisit
  * Two registry entries on one machine: `a`'s dispatcher (entry `alpha`) has run FAKE-1 suspended on the usage limit of
  * `claude-code` until two hours on, and `b`'s (entry `beta`, reaching `keys`) has FAKE-3 queued. Neither has ticked since.
  */
-async function twoEntries(repo: TempRepo, keys: string[]) {
+async function twoEntries(repo: TempRepo, keys: string[], aliasKeys?: string[][]) {
   const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
   const w = await world(repo, 3, 2, { machine: { dir: machine, keys: ['claude-code'], repository: 'alpha' } });
   const a = w.dispatcher();
@@ -2319,6 +2320,7 @@ async function twoEntries(repo: TempRepo, keys: string[]) {
     isAlive: w.spawner.isAlive,
     machineDir: machine,
     harnessKeys: () => keys,
+    ...(aliasKeys === undefined ? {} : { aliasKeys: () => aliasKeys }),
     repository: 'beta',
   });
   const bEvents = (type: string) => queueEvents(queueDir(w.runs, 'b')).filter((event) => event.type === type);
@@ -2337,6 +2339,101 @@ test("a usage limit in one registry entry holds another's dispatch on the same h
       'claude-code hit the usage limit in alpha: spec#1 hit the usage limit',
     );
     t.cleanup();
+  });
+});
+
+test('a hold on the first key of an alias whose backup key is free holds nothing, and holds on both keys hold until the earlier one ends', async () => {
+  await withTempRepo(async (repo) => {
+    const free = await twoEntries(repo, ['claude-code', 'fake:second'], [['claude-code', 'fake:second']]);
+    await free.a.tick();
+    await free.b.tick();
+    expect(spawnedKeys(free.w.spawner)).toEqual(['FAKE-1', 'FAKE-2', 'FAKE-3']);
+    expect(free.bEvents('queue:held')).toEqual([]);
+    free.cleanup();
+  });
+  await withTempRepo(async (repo) => {
+    const t = await twoEntries(repo, ['claude-code', 'fake:second'], [['claude-code', 'fake:second']]);
+    const soon = new Date(Date.parse(START) + 30 * 60_000).toISOString();
+    writeHold(t.machine, 'fake:second', { until: soon, reason: 'x', runId: 'run-x', repository: 'gamma' }, t.w.clock());
+    await t.a.tick();
+    await t.b.tick();
+    expect(spawnedKeys(t.w.spawner)).toEqual(['FAKE-1', 'FAKE-2']);
+    expect(t.bEvents('queue:held').map((event) => event.until)).toEqual([soon]);
+    t.w.clock.advance(31 * 60_000);
+    await t.b.tick();
+    expect(spawnedKeys(t.w.spawner)).toEqual(['FAKE-1', 'FAKE-2', 'FAKE-3']);
+    t.cleanup();
+  });
+});
+
+test('a hold its own still-running run wrote holds the dispatch when one of its aliases has no free key (review R3)', async () => {
+  await withTempRepo(async (repo) => {
+    const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
+    const w = await world(repo, 3, 2, {
+      machine: {
+        dir: machine,
+        keys: ['fake', 'fake:second'],
+        repository: 'alpha',
+        aliasKeys: [['fake'], ['fake', 'fake:second']],
+      },
+    });
+    const dispatcher = w.dispatcher();
+    await dispatcher.tick();
+    expect(spawnedKeys(w.spawner)).toEqual(['FAKE-1', 'FAKE-2']);
+    // FAKE-1's run hit the limit on its first model, held the key, and goes on running on its backup.
+    const run1 = w.spawner.run('FAKE-1').runId;
+    mkdirSync(join(w.runs, run1), { recursive: true });
+    writeStatus(join(w.runs, run1), 'running');
+    const until = new Date(Date.parse(START) + 3_600_000).toISOString();
+    writeHold(
+      machine,
+      'fake',
+      { until, reason: 'fake hit the usage limit', runId: run1, repository: 'alpha' },
+      w.clock(),
+    );
+    await w.spawner.end('FAKE-2');
+    await dispatcher.tick();
+    expect(spawnedKeys(w.spawner)).toEqual(['FAKE-1', 'FAKE-2']);
+    expect(eventsOf(w.runs, 'queue:held').map((event) => event.until)).toEqual([until]);
+    rmSync(machine, { recursive: true, force: true });
+  });
+});
+
+test('a release of another key of the limited alias ends the hold and resumes its run (review R4)', async () => {
+  await withTempRepo(async (repo) => {
+    const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
+    const aliasKeys = [['fake', 'fake:second']];
+    const w = await world(repo, 3, 2, {
+      machine: { dir: machine, keys: ['fake', 'fake:second'], repository: 'alpha', aliasKeys },
+    });
+    const dispatcher = w.dispatcher();
+    await dispatcher.tick();
+    await w.spawner.end('FAKE-1', { status: 'suspended', stopReason: 'usage_limit' });
+    const run1 = w.spawner.run('FAKE-1').runId;
+    const later = new Date(Date.parse(START) + 2 * 3_600_000).toISOString();
+    const sooner = new Date(Date.parse(START) + 3_600_000).toISOString();
+    const hold = { reason: 'x', runId: run1, repository: 'alpha' };
+    writeHold(machine, 'fake', { ...hold, until: later }, w.clock());
+    writeHold(machine, 'fake:second', { ...hold, until: sooner }, w.clock());
+    const event = {
+      seq: 1,
+      ts: START,
+      runId: run1,
+      type: 'run:suspended',
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: sooner,
+      harnessKey: 'fake:second',
+      harnessKeys: ['fake', 'fake:second'],
+    };
+    writeFileSync(join(w.runs, run1, 'events.ndjson'), `${JSON.stringify(event)}\n`);
+    await dispatcher.tick();
+    expect(w.store.snapshot().held?.harnessKey).toBe('fake:second');
+    w.clock.advance(60_000);
+    releaseHold(machine, 'fake', w.clock());
+    await dispatcher.tick();
+    expect(w.spawner.resumes.map((each) => each.runId)).toEqual([run1]);
+    rmSync(machine, { recursive: true, force: true });
   });
 });
 

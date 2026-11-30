@@ -253,7 +253,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     if ('problem' in submission) throw new Error(`${key}: ${submission.problem}`);
 
     const place = { try: context.try, validationTry: agent.validationTry };
-    const on = { adapter: agent.harness.name, model: agent.model };
+    const on = { adapter: agent.harness.name, model: agent.model, ...(agent.backup === true ? { backup: true } : {}) };
     const sessionLog = join(context.paths.dir, 'session.log');
     const ended = (
       errors: ContractError[],

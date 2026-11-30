@@ -162,6 +162,7 @@ _Avoid_: batch, fan-out, parallel block
 One execution of a call's body, in a directory of its own, whose `out/` is its `$STAGE_OUT` and holds only what the body produced, beside a scratch folder that is there for as long as the step runs: the engine's records of the try (its `result.json`, logs, prompt and session transcript) and a later try's `try-M/` sit beside `out/`, out of a session's reach.
 A call has a later try when a resume runs it again after an interruption, and one corrective try when the engine rejects what an agent step handed in: invalid output, a missing declared file or a failed validator.
 A corrective try's prompt ends with the problems of the try it corrects.
+A call also has a later try on each backup of its model alias after a try ends in the usage limit, a new session from the step's start, which its start event, result and summary mark as a backup.
 A try belongs to a call's body, or to one step of a multi-step call: a step's later try sits in that step's own directory, and the call keeps one `out/`.
 _Avoid_: attempt, retry (as a noun)
 
@@ -318,12 +319,16 @@ _Avoid_: settings, project file, manifest, config.ts
 A name in the config's `models` that an agent step picks with its `model` (`default` when it names none).
 It is a model id on the default harness, or `{ harness, model }`: a model id on the named harness it names.
 A `models` entry that names a harness `adapters.harnesses` doesn't define is refused wherever the config is read.
+An alias may also be `{ model, harness?, backups }`, listing backups in order, each a model id on the default harness or `{ harness, model }`.
+A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
+While a key is held, every call whose alias reaches it starts on its backup.
+A backup names no backups of its own, and `sail check` and `sail watch` check it as they check an alias.
 `sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on one it can't.
 _Avoid_: model name, model preset, model profile
 
 **Named harness**:
 A harness the config declares under `adapters.harnesses`, beside the default `adapters.harness`, for a model alias to name.
-A run resolves and preflights it only when it reaches an alias that names it, and the run header records the ones it reached; its models are checked before any run, as the model alias says.
+A run resolves and preflights it only when it reaches an alias that names it, as a model or as a backup, and the run header records the ones it reached; its models are checked before any run, as the model alias says.
 A call on one records its name; a call on the default harness records none.
 _Avoid_: extra harness, secondary harness, provider (the external system behind an adapter)
 
@@ -621,13 +626,16 @@ _Avoid_: limit, quota, cap, allowance
 The provider refusing more sessions until a reset time.
 A harness reports it as the error reason `usage_limit`, with `resetsAt` when the provider says when.
 It is a limit on the account, not a budget of the run.
-A watcher that finds one holds every watched workflow on the machine that reaches the same harness key, in `holds/` in the machine directory, not only the workflow whose run hit it.
+A try that hits it on an alias with backups holds its key machine-wide in `holds/`, as the watcher does, and the call goes on at once on the next backup with no hold.
+With no backup left the run suspends and waits for the earliest reset among its alias's keys, which `run:suspended` names with that key.
+A watcher that finds one holds every watched workflow on the machine that reaches the same harness key, in `holds/` in the machine directory, not only the workflow whose run hit it, unless each alias that reaches the key has a backup on a key with no hold.
 _Avoid_: rate limit, quota, session limit
 
 **Harness key**:
 The account a usage limit counts against, named by the adapter a call's harness ran on, and for pi by its provider too: `claude-code`, `pi:openai-codex`.
 A suspended call's key comes from its run header and roster, and a workflow reaches the keys of its agent steps' model aliases.
 A call the roster can't place has the default harness's key.
+The fake harness's key is `fake`, or `fake:<account>` when its `account` option is set, so two fake harnesses can stand for two accounts.
 _Avoid_: harness name, account id
 
 ### Ports
@@ -799,7 +807,7 @@ _Avoid_: lock, branch lock, reservation
 **Adoption**:
 A restarted watcher taking charge again of a run that is still alive, counting it against its cap.
 A run whose process died is resumed from its journal instead, once, as a detached `sail resume` of its own; a resume that leaves the run unended parks its item with the reason.
-A run suspended on the usage limit is the exception: it is held until the limit resets, which holds the dispatch of every watched workflow on the machine that reaches its harness key, then resumed, and again each time a resume hits the limit anew; only a resume that leaves it on the same limit parks its item.
+A run suspended on the usage limit is the exception: it is held until the limit resets, or a key of its limited call's model alias is released, which holds the dispatch of every watched workflow on the machine with a model alias whose every key, its first model's and its backups', is held, then resumed, and again each time a resume hits the limit anew; only a resume that leaves it on the same limit parks its item.
 So is a run suspended on an unavailable port: its item is held for a growing back-off, then resumed, and parked only after a bounded run of resumes that all hit an unavailable port again.
 A stopped run's item is parked too.
 A held run is neither adopted past a live holder nor resumed: the watcher leaves it to a person.
@@ -832,6 +840,7 @@ _Avoid_: item id, queue key
 A watched workflow's dispatch stopped until a time, because one of its runs, or a run of any watched workflow on the machine that reaches the same harness key, hit the usage limit, or because two or more of its items are held on an unavailable port at the same time, which is an outage of the provider.
 It is kept in `queue.json`, and the queue is not changed: nothing starts or resumes until the reset, or a back-off when the provider gave none, or, for an outage, the later of the items' holds, and no item's attempt is counted.
 A start refused because the `.sail/` committed at the default branch needs a newer sail holds it too, with no time: until the running sail's SDK changes, which the watcher's next tick finds.
+A hold holds the dispatch only while every key of one of the workflow's model aliases is held, each alias's first model and its backups counted, until the first of those holds ends.
 A usage-limit hold ends at its reset, at `sail watch --release-hold <harness key>` or at the dashboard's Release on the queue's banner; after a release every watcher resumes its held runs on its next tick, and the hold is not put back unless the limit is hit again.
 _Avoid_: paused (the poll's word), throttled, frozen
 

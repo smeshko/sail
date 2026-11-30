@@ -565,3 +565,14 @@ test('a later try is a timeline entry, and a script exit ends the open script wi
   ]);
   expect(model.unreadable).toBe(2);
 });
+
+test('a card carries backup from its latest stage:start, drops the roster harness on one, and clears both on a later try on none', () => {
+  const events = golden();
+  const start = events.find((event) => event.type === 'stage:start' && event.key === 'spec#1');
+  const backup = { ...start, try: 2, model: 'backup-model', backup: true };
+  const plain = { ...start, try: 3 };
+  expect(foldRun([events[0], start]).cards[0]?.backup).toBeUndefined();
+  const second = foldRun([events[0], start, backup]).cards[0];
+  expect([second?.backup, second?.model]).toEqual([true, 'backup-model']);
+  expect(foldRun([events[0], start, backup, plain]).cards[0]?.backup).toBeUndefined();
+});

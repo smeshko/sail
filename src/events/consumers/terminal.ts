@@ -108,11 +108,15 @@ export function formatSize(bytes: number): string {
   return `${(Math.round((bytes / 1048576) * 10) / 10).toFixed(1)} MB`;
 }
 
-/** A start line's model, its effort, then the named harness it ran on: ` · <model> at <effort> effort on <harness>`. */
-function modelOn(event: { model?: string; effort?: string; harness?: string }): string {
+/**
+ * A start line's model, its effort, then the named harness it ran on, and ` · backup` for a try on a backup:
+ * ` · <model> at <effort> effort on <harness> · backup`.
+ */
+function modelOn(event: { model?: string; effort?: string; harness?: string; backup?: true }): string {
   if (event.model === undefined) return '';
   const effort = event.effort === undefined ? '' : ` at ${event.effort} effort`;
-  return ` · ${event.model}${effort}${event.harness === undefined ? '' : ` on ${event.harness}`}`;
+  const backup = event.backup === true ? ' · backup' : '';
+  return ` · ${event.model}${effort}${event.harness === undefined ? '' : ` on ${event.harness}`}${backup}`;
 }
 
 /** `text`'s lines, cleaned and without trailing whitespace, the blank ones after the first left out. */
