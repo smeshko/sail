@@ -19,8 +19,9 @@
 //   A failure with a `stopped` hand-off, a start refused after `sail stop` reached it, parks the item instead.
 // - **A held dispatch**: a run `suspended usage_limit` holds the workflow's dispatch (`queue:held`) until its reset time,
 //   or the back-off after it hit the limit, and the limit is machine-wide per harness key (`holds.ts`): the dispatch
-//   writes the hold of the run's key, and each tick holds the workflow too while a hold on a key it reaches, written by
-//   any watcher on the machine, is active. While held, nothing starts and no run is resumed, and no item's attempt is
+//   writes the hold of the run's key, and each tick holds the workflow too while a hold, written by any watcher or run
+//   on the machine, is active on every key of one of its routes (a model alias's first model and its backups): a route
+//   with a free key has a backup to run on, and holds nothing. While held, nothing starts and no run is resumed, and no item's attempt is
 //   counted, failed or parked. A tick past the hold releases it (`queue:released`), and the run is resumed with the
 //   rest of the dispatch; a run that hits the limit again is held again.
 // - **A held item**: a run `suspended port_unavailable` holds only its own item (`queue:held` with the item's
@@ -148,6 +149,12 @@ export interface DispatcherOptions {
   machineDir?: string;
   /** The harness keys the workflow reaches now: a usage-limit hold on one holds its dispatch. */
   harnessKeys?: () => readonly string[];
+  /**
+   * The workflow's routes now: the ordered harness keys of each agent step's model alias, its first model's then each
+   * backup's. A usage-limit hold holds the dispatch only while every key of some route is held. Left out, each of
+   * `harnessKeys` is a route of one.
+   */
+  harnessRoutes?: () => readonly (readonly string[])[];
   /** The registry entry this dispatcher's repository is recorded under, named in the holds it writes. */
   repository?: string;
 }
@@ -598,12 +605,21 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     }
   };
 
-  /** Holds the workflow on each active machine hold on a harness key it reaches that its own runs did not make. */
+  /**
+   * Holds the workflow on each route whose every key has an active machine hold that its own runs did not make, until
+   * the first of that route's holds ends: a route with a free key has a backup to run on.
+   */
   const mirrorHolds = () => {
     if (options.machineDir === undefined) return;
     const own = new Set(dispatchedItems().map((item) => item.runId));
-    for (const { key, hold } of activeHolds(options.machineDir, options.harnessKeys?.() ?? [], now())) {
-      if (own.has(hold.runId)) continue;
+    const routes = options.harnessRoutes?.() ?? (options.harnessKeys?.() ?? []).map((key) => [key]);
+    for (const route of routes) {
+      if (route.length === 0) continue;
+      const holds = activeHolds(options.machineDir, route, now());
+      if (holds.length < new Set(route).size) continue;
+      const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
+      if (first === undefined || own.has(first.hold.runId)) continue;
+      const { key, hold } = first;
       store.hold(hold.until, hold.runId, `${key} hit the usage limit in ${hold.repository}: ${hold.reason}`, key);
     }
   };

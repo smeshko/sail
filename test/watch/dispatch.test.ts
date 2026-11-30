@@ -17,7 +17,7 @@ import type { TicketSource } from '../../src/ports/ticket-source';
 import type { PullRequestDetails } from '../../src/ports/types';
 import type { WorkspacePort } from '../../src/ports/workspace';
 import { createDispatcher, type Settled } from '../../src/watch/dispatch';
-import { readHold, releaseHold } from '../../src/watch/holds';
+import { readHold, releaseHold, writeHold } from '../../src/watch/holds';
 import { itemLine } from '../../src/watch/queue-commands';
 import { openQueue, type QueueStore, queueDir } from '../../src/watch/queue-store';
 import { dispatchLog, spawnResume, spawnRun } from '../../src/watch/spawn';
@@ -2275,7 +2275,7 @@ test('a start refused as waiting after its workflow stopped ignoring prerequisit
  * Two registry entries on one machine: `a`'s dispatcher (entry `alpha`) has run FAKE-1 suspended on the usage limit of
  * `claude-code` until two hours on, and `b`'s (entry `beta`, reaching `keys`) has FAKE-3 queued. Neither has ticked since.
  */
-async function twoEntries(repo: TempRepo, keys: string[]) {
+async function twoEntries(repo: TempRepo, keys: string[], routes?: string[][]) {
   const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
   const w = await world(repo, 3, 2, { machine: { dir: machine, keys: ['claude-code'], repository: 'alpha' } });
   const a = w.dispatcher();
@@ -2319,6 +2319,7 @@ async function twoEntries(repo: TempRepo, keys: string[]) {
     isAlive: w.spawner.isAlive,
     machineDir: machine,
     harnessKeys: () => keys,
+    ...(routes === undefined ? {} : { harnessRoutes: () => routes }),
     repository: 'beta',
   });
   const bEvents = (type: string) => queueEvents(queueDir(w.runs, 'b')).filter((event) => event.type === type);
@@ -2336,6 +2337,30 @@ test("a usage limit in one registry entry holds another's dispatch on the same h
     expect(t.bEvents('queue:held')[0]?.reason).toBe(
       'claude-code hit the usage limit in alpha: spec#1 hit the usage limit',
     );
+    t.cleanup();
+  });
+});
+
+test('a hold on the first key of a route whose backup key is free holds nothing, and holds on both keys hold until the earlier one ends', async () => {
+  await withTempRepo(async (repo) => {
+    const free = await twoEntries(repo, ['claude-code', 'fake:second'], [['claude-code', 'fake:second']]);
+    await free.a.tick();
+    await free.b.tick();
+    expect(spawnedKeys(free.w.spawner)).toEqual(['FAKE-1', 'FAKE-2', 'FAKE-3']);
+    expect(free.bEvents('queue:held')).toEqual([]);
+    free.cleanup();
+  });
+  await withTempRepo(async (repo) => {
+    const t = await twoEntries(repo, ['claude-code', 'fake:second'], [['claude-code', 'fake:second']]);
+    const soon = new Date(Date.parse(START) + 30 * 60_000).toISOString();
+    writeHold(t.machine, 'fake:second', { until: soon, reason: 'x', runId: 'run-x', repository: 'gamma' }, t.w.clock());
+    await t.a.tick();
+    await t.b.tick();
+    expect(spawnedKeys(t.w.spawner)).toEqual(['FAKE-1', 'FAKE-2']);
+    expect(t.bEvents('queue:held').map((event) => event.until)).toEqual([soon]);
+    t.w.clock.advance(31 * 60_000);
+    await t.b.tick();
+    expect(spawnedKeys(t.w.spawner)).toEqual(['FAKE-1', 'FAKE-2', 'FAKE-3']);
     t.cleanup();
   });
 });
