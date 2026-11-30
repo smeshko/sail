@@ -21,8 +21,25 @@ test("Codex's, OpenAI's, OpenCode's and a gateway's limit texts are limits", () 
   expect(texts.filter((text) => !limitText(text))).toEqual([]);
 });
 
+test("Copilot's spent-quota texts are limits", () => {
+  const texts = [
+    '402 You have no quota',
+    'quota_exceeded',
+    'You have exceeded your premium request allowance',
+    '429 Sorry, you have exceeded your Copilot token usage. rate limit exceeded',
+  ];
+  expect(texts.filter((text) => !limitText(text))).toEqual([]);
+});
+
 test('a key, a network or a status that is not 429 is not a limit, and nor is 429 inside a longer number', () => {
-  const texts = ['401 invalid api key', 'connect ECONNREFUSED', '500 internal error', 'request id 14290 failed'];
+  const texts = [
+    '401 invalid api key',
+    'connect ECONNREFUSED',
+    '500 internal error',
+    'request id 14290 failed',
+    'request id 14020 failed',
+    'error 4021',
+  ];
   expect(texts.filter(limitText)).toEqual([]);
 });
 
@@ -37,4 +54,11 @@ test("pi-ai's try-again time is read in minutes, seconds or hours against now", 
 test("Claude's resets wording keeps its reset, and a text with no time gives none", () => {
   expect(resetsFromText("You've hit your limit · resets 3am (UTC)", NOW)).toBe('2026-10-30T03:00:00.000Z');
   expect(resetsFromText('Codex error: The usage limit has been reached', NOW)).toBeUndefined();
+});
+
+test("Copilot's try-again time is read when its text gives one", () => {
+  expect([
+    resetsFromText('402 You have no quota. Try again in 2 hours', NOW),
+    resetsFromText('402 You have no quota', NOW),
+  ]).toEqual(['2026-10-30T03:00:00.000Z', undefined]);
 });

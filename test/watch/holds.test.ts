@@ -15,7 +15,7 @@ const header = {
     codeHost: adapter('fake'),
     harness: adapter('claude-code'),
     workspace: adapter('fake'),
-    harnesses: { codex: adapter('pi') },
+    harnesses: { codex: adapter('pi'), copilot: adapter('pi') },
   },
   intake: { name: 'ticket', origin: 'builtin' },
   stages: {
@@ -28,6 +28,7 @@ const header = {
       ],
     },
     brief: { kind: 'agent', origin: 'repo:brief', model: 'openai-codex/gpt-5', harness: 'codex' },
+    gem: { kind: 'agent', origin: 'repo:gem', model: 'github-copilot/gemini-3.8-flash', harness: 'copilot' },
   },
 } as unknown as Pick<RunHeader, 'adapters' | 'intake' | 'stages'>;
 
@@ -42,6 +43,10 @@ test('a step of a multi-step stage on a named pi harness has pi and its model pr
 
 test('a flat stage on a named pi harness has pi and its model provider as its key', () => {
   expect(harnessKeyOf(header, 'brief#1')).toBe('pi:openai-codex');
+});
+
+test('a stage on a github-copilot model has the key pi:github-copilot', () => {
+  expect(harnessKeyOf(header, 'gem#1')).toBe('pi:github-copilot');
 });
 
 test('an intake call reads the intake entry, which has no model and so the default harness', () => {
@@ -67,11 +72,12 @@ const config = {
     codeHost: { use: 'fake' },
     harness: { use: 'claude-code' },
     workspace: { use: 'fake' },
-    harnesses: { codex: { use: 'pi' }, second: { use: 'fake', account: 'second' } },
+    harnesses: { codex: { use: 'pi' }, copilot: { use: 'pi' }, second: { use: 'fake', account: 'second' } },
   },
   models: {
     default: 'claude-opus-5-5',
     deep: { harness: 'codex', model: 'openai-codex/gpt-5' },
+    gem: { harness: 'copilot', model: 'github-copilot/gemini-3.8-flash' },
     safe: { model: 'claude-opus-5-5', backups: [{ harness: 'second', model: 'backup-model' }, 'claude-opus-5-5'] },
   },
   budgets: {},
@@ -110,4 +116,8 @@ test('aliasKeysOf gives each agent step its alias keys in order, a backup on the
 
 test('harnessKeysOf includes the keys of an alias backups, and is aliasKeysOf flattened', () => {
   expect(harnessKeysOf(loadedOf([agentOf('b', 'safe')]), config)).toEqual(['claude-code', 'fake:second']);
+});
+
+test('an alias on a github-copilot model reaches pi:github-copilot and not pi:openai-codex', () => {
+  expect(harnessKeysOf(loadedOf([agentOf('g', 'gem')]), config)).toEqual(['pi:github-copilot']);
 });

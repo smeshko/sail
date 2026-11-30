@@ -632,7 +632,7 @@ A watcher that finds one holds every watched workflow on the machine that reache
 _Avoid_: rate limit, quota, session limit
 
 **Harness key**:
-The account a usage limit counts against, named by the adapter a call's harness ran on, and for pi by its provider too: `claude-code`, `pi:openai-codex`.
+The account a usage limit counts against, named by the adapter a call's harness ran on, and for pi by its provider too: `claude-code`, `pi:openai-codex`, `pi:github-copilot`.
 A suspended call's key comes from its run header and roster, and a workflow reaches the keys of its agent steps' model aliases.
 A call the roster can't place has the default harness's key.
 The fake harness's key is `fake`, or `fake:<account>` when its `account` option is set, so two fake harnesses can stand for two accounts.
@@ -678,6 +678,11 @@ _Avoid_: judge port, oracle port, LLM port
 The ChatGPT subscription the pi harness runs `openai-codex` models on.
 `sail login codex` keeps its OAuth tokens in sail's own macOS keychain item, and pi refreshes the access token there when it has under five minutes left, under a lock every sail process shares, as each refresh token is good for one refresh.
 _Avoid_: Codex key, Codex API key
+
+**Copilot login**:
+The GitHub Copilot subscription the pi harness runs `github-copilot` models on.
+`sail login copilot` keeps its OAuth credential in sail's own macOS keychain item, apart from the Codex login's, and pi refreshes the access token there under a lock every sail process shares.
+_Avoid_: Copilot key, Copilot token
 
 **Workspace port**:
 The port that gives a run its workspace and takes it away again. v1 adapter: `git-worktree`, one worktree per run (or a standing workspace, when its option is on), so runs execute in parallel.

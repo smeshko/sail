@@ -1,7 +1,7 @@
 // The one file that touches pi's SDK: an isolated in-process coding-agent session. Nothing of the user's own pi is read
 // (settings, auth, sessions, extensions, skills, prompt templates, context files), nor a SYSTEM.md; the only extension
 // is sail's gate, the bash tool runs on sail's operations, and the credential is the provider's variable from the
-// environment sail was given, or for `openai-codex` the Codex login in the keychain, which pi refreshes there. The SDK is
+// environment sail was given, or for `openai-codex` and `github-copilot` their login in the keychain, which pi refreshes there. The SDK is
 // imported by the first session, not with the CLI.
 
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -10,8 +10,8 @@ import { join } from 'node:path';
 import type { Provider } from '@earendil-works/pi-ai';
 import type { Env } from '../../ports/adapter';
 import type { Effort } from '../../sdk/steps';
-import { CODEX_PROVIDER, keychainCodexStore, NO_LOGIN } from './codex-login';
 import type { ExtensionHost } from './gate';
+import { keychainLoginStore, loginOf, noLogin } from './login';
 import type { PiEvent } from './messages';
 import type { BashRunner } from './process';
 import { keyNames } from './providers';
@@ -73,8 +73,8 @@ export async function findPiModel(params: PiModelParams) {
   // pi's grep and find fetch an unpinned rg or fd from GitHub and run it when none is found; offline, they never do.
   process.env.PI_OFFLINE = '1';
   const [sdk, ai] = await Promise.all([import('@earendil-works/pi-coding-agent'), import('@earendil-works/pi-ai')]);
-  const codex = provider === CODEX_PROVIDER;
-  const credentials = codex ? keychainCodexStore(params.env) : new ai.InMemoryCredentialStore();
+  const login = loginOf(provider);
+  const credentials = login ? keychainLoginStore(login, params.env) : new ai.InMemoryCredentialStore();
   // No models.json and no auth.json: the catalog is pi's own, and the one credential is the one given here.
   const runtime = await sdk.ModelRuntime.create({
     credentials,
@@ -84,8 +84,10 @@ export async function findPiModel(params: PiModelParams) {
   for (const extra of params.providers ?? []) runtime.registerNativeProvider(extra);
   if (provider === '' || modelId === '') throw new Error(`no model ${params.model}`);
   // The credential comes before the model: pi refreshes the catalog of a provider only once it has one.
-  if (codex) {
-    if ((await credentials.read(CODEX_PROVIDER)) === undefined) throw new Error(NO_LOGIN);
+  let held: Awaited<ReturnType<typeof credentials.read>>;
+  if (login) {
+    held = await credentials.read(login.provider);
+    if (held === undefined) throw new Error(noLogin(login));
   } else {
     const names = keyNames(provider);
     if (names.length > 0) {
@@ -101,6 +103,15 @@ export async function findPiModel(params: PiModelParams) {
   }
   const model = runtime.getModel(provider, modelId);
   if (model === undefined) throw new Error(`no model ${params.model}`);
+  // A login lists the models its account can run: a provider that filters by it refuses the rest here.
+  if (login && held !== undefined) {
+    const allowed = await runtime.getProvider(provider)?.filterModels?.([model], held);
+    if (allowed !== undefined && allowed.length === 0) {
+      throw new Error(
+        `the ${login.title} login can't run ${params.model}: enable the model for the account, then run sail login ${login.name}`,
+      );
+    }
+  }
   return { runtime, model };
 }
 

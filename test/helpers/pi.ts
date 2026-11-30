@@ -160,28 +160,39 @@ export function codexJwt(accountId: string): string {
   ].join('.');
 }
 
-// The macOS `security` a Codex login runs, standing in: the item is a file, each call a line of its log, and an add is
-// refused with FAKE_KEYCHAIN_REFUSE as its message when that is set.
+// The macOS `security` a login runs, standing in: the Codex item is the file FAKE_KEYCHAIN and any other service's is
+// FAKE_KEYCHAIN.<service>, each call a line of its log, and an add is refused with FAKE_KEYCHAIN_REFUSE as its message
+// when that is set.
 const SECURITY = `#!/bin/bash
 echo "$*" >> "$FAKE_KEYCHAIN.log"
+service=sail-openai-codex
+prev=
+for arg in "$@"; do
+  if [ "$prev" = -s ]; then service="$arg"; fi
+  prev="$arg"
+done
+FAKE_ITEM="$FAKE_KEYCHAIN"
+if [ "$service" != sail-openai-codex ]; then FAKE_ITEM="$FAKE_KEYCHAIN.$service"; fi
 case "$1" in
   find-generic-password)
-    if [ ! -f "$FAKE_KEYCHAIN" ]; then
+    if [ ! -f "$FAKE_ITEM" ]; then
       echo 'security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.' >&2
       exit 44
     fi
-    cat "$FAKE_KEYCHAIN" ;;
+    cat "$FAKE_ITEM" ;;
   delete-generic-password)
-    if [ ! -f "$FAKE_KEYCHAIN" ]; then echo 'security: The specified item could not be found in the keychain.' >&2; exit 44; fi
-    rm "$FAKE_KEYCHAIN" ;;
+    if [ ! -f "$FAKE_ITEM" ]; then echo 'security: The specified item could not be found in the keychain.' >&2; exit 44; fi
+    rm "$FAKE_ITEM" ;;
   add-generic-password)
     if [ -n "$FAKE_KEYCHAIN_REFUSE" ]; then echo "$FAKE_KEYCHAIN_REFUSE" >&2; exit 45; fi
     while [ $# -gt 0 ]; do
-      if [ "$1" = -w ]; then printf '%s\n' "$2" > "$FAKE_KEYCHAIN"; fi
+      if [ "$1" = -w ]; then printf '%s\n' "$2" > "$FAKE_ITEM"; fi
       shift
     done ;;
 esac
 `;
+
+const CODEX_SERVICE = 'sail-openai-codex';
 
 /** A stand-in keychain in `dir`: `env` puts its `security` first on the PATH, for the user `ivo`. */
 export function fakeKeychain(dir: string, extra: Record<string, string> = {}) {
@@ -190,10 +201,13 @@ export function fakeKeychain(dir: string, extra: Record<string, string> = {}) {
   writeFileSync(join(bin, 'security'), SECURITY);
   chmodSync(join(bin, 'security'), 0o755);
   const item = join(dir, 'keychain');
+  const itemOf = (service: string) => (service === CODEX_SERVICE ? item : `${item}.${service}`);
   return {
     env: { PATH: `${bin}:/usr/bin:/bin`, USER: 'ivo', FAKE_KEYCHAIN: item, ...extra },
-    hold: (credential: Credential) => writeFileSync(item, `${JSON.stringify(credential)}\n`),
-    held: (): unknown => (existsSync(item) ? JSON.parse(readFileSync(item, 'utf8')) : undefined),
+    hold: (credential: Credential, service = CODEX_SERVICE) =>
+      writeFileSync(itemOf(service), `${JSON.stringify(credential)}\n`),
+    held: (service = CODEX_SERVICE): unknown =>
+      existsSync(itemOf(service)) ? JSON.parse(readFileSync(itemOf(service), 'utf8')) : undefined,
     calls: (): string[] => (existsSync(`${item}.log`) ? readFileSync(`${item}.log`, 'utf8').trimEnd().split('\n') : []),
   };
 }

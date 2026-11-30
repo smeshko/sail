@@ -48,6 +48,7 @@ Usage:
   sail init                                                  Write .sail/ here: a config and the editor's setup, no workflow
   sail check [--list]                                        Type-check .sail/ and list its workflows and stages
   sail login codex [--device]                                Log in to a ChatGPT subscription for pi's openai-codex models
+  sail login copilot [--device]                              Log in to a GitHub Copilot subscription for pi's github-copilot models
   sail resume <run> [-q|-v|-vv]                              Resume a suspended or crashed run
   sail stop <run> [--now|--suspend]                          Stop at the next call boundary, end the running call now, or suspend the run and hold it
   sail clean <run>... | --failed [--all-repos] [--requeue|--drop]

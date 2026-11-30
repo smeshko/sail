@@ -3,7 +3,7 @@
 // holds every watched workflow on the machine that reaches only held keys.
 //
 // The harness key of a call is its harness's adapter (`use`), for `pi` the provider of the model too, as in
-// `pi:openai-codex`, and for the fake harness its `account`, as in `fake:second`: the account a limit counts against.
+// `pi:openai-codex` or `pi:github-copilot`, and for the fake harness its `account`, as in `fake:second`: the account a limit counts against.
 // `harnessKeyOf` works it out from a run's header and roster, `harnessKeysOf` and `aliasKeysOf` from a loaded
 // workflow's agent steps. An alias's keys are the ordered keys of one model alias: its first model's, then each backup's. A call
 // whose entry or model can't be found falls back to the default harness's key, so a hold is never lost.

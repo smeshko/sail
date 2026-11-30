@@ -98,15 +98,98 @@ test('sail login codex --device asks OpenAI for a device code instead of opening
   });
 });
 
-test('sail login with nothing, or with anything but codex, exits 3 naming codex', async () => {
+test('sail login with nothing, or with an unknown name, exits 3 naming codex and copilot', async () => {
   const none = await runCaptured(['login']);
   const other = await runCaptured(['login', 'claude']);
   expect([none.code, none.stderr, other.code, other.stderr]).toEqual([
     EXIT_REFUSED,
-    'sail login: name what to log in to: codex\n',
+    'sail login: name what to log in to: codex or copilot\n',
     EXIT_REFUSED,
-    "sail login: no login for 'claude': codex is the one\n",
+    "sail login: no login for 'claude': codex and copilot are the ones\n",
   ]);
+});
+
+const COPILOT_TOKEN = 'tid=1;exp=2;proxy-ep=proxy.individual.githubcopilot.com';
+
+/** GitHub's Copilot login endpoints, answered by URL; `deviceStatus` is what the device-code endpoint answers with. */
+function github(deviceStatus = 200): string[] {
+  const sent: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    sent.push(url);
+    if (url.includes('/login/device/code')) {
+      if (deviceStatus !== 200) return new Response('unavailable', { status: deviceStatus });
+      return Response.json({
+        device_code: 'dc',
+        user_code: 'ABCD-1234',
+        verification_uri: 'https://github.com/login/device',
+        interval: 1,
+        expires_in: 900,
+      });
+    }
+    if (url.includes('/login/oauth/access_token')) return Response.json({ access_token: 'gho_1' });
+    if (url.includes('copilot_internal/v2/token')) {
+      return Response.json({ token: COPILOT_TOKEN, expires_at: Math.floor(Date.now() / 1000) + 3600 });
+    }
+    if (url.endsWith('/models')) {
+      return Response.json({
+        data: [
+          {
+            id: 'gemini-3.8-flash',
+            model_picker_enabled: true,
+            policy: { state: 'enabled' },
+            capabilities: { supports: { tool_calls: true } },
+          },
+        ],
+      });
+    }
+    return new Response('not found', { status: 404 });
+  }) as typeof fetch;
+  return sent;
+}
+
+test('sail login copilot shows the device code and keeps the login in its own keychain item', async () => {
+  const keychain = fakeKeychain(join(base, String(++made)));
+  github();
+  const plain = await runCaptured(['login', 'copilot'], process.cwd(), { env: keychain.env });
+  const held = keychain.held('sail-github-copilot') as Record<string, unknown>;
+  const lines = plain.stdout.split('\n');
+  const codex = keychain.held();
+  const device = await runCaptured(['login', 'copilot', '--device'], process.cwd(), { env: keychain.env });
+  expect({
+    code: plain.code,
+    stderr: plain.stderr,
+    shown: lines.includes('sail login: open https://github.com/login/device and enter ABCD-1234'),
+    last: lines.at(-2),
+    held: { ...held, expires: typeof held.expires } as unknown,
+    codex,
+    device: [device.code, device.stdout.split('\n').at(-2)],
+  }).toEqual({
+    code: EXIT_OK,
+    stderr: '',
+    shown: true,
+    last: "sail login: logged in to Copilot; pi's github-copilot models use it",
+    held: {
+      type: 'oauth',
+      refresh: 'gho_1',
+      access: COPILOT_TOKEN,
+      expires: 'number',
+      availableModelIds: ['gemini-3.8-flash'],
+    },
+    codex: undefined,
+    device: [EXIT_OK, "sail login: logged in to Copilot; pi's github-copilot models use it"],
+  });
+});
+
+test('a device-code endpoint that answers 503 exits 3 naming the Copilot login, and keeps nothing', async () => {
+  const keychain = fakeKeychain(join(base, String(++made)));
+  github(503);
+  const { code, stderr } = await runCaptured(['login', 'copilot'], process.cwd(), { env: keychain.env });
+  expect({
+    code,
+    stderr: stderr.startsWith('sail login: the Copilot login failed: '),
+    held: keychain.held('sail-github-copilot'),
+  }).toEqual({ code: EXIT_REFUSED, stderr: true, held: undefined });
 });
 
 test("in a terminal the pasted-code prompt never answers: it rejects once pi aborts it, as the browser's callback won", async () => {
