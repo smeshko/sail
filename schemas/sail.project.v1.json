@@ -46,7 +46,7 @@
       "additionalProperties": false
     },
     "models": {
-      "description": "model aliases: alias → a model id on the default harness, or { harness, model }: a model id on the harness adapters.harnesses names",
+      "description": "model aliases: alias → a model id on the default harness, or { model, harness?, backups? }: a model id on the harness adapters.harnesses names, and the backups a call on the alias is retried on, in order, when it hits the usage limit",
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/slug" },
       "additionalProperties": {
@@ -56,9 +56,28 @@
             "type": "object",
             "properties": {
               "harness": { "$ref": "#/$defs/slug" },
-              "model": { "type": "string", "minLength": 1 }
+              "model": { "type": "string", "minLength": 1 },
+              "backups": {
+                "description": "tried in order when a call on the alias hits the usage limit: a model id on the default harness, or { harness, model }",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "harness": { "$ref": "#/$defs/slug" },
+                        "model": { "type": "string", "minLength": 1 }
+                      },
+                      "required": ["harness", "model"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
             },
-            "required": ["harness", "model"],
+            "required": ["model"],
             "additionalProperties": false
           }
         ]
