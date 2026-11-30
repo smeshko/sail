@@ -16,6 +16,7 @@ import type { SailEvent } from '../../src/events/types';
 import { fakeAdapters } from '../helpers/adapters';
 import { writeHarnessScript } from '../helpers/agent-fixture';
 import { copyFixture, edit } from '../helpers/fixture';
+import { commitBranch, seedPullRequests, writePrWorkflow } from '../helpers/pr-workflow';
 import { copyRun } from '../helpers/stub-workflow';
 import { withTempRepo } from '../helpers/temp-repo';
 
@@ -299,6 +300,75 @@ test('with every target limited the run suspends on the earliest reset and its k
       expect({ status: resumed.status, spec: summarized(resumed.dir, 'spec#1').slice(2) }).toEqual({
         status: 'completed',
         spec: [{ try: 3, model: 'backup-model', harness: 'second', backup: true }],
+      });
+    });
+  });
+});
+
+test('a pull-request start whose first model is limited completes on the backup (review R1)', async () => {
+  await withTempRepo(async (repo) => {
+    backedUp(repo.dir, []);
+    const sail = join(repo.dir, '.sail');
+    writePrWorkflow(sail, 'review-pr');
+    commitBranch(repo, 'sail/FAKE-1-add-a-greeting', 'greet.txt');
+    seedPullRequests(sail, repo, [{ number: 1, head: 'sail/FAKE-1-add-a-greeting', ticketKey: 'FAKE-1' }]);
+    const script = scriptIn(repo.dir);
+    writeFileSync(scriptPath(repo.dir, 'second.json'), JSON.stringify(script));
+    script['review#1'] = [LIMIT, ...(script['review#1'] ?? [])];
+    writeHarnessScript(repo.dir, script);
+    const end = await ran(repo.dir, { ticket: '#1', workflow: 'review-pr' });
+    expect({
+      status: end.status,
+      review: summarized(end.dir, 'review#1'),
+      suspended: readEvents(end.dir).some((event) => event.type === 'run:suspended'),
+    }).toEqual({
+      status: 'completed',
+      review: [
+        { try: 1, model: 'claude-sonnet-5', harness: undefined, backup: undefined },
+        { try: 2, model: 'backup-model', harness: 'second', backup: true },
+      ],
+      suspended: false,
+    });
+  });
+});
+
+test('a resumed run whose call hits the limit again completes on the backup (review R1)', async () => {
+  await withTempRepo(async (from) => {
+    backedUp(from.dir);
+    const second = scriptIn(from.dir, 'second.json');
+    second['spec#1'] = [{ ...LIMIT, resetsAt: T1 } as ScriptedAnswer];
+    writeFileSync(scriptPath(from.dir, 'second.json'), JSON.stringify(second));
+    const end = await ran(from.dir);
+    expect(end.status).toBe('suspended');
+    await withTempRepo(async (repo) => {
+      copyRun(from.dir, repo.dir);
+      const fresh = scriptIn(repo.dir, 'second.json');
+      fresh['spec#1'] = [
+        (scriptIn(repo.dir)['spec#1'] ?? [])[1] ?? (scriptIn(repo.dir).spec ?? [])[0],
+      ] as ScriptedAnswer[];
+      writeFileSync(scriptPath(repo.dir, 'second.json'), JSON.stringify(fresh));
+      const first = scriptIn(repo.dir);
+      first['spec#1'] = [LIMIT, LIMIT, LIMIT];
+      writeHarnessScript(repo.dir, first);
+      // Past both holds: the resume starts on the first model, which is limited again, and goes on on the backup.
+      const resumed = await resumeWorkflow({
+        cwd: repo.dir,
+        runId: end.runId,
+        adapters: await fakeAdapters(repo.dir),
+        clock: () => new Date('2100-01-01T00:00:00.000Z'),
+      });
+      if ('refused' in resumed) throw new Error(resumed.refused);
+      expect({
+        status: resumed.status,
+        spec: summarized(resumed.dir, 'spec#1').slice(2),
+        suspended: readEvents(resumed.dir).filter((event) => event.type === 'run:suspended').length,
+      }).toEqual({
+        status: 'completed',
+        spec: [
+          { try: 3, model: 'claude-opus-5-5', harness: undefined, backup: undefined },
+          { try: 4, model: 'backup-model', harness: 'second', backup: true },
+        ],
+        suspended: 1,
       });
     });
   });
