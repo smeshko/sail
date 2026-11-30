@@ -373,3 +373,19 @@ test('a resumed run whose call hits the limit again completes on the backup (rev
     });
   });
 });
+
+test('a limited call whose alias has no backups names its harness key on run:suspended, its account included (review R2)', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    edit(sail, 'project.yaml', '  harness: { use: fake }\n', '  harness: { use: fake, account: first }\n');
+    const script = scriptIn(repo.dir);
+    script['spec#1'] = [LIMIT, ...(script['spec#1'] ?? script.spec ?? [])];
+    writeHarnessScript(repo.dir, script);
+    const end = await ran(repo.dir);
+    expect(
+      readEvents(end.dir)
+        .filter((event) => event.type === 'run:suspended')
+        .map(({ type: _t, seq: _s, ts: _ts, runId: _r, ...rest }) => rest),
+    ).toEqual([{ stopReason: 'usage_limit', key: 'spec#1', resetsAt: RESETS_AT, harnessKey: 'fake:first' }]);
+  });
+});

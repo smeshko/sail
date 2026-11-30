@@ -210,7 +210,7 @@ interface Signalled {
 interface Limited {
   key: string;
   resetsAt?: string;
-  /** The harness key the run waits on, when its alias has backups: the one whose hold ends first. */
+  /** The harness key the run waits on: the limited call's, or with backups the one whose hold ends first. */
   harnessKey?: string;
 }
 
@@ -699,12 +699,14 @@ async function drive(
   };
   /**
    * The hold that ends first among the keys of a limited step's alias, when the alias has backups: the run waits for
-   * it. Without backups the provider's own reset time stands.
+   * it. Without backups the provider's own reset time stands, and the run waits on its first model's key, which the
+   * engine names since the run header records no adapter's options, such as a fake harness's `account`.
    */
   const earliestHold = (result: Record<string, unknown>): { key: string; until?: string } | undefined => {
     const entry = result.stage === INTAKE_STAGE ? header.intake : header.stages[String(result.stage)];
     const own = typeof result.step === 'string' ? entry?.steps?.find((each) => each.step === result.step) : entry;
-    if (own?.backups === undefined || own.model === undefined) return undefined;
+    if (own?.model === undefined) return undefined;
+    if (own.backups === undefined) return { key: harnessKey(opened.config.adapters, own.harness, own.model) };
     const keys = [
       harnessKey(opened.config.adapters, own.harness, own.model),
       ...own.backups.map((backup) => harnessKey(opened.config.adapters, backup.harness, backup.model)),
