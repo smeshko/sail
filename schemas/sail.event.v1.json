@@ -790,6 +790,12 @@
           "description": "usage_limit only: the harness key the run waits on: the limited call's, or, when its model alias has backups, the one whose hold ends first",
           "type": "string",
           "minLength": 1
+        },
+        "harnessKeys": {
+          "description": "usage_limit only, when the call's model alias has backups: the harness keys of its first model and each backup, in order; a release of any of them lets the run go on",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
         }
       },
       "required": ["stopReason"],
@@ -802,6 +808,7 @@
               "key": true,
               "resetsAt": false,
               "harnessKey": false,
+              "harnessKeys": false,
               "budget": false,
               "limit": false,
               "used": false
@@ -815,6 +822,7 @@
                 "key": true,
                 "resetsAt": true,
                 "harnessKey": true,
+                "harnessKeys": true,
                 "budget": false,
                 "limit": false,
                 "used": false
@@ -828,7 +836,8 @@
                 "used": true,
                 "key": false,
                 "resetsAt": false,
-                "harnessKey": false
+                "harnessKey": false,
+                "harnessKeys": false
               }
             }
           }

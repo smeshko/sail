@@ -107,13 +107,14 @@ function statusOf(runDir: string): RunStatus | undefined {
 function usageLimitOf(
   runDir: string,
   context: Pick<ReconcileContext, 'now' | 'backoffMs' | 'limitedAt'>,
-): { until: string; reason: string; at?: number; key?: string; harnessKey?: string } {
+): { until: string; reason: string; at?: number; key?: string; harnessKey?: string; harnessKeys?: string[] } {
   const last = readEvents(runDir)
     .filter((event) => event.type === 'run:suspended' && event.stopReason === 'usage_limit')
     .at(-1);
   const key = last?.type === 'run:suspended' && last.stopReason === 'usage_limit' ? last.key : undefined;
   const resetsAt = last?.type === 'run:suspended' && last.stopReason === 'usage_limit' ? last.resetsAt : undefined;
   const named = last?.type === 'run:suspended' && last.stopReason === 'usage_limit' ? last.harnessKey : undefined;
+  const keys = last?.type === 'run:suspended' && last.stopReason === 'usage_limit' ? last.harnessKeys : undefined;
   const base = last === undefined ? (context.limitedAt ?? context.now).getTime() : Date.parse(last.ts);
   // A reset time not after the limit was hit, as from a skewed clock, would resume the run into the limit again at once.
   const until =
@@ -125,6 +126,7 @@ function usageLimitOf(
     ...(last === undefined ? {} : { at: Date.parse(last.ts) }),
     ...(key === undefined ? {} : { key }),
     ...(named === undefined ? {} : { harnessKey: named }),
+    ...(keys === undefined ? {} : { harnessKeys: keys }),
   };
 }
 
@@ -263,12 +265,16 @@ export async function reconcileItem(item: QueueItem, context: ReconcileContext):
   if (status.status === 'suspended' && status.stopReason === 'usage_limit') {
     const holder = await liveHolder(runDir, runId, context);
     if (holder !== undefined) return { kind: 'adopt', pid: holder };
-    const { until, reason, at, key, harnessKey: named } = usageLimitOf(runDir, context);
+    const { until, reason, at, key, harnessKey: named, harnessKeys } = usageLimitOf(runDir, context);
     if (context.resumedAt !== undefined && (at === undefined || at <= context.resumedAt.getTime())) {
       return { kind: 'park', reason: why(context, runId, 'its resume failed') ?? 'its resume failed' };
     }
     const harnessKey = named ?? harnessKeyFor(runDir, key);
-    const released = harnessKey === undefined ? undefined : context.releasedAt?.(harnessKey);
+    // A run whose alias has backups goes on once any of its keys is released: that target is free again.
+    const releases = (harnessKeys ?? (harnessKey === undefined ? [] : [harnessKey])).flatMap(
+      (each) => context.releasedAt?.(each) ?? [],
+    );
+    const released = releases.length === 0 ? undefined : Math.max(...releases);
     const releasedSince = released !== undefined && at !== undefined && released > at;
     if (!releasedSince && context.now.getTime() < Date.parse(until)) {
       return {

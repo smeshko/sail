@@ -2399,6 +2399,44 @@ test('a hold its own still-running run wrote holds the dispatch when one of its 
   });
 });
 
+test('a release of another key of the limited alias ends the hold and resumes its run (review R4)', async () => {
+  await withTempRepo(async (repo) => {
+    const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
+    const routes = [['fake', 'fake:second']];
+    const w = await world(repo, 3, 2, {
+      machine: { dir: machine, keys: ['fake', 'fake:second'], repository: 'alpha', routes },
+    });
+    const dispatcher = w.dispatcher();
+    await dispatcher.tick();
+    await w.spawner.end('FAKE-1', { status: 'suspended', stopReason: 'usage_limit' });
+    const run1 = w.spawner.run('FAKE-1').runId;
+    const later = new Date(Date.parse(START) + 2 * 3_600_000).toISOString();
+    const sooner = new Date(Date.parse(START) + 3_600_000).toISOString();
+    const hold = { reason: 'x', runId: run1, repository: 'alpha' };
+    writeHold(machine, 'fake', { ...hold, until: later }, w.clock());
+    writeHold(machine, 'fake:second', { ...hold, until: sooner }, w.clock());
+    const event = {
+      seq: 1,
+      ts: START,
+      runId: run1,
+      type: 'run:suspended',
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: sooner,
+      harnessKey: 'fake:second',
+      harnessKeys: ['fake', 'fake:second'],
+    };
+    writeFileSync(join(w.runs, run1, 'events.ndjson'), `${JSON.stringify(event)}\n`);
+    await dispatcher.tick();
+    expect(w.store.snapshot().held?.harnessKey).toBe('fake:second');
+    w.clock.advance(60_000);
+    releaseHold(machine, 'fake', w.clock());
+    await dispatcher.tick();
+    expect(w.spawner.resumes.map((each) => each.runId)).toEqual([run1]);
+    rmSync(machine, { recursive: true, force: true });
+  });
+});
+
 test('a workflow on another harness key keeps dispatching', async () => {
   await withTempRepo(async (repo) => {
     const t = await twoEntries(repo, ['pi:openai-codex']);

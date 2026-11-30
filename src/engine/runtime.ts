@@ -212,6 +212,8 @@ interface Limited {
   resetsAt?: string;
   /** The harness key the run waits on: the limited call's, or with backups the one whose hold ends first. */
   harnessKey?: string;
+  /** With backups, the keys of the alias's first model and each backup: a release of any lets the run go on. */
+  harnessKeys?: string[];
 }
 
 export interface RunWorkflowOptions extends OpenRunOptions, EventOptions {
@@ -695,6 +697,7 @@ async function drive(
       key: call,
       ...(resetsAt === undefined ? {} : { resetsAt }),
       ...(waits === undefined ? {} : { harnessKey: waits.key }),
+      ...(waits?.keys === undefined ? {} : { harnessKeys: waits.keys }),
     };
   };
   /**
@@ -702,7 +705,9 @@ async function drive(
    * it. Without backups the provider's own reset time stands, and the run waits on its first model's key, which the
    * engine names since the run header records no adapter's options, such as a fake harness's `account`.
    */
-  const earliestHold = (result: Record<string, unknown>): { key: string; until?: string } | undefined => {
+  const earliestHold = (
+    result: Record<string, unknown>,
+  ): { key: string; until?: string; keys?: string[] } | undefined => {
     const entry = result.stage === INTAKE_STAGE ? header.intake : header.stages[String(result.stage)];
     const own = typeof result.step === 'string' ? entry?.steps?.find((each) => each.step === result.step) : entry;
     if (own?.model === undefined) return undefined;
@@ -711,19 +716,23 @@ async function drive(
       harnessKey(opened.config.adapters, own.harness, own.model),
       ...own.backups.map((backup) => harnessKey(opened.config.adapters, backup.harness, backup.model)),
     ];
-    const holds = activeHolds(machineDir(process.env), [...new Set(keys)], clock());
+    const distinct = [...new Set(keys)];
+    const holds = activeHolds(machineDir(process.env), distinct, clock());
     const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
-    return first === undefined ? { key: keys[0] as string } : { key: first.key, until: first.hold.until };
+    return first === undefined
+      ? { key: keys[0] as string, keys: distinct }
+      : { key: first.key, until: first.hold.until, keys: distinct };
   };
   /** Suspends the run on the usage limit `limit`: the limited call is left unjournaled, and the workspace kept. */
   const limitReached = (limit: Limited): Promise<RunEnd> => {
-    const { key, resetsAt, harnessKey: waitsOn } = limit;
+    const { key, resetsAt, harnessKey: waitsOn, harnessKeys } = limit;
     bus.emit({
       type: 'run:suspended',
       stopReason: 'usage_limit',
       key,
       ...(resetsAt === undefined ? {} : { resetsAt }),
       ...(waitsOn === undefined ? {} : { harnessKey: waitsOn }),
+      ...(harnessKeys === undefined ? {} : { harnessKeys }),
     });
     return finish({
       runId,

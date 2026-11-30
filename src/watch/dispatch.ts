@@ -633,11 +633,17 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     }
   };
 
-  /** Whether the key the local usage-limit hold was set on was released after it was set. */
+  /**
+   * Whether the key the local usage-limit hold was set on, or another key of a model alias that reaches it, was released
+   * after the hold was set: a released key is a target free to run on.
+   */
   const releasedSinceHold = (): boolean => {
     const { held } = store.snapshot();
-    if (held?.harnessKey === undefined || options.machineDir === undefined) return false;
-    return (releasedAt(options.machineDir, held.harnessKey) ?? 0) > Date.parse(held.at);
+    const machine = options.machineDir;
+    if (held?.harnessKey === undefined || machine === undefined) return false;
+    const key = held.harnessKey;
+    const alongside = (options.harnessRoutes?.() ?? []).filter((each) => each.includes(key)).flat();
+    return [...new Set([key, ...alongside])].some((each) => (releasedAt(machine, each) ?? 0) > Date.parse(held.at));
   };
 
   return {

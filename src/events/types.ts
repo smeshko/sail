@@ -128,7 +128,7 @@ interface Payloads {
    */
   'run:suspended':
     | { stopReason: 'budget_exceeded'; budget: 'usd' | 'minutes'; limit: number; used: number }
-    | { stopReason: 'usage_limit'; key: string; resetsAt?: string; harnessKey?: string }
+    | { stopReason: 'usage_limit'; key: string; resetsAt?: string; harnessKey?: string; harnessKeys?: string[] }
     | { stopReason: 'port_unavailable'; key: string };
   /** Whether the process driving the run holds a keep-awake: once per process, with no key. */
   'run:keep_awake': { held: true; by: string } | { held: false; reason: string };

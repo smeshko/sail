@@ -278,7 +278,15 @@ test('with every target limited the run suspends on the earliest reset and its k
       status: 'suspended',
       stopReason: 'usage_limit',
       resetsAt: T1,
-      suspended: [{ stopReason: 'usage_limit', key: 'spec#1', resetsAt: T1, harnessKey: 'fake:second' }],
+      suspended: [
+        {
+          stopReason: 'usage_limit',
+          key: 'spec#1',
+          resetsAt: T1,
+          harnessKey: 'fake:second',
+          harnessKeys: ['fake', 'fake:second'],
+        },
+      ],
       tries: [undefined, true],
       holds: ['fake%3Asecond.json', 'fake.json'],
       journaled: false,

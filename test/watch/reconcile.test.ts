@@ -567,6 +567,29 @@ test('a held usage_limit run is resumed once its harness key was released after 
   expect(after.kind).toBe('resume');
 });
 
+test('a run limited on every target of its alias is resumed once any of their keys was released after it hit the limit (review R4)', async () => {
+  const w = world();
+  runDir(w.runsDir, 1, 'suspended', 'usage_limit');
+  const event = {
+    seq: 1,
+    ts: '2026-10-28T09:50:00.000Z',
+    runId: runIdOf(1),
+    type: 'run:suspended',
+    stopReason: 'usage_limit',
+    key: 'spec#1',
+    resetsAt: '2026-10-28T14:20:00.000Z',
+    harnessKey: 'fake:second',
+    harnessKeys: ['fake', 'fake:second'],
+  };
+  writeFileSync(join(w.runsDir, runIdOf(1), 'events.ndjson'), `${JSON.stringify(event)}\n`);
+  const releasedOn = (released: string) => (key: string) =>
+    key === released ? Date.parse('2026-10-28T09:55:00.000Z') : undefined;
+  const other = await reconcileItem(item(1, DEAD), w.context({ releasedAt: releasedOn('claude-code') }));
+  expect(other).toMatchObject({ kind: 'held', harnessKey: 'fake:second' });
+  const first = await reconcileItem(item(1, DEAD), w.context({ releasedAt: releasedOn('fake') }));
+  expect(first.kind).toBe('resume');
+});
+
 test.each([
   ['running', 'running', undefined],
   ['suspended interrupted', 'suspended', 'interrupted'],
