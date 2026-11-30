@@ -210,6 +210,8 @@ interface Signalled {
 interface Limited {
   key: string;
   resetsAt?: string;
+  /** The harness key the run waits on, when its alias has backups: the one whose hold ends first. */
+  harnessKey?: string;
 }
 
 export interface RunWorkflowOptions extends OpenRunOptions, EventOptions {
@@ -686,16 +688,40 @@ async function drive(
       (error) => error.reason === 'usage_limit',
     );
     if (hit === undefined) return undefined;
-    return { key: callKeyOf(String(result.key)), ...(hit.resetsAt === undefined ? {} : { resetsAt: hit.resetsAt }) };
+    const call = callKeyOf(String(result.key));
+    const waits = earliestHold(result);
+    const resetsAt = waits?.until ?? hit.resetsAt;
+    return {
+      key: call,
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(waits === undefined ? {} : { harnessKey: waits.key }),
+    };
+  };
+  /**
+   * The hold that ends first among the keys of a limited step's alias, when the alias has backups: the run waits for
+   * it. Without backups the provider's own reset time stands.
+   */
+  const earliestHold = (result: Record<string, unknown>): { key: string; until?: string } | undefined => {
+    const entry = result.stage === INTAKE_STAGE ? header.intake : header.stages[String(result.stage)];
+    const own = typeof result.step === 'string' ? entry?.steps?.find((each) => each.step === result.step) : entry;
+    if (own?.backups === undefined || own.model === undefined) return undefined;
+    const keys = [
+      harnessKey(opened.config.adapters, own.harness, own.model),
+      ...own.backups.map((backup) => harnessKey(opened.config.adapters, backup.harness, backup.model)),
+    ];
+    const holds = activeHolds(machineDir(process.env), [...new Set(keys)], clock());
+    const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
+    return first === undefined ? { key: keys[0] as string } : { key: first.key, until: first.hold.until };
   };
   /** Suspends the run on the usage limit `limit`: the limited call is left unjournaled, and the workspace kept. */
   const limitReached = (limit: Limited): Promise<RunEnd> => {
-    const { key, resetsAt } = limit;
+    const { key, resetsAt, harnessKey: waitsOn } = limit;
     bus.emit({
       type: 'run:suspended',
       stopReason: 'usage_limit',
       key,
       ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(waitsOn === undefined ? {} : { harnessKey: waitsOn }),
     });
     return finish({
       runId,

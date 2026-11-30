@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { HarnessScript, ScriptedAnswer } from '../../src/adapters/fake/harness';
 import { activeHolds, holdsDir, readHold, releaseHold } from '../../src/engine/holds';
 import { readJournal } from '../../src/engine/journal';
-import { type RunEnd, runSeededWorkflow, runWorkflow } from '../../src/engine/runtime';
+import { type RunEnd, resumeWorkflow, runSeededWorkflow, runWorkflow } from '../../src/engine/runtime';
 import { formatIssue, validateRunDir } from '../../src/engine/schemas';
 import { readEvents } from '../../src/events/consumers/ndjson';
 import type { SailEvent } from '../../src/events/types';
@@ -249,6 +249,57 @@ test('a group of limited calls each retries on the backup', async () => {
       style: [undefined, true],
       architecture: [undefined, true],
       suspended: false,
+    });
+  });
+});
+
+const T1 = '2098-01-01T00:00:00.000Z';
+
+test('with every target limited the run suspends on the earliest reset and its key, and a resume past it starts the call on the target whose hold ended', async () => {
+  await withTempRepo(async (from) => {
+    backedUp(from.dir);
+    const second = scriptIn(from.dir, 'second.json');
+    second['spec#1'] = [{ ...LIMIT, resetsAt: T1 } as ScriptedAnswer];
+    writeFileSync(scriptPath(from.dir, 'second.json'), JSON.stringify(second));
+    const end = await ran(from.dir);
+    const list = readEvents(end.dir);
+    expect({
+      status: end.status,
+      stopReason: end.stopReason,
+      resetsAt: end.resetsAt,
+      suspended: list
+        .filter((event) => event.type === 'run:suspended')
+        .map(({ type: _t, seq: _s, ts: _ts, runId: _r, ...rest }) => rest),
+      tries: summarized(end.dir, 'spec#1').map((each) => each.backup),
+      holds: readdirSync(holdsDir(machine)).sort(),
+      journaled: readJournal(end.dir).entries.some((entry) => entry.key === 'spec#1'),
+    }).toEqual({
+      status: 'suspended',
+      stopReason: 'usage_limit',
+      resetsAt: T1,
+      suspended: [{ stopReason: 'usage_limit', key: 'spec#1', resetsAt: T1, harnessKey: 'fake:second' }],
+      tries: [undefined, true],
+      holds: ['fake%3Asecond.json', 'fake.json'],
+      journaled: false,
+    });
+    await withTempRepo(async (repo) => {
+      copyRun(from.dir, repo.dir);
+      const fresh = scriptIn(repo.dir, 'second.json');
+      fresh['spec#1'] = [
+        (scriptIn(repo.dir)['spec#1'] ?? [])[1] ?? (scriptIn(repo.dir).spec ?? [])[0],
+      ] as ScriptedAnswer[];
+      writeFileSync(scriptPath(repo.dir, 'second.json'), JSON.stringify(fresh));
+      const resumed = await resumeWorkflow({
+        cwd: repo.dir,
+        runId: end.runId,
+        adapters: await fakeAdapters(repo.dir),
+        clock: () => new Date('2098-06-01T00:00:00.000Z'),
+      });
+      if ('refused' in resumed) throw new Error(resumed.refused);
+      expect({ status: resumed.status, spec: summarized(resumed.dir, 'spec#1').slice(2) }).toEqual({
+        status: 'completed',
+        spec: [{ try: 3, model: 'backup-model', harness: 'second', backup: true }],
+      });
     });
   });
 });

@@ -785,6 +785,11 @@
         "resetsAt": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+        },
+        "harnessKey": {
+          "description": "usage_limit only: the harness key whose hold ends first, when the call's model alias has backups",
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": ["stopReason"],
@@ -793,17 +798,38 @@
           "if": { "properties": { "stopReason": { "const": "port_unavailable" } }, "required": ["stopReason"] },
           "then": {
             "required": ["key"],
-            "properties": { "key": true, "resetsAt": false, "budget": false, "limit": false, "used": false }
+            "properties": {
+              "key": true,
+              "resetsAt": false,
+              "harnessKey": false,
+              "budget": false,
+              "limit": false,
+              "used": false
+            }
           },
           "else": {
             "if": { "properties": { "stopReason": { "const": "usage_limit" } }, "required": ["stopReason"] },
             "then": {
               "required": ["key"],
-              "properties": { "key": true, "resetsAt": true, "budget": false, "limit": false, "used": false }
+              "properties": {
+                "key": true,
+                "resetsAt": true,
+                "harnessKey": true,
+                "budget": false,
+                "limit": false,
+                "used": false
+              }
             },
             "else": {
               "required": ["budget", "limit", "used"],
-              "properties": { "budget": true, "limit": true, "used": true, "key": false, "resetsAt": false }
+              "properties": {
+                "budget": true,
+                "limit": true,
+                "used": true,
+                "key": false,
+                "resetsAt": false,
+                "harnessKey": false
+              }
             }
           }
         }
