@@ -119,12 +119,21 @@ import type { StageDefinition } from '../sdk/steps';
 import type { Supplied } from './bindings';
 import { DEFAULT_BRANCH_PREFIX } from './branch';
 import { type BudgetTracker, recordIn, suspension, trackBudget } from './budget';
-import { type AgentExecution, asStep, callProblems, type Ran, runCall } from './call';
+import {
+  type AgentExecution,
+  type AgentTarget,
+  asStep,
+  callProblems,
+  type Ran,
+  runCall,
+  type UsageLimits,
+} from './call';
 import { type CallPaths, nextTry, runRelative } from './call-dir';
 import { type Clock, systemClock } from './clock';
 import type { ContractError } from './contract';
 import { releaseHold, stopNowRequested, suspendRequested, takeControl } from './control';
 import { bindingChanges } from './fingerprint';
+import { activeHolds, harnessKey, USAGE_LIMIT_BACKOFF_MS, writeHold } from './holds';
 import {
   INTAKE_INDEX,
   INTAKE_KEY,
@@ -145,6 +154,7 @@ import {
 } from './journal';
 import { type KeepAwake, type KeepAwakeHold, systemKeepAwake } from './keep-awake';
 import type { LoadedIntake } from './load-workflow';
+import { machineDir } from './machine-dir';
 import {
   type OpenedRun,
   type OpenRunOptions,
@@ -288,12 +298,17 @@ function entryFrom(
 /**
  * What an agent call runs on: the run's harness, or the named harness its roster entry names, the conventions `project.yaml` lists now, and the model the run's
  * roster froze at its start, which a resume keeps whatever the alias names by then.
+ *
+ * An entry or step with `backups` also gets them, each on its harness and with its harness key, and the run's view of
+ * the machine's usage-limit holds: a try that hits the limit holds its key, as a hold lasts until its reset, or 15
+ * minutes after `now` when the provider gave none.
  */
 function executionOf(
   opened: OpenedRun,
   stage: string,
   entry: RosterEntry | undefined,
   tracker: BudgetTracker | undefined,
+  clock: Clock,
 ): AgentExecution {
   const { conventions } = opened.config;
   // A multi-step stage's agent steps run on these harnesses too, so each of their requests is narrowed as a call's is.
@@ -304,6 +319,34 @@ function executionOf(
     return tracked(harness);
   };
   const on = { harness: tracked(opened.adapters.harness), ...(conventions === undefined ? {} : { conventions }) };
+  const keyOf = (harness: string | undefined, model: string) => harnessKey(opened.config.adapters, harness, model);
+  const backupsOf = (targets: RosterEntry['backups']): AgentTarget[] =>
+    (targets ?? []).map(({ model, harness }) => ({
+      harness: harness === undefined ? on.harness : named(harness),
+      model,
+      ...(harness === undefined ? {} : { harnessName: harness }),
+      key: keyOf(harness, model),
+    }));
+  const machine = machineDir(process.env);
+  const limits: UsageLimits = {
+    held: (key) => activeHolds(machine, [key], clock()).length > 0,
+    limited: (key, resetsAt) => {
+      const now = clock();
+      const reset = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt);
+      const until = reset > now.getTime() ? new Date(reset) : new Date(now.getTime() + USAGE_LIMIT_BACKOFF_MS);
+      writeHold(
+        machine,
+        key,
+        {
+          until: until.toISOString(),
+          reason: `${key} hit the usage limit`,
+          runId: opened.runId,
+          repository: opened.config.name,
+        },
+        now,
+      );
+    },
+  };
   if (entry?.steps !== undefined) {
     // A multi-step stage's roster holds each step's own model, and the named harness it runs on.
     const models = Object.fromEntries(
@@ -314,15 +357,31 @@ function executionOf(
         step.harness === undefined ? [] : [[step.step, { harness: named(step.harness), name: step.harness }] as const],
       ),
     );
+    const routes = Object.fromEntries(
+      entry.steps.flatMap((step) =>
+        step.backups === undefined || step.model === undefined
+          ? []
+          : [[step.step, { key: keyOf(step.harness, step.model), backups: backupsOf(step.backups) }] as const],
+      ),
+    );
     const [first] = Object.values(models);
     if (first === undefined) throw new Error(`run.json's roster holds no model for an agent step of '${stage}'`);
-    return { ...on, model: first, models, ...(Object.keys(steps).length === 0 ? {} : { steps }) };
+    return {
+      ...on,
+      model: first,
+      models,
+      ...(Object.keys(steps).length === 0 ? {} : { steps }),
+      ...(Object.keys(routes).length === 0 ? {} : { routes, limits }),
+    };
   }
   const model = entry?.model;
   if (model === undefined) throw new Error(`run.json's roster holds no model for the agent stage '${stage}'`);
   return {
     ...(entry?.harness === undefined ? on : { ...on, harness: named(entry.harness), harnessName: entry.harness }),
     model,
+    ...(entry?.backups === undefined
+      ? {}
+      : { key: keyOf(entry.harness, model), backups: backupsOf(entry.backups), limits }),
   };
 }
 
@@ -731,7 +790,7 @@ async function drive(
   /** The call's agent execution, its gitDiff patches and its contract's check, or why it can't run. */
   const prepare = async (call: PendingCall, finished: JournalEntry[]): Promise<Ready | { failed: string }> => {
     const agent = runsAgent(call.definition)
-      ? executionOf(opened, call.stage, header.stages[call.stage], tracker)
+      ? executionOf(opened, call.stage, header.stages[call.stage], tracker, clock)
       : undefined;
     const diffs = await gitDiffs(opened, call);
     if ('failed' in diffs) return diffs;
@@ -818,7 +877,7 @@ async function drive(
   const runOwnIntake = async (own: LoadedIntake): Promise<Ran | { failed: string }> => {
     const { definition, path } = own;
     const stage = ownIntakeStage(definition);
-    const agent = runsAgent(stage) ? executionOf(opened, INTAKE_STAGE, header.intake, tracker) : undefined;
+    const agent = runsAgent(stage) ? executionOf(opened, INTAKE_STAGE, header.intake, tracker, clock) : undefined;
     const supplied: Record<string, Supplied> = Object.hasOwn(stage.consumes, 'source')
       ? { source: { kind: 'value', value: header.source, from: 'run.json#/source' } }
       : {};

@@ -905,3 +905,42 @@ test("a fresh agent step's document keeps its validation in the call's result.js
     expect(files['pr-body.md']).toMatchObject({ validation: { ok: true } });
   });
 });
+
+test("a step that hits the usage limit is retried on its own backup: its step:start says backup, and the stage's later step runs", async () => {
+  await withTempRepo(async (repo) => {
+    const s = setup(repo, [{ outcome: 'error', reason: 'usage_limit', message: 'limit' }]);
+    const backup = recording(createFakeHarness({ script: { 'publish/describe': [DESCRIBED] } }));
+    const limited: string[] = [];
+    const { result } = await runStageCall(
+      s.request(publish, {
+        agent: {
+          harness: s.harness,
+          model: MODEL,
+          models: { describe: MODEL },
+          conventions: [],
+          limits: { held: () => false, limited: (key) => limited.push(key) },
+          routes: { describe: { key: 'main', backups: [{ harness: backup, model: 'backup-model', key: 'second' }] } },
+        },
+      }),
+      publish,
+    );
+    expect({
+      outcome: result.outcome,
+      limited,
+      starts: s.events.flatMap((event) =>
+        event.type === 'step:start' && event.key.endsWith('describe')
+          ? [{ try: event.try, model: event.model, backup: event.backup }]
+          : [],
+      ),
+      opened: s.events.some((event) => event.type === 'step:end' && event.key.endsWith('/open')),
+    }).toEqual({
+      outcome: 'passed',
+      limited: ['main'],
+      starts: [
+        { try: 1, model: MODEL, backup: undefined },
+        { try: 2, model: 'backup-model', backup: true },
+      ],
+      opened: true,
+    });
+  });
+});

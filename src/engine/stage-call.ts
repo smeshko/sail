@@ -31,6 +31,7 @@ import {
   runAgentTries,
   runScriptTry,
   type TrySite,
+  type TryTarget,
   withStageProduces,
 } from './call';
 import {
@@ -375,7 +376,7 @@ export async function runStageCall(request: CallRequest, stage: Stage, hooks: St
 
     const key = `${callKey}/${step.name}`;
     const onHarness = request.agent?.steps?.[step.name]?.name;
-    const start = (tryNumber: number): CallEvent => ({
+    const start = (tryNumber: number, on?: TryTarget): CallEvent => ({
       type: 'step:start',
       stage: name,
       step: step.name,
@@ -385,8 +386,15 @@ export async function runStageCall(request: CallRequest, stage: Stage, hooks: St
       try: tryNumber,
       ...(step.kind === 'agent'
         ? {
-            model: modelOf(request.agent, step),
-            ...(onHarness === undefined ? {} : { harness: onHarness }),
+            model: on?.model ?? modelOf(request.agent, step),
+            ...(on === undefined
+              ? onHarness === undefined
+                ? {}
+                : { harness: onHarness }
+              : on.harness === undefined
+                ? {}
+                : { harness: on.harness }),
+            ...(on === undefined ? {} : { backup: true as const }),
             ...(step.effort === undefined ? {} : { effort: step.effort }),
           }
         : { command: checkoutPath(request.root, request.runDir, join(dirname(request.stageFile), step.run)) }),
@@ -423,13 +431,15 @@ export async function runStageCall(request: CallRequest, stage: Stage, hooks: St
       };
       const agent = request.agent as AgentExecution;
       const own = agent.steps?.[step.name];
-      const { harnessName: _stage, steps: _steps, ...rest } = agent;
+      const { harnessName: _stage, steps: _steps, routes, key: _key, backups: _backups, ...rest } = agent;
       const onName = own === undefined ? agent.harnessName : own.name;
+      const route = routes?.[step.name];
       const on: AgentExecution = {
         ...rest,
         model: modelOf(agent, step),
         harness: own?.harness ?? agent.harness,
         ...(onName === undefined ? {} : { harnessName: onName }),
+        ...(route === undefined ? {} : { key: route.key, backups: route.backups }),
       };
       ran = await runAgentTries(request, step as AgentStep, on, site, supplied);
     } else {

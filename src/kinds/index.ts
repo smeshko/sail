@@ -18,6 +18,8 @@ export interface AgentTry {
   harness: Harness;
   /** The model id the step's alias resolved to. */
   model: string;
+  /** The try runs on a backup of the step's model alias, which its result records. */
+  backup?: true;
   /** The call's bindings, parsed once: the prompt's values come from them. */
   bindings: PreparedBindings;
   /** `project.yaml`'s `conventions`. Left out, the defaults are appended. */

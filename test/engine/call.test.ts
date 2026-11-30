@@ -1561,3 +1561,180 @@ test('a document invalid in both tries ends the call in error on its second, lis
     expect(existsSync(s.dir(3))).toBe(false);
   });
 });
+
+// A model alias's backups: a try that ends in usage_limit goes on, as a new try of the call, on the next backup whose key
+// is not held, and the limited key is reported held.
+
+const LIMIT_AT = '2099-01-01T00:00:00.000Z';
+const LIMITED: ScriptedAnswer = { outcome: 'error', reason: 'usage_limit', message: 'limit', resetsAt: LIMIT_AT };
+
+/** A harness answering `spec#1`'s tries with `answers`, and the key it stands for. */
+const onKey = (key: string, answers: ScriptedAnswer[]) => ({
+  harness: recording(createFakeHarness({ script: { 'spec#1': answers } })),
+  key,
+});
+
+/** The run's holds as a test sets them: `held` keys, and each `limited(key, resetsAt)` call in order. */
+function limitsOf(held: string[] = []) {
+  const limited: (readonly [string, string | undefined])[] = [];
+  return {
+    limited,
+    held: (key: string) => held.includes(key),
+    limitedCalls: limited,
+    limits: {
+      held: (key: string) => held.includes(key),
+      limited: (key: string, resetsAt?: string) => {
+        limited.push([key, resetsAt]);
+      },
+    },
+  };
+}
+
+test('a try that hits the usage limit is followed by a try on the backup, whose start event and result say backup, and the limited key is held with its reset time', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [LIMITED]);
+    const backup = onKey('second', [submits(SPEC, 0.25)]);
+    const holds = limitsOf();
+    const { events, emit } = collect();
+    const { result } = await runCall(
+      s.request(specStep(), first.harness, {
+        emit,
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: holds.limits,
+          backups: [{ harness: backup.harness, model: 'backup-model', harnessName: 'second', key: backup.key }],
+        },
+      }),
+    );
+    const starts = events.flatMap((event) =>
+      event.type === 'stage:start'
+        ? [{ try: event.try, model: event.model, harness: event.harness, backup: event.backup }]
+        : [],
+    );
+    expect({
+      outcome: result.outcome,
+      tries: [first.harness.requests.length, backup.harness.requests.length],
+      starts,
+      harness: (written(result) as { harness: { model: string; backup?: boolean } }).harness,
+      limited: holds.limited,
+    }).toMatchObject({
+      outcome: 'done',
+      tries: [1, 1],
+      starts: [
+        { try: 1, model: 'first-model', harness: undefined, backup: undefined },
+        { try: 2, model: 'backup-model', harness: 'second', backup: true },
+      ],
+      harness: { model: 'backup-model', backup: true },
+      limited: [['main', LIMIT_AT]],
+    });
+  });
+});
+
+test('a harness error, a timeout or a budget stop starts no backup try', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [{ outcome: 'error', message: 'model overloaded' }]);
+    const backup = onKey('second', [submits(SPEC, 0.25)]);
+    const holds = limitsOf();
+    const { result } = await runCall(
+      s.request(specStep(), first.harness, {
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: holds.limits,
+          backups: [{ harness: backup.harness, model: 'backup-model', key: backup.key }],
+        },
+      }),
+    );
+    expect({ outcome: result.outcome, backup: backup.harness.requests.length, limited: holds.limited }).toEqual({
+      outcome: 'error',
+      backup: 0,
+      limited: [],
+    });
+  });
+});
+
+test('a backup whose key is held is skipped for the next one, and with every key held the first model runs once', async () => {
+  await withTempRepo(async (repo) => {
+    const skip = specStage(repo);
+    const first = onKey('main', [LIMITED]);
+    const one = onKey('one', [submits(SPEC, 0.25)]);
+    const two = onKey('two', [submits(SPEC, 0.25)]);
+    const holds = limitsOf(['one']);
+    const { result } = await runCall(
+      skip.request(specStep(), first.harness, {
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: holds.limits,
+          backups: [
+            { harness: one.harness, model: 'm1', key: one.key },
+            { harness: two.harness, model: 'm2', key: two.key },
+          ],
+        },
+      }),
+    );
+    expect({ outcome: result.outcome, one: one.harness.requests.length, two: two.harness.requests.length }).toEqual({
+      outcome: 'done',
+      one: 0,
+      two: 1,
+    });
+  });
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [LIMITED]);
+    const one = onKey('one', [submits(SPEC, 0.25)]);
+    const holds = limitsOf(['main', 'one']);
+    const { result } = await runCall(
+      s.request(specStep(), first.harness, {
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: holds.limits,
+          backups: [{ harness: one.harness, model: 'm1', key: one.key }],
+        },
+      }),
+    );
+    expect({
+      outcome: result.outcome,
+      first: first.harness.requests.length,
+      one: one.harness.requests.length,
+      limited: holds.limited,
+    }).toEqual({ outcome: 'error', first: 1, one: 0, limited: [['main', LIMIT_AT]] });
+  });
+});
+
+test('a corrective try after a backup try runs on the backup', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [LIMITED]);
+    const backup = onKey('second', [submits(SPEC, 0.25), submits({ wrong: true }, 0.25), submits(SPEC, 0.25)]);
+    const { result } = await runCall(
+      s.request(specStep(), first.harness, {
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: limitsOf().limits,
+          backups: [{ harness: backup.harness, model: 'backup-model', key: backup.key }],
+        },
+      }),
+    );
+    expect({
+      outcome: result.outcome,
+      first: first.harness.requests.length,
+      backup: backup.harness.requests.map((request) => request.try),
+    }).toEqual({ outcome: 'done', first: 1, backup: [2, 3] });
+  });
+});

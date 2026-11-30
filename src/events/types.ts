@@ -142,6 +142,8 @@ interface Payloads {
     model?: string;
     /** The named harness the call ran on. Left out for the default harness. */
     harness?: string;
+    /** The try runs on a backup of the step's model alias, after a try on an earlier target hit the usage limit. */
+    backup?: true;
     /** The reasoning effort the call's agent step runs at. Left out when it sets none. */
     effort?: Effort;
     permissions?: Permissions;
@@ -183,6 +185,8 @@ interface Payloads {
     model?: string;
     /** The named harness the step ran on. Left out for the default harness. */
     harness?: string;
+    /** The try runs on a backup of the step's model alias, after a try on an earlier target hit the usage limit. */
+    backup?: true;
     /** The reasoning effort the step runs at. Left out when it sets none. */
     effort?: Effort;
     command?: string;
