@@ -1,6 +1,7 @@
 // The built-in pi adapter: the Harness over pi's coding-agent SDK, whose providers include non-Anthropic and local
 // models. Preflight needs the key of each provider the `provider/model` ids the config routes to it use. It takes one
-// option, `provider`, whose key preflight needs as well. Its models are checked the way a session finds them.
+// option, `provider`, whose key preflight needs as well. A provider with a keychain login needs no variable: its login is
+// checked with its models, the way a session finds them.
 import { z } from 'zod';
 import type { AdapterDefinition, AdapterOptions, Env, ModelProblem } from '../../ports/adapter';
 import type { Harness } from '../../ports/harness';

@@ -297,3 +297,36 @@ test('a session is made without a model call, has an id, and its dispose removes
     after: before.length,
   });
 });
+
+test("a github-copilot model needs a Copilot login in the keychain, and is refused without one or for a model the login can't run", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sail-test-pi-keychain-'));
+  try {
+    const keychain = fakeKeychain(dir);
+    const copilot = (model: string) => params({ model, env: keychain.env });
+    const none = await rejection(createPiSession(copilot('github-copilot/gemini-3.8-flash')));
+    keychain.hold(
+      {
+        type: 'oauth',
+        access: 'tid=1;exp=2;proxy-ep=proxy.individual.githubcopilot.com',
+        refresh: 'gho_1',
+        expires: Date.now() + 3_600_000,
+        availableModelIds: ['gemini-3.8-flash'],
+      },
+      'sail-github-copilot',
+    );
+    const session = await createPiSession(copilot('github-copilot/gemini-3.8-flash'));
+    const made = session.sessionId !== '';
+    await session.dispose();
+    const codex = await rejection(createPiSession(params({ model: 'openai-codex/gpt-6.1-sol', env: keychain.env })));
+    const unlisted = await rejection(createPiSession(copilot('github-copilot/gemini-4-argon')));
+    expect({ none: String(none), made, codex: String(codex), unlisted: String(unlisted) }).toEqual({
+      none: 'Error: no Copilot login in the keychain: run sail login copilot',
+      made: true,
+      codex: 'Error: no Codex login in the keychain: run sail login codex',
+      unlisted:
+        "Error: the Copilot login can't run github-copilot/gemini-4-argon: enable the model for the account, then run sail login copilot",
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

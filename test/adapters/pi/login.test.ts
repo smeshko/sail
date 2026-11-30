@@ -354,3 +354,62 @@ test('a login is found by its name and by its provider', () => {
     undefined,
   ]);
 });
+
+/** GitHub's Copilot endpoints, as pi's code reads them: the token calls are counted. */
+function copilotEndpoints(): { tokenCalls: number } {
+  const seen = { tokenCalls: 0 };
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('copilot_internal/v2/token')) {
+      seen.tokenCalls++;
+      await Bun.sleep(20);
+      return Response.json({ token: 'tid=new;exp=2', expires_at: Math.floor(Date.now() / 1000) + 3600 });
+    }
+    if (url.endsWith('/models')) {
+      return Response.json({
+        data: [
+          {
+            id: 'gemini-3.8-flash',
+            model_picker_enabled: true,
+            policy: { state: 'enabled' },
+            capabilities: { supports: { tool_calls: true } },
+          },
+        ],
+      });
+    }
+    return new Response('not found', { status: 404 });
+  }) as typeof fetch;
+  return seen;
+}
+
+const copilotRuntime = (keychain: ReturnType<typeof fakeKeychain>, lockFile: string) =>
+  ModelRuntime.create({
+    credentials: storeOver(systemSecurity(keychain.env), lockFile, COPILOT),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+
+test('pi refreshes an expired Copilot token once, however many sessions ask', async () => {
+  const keychain = fakeKeychain(fresh());
+  const fresher = fakeKeychain(fresh());
+  fresher.hold({ ...COPILOT_LOGIN, access: 'tid=old', expires: Date.now() + 3_600_000 }, 'sail-github-copilot');
+  const seen = copilotEndpoints();
+  const valid = (await (await copilotRuntime(fresher, join(fresh(), 'c.lock'))).getAuth('github-copilot'))?.auth.apiKey;
+  keychain.hold({ ...COPILOT_LOGIN, access: 'tid=old', expires: Date.now() - 60_000 }, 'sail-github-copilot');
+  const before = seen.tokenCalls;
+  const lockFile = join(fresh(), 'github-copilot.lock');
+  const runtimes = await Promise.all([1, 2, 3].map(() => copilotRuntime(keychain, lockFile)));
+  const auths = await Promise.all(runtimes.map((runtime) => runtime.getAuth('github-copilot')));
+  const held = keychain.held('sail-github-copilot') as { access: string; refresh: string; availableModelIds: string[] };
+  expect({
+    validUnrefreshed: { key: valid, calls: before },
+    calls: seen.tokenCalls,
+    keys: auths.map((auth) => auth?.auth.apiKey),
+    held: { access: held.access, refresh: held.refresh, ids: held.availableModelIds },
+  }).toEqual({
+    validUnrefreshed: { key: 'tid=old', calls: 0 },
+    calls: 1,
+    keys: ['tid=new;exp=2', 'tid=new;exp=2', 'tid=new;exp=2'],
+    held: { access: 'tid=new;exp=2', refresh: 'gho_1', ids: ['gemini-3.8-flash'] },
+  });
+});
