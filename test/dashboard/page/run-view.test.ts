@@ -494,3 +494,13 @@ test('commandList labels the copied command copied or copy failed and every othe
   expect(refused).toContain(button('sail show X', 'copy failed'));
   expect(refused).toContain(button('sail stop X', 'copy'));
 });
+
+test('a card whose latest try ran on a backup shows · backup after its model, and one on none shows as before', () => {
+  const events = readEvents(GOLDEN_RUN);
+  const start = events.find((event) => event.type === 'stage:start' && event.key === 'spec#1');
+  const draw = (...fed: unknown[]) => renderRun(foldRun(fed), summaryOf(GOLDEN_RUN), initialUi(0), NOW).value;
+  expect(draw(events[0], { ...start, backup: true })).toContain(
+    '<span class="c-model">claude-opus-5-5 · backup</span>',
+  );
+  expect(draw(events[0], start)).not.toContain('· backup');
+});

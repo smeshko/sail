@@ -47,6 +47,8 @@ export interface CardStep {
   of: number;
   kind: string;
   harness?: string;
+  /** The step's latest try ran on a backup of its model alias. */
+  backup?: true;
   outcome?: string;
 }
 
@@ -120,6 +122,8 @@ export interface StageCard {
   model?: string;
   /** The named harness it ran on; absent for the default. */
   harness?: string;
+  /** Its latest try ran on a backup of its model alias. */
+  backup?: true;
   /** The reasoning effort it ran at; absent when its step sets none. */
   effort?: string;
   startedAt: string;
@@ -457,8 +461,12 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       started.tries = Math.max(started.tries, tryNumber);
       const stageModel = str(e.model) ?? model.roster?.stages[stage]?.model;
       if (stageModel !== undefined) started.model = stageModel;
-      const stageHarness = str(e.harness) ?? str(model.roster?.stages[stage]?.harness);
+      const onBackup = e.backup === true;
+      const stageHarness = str(e.harness) ?? (onBackup ? undefined : str(model.roster?.stages[stage]?.harness));
       if (stageHarness !== undefined) started.harness = stageHarness;
+      else if (onBackup) delete started.harness;
+      if (onBackup) started.backup = true;
+      else delete started.backup;
       const stageEffort = str(e.effort) ?? str(model.roster?.stages[stage]?.effort);
       if (stageEffort !== undefined) started.effort = stageEffort;
       return true;
@@ -492,9 +500,13 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
         of,
         kind: str(e.kind) ?? '',
         ...(stepHarness === undefined ? {} : { harness: stepHarness }),
+        ...(e.backup === true ? { backup: true as const } : {}),
       };
       if (existing === undefined) card.steps.push(fields);
-      else Object.assign(existing, fields);
+      else {
+        delete existing.backup;
+        Object.assign(existing, fields);
+      }
       card.timeline.push({ kind: 'step', ts, step, index, of });
       return true;
     }

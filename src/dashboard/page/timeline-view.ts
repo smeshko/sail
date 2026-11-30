@@ -189,7 +189,9 @@ export function renderTimeline(
   const hidesAll =
     entries.some((entry) => filterOf(entry) !== undefined) && shown.every((entry) => filterOf(entry) === undefined);
   return html`<div class="tl-top"><div class="d-h tl-h"><button class="btn" data-action="close-timeline" title="back to the cards (Esc)">‹ cards</button><span class="d-title">${card.key}</span><span class="pill ${pillOf(state)}">${state}</span><span class="c-agent">${card.kind}${
-    card.model === undefined ? '' : html` <span class="c-model">${card.model}</span>`
+    card.model === undefined
+      ? ''
+      : html` <span class="c-model">${card.backup === true ? `${card.model} · backup` : card.model}</span>`
   }</span><span class="d-agent">${facts}</span><button class="btn" data-action="step-card" data-by="-1" aria-label="previous call" title="previous call ([)">‹</button><button class="btn" data-action="step-card" data-by="1" aria-label="next call" title="next call (])">›</button>${
     running ? html`<button class="tog${ui.follow ? ' on' : ''}" data-action="toggle-follow">follow</button>` : ''
   }</div>

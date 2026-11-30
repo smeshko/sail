@@ -1059,3 +1059,35 @@ test('a call that starts again keeps the port errors of the steps it ended, and 
     ['publish#1/open', undefined],
   ]);
 });
+
+test('a call and a step whose latest try ran on a backup carry backup and its model, and a new try on none clears them', () => {
+  const summary = folded(
+    stamp(
+      [0, runStart({ maxMinutes: 90 })],
+      [
+        100,
+        { ...start('spec#1', { kind: 'agent' }), harness: 'second', backup: true, model: 'backup-model' } as NewEvent,
+      ],
+      [200, end('spec#1', 'done', 100)],
+      [210, start('implement#1', { kind: 'agent' })],
+      [300, end('implement#1', 'done', 90)],
+      [310, start('publish#1', { kind: 'stage', steps: ['describe', 'open'] })],
+      [320, { ...stepStart('publish#1/describe', 1, 2, 'agent'), backup: true, model: 'backup-model' } as NewEvent],
+      [400, stepEnd('publish#1/describe', 1, 'done')],
+      [410, stepStart('publish#1/open', 2, 2, 'script')],
+      [500, stepEnd('publish#1/open', 2, 'passed')],
+      [510, end('publish#1', 'passed', 200)],
+    ),
+  );
+  const calls = summary?.calls ?? [];
+  expect(calls.map((call) => [call.key, call.backup, call.model, call.harness])).toEqual([
+    ['spec#1', true, 'backup-model', 'second'],
+    ['implement#1', undefined, undefined, undefined],
+    ['publish#1', undefined, undefined, undefined],
+  ]);
+  expect(calls[2]?.steps?.map((step) => [step.key, step.backup, step.model])).toEqual([
+    ['publish#1/describe', true, 'backup-model'],
+    ['publish#1/open', undefined, undefined],
+  ]);
+  expect(validateDocument('sail.summary.v1', JSON.parse(JSON.stringify(summary)))).toEqual([]);
+});

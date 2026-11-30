@@ -217,6 +217,8 @@
           "type": "string",
           "minLength": 1
         },
+        "backup": { "const": true, "description": "the call's latest try ran on a backup of its model alias" },
+        "model": { "type": "string", "minLength": 1, "description": "the model that try ran on; only with backup" },
         "outcome": { "enum": ["passed", "failed", "done", "blocked", "error"] },
         "durationMs": { "type": "number", "minimum": 0 },
         "turns": { "type": "integer", "minimum": 0 },
@@ -246,6 +248,8 @@
           "type": "string",
           "minLength": 1
         },
+        "backup": { "const": true, "description": "the step's latest try ran on a backup of its model alias" },
+        "model": { "type": "string", "minLength": 1, "description": "the model that try ran on; only with backup" },
         "outcome": { "enum": ["passed", "failed", "done", "blocked", "error"] },
         "durationMs": { "type": "number", "minimum": 0 },
         "turns": { "type": "integer", "minimum": 0 },

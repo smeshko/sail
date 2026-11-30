@@ -64,6 +64,9 @@ export interface StepEntry {
   kind: 'agent' | 'script';
   /** The named harness the step ran on. Left out for the default harness. */
   harness?: string;
+  /** The step's latest try ran on a backup of its model alias, which `model` names. */
+  backup?: true;
+  model?: string;
   outcome: Outcome;
   durationMs: number;
   turns?: number;
@@ -84,6 +87,9 @@ export interface CallEntry {
   kind?: 'agent' | 'script' | 'builtin';
   /** The named harness the call ran on. Left out for the default harness. */
   harness?: string;
+  /** The call's latest try ran on a backup of its model alias, which `model` names. */
+  backup?: true;
+  model?: string;
   outcome: Outcome;
   durationMs: number;
   turns?: number;
@@ -174,6 +180,8 @@ interface StepState {
   key: string;
   kind: 'agent' | 'script';
   harness?: string;
+  backup?: true;
+  model?: string;
   startedAt: string;
   end?: Ended;
   facts: Facts;
@@ -187,6 +195,8 @@ interface CallState {
   key: string;
   kind: 'agent' | 'script' | 'stage' | 'builtin';
   harness?: string;
+  backup?: true;
+  model?: string;
   startedAt: string;
   end?: Ended & { resultPath?: string };
   /** The run a reused call was taken from: it ran there, not in this run. */
@@ -387,6 +397,7 @@ function startCall(state: SummaryState, event: EventOf<'intake:start'> | EventOf
     key: event.key,
     kind: event.kind,
     ...(event.harness === undefined ? {} : { harness: event.harness }),
+    ...(event.type === 'stage:start' && event.backup === true ? { backup: true as const, model: event.model } : {}),
     startedAt: event.ts,
     facts: {},
     ...(feedback === undefined ? {} : { feedback }),
@@ -438,6 +449,7 @@ function startStep(state: SummaryState, event: EventOf<'step:start'>): void {
     key: event.key,
     kind: event.kind,
     ...(event.harness === undefined ? {} : { harness: event.harness }),
+    ...(event.backup === true ? { backup: true as const, model: event.model } : {}),
     startedAt: event.ts,
     facts: {},
     files: [],
@@ -612,6 +624,8 @@ function callEntry(state: SummaryState, call: CallState): CallEntry {
     key: call.key,
     kind: call.kind === 'stage' ? undefined : call.kind,
     harness: call.harness,
+    backup: call.backup,
+    model: call.model,
     outcome: end.outcome,
     durationMs: end.durationMs,
     turns: facts.turns,
@@ -633,6 +647,8 @@ function stepEntry(step: StepState & { end: Ended }): StepEntry {
     key: step.key,
     kind: step.kind,
     harness: step.harness,
+    backup: step.backup,
+    model: step.model,
     outcome: step.end.outcome,
     durationMs: step.end.durationMs,
     turns: step.facts.turns,
