@@ -1,7 +1,7 @@
 // `sail ab`, in process through run(): the fixture repository's source run (`sail FAKE-1`, run once per file) copied into
 // a repository of its own, whose fake ports answer every trial.
 import { afterAll, expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import type { Comparison } from '../../src/engine/comparison';
@@ -186,3 +186,49 @@ test('sail --help lists sail ab', async () => {
   const { stdout } = await runCaptured(['--help']);
   expect(stdout).toMatch(/^ {2}sail ab <run> <stage> --variant <key=value,…>/m);
 });
+
+test('sail ab ls prints a header row and one row per comparison, and show prints the report again', async () => {
+  await inWorld(async (world) => {
+    const ran = await world.ab(['spec', '--variant', 'model=default', '-n', '2', '--yes']);
+    const listed = await runCaptured(['ab', 'ls'], world.repo.dir, { env: world.repo.env });
+    expect(listed.code).toBe(EXIT_OK);
+    const [head, row, ...rest] = listed.stdout.trimEnd().split('\n');
+    expect(head).toContain('comparison');
+    expect(rest).toEqual([]);
+    for (const part of [world.runId, 'spec', 'model=default', 'completed', '2 × 1']) expect(row).toContain(part);
+    const id = row?.split(' ')[0] ?? '';
+    const shown = await runCaptured(['ab', 'show', id], world.repo.dir, { env: world.repo.env });
+    expect(shown.code).toBe(EXIT_OK);
+    for (const start of ['A ', 'B ', 'compared:']) expect(line(shown.stdout, start)).toBe(line(ran.stdout, start));
+    const unknown = await runCaptured(['ab', 'show', 'ab-nope'], world.repo.dir, { env: world.repo.env });
+    expect(unknown.code).toBe(EXIT_REFUSED);
+    expect(unknown.stderr).toContain('ab-nope');
+  });
+}, 180_000);
+
+test('sail ab ls says there are none, and works while project.yaml fails its schema', async () => {
+  await inWorld(async (world) => {
+    writeFileSync(join(world.repo.dir, '.sail', 'project.yaml'), 'not: [valid');
+    expect(await runCaptured(['ab', 'ls'], world.repo.dir, { env: world.repo.env })).toEqual({
+      code: EXIT_OK,
+      stdout: 'no comparisons in .sail-runs\n',
+      stderr: '',
+    });
+  });
+}, 180_000);
+
+test("a comparison.json that isn't JSON gets a ? row and a line on stderr, and the others are still listed", async () => {
+  await inWorld(async (world) => {
+    await world.ab(['spec', '--variant', 'effort=low', '-n', '1', '--yes']);
+    const broken = join(world.runDir, 'comparisons', 'ab-broken');
+    mkdirSync(broken, { recursive: true });
+    writeFileSync(join(broken, 'comparison.json'), '{not json');
+    const listed = await runCaptured(['ab', 'ls'], world.repo.dir, { env: world.repo.env });
+    expect(listed.code).toBe(EXIT_OK);
+    const rows = listed.stdout.trimEnd().split('\n');
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r.startsWith('ab-broken'))).toContain('?');
+    expect(rows.some((r) => r.includes('effort=low'))).toBe(true);
+    expect(listed.stderr).toContain('ab-broken');
+  });
+}, 180_000);

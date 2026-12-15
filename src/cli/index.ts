@@ -66,6 +66,8 @@ Usage:
   sail runs                                                  List the runs in .sail-runs/
   sail ab <run> <stage> --variant <key=value,…> [-n <trials>] [--last <K>] [--yes]
                                                              Run a stage's recorded calls again under the recorded configuration and under a variant of it, and compare
+  sail ab ls                                                 List the comparisons in .sail-runs/
+  sail ab show <comparison>                                  Print a stored comparison's report again
   sail cost [--since <7d|YYYY-MM-DD>] [--workflow <name>] [--top <n>]
                                                              Add up what the runs in .sail-runs/ cost: in all, per merged pull request, and by workflow, stage and model
   sail show <run> [--events|--follow|--rebuild] [-q|-v|-vv]  Show a run's calls, loops, routes and totals

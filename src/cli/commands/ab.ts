@@ -15,6 +15,7 @@ import {
   type Comparison,
   comparisonDir,
   estimate,
+  listComparisons,
   type TrialResult as StoredTrial,
   sideStats,
   writeComparison,
@@ -22,6 +23,7 @@ import {
 import { readConfig } from '../../engine/config';
 import { systemKeepAwake } from '../../engine/keep-awake';
 import { recordedCalls } from '../../engine/recorded-call';
+import { RUNS_DIR } from '../../engine/run-dir';
 import { newRunId } from '../../engine/run-id';
 import { resolveRun } from '../../engine/runs';
 import { findSailDir } from '../../engine/sail-dir';
@@ -78,6 +80,38 @@ export function formatReport(comparison: Comparison): string[] {
   ];
 }
 
+/** `sail ab ls`: the clone's comparisons, one row each. */
+function list(sailDir: string, io: Io): ExitCode {
+  const listed = listComparisons(sailDir);
+  if (listed.length === 0) {
+    io.stdout(`no comparisons in ${RUNS_DIR}\n`);
+    return EXIT_OK;
+  }
+  const rows = listed.map(({ id, runId, comparison, problem }) => {
+    if (comparison === undefined) {
+      io.stderr(`${COMMAND}: ${id}: ${problem}\n`);
+      return [id, runId, '?', '?', '?', '?', '?', '?', '?', '?'];
+    }
+    const a = sideStats(comparison, 'a');
+    const b = sideStats(comparison, 'b');
+    return [
+      id,
+      runId,
+      comparison.stage,
+      formatVariant(comparison.variant),
+      `${comparison.trials} × ${comparison.calls.length}`,
+      comparison.status,
+      `${new Date(comparison.startedAt).toISOString().slice(0, 19)}Z`,
+      a.count === 0 ? '-' : formatUsd(a.cost.mean),
+      b.count === 0 ? '-' : formatUsd(b.cost.mean),
+      `${b.agreeing}/${b.count}`,
+    ];
+  });
+  const head = ['comparison', 'run', 'stage', 'variant', 'trials', 'status', 'started', 'A cost', 'B cost', 'agree'];
+  for (const line of table([head, ...rows])) io.stdout(`${line}\n`);
+  return EXIT_OK;
+}
+
 export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
   const refuse = (message: string): ExitCode => {
     io.stderr(`${COMMAND}: ${message}\n`);
@@ -87,6 +121,17 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
   if ('refused' in found) return refuse(found.refused);
   const sailDir = found.dir;
   const [runName, stage] = args.positionals;
+  // `ls` and `show` read only what comparisons wrote: they stay usable while project.yaml is broken.
+  if (runName === 'ls' && stage === undefined) return list(sailDir, io);
+  if (runName === 'show') {
+    if (stage === undefined) return refuse('usage: sail ab show <comparison>');
+    const wanted = listComparisons(sailDir).find((c) => c.id === stage);
+    if (wanted?.comparison === undefined) {
+      return refuse(wanted === undefined ? `no comparison '${stage}' in ${RUNS_DIR}` : `${stage}: ${wanted.problem}`);
+    }
+    for (const line of formatReport(wanted.comparison)) io.stdout(`${line}\n`);
+    return EXIT_OK;
+  }
   const variantText = args.values.variant;
   if (runName === undefined || stage === undefined || typeof variantText !== 'string') {
     return refuse('usage: sail ab <run> <stage> --variant <key=value,…> [-n <trials>] [--last <K>] [--yes]');
