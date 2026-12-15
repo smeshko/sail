@@ -1,6 +1,7 @@
 // What the chore workflow counts as prose: a Markdown file outside the folders whose Markdown changes behaviour (a
-// prompt or a template under `.sail/`) or is read by a tool. The `write` stage's permissions and the `prose-only` stage
-// both use it, so the rule has one home.
+// prompt or a template under `.sail/`) or is read by a tool. The `prose-only` stage imports it. The `write` stage's
+// `!` write globs and its prompt name the same folders by hand, and test/sail/prose-only.test.ts fails when they differ
+// from PROSE_EXCLUDED: change all three together.
 export const PROSE_EXCLUDED = ['.sail/', 'src/', 'test/', 'types/', 'schemas/', '.github/'];
 
 /** Whether `path` (relative to the repository) is a `.md` file, in any case, outside every excluded folder. */

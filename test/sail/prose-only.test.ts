@@ -1,7 +1,7 @@
 // sail's own chore workflow's prose rule and its prose-only stage: `isProse` on paths, and the stage's run.sh run in a
 // repository with an `origin/staging` ref and real commits on top. The rule is `.sail/workflows/chore/prose.mjs`.
 import { expect, test } from 'bun:test';
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -114,3 +114,17 @@ test('the stage counts a non-ASCII .md name as prose, unquoted', async () => {
     expect(output).toEqual({ ok: true, paths: ['docs2/é.md'], outside: [] });
   });
 }, 60_000);
+
+test("the write stage's write globs and its prompt exclude exactly the folders prose.mjs excludes", async () => {
+  const { PROSE_EXCLUDED } = (await import(join(CHORE, 'prose.mjs'))) as { PROSE_EXCLUDED: string[] };
+  // The stage imports `sail`, which resolves only in a run, so its source is read: its one `write: [...]` line.
+  const stage = readFileSync(join(CHORE, 'stages', '01-write', 'stage.ts'), 'utf8');
+  const globs = [...(stage.match(/^\s*write: \[(.*)\],$/m)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
+    (m) => m[1] as string,
+  );
+  const excluded = globs.filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1).replace(/\*\*$/, ''));
+  expect(excluded.sort()).toEqual([...PROSE_EXCLUDED].sort());
+  const prompt = readFileSync(join(CHORE, 'stages', '01-write', 'prompt.md'), 'utf8');
+  const named = [...(prompt.split('not prose')[0] ?? '').matchAll(/`([^`]+\/)`/g)].map((match) => match[1]);
+  expect(named.sort()).toEqual([...PROSE_EXCLUDED].sort());
+});
