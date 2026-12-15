@@ -547,10 +547,10 @@ The rolled-up view of a run derived from its events: calls, loops, totals, and c
 _Avoid_: report, status file, digest
 
 **Cost report**:
-What the runs in `.sail-runs/` spent, folded from each run's event stream by `sail cost` and the dashboard's server: in all, per merged pull request, per run of each workflow, per agent stage and per model id.
-A run is counted by its start, and everything it spent counts with it; its spend is the sum of its `harness:session_end` events, so it equals the `summary.json` total.
+What the runs in `.sail-runs/` cost, folded from each run's event stream by `sail cost` and the dashboard's server: in all, per merged pull request, per run of each workflow, per agent stage and per model id.
+A run is counted by its start, and all it cost counts with it; its cost is the sum of its `harness:session_end` events, so it equals the `summary.json` total.
 A merged pull request is a `codehost:merged` event, counted once per report, so a merge made on the code host is not counted.
-A backup try is spent under the model it ran on, and a run `sail clean` archived is not read.
+A backup try's cost counts under the model it ran on, and a run `sail clean` archived is not read.
 _Avoid_: bill, invoice, spend report
 
 **Usage**:

@@ -51,7 +51,7 @@ function figures(report: CostReport): SafeHtml {
       ? html`<div class="cost-note">skipped: ${plural(report.skipped, 'run')} whose events can't be read</div>`
       : ''
   }<div class="cost-sec">workflows</div>${grid(
-    ['workflow', 'runs', 'spend', 'share', 'p10', 'p50', 'p90'],
+    ['workflow', 'runs', 'cost', 'share', 'p10', 'p50', 'p90'],
     report.workflows.map((w) => [
       w.workflow,
       `${w.runs}`,
@@ -63,7 +63,7 @@ function figures(report: CostReport): SafeHtml {
     ]),
     'by-workflow',
   )}<div class="cost-sec">stages</div>${grid(
-    ['stage', 'calls', 'spend', '$/call', 'turns/call'],
+    ['stage', 'calls', 'cost', '$/call', 'turns/call'],
     report.stages.map((s) => [
       `${s.workflow} ${s.stage}`,
       `${s.calls}`,
@@ -73,7 +73,7 @@ function figures(report: CostReport): SafeHtml {
     ]),
     'by-stage',
   )}${more > 0 ? html`<div class="cost-note">and ${more} more</div>` : ''}<div class="cost-sec">models</div>${grid(
-    ['model', 'sessions', 'spend', 'share'],
+    ['model', 'sessions', 'cost', 'share'],
     report.models.map((m) => [m.model, `${m.sessions}`, cost(m.usd), percent(m.share)]),
     'by-model',
   )}`;

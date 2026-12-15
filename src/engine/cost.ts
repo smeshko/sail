@@ -1,4 +1,4 @@
-// The cost report: what the runs beside a `.sail/` spent, folded from each run's `events.ndjson`. A call's `costUsd` in
+// The cost report: what the runs beside a `.sail/` cost, folded from each run's `events.ndjson`. A call's `costUsd` in
 // `summary.json` is its latest session's alone, so the figures are summed from every `harness:session_end`, the events
 // `summary.json`'s own total sums. The scan reads each file as text and parses only the lines that hold a marker, with
 // no schema check, so a run an older sail wrote still counts.
@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { listRuns, type RunListing } from './runs';
 
-/** One session: the call key it ran under, and what it spent on the model it ran on. */
+/** One session: the call key it ran under, and what it cost on the model it ran on. */
 export interface SessionCost {
   key: string;
   /** The key up to `#`. */

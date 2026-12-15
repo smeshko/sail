@@ -13,16 +13,16 @@ const MERGED = `${JSON.stringify({ type: 'codehost:merged', number: 12, method: 
 const RUN_2 = 'FAKE-2-01M3C0Q5ZJ3K8T1V9XRJ5KWD3P';
 
 const TABLES = [
-  'workflow      runs  spend  share  p10    p50    p90',
+  'workflow      runs  cost   share  p10    p50    p90',
   'ticket-to-pr  1     $1.35  100%   $1.35  $1.35  $1.35',
   '',
-  'stage                     calls  spend  $/call  turns/call',
+  'stage                     calls  cost   $/call  turns/call',
   'ticket-to-pr implement    2      $0.71  $0.36   4.5',
   'ticket-to-pr spec         1      $0.31  $0.31   4.0',
   'ticket-to-pr self-review  1      $0.22  $0.22   4.0',
   'ticket-to-pr publish      1      $0.10  $0.10   4.0',
   '',
-  'model            sessions  spend  share',
+  'model            sessions  cost   share',
   'claude-sonnet-5  3         $0.82  60%',
   'claude-opus-5-5  2         $0.53  40%',
 ];
@@ -91,7 +91,7 @@ test('--top 1 prints one stage row and says how many more there are', async () =
     const { stdout } = await runCaptured(['cost', '--top', '1'], repo.dir);
     expect(stdout).toContain(
       text(
-        'stage                   calls  spend  $/call  turns/call',
+        'stage                   calls  cost   $/call  turns/call',
         'ticket-to-pr implement  2      $0.71  $0.36   4.5',
         'and 3 more: --top 4 lists them',
       ),

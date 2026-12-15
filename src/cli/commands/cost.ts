@@ -1,4 +1,4 @@
-// `sail cost`: what the runs in `.sail-runs/` spent, in all, per merged pull request, and by workflow, stage and model.
+// `sail cost`: what the runs in `.sail-runs/` cost, in all, per merged pull request, and by workflow, stage and model.
 // It reads only `.sail-runs/`, never `project.yaml`, as `sail runs` does, and is offline: a merge counts only when a
 // run's events hold its `codehost:merged`.
 import { costReport, DEFAULT_TOP, parseSince } from '../../engine/cost';
@@ -60,7 +60,7 @@ export function cost(args: Parsed, io: Io): ExitCode {
   out(facts as string[][]);
   io.stdout('\n');
   out([
-    ['workflow', 'runs', 'spend', 'share', 'p10', 'p50', 'p90'],
+    ['workflow', 'runs', 'cost', 'share', 'p10', 'p50', 'p90'],
     ...report.workflows.map((w) => [
       w.workflow,
       String(w.runs),
@@ -73,7 +73,7 @@ export function cost(args: Parsed, io: Io): ExitCode {
   ]);
   io.stdout('\n');
   out([
-    ['stage', 'calls', 'spend', '$/call', 'turns/call'],
+    ['stage', 'calls', 'cost', '$/call', 'turns/call'],
     ...report.stages.map((s) => [
       `${s.workflow} ${s.stage}`,
       String(s.calls),
@@ -86,7 +86,7 @@ export function cost(args: Parsed, io: Io): ExitCode {
   if (more > 0) io.stdout(`and ${more} more: --top ${report.stagesTotal} lists them\n`);
   io.stdout('\n');
   out([
-    ['model', 'sessions', 'spend', 'share'],
+    ['model', 'sessions', 'cost', 'share'],
     ...report.models.map((m) => [m.model, String(m.sessions), formatUsd(m.usd), percent(m.share)]),
   ]);
   return EXIT_OK;
