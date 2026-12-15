@@ -502,6 +502,27 @@ _Avoid_: bindings hash, checksum
 What a call or step left behind, as the engine recorded it: outcome, output, derived facts, files and usage. "The run's result" is what the workflow returned, for example the pull request.
 _Avoid_: output (the typed value alone), record, report
 
+### Comparisons
+
+**Comparison**:
+What `sail ab` makes: a stage's recorded calls run again as trials under side A, the recorded configuration, and side B, A with the variant.
+It is stored in the source run's directory as `comparisons/<id>/comparison.json`, and rewritten after every trial.
+_Avoid_: experiment, benchmark, A/B test
+
+**Variant**:
+What side B changes of an agent step: its model alias, effort, tools or prompt.
+_Avoid_: override, treatment, config
+
+**Trial**:
+One execution of a recorded call under one side, on the call's recorded `$STAGE_IN`, in a workspace of its own at the run's base.
+It journals nothing, claims nothing and pushes nothing.
+_Avoid_: rerun, replay, try (a call's), attempt
+
+**Agreement**:
+Whether a trial's outcome and agreement key equal the recorded call's.
+The key is every enum, constant and id-like value and every array length of the typed output, found from the output schema, free text ignored.
+_Avoid_: accuracy, match rate, consistency
+
 ### Observability
 
 **Event**:
