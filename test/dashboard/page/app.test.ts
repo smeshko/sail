@@ -6548,6 +6548,19 @@ describe('the ticket view (ADW-623)', () => {
     expect(host.regions.main).toContain('class="tk-run"');
   });
 
+  test('select-ticket of a ticket the index does not list opens nothing, pushes no ticket= and keeps the run open (review R2)', () => {
+    open();
+    host.click({ action: 'select-run', repo: 'alpha', run: FAKE_1 });
+    host.advance(100);
+    const pushed = host.urls.length;
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-999' });
+    host.advance(100);
+    expect(page?.ui.ticket).toBeUndefined();
+    expect(page?.ui.runId).toBe(FAKE_1);
+    expect(host.urls.slice(pushed).some((url) => url.query.includes('ticket='))).toBe(false);
+    expect(host.regions.main).not.toContain('class="tk-run"');
+  });
+
   test('Escape closes the ticket view and leaves the empty state', () => {
     open();
     host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });

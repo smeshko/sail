@@ -472,7 +472,16 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
         entry === undefined
           ? undefined
           : await runActions(entry, runId, { leasesDir, ports: fakeClonePorts(leasesDir) });
-      views[`run-${name}.html`] = renderRun(model, summaryOf(repo, runId), ui({ repo, runId }), VIEWS_NOW, offers);
+      const ofTicket = repos.find((each) => each.name === repo)?.runs.find((run) => run.runId === runId)?.ofTicket;
+      views[`run-${name}.html`] = renderRun(
+        model,
+        summaryOf(repo, runId),
+        ui({ repo, runId }),
+        VIEWS_NOW,
+        offers,
+        undefined,
+        ofTicket,
+      );
       // What a run offers shows in the list, under its row, once its ⋯ is opened.
       if (offers !== undefined && runControls(offers, ui()) !== undefined) {
         const open = ui({ repo, runId, runMenu: { runId, at: 'row' } });

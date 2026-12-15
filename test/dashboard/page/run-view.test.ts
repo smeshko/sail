@@ -510,7 +510,7 @@ describe('the ticket key in the view header opens the ticket view (ADW-623)', ()
   const summary = summaryOf(FAKE_3);
 
   test('a ticket run draws a select-ticket button with its repository and key', () => {
-    const markup = renderRun(foldRun(readEvents(FAKE_3)), summary, ui, NOW).value;
+    const markup = renderRun(foldRun(readEvents(FAKE_3)), summary, ui, NOW, undefined, undefined, 'FAKE-3').value;
     expect(markup).toContain(
       '<button class="d-title lnk" type="button" data-action="select-ticket" data-repo="alpha" data-ticket="FAKE-3" title="every run of FAKE-3">FAKE-3</button>',
     );
@@ -522,6 +522,12 @@ describe('the ticket key in the view header opens the ticket view (ADW-623)', ()
     const named = renderRun(noTicket, bare, ui, NOW, undefined, undefined, 'FAKE-7001').value;
     expect(named).toContain('data-action="select-ticket" data-repo="alpha" data-ticket="FAKE-7001"');
     expect(renderRun(noTicket, bare, ui, NOW).value).not.toContain('select-ticket');
+  });
+
+  test('a key the index names for no run of the ticket view is plain text, so no link opens a ticket it does not list (review R2)', () => {
+    const markup = renderRun(foldRun(readEvents(FAKE_3)), summary, ui, NOW).value;
+    expect(markup).toContain('<span class="d-title">FAKE-3</span>');
+    expect(markup).not.toContain('select-ticket');
   });
 
   test('without a repository the key is plain text', () => {

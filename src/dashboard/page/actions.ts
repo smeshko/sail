@@ -24,7 +24,7 @@ import { FILTER_KEY, LIST_KEY, THEME_KEY } from './saved';
 import { cursorToOpen, keepSelection, selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
-import { ticketId } from './ticket-model';
+import { ticketId, ticketTrail } from './ticket-model';
 import { dismissToast, endMissing, toast, undoToast } from './toast';
 import { COST_WINDOWS, FILTERS, type InspectorTab, TABS, THEMES, type TimelineFilter } from './ui-state';
 
@@ -95,6 +95,9 @@ export const actions: Record<string, Action> = {
   },
   'select-ticket': (store, data) => {
     if (data.repo === undefined || data.ticket === undefined) return;
+    // Only a ticket the index lists opens, as from the URL: another would leave the run drawn under a ticket= (review R2).
+    if (ticketTrail(listRepos(store.index ?? [], store.host.now()), ticketId(data.repo, data.ticket)) === undefined)
+      return;
     endMissing(store);
     delete store.ui.queue;
     delete store.ui.cost;

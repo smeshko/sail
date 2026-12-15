@@ -223,8 +223,9 @@ export function renderRun(
   // A summary's result is the workflow's own, free-form: its PR is read only when it is an object (review R2-1).
   const pr = model.pr ?? fieldsOf(fieldsOf(summary?.result)?.pr);
   const key = ticket?.ticketKey ?? ofTicket;
+  // Only the index's ticket links: the ticket view lists runs by it alone, so another key would open no view (review R2).
   const keyLink = (name: string) =>
-    ui.repo === undefined
+    ui.repo === undefined || name !== ofTicket
       ? html`<span class="d-title">${name}</span>`
       : html`<button class="d-title lnk" type="button" data-action="select-ticket" data-repo="${ui.repo}" data-ticket="${name}" title="every run of ${name}">${name}</button>`;
   return html`<div class="d-h run-h"><div class="h-row">${
