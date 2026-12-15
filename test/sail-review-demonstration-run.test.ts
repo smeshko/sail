@@ -24,15 +24,15 @@ test("a criterion the demonstration didn't show reaches the judge as evidence, n
     setUp(repo);
     const { dir, keys } = await review(repo);
     // A run under this rule records the workflow's current version, apart from the runs that made a D finding of each
-    // unshown criterion. The version is read from the workflow, so raising it fails no test.
-    const { default: own } = (await import(join(OWN_SAIL, 'workflows', 'review', 'workflow.ts'))) as {
-      default: { version?: number };
-    };
-    expect(typeof own.version).toBe('number');
+    // unshown criterion. The version is read from the workflow's text, so raising it fails no test. Importing the
+    // workflow would count its lines in the coverage gate, and they only run in the CLI's process.
+    const source = readFileSync(join(OWN_SAIL, 'workflows', 'review', 'workflow.ts'), 'utf8');
+    const version = Number(/^ {4}version: (\d+),$/m.exec(source)?.[1]);
+    expect(version).toBeGreaterThan(0);
     const header = readFileSync(join(dir, 'run.json'), 'utf8');
     expect(JSON.parse(header).workflow).toMatchObject({
       name: 'review',
-      version: own.version,
+      version,
     });
     expect(keys).toContain('leak-check#1');
     expect(keys.filter((key) => key.startsWith('banned-words#'))).toEqual([]);
