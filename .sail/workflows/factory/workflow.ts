@@ -12,6 +12,7 @@ import { type ProducedFile, workflow, type z } from 'sail';
 import { ticket } from 'sail/intakes';
 import { fileFollowUps } from '../../stages/file-follow-ups/stage';
 import { handOverTicket } from '../../stages/hand-over-ticket/stage';
+import { open } from '../../stages/open/stage';
 import { redTests, validate } from '../../stages/validate/stage';
 import { PassFeedback } from './schemas';
 import { loadPlan } from './stages/01-load-plan/stage';
@@ -19,7 +20,6 @@ import { type Implemented, implement } from './stages/02-implement/stage';
 import { jevTasks } from './stages/03-jev-tasks/stage';
 import { checkTasks } from './stages/04-check-tasks/stage';
 import { verification } from './stages/06-verification/stage';
-import { open } from './stages/07-open/stage';
 
 const IMPLEMENT_PASSES = 3;
 const LABEL = 'factory';

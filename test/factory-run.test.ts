@@ -151,6 +151,11 @@ test('with Jev answering every task a clear yes, jev-tasks#1 runs, check-tasks n
     expect(keys.filter((key) => key.startsWith('check-tasks#'))).toEqual([]);
     expect(keys.slice(keys.indexOf('jev-tasks#1'))).toEqual(['jev-tasks#1', 'open#1', 'file-follow-ups#1']);
     expect(asked(dir, 'jev-tasks#1')).toHaveLength(1);
+    // `open` is a shared stage, which the chore workflow imports too.
+    const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')) as {
+      stages: Record<string, { origin: string }>;
+    };
+    expect(header.stages.open?.origin).toBe('repo:.sail/stages/open');
   });
 }, 120_000);
 

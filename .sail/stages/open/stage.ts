@@ -1,4 +1,4 @@
-// open: pushes the run's branch and opens the pull request into staging, on the code host the repository configures.
+// open: shared by the factory and the chore workflow. Pushes the run's branch and opens the pull request into staging, on the code host the repository configures.
 // A ticket comment or move that still fails after its retries is reported in the output with its backfill command, not
 // fatal: the pull request is open by then.
 import { file, script, value, z } from 'sail';
