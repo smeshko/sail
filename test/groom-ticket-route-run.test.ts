@@ -157,3 +157,24 @@ test("the judge's input holds the criteria and Jev's answers as routes.json", as
     expect(routes.route).toBeNull();
   });
 }, 120_000);
+
+/** Changes the judge's seeded answer in a routed repository, and commits it. */
+function reseedDecide(repo: TempRepo, sailDir: string, change: (output: Record<string, unknown>) => void): void {
+  const path = join(sailDir, 'fake', 'harness.json');
+  const seeds = JSON.parse(readFileSync(path, 'utf8'));
+  change(seeds.decide[0].output);
+  writeFileSync(path, JSON.stringify(seeds));
+  repo.git('add', '.sail/fake');
+  repo.git('commit', '-q', '-m', 'reseed decide');
+}
+
+test('a chore ticket groom rules manual loses chore and ends labelled manual alone', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = routedRepo(repo, 0.1, undefined, ['groom', 'chore']);
+    reseedDecide(repo, sailDir, (output) => {
+      output.actions = [{ kind: 'manual', reason: 'a person walks through it' }];
+    });
+    await groom(repo);
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['manual']);
+  });
+}, 120_000);
