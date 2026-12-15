@@ -13,7 +13,7 @@ import {
 } from '../../src/engine/agent-prompt';
 import { materialisePrepared, prepareBindings, type Supplied } from '../../src/engine/bindings';
 import { readFragment } from '../../src/engine/prompt';
-import { type Consumes, file, untrusted, value, z } from '../../src/sdk/index';
+import { type Consumes, file, gitDiff, untrusted, value, z } from '../../src/sdk/index';
 import { PrInput } from '../../src/sdk/intakes';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -40,7 +40,7 @@ interface Scratch {
   /** Prepares the `spec` stage's prompt, holding `template`, with what is supplied for `consumes`. */
   prepare(
     template: string,
-    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback' | 'system'>,
+    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback' | 'system' | 'memory'>,
     consumes?: Consumes,
     supplied?: Record<string, Supplied>,
   ): ReturnType<typeof prepareAgentPrompt>;
@@ -492,5 +492,130 @@ test('a system file that is missing, a directory, a symlink out of .sail/ or emp
         message: expect.stringContaining(`system file .sail/stages/spec/${name}`),
       })),
     );
+  });
+});
+
+/** A memory `review` with three entries, written at `.sail/memory/review.yaml`. */
+const writeMemory = (s: Scratch) =>
+  write(
+    join(s.sailDir, 'memory', 'review.yaml'),
+    `entries:
+  - id: src-rule
+    memory: Keep src/ free of side effects.
+    source: ADW-1
+    when: { paths: ['src/**'] }
+  - id: shout-flag
+    memory: Upper-casing is a flag.
+    source: ADW-2
+    when: { keywords: [SHOUT] }
+  - id: zebra
+    memory: Never mention zebras.
+    source: ADW-3
+    when: { keywords: [zebra] }
+`,
+  );
+
+const PATCH = 'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-x\n+y\n';
+
+test('a step with a gitDiff binding loads the entry whose path glob matches a file the patch changes', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    writeMemory(s);
+    const prompt = s.prepare(
+      'Judge.\n',
+      { memory: 'review' },
+      { change: gitDiff('HEAD') },
+      {
+        change: { kind: 'gitDiff', patch: PATCH, from: 'HEAD' },
+      },
+    );
+    if (!prompt.ok) throw new Error(prompt.message);
+    expect(prompt.memory).toEqual({ name: 'review', path: '.sail/memory/review.yaml', loaded: ['src-rule'] });
+  });
+});
+
+test('a step with a file binding named diff.patch loads the entry whose path glob matches a file the patch changes', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    writeMemory(s);
+    const patch = write(join(repo.dir, 'diff.patch'), PATCH);
+    const prompt = s.prepare(
+      'Judge.\n',
+      { memory: 'review' },
+      { diff: file('diff.patch') },
+      {
+        diff: { kind: 'file', path: patch, from: 'diff.patch' },
+      },
+    );
+    expect(prompt.ok && prompt.memory?.loaded).toEqual(['src-rule']);
+  });
+});
+
+test('a step whose bound brief holds a keyword in another case loads that entry and not the one that matches nothing, and the prompt lists it', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    writeMemory(s);
+    const brief = write(join(repo.dir, 'brief.md'), 'Add a --shout flag.\n');
+    const prompt = s.prepare(
+      'Judge.\n',
+      { memory: 'review' },
+      { brief: file('brief.md') },
+      {
+        brief: { kind: 'file', path: brief, from: 'brief.md' },
+      },
+    );
+    if (!prompt.ok) throw new Error(prompt.message);
+    expect(prompt.memory?.loaded).toEqual(['shout-flag']);
+    expect(prompt.message).toContain('## Memory\n');
+    expect(prompt.message.split('\n')).toContain('- **shout-flag** (source: ADW-2): Upper-casing is a flag.');
+    expect(prompt.text).not.toContain('zebra');
+    expect(prompt.text).not.toContain('src-rule');
+  });
+});
+
+test("the memory section comes after the rendered prompt and before a corrective try's feedback", async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    writeMemory(s);
+    const brief = write(join(repo.dir, 'brief.md'), 'shout\n');
+    const text = textOf(
+      s.prepare(
+        'Judge.\n',
+        { memory: 'review', feedback: ['bad'] },
+        { brief: file('brief.md') },
+        {
+          brief: { kind: 'file', path: brief, from: 'brief.md' },
+        },
+      ),
+    );
+    const [judge, memory, fix] = places(text, 'Judge.', '## Memory', '## Fix your last output');
+    expect([judge, memory, fix]).toEqual(ascending([judge ?? -1, memory ?? -1, fix ?? -1]));
+    expect(Math.min(judge ?? -1, memory ?? -1, fix ?? -1)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+test('a memory that matches nothing adds no section and records an empty loaded list, and a step with no memory records none', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    writeMemory(s);
+    const none = s.prepare('Judge.\n', { memory: 'review' });
+    if (!none.ok) throw new Error(none.message);
+    expect(none.message).not.toContain('## Memory');
+    expect(none.memory).toEqual({ name: 'review', path: '.sail/memory/review.yaml', loaded: [] });
+    const bare = s.prepare('Judge.\n');
+    expect(bare.ok && 'memory' in bare).toBe(false);
+  });
+});
+
+test('a memory file that is missing or invalid fails the prompt, naming the file', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    expect(s.prepare('Judge.\n', { memory: 'review' })).toEqual({
+      ok: false,
+      message: "memory file .sail/memory/review.yaml doesn't exist",
+    });
+    write(join(s.sailDir, 'memory', 'review.yaml'), 'entries: nope\n');
+    const invalid = s.prepare('Judge.\n', { memory: 'review' });
+    expect(!invalid.ok && invalid.message).toContain('memory file .sail/memory/review.yaml is invalid');
   });
 });

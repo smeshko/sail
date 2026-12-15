@@ -2219,3 +2219,29 @@ test('a roster entry, a step and the intake take a memory name, in run.json and 
     '/roster/stages/spec/memory',
   ]);
 });
+
+test('prompt:rendered and a result prompt record a memory as a name, a file and the ids loaded, and refuse one with a field missing or extra', () => {
+  const rendered = {
+    ...envelope,
+    type: 'prompt:rendered',
+    key: SPEC,
+    try: 1,
+    path: '01-spec/call-1/prompt.md',
+    untrusted: 0,
+    fragments,
+    conventions: [],
+  };
+  const memory = { name: 'review', path: '.sail/memory/review.yaml', loaded: ['a'] };
+  expect(paths('sail.event.v1', { ...rendered, memory })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { ...memory, loaded: [] } })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { name: 'review', path: memory.path } })).toEqual([
+    '/memory/loaded',
+  ]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { ...memory, extra: 1 } })).toEqual(['/memory/extra']);
+  const prompt = { path: '01-spec/call-1/prompt.md', untrusted: 0, fragments, conventions: [] };
+  expect(paths('sail.result.v1', { ...agentResult, prompt: { ...prompt, memory } })).toEqual([]);
+  expect(paths('sail.result.v1', { ...agentResult, prompt: { ...prompt, memory: { name: 'review' } } })).toEqual([
+    '/prompt/memory/path',
+    '/prompt/memory/loaded',
+  ]);
+});

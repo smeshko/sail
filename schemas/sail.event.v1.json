@@ -1655,7 +1655,18 @@
           }
         },
         "conventions": { "type": "array", "items": { "type": "string" } },
-        "system": { "$ref": "#/$defs/system" }
+        "system": { "$ref": "#/$defs/system" },
+        "memory": {
+          "description": "the step's memory: its name, its file relative to the workspace and the ids of the entries loaded into the prompt",
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "path": { "type": "string", "minLength": 1 },
+            "loaded": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["name", "path", "loaded"],
+          "additionalProperties": false
+        }
       },
       "required": ["try", "path", "untrusted", "fragments", "conventions"],
       "unevaluatedProperties": false

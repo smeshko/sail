@@ -8,6 +8,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { SystemMode } from '../sdk/steps';
 import { inputVar, type PreparedBindings } from './bindings';
+import { changedPaths, matchEntries, readMemory } from './memory';
 import { type FragmentName, renderPrompt } from './prompt';
 import { type RenderValues, wrapUntrusted } from './render';
 import { markUntrusted } from './untrusted';
@@ -33,6 +34,8 @@ export interface AgentPromptOptions {
   conventions?: readonly string[];
   /** The step's system file: `file` absolute, `mode` as the step declares it, `append` by default. */
   system?: { file: string; mode: SystemMode };
+  /** The step's memory name: the entries of `.sail/memory/<name>.yaml` that match the call join the prompt. */
+  memory?: string;
   /** The messages of the validation failure this try corrects, appended last inside one untrusted-input block. */
   feedback?: readonly string[];
 }
@@ -53,6 +56,8 @@ export type AgentPrompt =
       conventions: string[];
       /** The step's system file, read: its path relative to the workspace, its mode and its text. */
       system?: { path: string; mode: SystemMode; text: string };
+      /** The step's memory, when it names one: its name, its file relative to the workspace and the ids loaded. */
+      memory?: { name: string; path: string; loaded: string[] };
     }
   /** Why there is no prompt: a file that can't be read, a template that can't be rendered. */
   | { ok: false; message: string };
@@ -161,12 +166,47 @@ function readSystem(
   }
 }
 
+/**
+ * Loads the entries of the step's memory that match the call: a path glob against the files the patches it consumes
+ * change (a planned binding named `*.patch`), a keyword against the text of every planned binding.
+ */
+function loadMemory(
+  sailDir: string,
+  name: string,
+  bindings: PreparedBindings,
+): { name: string; path: string; loaded: string[]; section?: string } | { message: string } {
+  const read = readMemory(sailDir, name);
+  if ('message' in read) return read;
+  const paths: string[] = [];
+  const texts: string[] = [];
+  for (const { name: planned, write } of bindings.planned) {
+    let text: string;
+    try {
+      text = 'text' in write ? write.text : readFileSync(write.copy, 'utf8');
+    } catch (error) {
+      return { message: `memory file ${read.path} can't be matched: ${planned} can't be read: ${messageOf(error)}` };
+    }
+    texts.push(text);
+    if (planned.endsWith('.patch')) paths.push(...changedPaths(text));
+  }
+  const entries = matchEntries(read.entries, { paths, texts });
+  const record = { name, path: read.path, loaded: entries.map(({ id }) => id) };
+  if (entries.length === 0) return record;
+  const lines = entries.map(({ id, source, memory }) => `- **${id}** (source: ${source}): ${memory}`);
+  return {
+    ...record,
+    section: `## Memory\n\nWhat earlier runs and rulings settled, from ${read.path}:\n\n${lines.join('\n')}`,
+  };
+}
+
 export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   const { sailDir, file, bindings, inputs, feedback = [] } = options;
   const conventions = readConventions(dirname(sailDir), options.conventions);
   if ('message' in conventions) return { ok: false, message: conventions.message };
   const system = options.system === undefined ? undefined : readSystem(sailDir, options.system);
   if (system !== undefined && 'message' in system) return { ok: false, message: system.message };
+  const memory = options.memory === undefined ? undefined : loadMemory(sailDir, options.memory, bindings);
+  if (memory !== undefined && 'message' in memory) return { ok: false, message: memory.message };
   let rendered: ReturnType<typeof renderPrompt>;
   try {
     rendered = renderPrompt({ sailDir, file, values: bindingValues(bindings, inputs) });
@@ -175,6 +215,7 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   }
   const sections = conventions.files.map(({ path, text }) => `## Repository conventions: ${path}\n\n${text.trimEnd()}`);
   const parts = [rendered.text.trimEnd()];
+  if (memory?.section !== undefined) parts.push(memory.section);
   if (feedback.length > 0) {
     const intro = 'Your last output was rejected. Fix each problem below, then submit again.';
     const problems = wrapUntrusted(feedback.map((message) => message.trimEnd()).join('\n\n'), FEEDBACK_SOURCE);
@@ -191,5 +232,6 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
     fragments: rendered.fragments,
     conventions: conventions.files.map(({ path }) => path),
     ...(system === undefined ? {} : { system }),
+    ...(memory === undefined ? {} : { memory: { name: memory.name, path: memory.path, loaded: memory.loaded } }),
   };
 }
