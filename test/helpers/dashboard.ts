@@ -144,6 +144,25 @@ export function seedDense(): DenseMachine {
   return { root, sailHome, registryDir, clones, remove: () => rmSync(root, { recursive: true, force: true }) };
 }
 
+/** The ticket of the trail fixture, and its four runs in the order the ticket view lists them: groom, factory, two reviews. */
+export const TRAIL_KEY = 'FAKE-7001';
+export const TRAIL_RUNS = [
+  'FAKE-7001-01M7T000TRACK0000000000000',
+  'FAKE-7001-01M7T001TRACK0000000000000',
+  'pr-71-01M7T002TRACK0000000000000',
+  'pr-71-01M7T003TRACK0000000000000',
+] as const;
+
+/** A machine whose registry holds one clone, `trail`, with the four runs of `test/fixtures/dashboard/trail/` as its `.sail-runs/`. */
+export function seedTrail(): DenseMachine {
+  const { root, sailHome, registryDir } = machineRoot();
+  const clone = register(root, registryDir, 'trail', (dir) => {
+    cpSync(join(DASHBOARD_FIXTURES, 'trail'), join(dir, '.sail-runs'), { recursive: true });
+    return join(dir, '.sail-runs');
+  });
+  return { root, sailHome, registryDir, clones: [clone], remove: () => rmSync(root, { recursive: true, force: true }) };
+}
+
 /**
  * A machine whose registry holds alpha, with the golden run and FAKE-2, and beta, with FAKE-3 and its queue. alpha's
  * `runDir` is its golden run, and beta's is FAKE-3.

@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { writeDenseFixture } from '../../scripts/dense-fixture';
+import { writeTrailFixture } from '../../scripts/trail-fixture';
 import { index } from '../../src/dashboard/files';
 import { statusOf } from '../../src/dashboard/page/index-model';
 import { formatIssue, validateDocument, validateRunDir } from '../../src/engine/schemas';
@@ -23,6 +24,9 @@ import {
   QUEUE_WORKFLOW,
   seedDense,
   seedFixtures,
+  seedTrail,
+  TRAIL_KEY,
+  TRAIL_RUNS,
 } from '../helpers/dashboard';
 import { FAKE_4_ID } from '../helpers/review-fixture';
 
@@ -214,5 +218,70 @@ describe('the dense fixture (ADW-522)', () => {
       if (new Set([status, summary.status, ended]).size !== 1) disagree.push(file);
     }
     expect(disagree).toEqual([]);
+  });
+});
+
+describe('the trail fixture (ADW-623)', () => {
+  const TRAIL = join(DASHBOARD_FIXTURES, 'trail');
+  const summaryOf = (id: string) => JSON.parse(readFileSync(join(TRAIL, id, 'summary.json'), 'utf8'));
+  let trail: DenseMachine | undefined;
+  afterEach(() => {
+    trail?.remove();
+    trail = undefined;
+  });
+
+  test('the committed trail folder is byte for byte what writeTrailFixture writes, and holds no machine path', () => {
+    const fresh = mkdtempSync(join(tmpdir(), 'sail-trail-'));
+    try {
+      const written = writeTrailFixture(fresh);
+      expect(filesIn(TRAIL)).toEqual([...written].sort());
+      const stale = written.filter(
+        (file) => readFileSync(join(fresh, file), 'utf8') !== readFileSync(join(TRAIL, file), 'utf8'),
+      );
+      expect(stale).toEqual([]);
+      const text = written.map((file) => readFileSync(join(TRAIL, file), 'utf8'));
+      const machine = [homedir(), tmpdir(), process.cwd(), '/Users/', '/home/', '/private/', '/var/folders/'];
+      expect(text.flatMap((each) => machine.filter((path) => path !== '' && each.includes(path)))).toEqual([]);
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
+  test('index() over seedTrail() lists four runs of FAKE-7001 with no problem, and only the last review merged', () => {
+    trail = seedTrail();
+    const runs = index(trail.registryDir).flatMap((repo) => repo.runs);
+    expect(runs.map((run) => [run.runId, run.ofTicket, run.problem, run.merged]).sort()).toEqual(
+      [...TRAIL_RUNS]
+        .map((id) => [id, TRAIL_KEY, undefined, id === TRAIL_RUNS[3] ? (true as const) : undefined])
+        .sort(),
+    );
+  });
+
+  test('each trail run has a valid run.json and summary.json, and its STATUS, summary and last event agree', () => {
+    const problems: string[] = [];
+    for (const id of TRAIL_RUNS) {
+      const dir = join(TRAIL, id);
+      const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+      for (const [schema, data] of [
+        ['sail.run.v1', header],
+        ['sail.summary.v1', summaryOf(id)],
+      ] as const) {
+        problems.push(...validateDocument(schema, data).map((issue) => `${id} ${schema} ${formatIssue(issue)}`));
+      }
+      const status = readFileSync(join(dir, 'STATUS'), 'utf8').split(/\s/)[0];
+      const last = readEvents(dir).at(-1);
+      const ended = last?.type === 'run:end' ? last.status : 'running';
+      if (new Set([status, summaryOf(id).status, ended]).size !== 1) problems.push(`${id} disagrees`);
+      const seqs = readEvents(dir).map((event) => event.seq);
+      if (seqs.some((seq, at) => seq !== at + 1)) problems.push(`${id} has a gap in seq`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test('the four summaries cost 4.4 and last 3410000 ms together', () => {
+    const summaries = TRAIL_RUNS.map(summaryOf);
+    const cost = summaries.reduce((sum, each) => sum + each.totals.usage.costUsd, 0);
+    expect(Math.round(cost * 100) / 100).toBe(4.4);
+    expect(summaries.reduce((sum, each) => sum + each.durationMs, 0)).toBe(3_410_000);
   });
 });

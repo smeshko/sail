@@ -67,6 +67,7 @@ import {
 } from '../test/helpers/dashboard';
 import { FAKE_4_ID } from '../test/helpers/review-fixture';
 import { writeDenseFixture } from './dense-fixture';
+import { writeTrailFixture } from './trail-fixture';
 
 const root = join(import.meta.dir, '..');
 const FIXTURE_SAIL = join(root, 'test', 'fixtures', 'repo', '.sail');
@@ -74,6 +75,7 @@ const RUNS = join(root, 'test', 'fixtures', 'runs');
 const VIEWS = join(root, 'test', 'fixtures', 'terminal');
 const DASHBOARD_VIEWS = join(root, 'test', 'fixtures', 'dashboard', 'views');
 const DENSE_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'dense');
+const TRAIL_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'trail');
 /** Recordings: the scripted run's, and each real set's. A set carries the `.sail/` it was recorded on, when it has one. */
 export const SESSIONS = join(root, 'test', 'fixtures', 'sessions');
 /** The golden run directory a recorded set plays back to, one folder per set. */
@@ -619,6 +621,8 @@ if (import.meta.main) {
   // The dense fixture first, since its views are drawn from it; then, last, since a timeline is drawn from a played-back run.
   rmSync(DENSE_FIXTURE, { recursive: true, force: true });
   for (const file of writeDenseFixture(DENSE_FIXTURE)) console.log(relative(root, join(DENSE_FIXTURE, file)));
+  rmSync(TRAIL_FIXTURE, { recursive: true, force: true });
+  for (const file of writeTrailFixture(TRAIL_FIXTURE)) console.log(relative(root, join(TRAIL_FIXTURE, file)));
   rmSync(DASHBOARD_VIEWS, { recursive: true, force: true });
   for (const file of await renderDashboardViews(DASHBOARD_VIEWS))
     console.log(relative(root, join(DASHBOARD_VIEWS, file)));
