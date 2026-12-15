@@ -461,6 +461,24 @@ test('a seeded run whose spec stage sets a systemMode with no system is refused,
   });
 }, 60_000);
 
+test('a seeded run whose spec stage names a bad memory is refused, naming the stage, leaving no new run', async () => {
+  await withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    edit(
+      join(repo.dir, '.sail'),
+      'workflows/ticket-to-pr/stages/spec/stage.ts',
+      "model: 'deep',",
+      "model: 'deep', memory: '../x',",
+    );
+    const before = runIds(repo.dir);
+    expect(await seed(repo, { fromRun: from.runId })).toEqual({
+      refused:
+        ".sail/workflows/ticket-to-pr/stages/spec/stage.ts: stage 'spec' sets memory '../x', which is not a lowercase name of letters, digits and hyphens",
+    });
+    expect(runIds(repo.dir)).toEqual(before);
+  });
+}, 60_000);
+
 /** Rewrites the first journal line of the run in `dir` so its intake failed. */
 function failIntake(dir: string): void {
   const path = join(dir, 'journal.ndjson');

@@ -5,7 +5,7 @@ import type { Intake, StageDefinition, Step, Workflow } from '../sdk/index';
 import * as sdk from '../sdk/index';
 import * as intakes from '../sdk/intakes';
 import { intakeProblems } from './intake';
-import { effortProblemsOf, systemProblemsOf } from './roster';
+import { effortProblemsOf, memoryProblemsOf, systemProblemsOf } from './roster';
 import { stepProblems } from './stage-call';
 import { watchProblem } from './watchable';
 
@@ -228,6 +228,7 @@ export async function loadDefinitions(dir: string): Promise<Definitions> {
         ...(definition.kind === 'stage' ? stepProblems(definition) : []),
         ...effortProblemsOf(`stage '${definition.name}'`, definition),
         ...systemProblemsOf(`stage '${definition.name}'`, definition),
+        ...memoryProblemsOf(`stage '${definition.name}'`, definition),
       ];
       if (wiring.length > 0) {
         for (const message of wiring) found.problems.push({ file, message });

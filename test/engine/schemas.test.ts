@@ -2198,3 +2198,24 @@ test('run: a header with settings is valid, and one whose settings is no object 
   expect(validateDocument('sail.run.v1', { ...run, settings: 0.7 })).not.toEqual([]);
   expect(validateDocument('sail.run.v1', { ...run, settings: [0.7] })).not.toEqual([]);
 });
+
+test('a roster entry, a step and the intake take a memory name, in run.json and in run:start; a name that is no lowercase name is refused', () => {
+  const stages = {
+    spec: { kind: 'agent', origin: 'repo:.sail/stages/spec', memory: 'review' },
+    publish: {
+      origin: 'repo:.sail/stages/publish',
+      steps: [
+        { step: 'describe', kind: 'agent', memory: 'groom' },
+        { step: 'open', kind: 'script' },
+      ],
+    },
+  };
+  const intake = { name: 'ticket', origin: 'builtin', memory: 'review' };
+  expect(validateDocument('sail.run.v1', { ...run, intake, stages })).toEqual([]);
+  expect(validateDocument('sail.event.v1', { ...event, roster: { ...runStart.roster, intake, stages } })).toEqual([]);
+  const spec = (value: unknown) => ({ spec: { kind: 'agent', origin: 'repo:.sail/stages/spec', memory: value } });
+  expect(paths('sail.run.v1', { ...run, stages: spec('../x') })).toEqual(['/stages/spec/memory']);
+  expect(paths('sail.event.v1', { ...event, roster: { ...runStart.roster, stages: spec('') } })).toEqual([
+    '/roster/stages/spec/memory',
+  ]);
+});

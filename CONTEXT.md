@@ -157,7 +157,7 @@ What a step is. v1 ships two kinds: `agent` and `script`. Kinds belong to steps;
 _Avoid_: type, mode, flavour
 
 **Agent step**:
-A step a harness runs. It has a prompt, an optional system file, the workspace, permissions, a budget, an optional `effort`, and a schema the agent submits its output against.
+A step a harness runs. It has a prompt, an optional system file, an optional memory, the workspace, permissions, a budget, an optional `effort`, and a schema the agent submits its output against.
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
@@ -171,6 +171,18 @@ The static text file an agent step's `system` names, relative to its stage direc
 Its `systemMode` is `append`, the default, which puts it after sail's text and the conventions, behind the harness's own prompt, or `replace`, which puts it in place of the harness's own prompt, sail's text and the conventions staying.
 A file that is missing, outside `.sail/` or empty stops the call before it starts.
 _Avoid_: role prompt, system prompt (the harness's own session text)
+
+**Memory**:
+What a repository keeps for agent steps across runs: `.sail/memory/<name>.yaml`, a list of memory entries.
+An agent step names one with `memory`, a lowercase name of letters, digits and hyphens.
+The engine loads the entries that match the call into its prompt and records their ids.
+It changes only through a pull request.
+_Avoid_: auto memory, notes, knowledge base
+
+**Memory entry**:
+One item of a memory: an `id`, the `memory` text, a `when` with `paths` and `keywords`, and its `source`.
+It loads when a `when.paths` glob matches a file a patch the step consumes changes, or a `when.keywords` item appears, in any case, in a binding the step consumes.
+_Avoid_: rule, criterion, lesson
 
 **Script step**:
 A step that runs a command: bindings in, files and an output out, exit code as outcome. No model is involved. Its script environment includes the variables its `env` names and the credentials of the ports its `ports` names.
