@@ -3,8 +3,8 @@
 // checks and a Jev ranking look at it (duplicates and worth at once, worth also asking whether it is stale; then open
 // questions, only when worth keeps the ticket; none of the three runs on a ticket whose `## Rulings` answer every open
 // question the last grooming asked, as the rulings stage finds by asking Jev; Jev is also asked first in the worth and
-// questions checks, in shadow: the jev-settled stage records what it would have settled and whether each agent agreed,
-// and the agents still run unless the settings' `jevFirst.settle` is on); a judge writes the report, chooses actions
+// questions checks, in shadow mode: the jev-settled stage records what it would have settled and whether each agent
+// agreed, and the agents still run unless the settings' `jevFirst.settle` is on); a judge writes the report, chooses actions
 // from a fixed set and confirms the open questions. A ticket that survives them with none open is planned, as the
 // factory's plan stage did, and a plan that leaves no question open is attached to the ticket. Before it is, the overlap
 // stage reads the plans of the other open `planned` tickets, and the ticket is blocked by the one whose plan changes a

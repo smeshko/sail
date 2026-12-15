@@ -816,6 +816,22 @@ _Avoid_: prompt, query, question kind (Kind is a step's word)
 Jev's typed reply to one question, with its confidence and probabilities where Jev reports them. A call's answers are keyed by their questions' names.
 _Avoid_: output, result, verdict
 
+**Jev-first check**:
+A groom check, worth or questions, that asks Jev before its agent: the `jev-worth` and `jev-questions` stages.
+The `jev-settled` stage records, for each, Jev's probabilities, the thresholds in force, whether Jev would settle it, the agent's verdict and whether the agent *agreed*, that is, reached the verdict Jev's answers point to.
+Its switch and thresholds are groom's workflow settings' `jevFirst`.
+_Avoid_: Jev gate, pre-check, Jev check (review's word)
+
+**Settle**:
+Jev's answers deciding a Jev-first check alone, so its agent need not run: only a clear keep that is not stale (`worth-keep` at or over `keep`, `worth-stale` at or under `stale`), or a clear "no question is open" (`questions-none` at or over `none`), never a cancel, a stale verdict or a merge.
+A check Jev *would settle* is counted whether or not the switch is on; one it *settled* ran no agent.
+_Avoid_: decide (the judge's stage), skip, clear
+
+**Shadow mode**:
+A Jev-first check run with `jevFirst.settle` false: Jev is asked and recorded, the agent still runs, and the agent's output alone reaches the judge, so Jev's answers cannot move a verdict.
+It has nothing to do with shadowing, a repository's definition replacing a built-in.
+_Avoid_: shadow (alone), dry run, observe mode
+
 ### Watching
 
 **Watched workflow**:

@@ -84,7 +84,7 @@ test('a groom run on the committed seeds asks Jev in jev-worth#1 and jev-questio
   });
 }, 120_000);
 
-test('the record of a run on the committed seeds shows Jev settling both checks in shadow, agreeing on worth and not on questions', async () => {
+test('the record of a run on the committed seeds shows Jev settling both checks in shadow mode, agreeing on worth and not on questions', async () => {
   await withTempRepo(async (repo) => {
     groomRepo(repo);
     const dir = await groom(repo);
