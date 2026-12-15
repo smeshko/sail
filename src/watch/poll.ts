@@ -421,7 +421,8 @@ export interface PollerOptions {
   onError?: (workflow: string, error: unknown) => void;
   /**
    * Runs before each poll of a target, once for a poll that others join: it may change the target in place, as a
-   * re-read watch declaration does. One that throws goes to `onError`, and the poll runs all the same.
+   * re-read watch declaration does. One that throws goes to `onError`, and the poll runs all the same. A tick
+   * target's clock check runs it only when a tick is due.
    */
   refresh?: (target: WatchTarget) => Promise<void>;
 }
@@ -458,7 +459,9 @@ export function createPoller(options: PollerOptions): Poller {
     if (running !== undefined) return running;
     clear(target);
     const refreshed = async (): Promise<PollOutcome> => {
-      if (options.refresh !== undefined) {
+      // A tick target is re-read only when a tick is due: its clock check runs every half minute, and a re-read fetches.
+      const idle = target.kind === 'tick' && !target.store.tickDue(target.everyMs);
+      if (options.refresh !== undefined && !idle) {
         try {
           await options.refresh(target);
         } catch (error) {

@@ -1091,3 +1091,32 @@ test('a tick target is checked every half minute when its interval is longer, an
   expect(timers.pending().map((timer) => timer.ms)).toEqual([20_000]);
   second.stop();
 });
+
+test('a poller refreshes a tick target only on a clock check that finds a tick due, not on every half-minute check', async () => {
+  const dir = tempDir();
+  const timers = fakeTimers(START);
+  const tick = tickTarget(dir, timers.now, 60 * 60_000);
+  let refreshed = 0;
+  const poller = createPoller({
+    targets: [tick],
+    timers,
+    now: timers.now,
+    refresh: async () => {
+      refreshed += 1;
+    },
+  });
+  await poller.start();
+  expect(refreshed).toBe(1);
+  expect(itemKeys(dir, 'sweep')).toEqual([`tick:sweep@${START}`]);
+
+  await timers.advance(30_000);
+  expect(refreshed).toBe(1);
+  tick.store.done(`tick:sweep@${START}`);
+  for (let check = 0; check < 10; check += 1) await timers.advance(30_000);
+  expect(refreshed).toBe(1);
+
+  await timers.advance(60 * 60_000 - 11 * 30_000);
+  expect(refreshed).toBe(2);
+  expect(itemKeys(dir, 'sweep')).toHaveLength(2);
+  poller.stop();
+});
