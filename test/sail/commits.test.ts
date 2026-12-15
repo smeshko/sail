@@ -46,6 +46,21 @@ test('commits.txt holds every subject and changed file of base..HEAD, and the co
   });
 });
 
+test('commits.txt holds a long path whole', async () => {
+  await withTempRepo(async (repo) => {
+    const base = repo.git('rev-parse', 'HEAD').trim();
+    const folder = ['.sail', 'workflows', 'review', 'stages', '07-review-bugs', 'a-folder-with-a-long-name'].join('/');
+    const path = `${folder}/${'long-'.repeat(20)}name.md`;
+    mkdirSync(join(repo.dir, folder), { recursive: true });
+    writeFileSync(join(repo.dir, path), 'a\n');
+    repo.git('add', path);
+    repo.git('commit', '-m', 'a long path');
+    const run = runScript(repo.dir, repo.env, base, join(repo.home, 'commits-long'));
+    expect(run.code).toBe(0);
+    expect(readFileSync(run.file, 'utf8')).toContain(path);
+  });
+});
+
 test('a base that is no sha exits non-zero and writes no file', async () => {
   await withTempRepo(async (repo) => {
     const tmp = join(repo.home, 'commits-bad');
