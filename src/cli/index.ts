@@ -10,6 +10,7 @@ import { dashboard } from './commands/dashboard';
 import { fromRun } from './commands/from-run';
 import { init } from './commands/init';
 import { login } from './commands/login';
+import { models } from './commands/models';
 import { port } from './commands/port';
 import { queue } from './commands/queue';
 import { resume } from './commands/resume';
@@ -72,6 +73,7 @@ Usage:
   sail ab show <comparison>                                  Print a stored comparison's report again
   sail cost [--since <7d|YYYY-MM-DD>] [--workflow <name>] [--top <n>]
                                                              Add up what the runs in .sail-runs/ cost: in all, per merged pull request, and by workflow, stage and model
+  sail models [--since <7d|YYYY-MM-DD>]                      List the model aliases by rank with their effort, price, and the calls and spend of this repository's runs
   sail show <run> [--events|--follow|--rebuild] [-q|-v|-vv]  Show a run's calls, loops, routes and totals
   sail stage run <stage-dir> [--bind name=value]...          Run one stage in isolation
   sail dashboard [--port <n>]                                Serve every repository's runs and queues on localhost
@@ -300,6 +302,7 @@ const commands = new Map<string, CommandSpec>([
       command: cost,
     },
   ],
+  ['models', { options: { since: { type: 'string' } }, positionals: 0, command: models }],
   [
     'show',
     {
