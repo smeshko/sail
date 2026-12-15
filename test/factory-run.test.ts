@@ -608,3 +608,25 @@ test("a run of several implement passes opens the pull request with the last pas
     expect(opened[0]?.body).toBe(seed.files['pr-body.md']);
   });
 }, 120_000);
+
+test("a fake factory run whose validate fails once resumes implement#1's session in implement#2, which is sent the validation failure and not the plan-walking instructions", async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const { code, stderr, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    const rendered = readEvents(dir).flatMap((event) =>
+      event.type === 'prompt:rendered' && event.key.startsWith('implement#') ? [event] : [],
+    );
+    expect(rendered.map((event) => [event.key, event.resumes ?? null])).toEqual([
+      ['implement#1', null],
+      ['implement#2', 'implement#1'],
+      ['implement#3', 'implement#2'],
+    ]);
+    const prompt = readFileSync(join(dir, '02-implement', 'call-2', 'prompt.md'), 'utf8');
+    expect(prompt).toContain('The last pass failed validation');
+    expect(prompt).not.toContain('## For each task, in order');
+    expect(readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8')).toContain(
+      '## For each task, in order',
+    );
+  });
+}, 120_000);
