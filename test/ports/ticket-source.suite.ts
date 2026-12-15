@@ -294,6 +294,59 @@ export function ticketSourceSuite(label: string, make: MakeTicketSource): void {
     ]);
   });
 
+  test(`${label}: relate related on a pair that has blocks, from either side, keeps the block and answers it from the blocker`, async () => {
+    const { adapter, world, capture } = await start();
+    await adapter.relate(world.undesignated, { kind: 'blocks', to: world.started });
+    const answers = [
+      await adapter.relate(world.started, { kind: 'related', to: world.undesignated }),
+      await adapter.relate(world.undesignated, { kind: 'related', to: world.started }),
+    ];
+    for (const answer of answers) {
+      expect(parseIssues(Related, answer)).toEqual([]);
+      expect([answer.ticketKey, answer.kind, answer.to]).toEqual([world.undesignated, 'blocks', world.started]);
+    }
+    expect(((await adapter.get(world.started)).prerequisites ?? []).map((p) => p.ticketKey)).toContain(
+      world.undesignated,
+    );
+    const emitted = capture.events.filter((event) => event.type === 'ticket:related');
+    expect(emitted.map((event) => (event.type === 'ticket:related' ? event.kind : ''))).toEqual([
+      'blocks',
+      'blocks',
+      'blocks',
+    ]);
+    expectValidEvents(capture);
+  });
+
+  test(`${label}: relate blocks on a pair that is related makes the block and leaves no related link between them`, async () => {
+    const { adapter, world } = await start();
+    await adapter.relate(world.designated, { kind: 'related', to: world.started });
+    const made = await adapter.relate(world.designated, { kind: 'blocks', to: world.started });
+    expect([made.ticketKey, made.kind, made.to]).toEqual([world.designated, 'blocks', world.started]);
+    const read = await adapter.get(world.started);
+    expect((read.prerequisites ?? []).map((p) => p.ticketKey)).toContain(world.designated);
+    const blocker = await adapter.get(world.designated);
+    expect(read.links.filter((link) => link.url === blocker.url && (link.title ?? '').startsWith('related '))).toEqual(
+      [],
+    );
+  });
+
+  test(`${label}: relate blocks the other way round from an existing block rejects as invalid, naming both tickets, and the block stands`, async () => {
+    const { adapter, world, capture } = await start();
+    await adapter.relate(world.undesignated, { kind: 'blocks', to: world.started });
+    const before = capture.events.filter((event) => event.type === 'ticket:related').length;
+    const error = await rejection(adapter.relate(world.started, { kind: 'blocks', to: world.undesignated }));
+    expect(portFailure(error)).toEqual({ port: 'ticketSource', op: 'relate', code: 'invalid' });
+    expect((error as Error).message).toContain(world.started);
+    expect((error as Error).message).toContain(world.undesignated);
+    expect(capture.events.filter((event) => event.type === 'ticket:related').length).toBe(before);
+    expect(((await adapter.get(world.undesignated)).prerequisites ?? []).map((p) => p.ticketKey)).not.toContain(
+      world.started,
+    );
+    expect(((await adapter.get(world.started)).prerequisites ?? []).map((p) => p.ticketKey)).toContain(
+      world.undesignated,
+    );
+  });
+
   test(`${label}: relate of a ticket to itself, or with a kind that isn't one, rejects as invalid, naming relate, and changes and emits nothing`, async () => {
     const { adapter, world, capture } = await start();
     const failures = [
