@@ -1002,7 +1002,7 @@ The list of ended runs, failed and completed together: one newest-first list gro
 _Avoid_: archive, past runs
 
 **View header**:
-The top line of the dashboard's run view or queue view, naming what it shows and carrying its actions: a run's, two rows that never wrap (its ticket key, title and status, then its id, workflow and actions: a button for each its status has and a ⋯ for the rest, a disabled button's reason being its tooltip), or a queue's poll and its workflow's watch or unwatch.
+The top line of the dashboard's run view, queue view or ticket view, naming what it shows and carrying its actions: a run's, two rows that never wrap (its ticket key, title and status, then its id, workflow and actions: a button for each its status has and a ⋯ for the rest, a disabled button's reason being its tooltip), a queue's poll and its workflow's watch or unwatch, or a ticket view's ticket key, title, where the ticket stands and totals.
 It is drawn on the page and is not the run header, the `run.json` a run writes at start.
 _Avoid_: run header (the `run.json` one), title bar, toolbar
 
@@ -1016,6 +1016,14 @@ _Avoid_: spend view, billing view
 The list of every workflow's queue: one group per repository, its header carrying the repository's watch buttons, and one row per queue under it.
 A queue's row names its watch state, what waits, runs, failed and is parked (a zero count left out), when it was last polled, a paused poll and a held dispatch, and carries poll, watch and unwatch beside its open button, which opens its queue view beside the list.
 _Avoid_: queue list, watchers view
+
+**Ticket view**:
+The dashboard's view of one ticket in one repository, drawn in the centre where a run or queue is.
+It lists every run whose source is the ticket, or a pull request whose `pr` intake recorded the ticket's key, oldest first, each with its workflow, status, stop reason, duration and cost.
+Its header carries the total cost and time, the sums of the runs' own, and where the ticket stands: `merged` once a run holds `codehost:merged`, else the latest run's workflow, status and stop reason.
+It reads run directories alone, asking neither the ticket system nor the code host.
+The ticket key in a run's view header opens it, and its URL is `ticket=<repo>/<ticket key>`.
+_Avoid_: ticket timeline (a Timeline is one call's), trail, ticket history
 
 **Offer**:
 What the dashboard's server says a subject (a run, a queue item, a workflow, a repository) can have done to it now: each action it gives is `enabled`, or carries a `why` it is not, and an action it leaves out is not offered.
