@@ -1945,7 +1945,7 @@ test('select-view redraws the list with History and Queues rows, and filter-repo
         /data-view="(\w+)"[^>]*><span class="nm">\w+<\/span><span class="c">(\d+)<\/span>/g,
       ),
     ].map(([, view, n]) => `${view} ${n}`);
-  expect(counts()).toEqual(['inbox 3', 'active 1', 'queues 1', 'history 3']);
+  expect(counts()).toEqual(['inbox 3', 'active 1', 'queues 1', 'history 3', 'cost 2']);
   host.click({ action: 'select-view', view: 'history' });
   host.advance(100);
   expect(host.regions.list).toContain('<span class="lh-t">History</span><span class="c">3</span>');
@@ -1955,7 +1955,7 @@ test('select-view redraws the list with History and Queues rows, and filter-repo
   expect(host.regions.list).toContain(`data-queue="beta/${QUEUE_WORKFLOW}"`);
   host.click({ action: 'filter-repo', repo: 'alpha' });
   host.advance(100);
-  expect(counts()).toEqual(['inbox 1', 'active 0', 'queues 0', 'history 2']);
+  expect(counts()).toEqual(['inbox 1', 'active 0', 'queues 0', 'history 2', 'cost 1']);
   expect(host.regions.sidebar).toContain('data-repo="alpha" aria-pressed="true"');
   expect(host.regions.list).not.toContain('data-queue=');
   host.click({ action: 'select-view', view: 'history' });
@@ -5048,7 +5048,7 @@ test('the highlight stays on the row a person moved to when an index tick remove
   bootIndexed();
   cmdK();
   host.advance(100);
-  for (let i = 0; i < 7; i++) host.press('ArrowDown', true);
+  for (let i = 0; i < 8; i++) host.press('ArrowDown', true);
   host.advance(100);
   expect(menuSel()).toBe('switch theme');
   const message = indexMessage();
@@ -6323,5 +6323,171 @@ describe("the list's filters are in the URL (ADW-546)", () => {
     host.type('list-filter', 'ticket');
     host.advance(100);
     expect(open.ui.queue).toBe(queue);
+  });
+});
+
+describe('the Cost view (ADW-596)', () => {
+  const open = () => {
+    host.narrowed = false;
+    page = boot(host);
+    plainIndex();
+    host.advance(100);
+  };
+  const counts = () => [page?.ui.cost, page?.ui.queue];
+
+  test('the sidebar entry, 5 and g c each show the Cost list, whose first repository opens in the centre', () => {
+    for (const choose of [
+      () => host.click({ action: 'select-view', view: 'cost' }),
+      () => host.press('5'),
+      () => {
+        host.press('g');
+        host.press('c');
+      },
+    ]) {
+      host = new FakeHost(m);
+      open();
+      choose();
+      host.advance(100);
+      expect(page?.ui.view).toBe('cost');
+      expect(host.regions.list).toContain('data-action="select-cost" data-repo="alpha"');
+      expect(page?.ui.cost).toBe('alpha');
+      expect(host.regions.main).toContain('reading…');
+      expect(host.regions.status).toContain('Cost · alpha');
+      page?.stop();
+    }
+  });
+
+  test('opening a cost row with a queue open leaves the report alone in the centre, and a queue then a run close it', () => {
+    open();
+    host.click({ action: 'select-queue', queue: `beta/${QUEUE_WORKFLOW}` });
+    host.advance(100);
+    expect(counts()).toEqual([undefined, `beta/${QUEUE_WORKFLOW}`]);
+    host.click({ action: 'select-cost', repo: 'beta' });
+    host.advance(100);
+    expect(counts()).toEqual(['beta', undefined]);
+    expect(host.regions.main).not.toContain('queue</span>');
+    host.click({ action: 'select-queue', queue: `beta/${QUEUE_WORKFLOW}` });
+    host.advance(100);
+    expect(counts()).toEqual([undefined, `beta/${QUEUE_WORKFLOW}`]);
+    host.click({ action: 'select-cost', repo: 'alpha' });
+    host.click({ action: 'select-run', repo: 'alpha', run: FAKE_2_ID });
+    host.advance(100);
+    expect(counts()).toEqual([undefined, undefined]);
+    expect(page?.ui.runId).toBe(FAKE_2_ID);
+  });
+
+  test('Escape closes the report and leaves the empty state', () => {
+    open();
+    host.press('5');
+    host.advance(100);
+    host.press('Escape');
+    host.advance(100);
+    expect(page?.ui.cost).toBeUndefined();
+    expect(host.regions.main).toContain('No repository selected');
+  });
+
+  test('the URL holds cost=<repo>&view=cost, and a URL naming that repository opens its report', () => {
+    open();
+    host.click({ action: 'select-view', view: 'cost' });
+    host.advance(100);
+    expect(host.urls.at(-1)).toEqual({ query: 'cost=alpha&view=cost', push: true });
+    page?.stop();
+    host = new FakeHost(m);
+    host.narrowed = false;
+    host.startAt = { cost: 'beta', view: 'cost' };
+    page = boot(host);
+    host.push(host.open('index')[0], indexMessage());
+    host.advance(100);
+    expect(page.ui.cost).toBe('beta');
+  });
+
+  test('a URL naming a repository the index does not list says so', () => {
+    host.narrowed = false;
+    host.startAt = { cost: 'nope', view: 'cost' };
+    page = boot(host);
+    host.push(host.open('index')[0], indexMessage());
+    host.advance(100);
+    expect(host.regions.toasts).toContain('cost of nope is not listed');
+  });
+
+  describe('the report of the open repository', () => {
+    const report = (totalUsd: number) =>
+      JSON.stringify({
+        runs: 1,
+        skipped: 0,
+        totalUsd,
+        merged: [],
+        workflows: [
+          { workflow: 'ticket-to-pr', runs: 1, usd: totalUsd, share: 1, p10: totalUsd, p50: totalUsd, p90: totalUsd },
+        ],
+        stages: [],
+        stagesTotal: 0,
+        models: [{ model: 'm', sessions: 1, usd: totalUsd, share: 1 }],
+      });
+    const costReads = () => host.reads.map((read) => read.path).filter((path) => path.includes('/cost'));
+
+    test('opening a cost row reads the route for the 30d window and draws the answer', async () => {
+      host.bodies.set('/api/repos/alpha/cost?since=30d', { status: 200, body: report(1.35) });
+      host.narrowed = false;
+      page = boot(host);
+      plainIndex();
+      host.press('5');
+      await settle();
+      host.advance(100);
+      expect(costReads()).toEqual(['/api/repos/alpha/cost?since=30d']);
+      expect(host.regions.main).toContain('<b>$1.35</b><span>total</span>');
+      expect(host.regions.status).toContain('Cost · alpha · 1 run · $1.35');
+    });
+
+    test('choosing 7d reads since=7d, marks it pressed, puts since=7d in the URL, and drops a late answer for 30d', async () => {
+      host.bodies.set('/api/repos/alpha/cost?since=30d', { status: 200, body: report(30) });
+      host.bodies.set('/api/repos/alpha/cost?since=7d', { status: 200, body: report(7) });
+      host.narrowed = false;
+      host.hold = true;
+      page = boot(host);
+      plainIndex();
+      host.press('5');
+      host.click({ action: 'cost-since', since: '7d' });
+      const [late, current] = host.reads.filter((read) => read.path.includes('/cost'));
+      current?.resolve();
+      await settle();
+      late?.resolve();
+      await settle();
+      host.advance(100);
+      expect(host.reads.filter((read) => read.path.includes('/cost')).map((read) => read.path)).toEqual([
+        '/api/repos/alpha/cost?since=30d',
+        '/api/repos/alpha/cost?since=7d',
+      ]);
+      expect(host.regions.main).toContain('<b>$7.00</b><span>total</span>');
+      expect(host.regions.main).not.toContain('$30.00');
+      expect(host.regions.main).toContain('data-since="7d" aria-pressed="true"');
+      expect(host.urls.at(-1)).toEqual({ query: 'cost=alpha&since=7d&view=cost', push: true });
+    });
+
+    test('refresh reads again, and a 400 from the route is drawn in its words', async () => {
+      host.bodies.set('/api/repos/alpha/cost?since=30d', { status: 400, body: '{"error":"--since nope is bad"}' });
+      host.narrowed = false;
+      page = boot(host);
+      plainIndex();
+      host.press('5');
+      await settle();
+      host.advance(100);
+      expect(host.regions.main).toContain('<div class="code bad">--since nope is bad</div>');
+      host.click({ action: 'cost-refresh' });
+      await settle();
+      expect(costReads()).toHaveLength(2);
+    });
+
+    test('a URL with since=all reads that window', async () => {
+      host.bodies.set('/api/repos/beta/cost?since=all', { status: 200, body: report(2) });
+      host.narrowed = false;
+      host.startAt = { cost: 'beta', since: 'all', view: 'cost' };
+      page = boot(host);
+      host.push(host.open('index')[0], indexMessage());
+      await settle();
+      host.advance(100);
+      expect(costReads()).toEqual(['/api/repos/beta/cost?since=all']);
+      expect(host.regions.main).toContain('data-since="all" aria-pressed="true"');
+    });
   });
 });

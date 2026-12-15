@@ -5,12 +5,12 @@
 import { listRepos } from './index-model';
 import { type ListRow, shownGroups } from './list-model';
 import { queueId } from './queue-view';
-import { selectCard } from './reads';
-import { listed, openQueue, type Store } from './store';
+import { openCostReport, selectCard } from './reads';
+import { listed, openCost, openQueue, type Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
 
-/** What a row opens: a run, with the call an Inbox row names, or a queue. */
-export type Opens = { run: { repo: string; runId: string; key?: string } } | { queue: string };
+/** What a row opens: a run, with the call an Inbox row names, a queue, or a repository's cost report. */
+export type Opens = { run: { repo: string; runId: string; key?: string } } | { queue: string } | { cost: string };
 
 /** The rows the list shows, those of folded groups left out unless `folded`. */
 export function shownRows(store: Store, folded: boolean): ListRow[] {
@@ -24,6 +24,7 @@ export function shownRows(store: Store, folded: boolean): ListRow[] {
 export function opens(row: ListRow): Opens | undefined {
   if (row.kind === 'run') return { run: { repo: row.repo, runId: row.run.runId } };
   if (row.kind === 'queue') return { queue: queueId(row.repo, row.workflow) };
+  if (row.kind === 'cost') return { cost: row.repo };
   const { opens: target, workflow } = row.item;
   if (target !== undefined)
     return {
@@ -37,8 +38,11 @@ export function isOpenRow(store: Store, row: ListRow): boolean {
   const { ui } = store;
   const target = opens(row);
   if (target === undefined) return false;
+  if ('cost' in target) return ui.cost === target.cost;
   if ('queue' in target) return ui.queue === target.queue;
-  return ui.queue === undefined && ui.repo === target.run.repo && ui.runId === target.run.runId;
+  return (
+    ui.queue === undefined && ui.cost === undefined && ui.repo === target.run.repo && ui.runId === target.run.runId
+  );
 }
 
 /**
@@ -60,11 +64,15 @@ export function openRow(store: Store, row: ListRow): void {
   const { ui } = store;
   const target = opens(row);
   if (target === undefined) return;
-  if ('queue' in target) {
+  if ('cost' in target) {
+    openCostReport(store, target.cost);
+  } else if ('queue' in target) {
     reopenQueue(store, target.queue);
+    delete ui.cost;
     ui.queue = target.queue;
   } else {
     delete ui.queue;
+    delete ui.cost;
     selectRun(store, target.run.repo, target.run.runId);
     if (target.run.key !== undefined) selectCard(store, target.run.key, 'overview', false);
   }
@@ -74,8 +82,9 @@ export function openRow(store: Store, row: ListRow): void {
   store.mark('list', 'main', 'inspector', 'status');
 }
 
-/** Whether the centre shows a run or a queue. */
-const somethingOpen = (store: Store) => store.run !== undefined || openQueue(store) !== undefined;
+/** Whether the centre shows a run, a queue or a cost report. */
+const somethingOpen = (store: Store) =>
+  store.run !== undefined || openQueue(store) !== undefined || openCost(store) !== undefined;
 
 /**
  * Applies `change` to what the list shows, then selects the first row left when the change dropped the open row from

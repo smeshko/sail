@@ -53,6 +53,11 @@ test('two actions share a key only when they are done to subjects of different k
   ]);
 });
 
+test('the sheet lists go to Cost with g c and 5', () => {
+  const global = sheetLines().find((each) => each.group === 'Global');
+  expect(global?.lines).toContainEqual({ text: 'go to Cost', keys: ['g c', '5'] });
+});
+
 test('the sheet lists every navigation key and every action key once, in the five groups', () => {
   const lines = sheetLines();
   expect(lines.map((each) => each.group)).toEqual([...KEY_GROUPS]);

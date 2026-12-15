@@ -164,12 +164,12 @@ test('groupsOf with a repository filter keeps only that repository, and viewCoun
     ['waiting on you', ['run:alpha/a-run2']],
     ['running', ['run:alpha/a-run1']],
   ]);
-  expect(viewCounts([alpha, beta])).toEqual({ inbox: 0, active: 6, queues: 0, history: 4 });
-  expect(viewCounts([alpha, beta], 'alpha')).toEqual({ inbox: 0, active: 2, queues: 0, history: 2 });
+  expect(viewCounts([alpha, beta])).toEqual({ inbox: 0, active: 6, queues: 0, history: 4, cost: 2 });
+  expect(viewCounts([alpha, beta], 'alpha')).toEqual({ inbox: 0, active: 2, queues: 0, history: 2, cost: 1 });
   const q = repo('q', [], { workflows: [{ name: 'w', runs: [], queue: { waiting: 0 } }] });
   expect(viewCounts([q, alpha], 'q').queues).toBe(1);
   expect(groupsOf('queues', [q, alpha], 'q', CLOCK).map((g) => g.id)).toEqual(['queues:q']);
-  expect(VIEWS).toEqual(['inbox', 'active', 'queues', 'history']);
+  expect(VIEWS).toEqual(['inbox', 'active', 'queues', 'history', 'cost']);
 });
 
 test('repoDot gives broken, watching and idle', () => {

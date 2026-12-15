@@ -236,6 +236,7 @@ const VIEW_ROWS: Record<ViewName, { label: string; key: string; words: string[] 
   active: { label: 'Active', key: '2', words: ['active', 'live'] },
   queues: { label: 'Queues', key: '3', words: ['queues', 'queue'] },
   history: { label: 'History', key: '4', words: ['history', 'finished'] },
+  cost: { label: 'Cost', key: '5', words: ['cost'] },
 };
 
 /** Where a kind of go-to row stands among rows that match as well: a view first, a queue item last. */
@@ -256,7 +257,7 @@ const finished = (status: string) => status === 'completed' || status === 'faile
  * Queues view and every queue, `repo` every repository. A repository's name, in full or from its third letter, lists
  * its queues and its live runs right after it. A run that ended comes after every other row, and is left out when it
  * matches only as a subsequence. A query that is a run's ticket key in full (or its pull request) lists only the runs
- * of that ticket. An empty query lists the four views.
+ * of that ticket. An empty query lists the five views.
  */
 export function gotoRows(query: string, index: readonly IndexRepo[], now: number): MenuRow[] {
   const needle = query.trim().toLowerCase();

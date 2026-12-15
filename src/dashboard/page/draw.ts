@@ -1,6 +1,7 @@
 // The page's draw loop: what each region is drawn from, the flush that draws the regions marked dirty and writes only
 // those whose markup changed, and the one-second tick that draws the running times again while anything runs. A region
 // that can't be drawn says so, and the others are still drawn.
+import { renderCost, renderCostStatus } from './cost-view';
 import { renderDrawer } from './drawer-view';
 import { renderEmpty, renderViewStatus } from './empty-view';
 import { syncOpen } from './focus';
@@ -22,6 +23,7 @@ import {
   inspectorOpen,
   keyedPane,
   listed,
+  openCost,
   opened,
   openQueue,
   problemOf,
@@ -91,6 +93,9 @@ export function regions(store: Store): Record<Region, () => string> {
         if (unwatched || menuItem === undefined || !hasItemActions(panel, menuItem)) delete ui.itemMenu;
         return renderQueue(panel, store.queues.get(ui.queue ?? '')?.stream, ui, host.now()).value;
       }
+      const costRepo = openCost(store);
+      if (costRepo !== undefined)
+        return renderCost(costRepo, store.cost?.repo === costRepo ? store.cost : undefined, ui).value;
       if (store.run === undefined) return renderEmpty(ui.view, emptyGroups(store), ui, store.index?.length).value;
       const error = store.run.error === undefined ? '' : html`<div class="code bad">${store.run.error}</div>`;
       const card = opened(store);
@@ -107,6 +112,9 @@ export function regions(store: Store): Record<Region, () => string> {
       if (run !== undefined) return renderStatus(run.model, summaryOf(store, run)).value;
       const panel = openQueue(store);
       if (panel !== undefined) return renderQueueStatus(panel).value;
+      const costRepo = openCost(store);
+      if (costRepo !== undefined)
+        return renderCostStatus(costRepo, store.cost?.repo === costRepo ? store.cost : undefined).value;
       // Nothing open: the view's name and counts, once an index lists a repository. Before one there is nothing to count.
       const groups = emptyGroups(store);
       return groups === undefined || store.index?.length === 0 ? '' : renderViewStatus(ui.view, groups, ui).value;
@@ -134,7 +142,7 @@ export function flush(store: Store): void {
   const dirty = REGIONS.filter((region) => store.dirty.has(region));
   store.dirty.clear();
   // The run or queue beside the list, or the list alone: the host lays the centre out by it.
-  const detail = store.run !== undefined || openQueue(store) !== undefined;
+  const detail = store.run !== undefined || openQueue(store) !== undefined || openCost(store) !== undefined;
   if (detail !== store.detail) {
     store.detail = detail;
     host.setDetail(detail);

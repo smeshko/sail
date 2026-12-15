@@ -1,5 +1,5 @@
-// The page's URL, kept in step with what it shows. `toQuery()` is the query string of a `UiState`: a queue open in the
-// centre is `queue=<repo>/<workflow>`, else a run is `repo`, `run`, then, with a call selected, `key`, `tab` unless it
+// The page's URL, kept in step with what it shows. `toQuery()` is the query string of a `UiState`: a cost report open in the
+// centre is `cost=<repo>`, a queue `queue=<repo>/<workflow>`, else a run is `repo`, `run`, then, with a call selected, `key`, `tab` unless it
 // is `overview`, `timeline=1` while the centre shows the call's timeline, and `file` while the drawer holds a file.
 // Then `view`, the list's view, unless it is `active`, and the list's filters: `in`, the sidebar's repository, `q`, the
 // text typed in the filter field, and in History alone `status` and `workflow`; an empty filter writes no parameter,
@@ -8,12 +8,15 @@
 // an answer or typing in the list's filter field changes replaces the current one.
 import { VIEWS, type ViewName } from './list-model';
 import type { Store } from './store';
-import { type InspectorTab, TABS, type UiState } from './ui-state';
+import { COST_WINDOWS, type CostWindow, type InspectorTab, TABS, type UiState } from './ui-state';
 
 /** The query string of what `ui` shows, without its `?`: empty when it shows nothing. */
 export function toQuery(ui: UiState): string {
   const query = new URLSearchParams();
-  if (ui.queue !== undefined) query.set('queue', ui.queue);
+  if (ui.cost !== undefined) {
+    query.set('cost', ui.cost);
+    if (ui.costSince !== '30d') query.set('since', ui.costSince);
+  } else if (ui.queue !== undefined) query.set('queue', ui.queue);
   else if (ui.repo !== undefined && ui.runId !== undefined) {
     query.set('repo', ui.repo);
     query.set('run', ui.runId);
@@ -49,6 +52,9 @@ export function syncUrl(store: Store, push: boolean): void {
 /** What a query asks the page to show. */
 export interface Target {
   queue?: string;
+  cost?: string;
+  /** The cost report's window, when the query names a known one. */
+  since?: CostWindow;
   repo?: string;
   run?: string;
   key?: string;
@@ -77,6 +83,10 @@ export function fromQuery(asked: Record<string, string>): Target {
     ...(history && status !== undefined ? { historyStatus: status } : {}),
     ...(history && asked.workflow ? { historyWorkflow: asked.workflow } : {}),
   };
+  if (asked.cost !== undefined) {
+    const since = COST_WINDOWS.find((each) => each === asked.since) ?? '30d';
+    return { cost: asked.cost, since, tab: 'overview', timeline: false, ...view };
+  }
   if (asked.queue !== undefined) return { queue: asked.queue, tab: 'overview', timeline: false, ...view };
   const tab = (TABS as readonly string[]).includes(asked.tab ?? '') ? (asked.tab as InspectorTab) : 'overview';
   return {

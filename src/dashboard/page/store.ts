@@ -7,6 +7,7 @@ import type { IndexRepo } from '../files';
 import { type Actor, inertActor } from './act';
 import type { OfferSource, Subject } from './action-registry';
 import { attention, identity } from './attention';
+import type { CostState } from './cost-view';
 import type { PageHost, Region } from './host';
 import { queuePanels } from './index-model';
 import type { Loaded } from './inspector-view';
@@ -92,6 +93,9 @@ export interface Store {
   outputRead: number;
   docRead: number;
   offersRead: number;
+  /** The open repository's cost report, as read, and the count of reads asked for it. */
+  cost?: CostState;
+  costRead: number;
   /** The latest read of the offers of a selection's runs: a read that is not the latest, or that a change of the selection outran, is dropped. */
   selectionRead: number;
   lastLogRead: number;
@@ -165,6 +169,7 @@ export function createStore(host: PageHost): Store {
     outputRead: 0,
     docRead: 0,
     offersRead: 0,
+    costRead: 0,
     selectionRead: 0,
     lastLogRead: Number.NEGATIVE_INFINITY,
     lastOutputRead: Number.NEGATIVE_INFINITY,
@@ -211,6 +216,10 @@ export const openQueue = (store: Store) =>
     ? undefined
     : queuePanels(store.index ?? []).find((panel) => queueId(panel.repo, panel.workflow) === store.ui.queue);
 
+/** The repository whose cost report the centre shows, while the index lists it. */
+export const openCost = (store: Store) =>
+  store.ui.cost === undefined ? undefined : store.index?.find((repo) => repo.name === store.ui.cost)?.name;
+
 /** The card whose timeline the centre shows, when it shows one: a card selected before it exists shows the run. */
 export const opened = (store: Store) => (store.ui.timeline ? selected(store) : undefined);
 
@@ -218,10 +227,12 @@ export const listed = (store: Store) =>
   store.index === undefined ? [] : attention(store.index).filter((item) => !store.cleared.has(identity(item)));
 
 /** The run the centre shows: the open run, unless a queue is open in its place. */
-export const centreRun = (store: Store) => (openQueue(store) === undefined ? store.run : undefined);
+export const centreRun = (store: Store) =>
+  openQueue(store) === undefined && openCost(store) === undefined ? store.run : undefined;
 
 /** Whether a run or queue is open beside the list. */
-export const detailOpen = (store: Store) => store.run !== undefined || store.ui.queue !== undefined;
+export const detailOpen = (store: Store) =>
+  store.run !== undefined || store.ui.queue !== undefined || store.ui.cost !== undefined;
 
 /**
  * The keyed pane, while the list and an open run or queue are both on screen: from 800px up, with one open. Undefined

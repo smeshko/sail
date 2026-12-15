@@ -3,7 +3,7 @@
 // it already holds is no change, so a redraw under a resting pointer doesn't take the subject back from the keyboard.
 // Pure over the state: it reads the store only to find the open run or queue.
 import { type Subject, type SubjectKind, subjectOf } from './action-registry';
-import { openQueue, type Store } from './store';
+import { openCost, openQueue, type Store } from './store';
 import type { FocusSource, UiState } from './ui-state';
 
 const SOURCES: readonly FocusSource[] = ['hover', 'cursor', 'open'];
@@ -38,6 +38,8 @@ export function focused(ui: UiState): Subject | undefined {
 export function openSubject(store: Store): Subject | undefined {
   const panel = openQueue(store);
   if (panel !== undefined) return { kind: 'workflow', repo: panel.repo, workflow: panel.workflow };
+  const cost = openCost(store);
+  if (cost !== undefined) return { kind: 'repo', repo: cost };
   if (store.run !== undefined) return { kind: 'run', repo: store.run.repo, runId: store.run.runId };
   return undefined;
 }

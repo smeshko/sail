@@ -102,6 +102,11 @@ function strayFiles(dir: string): string | undefined {
   return stray.length === 0 ? undefined : `${stray.join(', ')}: not a file of this run, so nothing of it is read`;
 }
 
+/** Why the cost report can't read the run: a file a listing reads, or its `events.ndjson`, isn't its own. */
+export function costProblem(dir: string): string | undefined {
+  return strayFiles(dir) ?? eventsProblem(dir);
+}
+
 /**
  * The run's `summary.json` as the page reads it: the summary, or the problem with the file. A run with no file has
  * neither. One that isn't a `sail.summary.v1` is not passed on, since the page reads a summary by its shape (review R1-1).

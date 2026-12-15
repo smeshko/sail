@@ -30,6 +30,7 @@ import { withKey } from './keymap';
 import {
   type AttentionRow,
   attentionSubject,
+  type CostRow,
   groupsOf,
   historyWorkflows,
   type ListGroup,
@@ -50,6 +51,7 @@ export const VIEW_LABELS: Record<ViewName, string> = {
   active: 'Active',
   queues: 'Queues',
   history: 'History',
+  cost: 'Cost',
 };
 
 /** Whether `run` of `repo` is the open run: not while a queue holds the centre. */
@@ -212,6 +214,12 @@ function attentionRow(row: AttentionRow, ui: UiState): SafeHtml {
   return html`<div class="lrow in-row in-${item.kind}${sel ? ' sel' : ''}${cur(row.id, ui)}" data-row="${row.id}"${subjectAttrs(attentionSubject(row))}>${open}<button class="r-dismiss" type="button" data-action="dismiss-attention" data-item="${identity(item)}" aria-label="dismiss" title="${withKey('dismiss', actionOf('dismiss-attention')?.key)}">✕</button></div>`;
 }
 
+/** A Cost row: a repository, opening its cost report. */
+function costRow(row: CostRow, ui: UiState): SafeHtml {
+  const sel = `${ui.cost === row.repo ? ' sel' : ''}${cur(row.id, ui)}`;
+  return html`<div class="q-row${sel}" data-row="${row.id}"${subjectAttrs({ kind: 'repo', repo: row.repo })}><button class="q-open" data-action="select-cost" data-repo="${row.repo}"><span class="nm">${row.repo}</span></button></div>`;
+}
+
 const rowOf = (
   row: ListRow,
   ui: UiState,
@@ -221,9 +229,11 @@ const rowOf = (
 ): SafeHtml =>
   row.kind === 'attention'
     ? attentionRow(row, ui)
-    : row.kind === 'run'
-      ? runRow(row, ui, offers)
-      : queueRow(row, ui, now, repoOffers);
+    : row.kind === 'cost'
+      ? costRow(row, ui)
+      : row.kind === 'run'
+        ? runRow(row, ui, offers)
+        : queueRow(row, ui, now, repoOffers);
 
 /** A Queues group's header row: the repository, its watch buttons and its problem. */
 function repoHeader(group: ListGroup, repo: ListRepo, open: boolean, ui: UiState): SafeHtml {
@@ -248,6 +258,7 @@ export const EMPTY: Record<ViewName, string> = {
   active: 'no live run',
   queues: 'no queue',
   history: 'no finished run',
+  cost: 'no repository',
 };
 
 const option = (value: string, label: string, chosen: boolean) =>

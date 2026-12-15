@@ -12,7 +12,7 @@ import { listRepos, queuePanels } from './index-model';
 import { historyWorkflows } from './list-model';
 import { fromQuery, syncUrl } from './location';
 import { queueId } from './queue-view';
-import { closeFile, openFile, readLog, selectCard } from './reads';
+import { closeFile, openCostReport, openFile, readLog, selectCard } from './reads';
 import { selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
@@ -67,10 +67,19 @@ export function navigate(store: Store, asked: Record<string, string>, moved: boo
     delete ui.historyWorkflow;
     store.fresh.add('list');
   }
-  if (target.queue !== undefined) {
+  if (target.cost !== undefined) {
+    const name = target.cost;
+    if (repos.some((each) => each.name === name)) {
+      if (target.since !== undefined) ui.costSince = target.since;
+      openCostReport(store, name);
+      store.deselected = false;
+      store.revealOpen = true;
+    } else sayMissing(store, `cost of ${name} is not listed`);
+  } else if (target.queue !== undefined) {
     const id = target.queue;
     if (queuePanels(repos).some((panel) => queueId(panel.repo, panel.workflow) === id)) {
       reopenQueue(store, id);
+      delete ui.cost;
       ui.queue = id;
       store.deselected = false;
       store.revealOpen = true;
@@ -79,6 +88,7 @@ export function navigate(store: Store, asked: Record<string, string>, moved: boo
     const { repo, run } = target;
     if (repos.some((each) => each.name === repo && each.runs.some((entry) => entry.runId === run))) {
       delete ui.queue;
+      delete ui.cost;
       selectRun(store, repo, run);
       if (target.key === undefined) {
         if (ui.key !== undefined) selectCard(store, undefined);

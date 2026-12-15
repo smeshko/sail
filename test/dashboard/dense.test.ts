@@ -51,11 +51,11 @@ test('dense-active.html names the 4 waiting runs first, one of them unreadable w
   expect(active).toContain('<span class="lh-t">Active</span><span class="c">8</span>');
 });
 
-test('dense-sidebar.html holds 4 entries and 5 repositories, and adds up to no more than 828px', () => {
+test('dense-sidebar.html holds 5 entries and 5 repositories, and adds up to no more than 828px', () => {
   const sidebar = view('dense-sidebar.html');
   const entries = count(sidebar, /class="side-ent[" ]/g);
   const repos = count(sidebar, /class="side-repo[" ]/g);
-  expect([entries, repos]).toEqual([4, 5]);
+  expect([entries, repos]).toEqual([5, 5]);
   const header = 32;
   expect(entries * ROW + header + repos * ROW).toBeLessThanOrEqual(SPACE);
 });

@@ -24,7 +24,7 @@ import {
 } from './reads';
 import { applyEvent, emptyRun } from './run-model';
 import { saveCleared, storedCleared } from './saved';
-import { type OpenQueue, type OpenRun, openQueue, type Store } from './store';
+import { type OpenQueue, type OpenRun, openCost, openQueue, type Store } from './store';
 import { endMissing, sayMissing } from './toast';
 
 export const RECONNECT_MS = 2000;
@@ -172,6 +172,8 @@ export function closeRun(store: Store) {
 /** Leaves the open queue and the open run, so the list has the centre. */
 export function closeDetail(store: Store) {
   delete store.ui.queue;
+  delete store.ui.cost;
+  delete store.cost;
   leaveRun(store);
 }
 
@@ -195,6 +197,7 @@ export function selectRun(store: Store, repo: string, runId: string) {
   const { ui } = store;
   // Opening a run, by any path, ends the toast that a URL named what is not listed.
   endMissing(store);
+  delete ui.cost;
   if (store.run?.repo === repo && store.run.runId === runId && store.run.error === undefined) return;
   closeRun(store);
   clearCall(store);
@@ -293,7 +296,7 @@ export function onIndex(store: Store, text: string, onStart: (asked: Record<stri
   if (asked !== undefined) onStart(asked);
   // A run that has left the index closes; a queue opened over it stays open (review R10).
   else if (ui.runId !== undefined && !lists(ui.repo, ui.runId)) {
-    if (ui.queue === undefined) closeDetail(store);
+    if (ui.queue === undefined && ui.cost === undefined) closeDetail(store);
     else leaveRun(store);
   }
   if (store.run !== undefined) followAgain(store, store.run, true);
@@ -303,6 +306,7 @@ export function onIndex(store: Store, text: string, onStart: (asked: Record<stri
     readOffers(store);
   }
   if (ui.queue !== undefined && openQueue(store) === undefined) delete ui.queue;
+  if (ui.cost !== undefined && openCost(store) === undefined) delete ui.cost;
   syncUrl(store, false);
   store.mark('sidebar', 'list', 'main', 'inspector', 'status');
   // The command menu draws its rows from the index's offers too.

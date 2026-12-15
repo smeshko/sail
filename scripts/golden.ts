@@ -29,6 +29,7 @@ import { runActions } from '../src/dashboard/actions';
 import { findRepo, index } from '../src/dashboard/files';
 import { actionOf } from '../src/dashboard/page/action-registry';
 import { attention } from '../src/dashboard/page/attention';
+import { renderCost } from '../src/dashboard/page/cost-view';
 import { renderDialog } from '../src/dashboard/page/dialog-view';
 import { renderEmpty } from '../src/dashboard/page/empty-view';
 import type { SafeHtml } from '../src/dashboard/page/html';
@@ -47,6 +48,7 @@ import { renderToasts } from '../src/dashboard/page/toast-view';
 import { type InspectorTab, initialUi, type MenuState, type UiState } from '../src/dashboard/page/ui-state';
 import { resolveAdapters } from '../src/engine/adapters';
 import { type AdapterConfig, readConfig } from '../src/engine/config';
+import { costReport } from '../src/engine/cost';
 import { recordingKeepAwake } from '../src/engine/keep-awake';
 import { runWorkflow } from '../src/engine/runtime';
 import { formatIssue } from '../src/engine/schemas';
@@ -314,6 +316,20 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
       VIEWS_NOW,
     );
     views['list-queues.html'] = renderList('queues', listed, selected, VIEWS_NOW);
+    views['list-cost.html'] = renderList('cost', listed, selected, VIEWS_NOW);
+    // The alpha clone's report as `sail cost` would print it for it, and a report with no run.
+    const alphaReport = costReport(machine.alpha.sailDir, {});
+    const costUi = ui({ cost: 'alpha', view: 'cost' });
+    views['cost.html'] = renderCost(
+      'alpha',
+      { repo: 'alpha', since: 'all', state: 'loaded', report: alphaReport },
+      costUi,
+    );
+    views['cost-empty.html'] = renderCost(
+      'alpha',
+      { repo: 'alpha', since: '30d', state: 'loaded', report: costReport(machine.alpha.sailDir, { workflow: 'none' }) },
+      costUi,
+    );
     for (const view of LIST_VIEWS)
       views[`empty-${view}.html`] = renderEmpty(
         view,

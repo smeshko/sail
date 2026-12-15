@@ -1,6 +1,8 @@
 // The dashboard's server: the registry's run files and queues, read-only but for a few requests, on 127.0.0.1. Every
 // request passes the guard first:
 //
+// 0. `GET /api/repos/<repo>/cost[?since=<7d|YYYY-MM-DD|all>]` answers the clone's cost report (src/engine/cost.ts) as JSON,
+//    400 for a `since` it can't read.
 // 1. `Host` must be this server's (`127.0.0.1:<port>` or `localhost:<port>`), so a DNS-rebinding page gets 403.
 // 2. Only GET: anything else is 405, OPTIONS included, so a cross-origin preflight fails. The one exception is a POST to
 //    `/api/repos/<repo>/queues/<workflow>/move`, and two more, `/api/repos/<repo>/runs/<run>/resume` and `…/restart`.
@@ -60,6 +62,7 @@ import { rosterSource } from '../cli/commands/dry-run';
 import { resolveAdapters } from '../engine/adapters';
 import { isPlainName } from '../engine/call-dir';
 import { readConfig } from '../engine/config';
+import { type CachedRunCost, costReport, parseSince } from '../engine/cost';
 import { credentialValues } from '../engine/redact';
 import { readStatus, runsDir } from '../engine/run-dir';
 import { RUN_HEADER_FILE, readRunHeader } from '../engine/run-header';
@@ -77,7 +80,7 @@ import { liveSet, liveWatcher } from '../watch/registry';
 import { lastLine, logText, type SpawnedRun, spawnDetached } from '../watch/spawn';
 import { runActions, runAlive } from './actions';
 import { clonePorts, type ResolveClonePorts } from './clone-ports';
-import { callFile, containedFile, findRepo, findRunDir, repos, runItems } from './files';
+import { callFile, containedFile, costProblem, findRepo, findRunDir, repos, runItems } from './files';
 import { renderMarkdown } from './markdown';
 import { offeredQueues, watching } from './offers';
 import { createPage } from './page';
@@ -1040,7 +1043,12 @@ function file(runDir: string, path: string, type: string): Response {
 }
 
 /** The answer to a GET of `/api/…`, from the path's decoded segments. */
-async function route(options: DashboardOptions, segments: string[], url: URL): Promise<Response> {
+async function route(
+  options: DashboardOptions,
+  segments: string[],
+  url: URL,
+  cache: Map<string, CachedRunCost>,
+): Promise<Response> {
   const { registryDir } = options;
   const [api, reposWord, name, kind, runId, part, key, what, ...rest] = segments;
   if (api !== 'api' || reposWord !== 'repos') return error(404, 'no such route');
@@ -1048,6 +1056,18 @@ async function route(options: DashboardOptions, segments: string[], url: URL): P
   const entry = findRepo(registryDir, name);
   if (entry === undefined) return error(404, `no repository '${name}'`);
   if (kind === 'queues' && runId === undefined) return Response.json(offeredQueues(entry));
+  if (kind === 'cost' && runId === undefined) {
+    const value = url.searchParams.get('since');
+    let since: Date | undefined;
+    if (value !== null && value !== 'all') {
+      const parsed = parseSince(value, new Date());
+      if ('refused' in parsed) return error(400, parsed.refused);
+      since = parsed;
+    }
+    return Response.json(
+      costReport(entry.sailDir, { cache, refuse: costProblem, ...(since === undefined ? {} : { since }) }),
+    );
+  }
   if (kind !== 'runs') return error(404, 'no such route');
   if (runId === undefined) return Response.json(runItems(entry));
   const runDir = findRunDir(entry, runId);
@@ -1111,6 +1131,7 @@ type SocketData = { run: string } | { queue: string } | { index: true };
 export function startDashboard(options: DashboardOptions): Dashboard | { refused: string } {
   const { registryDir } = options;
   const starts: Starts = { options, underway: new Set() };
+  const costCache = new Map<string, CachedRunCost>();
   const feed = createIndexFeed(registryDir, options.indexPollMs ?? 1000);
   const page = createPage();
   const followPollMs = options.followPollMs ?? 200;
@@ -1185,7 +1206,7 @@ export function startDashboard(options: DashboardOptions): Dashboard | { refused
           if (RELEASE_PATH.test(path)) return releaseRoute(options, segments, request);
           return moveRoute(registryDir, segments, request);
         }
-        return route(options, segments, url);
+        return route(options, segments, url, costCache);
       },
       websocket: {
         open(ws) {
