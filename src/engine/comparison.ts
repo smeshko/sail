@@ -38,7 +38,7 @@ export interface Comparison {
   trials: number;
   variant: Variant;
   sides: { a: ComparisonSide; b: ComparisonSide };
-  status: 'running' | 'completed' | 'interrupted';
+  status: 'running' | 'completed' | 'interrupted' | 'failed';
   startedAt: string;
   finishedAt?: string;
   estimate: { a: number; b: number | null };

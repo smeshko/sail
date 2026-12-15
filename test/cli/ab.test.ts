@@ -1,7 +1,7 @@
 // `sail ab`, in process through run(): the fixture repository's source run (`sail FAKE-1`, run once per file) copied into
 // a repository of its own, whose fake ports answer every trial.
 import { afterAll, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import type { Comparison } from '../../src/engine/comparison';
@@ -230,5 +230,52 @@ test("a comparison.json that isn't JSON gets a ? row and a line on stderr, and t
     expect(rows.find((r) => r.startsWith('ab-broken'))).toContain('?');
     expect(rows.some((r) => r.includes('effort=low'))).toBe(true);
     expect(listed.stderr).toContain('ab-broken');
+  });
+}, 180_000);
+
+test('a call whose recorded in/ lacks a required binding is refused before anything is written', async () => {
+  await inWorld(async (world) => {
+    rmSync(join(world.runDir, '01-spec', 'call-1', 'in', 'brief.md'));
+    const ran = await world.ab(['spec', '--variant', 'effort=low', '-n', '1', '--yes']);
+    expect(ran.code).toBe(EXIT_REFUSED);
+    expect(ran.stderr).toContain('brief');
+    expect(existsSync(join(world.runDir, 'comparisons'))).toBe(false);
+  });
+}, 180_000);
+
+test('a throw once trials have started stores the comparison as failed, with when it finished', async () => {
+  await inWorld(async (world) => {
+    const sail = join(world.repo.dir, '.sail');
+    const definitions = join(import.meta.dir, '..', '..', 'src', 'adapters', 'fake', 'definitions.ts');
+    // The fake workspace, but a trial's run ref can't be removed: runTrial's cleanup throws after the trial ran.
+    writeFileSync(
+      join(sail, 'stuck-workspace.ts'),
+      [
+        `import { fakeAdapters } from ${JSON.stringify(definitions)};`,
+        'const inner = fakeAdapters.workspace;',
+        'export default {',
+        '  ...inner,',
+        '  create: async (options, context) => {',
+        '    const port = await inner.create(options, context);',
+        '    return {',
+        '      ...port,',
+        "      release: async (ref, keep) => ({ ...(await port.release(ref, keep)), ref: 'refs/sail/runs/stuck' }),",
+        "      removeRunRef: async () => { throw new Error('the run ref is locked'); },",
+        '    };',
+        '  },',
+        '};',
+      ].join('\n'),
+    );
+    const config = join(sail, 'project.yaml');
+    writeFileSync(
+      config,
+      readFileSync(config, 'utf8').replace('workspace: { use: fake }', 'workspace: { use: ./stuck-workspace.ts }'),
+    );
+    const ran = await world.ab(['spec', '--variant', 'effort=low', '-n', '1', '--yes']);
+    expect(ran.code).not.toBe(EXIT_OK);
+    const [stored] = world.comparisons();
+    expect(stored?.status).toBe('failed');
+    expect(stored?.finishedAt).toBeString();
+    expect(validateDocument('sail.comparison.v1', stored)).toEqual([]);
   });
 }, 180_000);

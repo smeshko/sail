@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { BUILTINS } from '../../adapters/index';
 import { portVariableResolver, resolveAdapters } from '../../engine/adapters';
 import { agreementKey, agrees } from '../../engine/agreement';
+import { callProblems } from '../../engine/call';
 import {
   type Comparison,
   comparisonDir,
@@ -194,6 +195,15 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
   if ('refused' in agentA) return refuse(agentA.refused);
   const agentB = sideExecution('b', input, variant);
   if ('refused' in agentB) return refuse(agentB.refused);
+  // What runTrial would refuse, refused here: before the estimate, the question and anything written.
+  const checkB = applyVariant(step, variant, variant.prompt);
+  const unrunnable = calls.flatMap((call) =>
+    [
+      ...callProblems(step, call.supplied, agentA).map((problem) => `A: ${problem}`),
+      ...callProblems(checkB, call.supplied, agentB).map((problem) => `B: ${problem}`),
+    ].map((problem) => `${call.key}: ${problem}`),
+  );
+  if (unrunnable.length > 0) return refuse([...new Set(unrunnable)].join('\n'));
 
   const spend = estimate(calls, trials, { model: agentA.model }, { model: agentB.model });
   const each = trials * calls.length;
@@ -326,6 +336,12 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
         }
       }
     }
+  } catch (error) {
+    // A trial that threw ends the comparison: stored as failed, not left running, then the error goes on.
+    comparison.status = 'failed';
+    comparison.finishedAt = new Date().toISOString();
+    writeComparison(run.dir, comparison);
+    throw error;
   } finally {
     hold.release();
     unregister?.();
