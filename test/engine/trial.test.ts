@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readConfig } from '../../src/engine/config';
 import { type RecordedStage, recordedCalls } from '../../src/engine/recorded-call';
+import { redactor } from '../../src/engine/redact';
 import { readRunHeader } from '../../src/engine/run-header';
 import { newRunId } from '../../src/engine/run-id';
 import { validateDocument } from '../../src/engine/schemas';
@@ -164,5 +165,26 @@ test("a workspace that can't be made gives an error result with the port's messa
     expect(trial.result.outcome).toBe('error');
     expect(JSON.stringify(trial.result.errors)).toContain('setup failed: no network');
     expect(worktrees(world.repo)).not.toContain('comparisons');
+  });
+}, 120_000);
+
+test("a trial's result.json is written through its redactor, so a credential its session gave is masked", async () => {
+  await inWorld(async (world) => {
+    const secret = 'sk-trial-secret-0123456789';
+    const leaking: Harness = {
+      ...world.harness,
+      run: async () => {
+        throw new Error(`refused with key ${secret}`);
+      },
+    };
+    const request = world.request('a');
+    const trial = await runTrial({
+      ...request,
+      agent: { ...request.agent, harness: leaking },
+      redact: redactor([secret]),
+    });
+    const written = readFileSync(join(trial.callDir ?? '', 'result.json'), 'utf8');
+    expect(written).toContain('[redacted]');
+    expect(written).not.toContain(secret);
   });
 }, 120_000);

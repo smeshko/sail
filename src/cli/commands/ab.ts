@@ -22,6 +22,7 @@ import {
 import { readConfig } from '../../engine/config';
 import { systemKeepAwake } from '../../engine/keep-awake';
 import { recordedCalls } from '../../engine/recorded-call';
+import { credentialValues, redactor } from '../../engine/redact';
 import { RUNS_DIR } from '../../engine/run-dir';
 import { newRunId } from '../../engine/run-id';
 import { resolveRun } from '../../engine/runs';
@@ -270,6 +271,8 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
   const unregister = io.onInterrupt?.(() => controller.abort());
   const hold = (io.keepAwake ?? systemKeepAwake(env)).acquire();
   const portVariables = portVariableResolver({ sailDir, config, builtins: BUILTINS, env });
+  // A trial writes into the source run's directory, which the run keeps masked: mask it as a run does.
+  const redact = redactor([...credentialValues(env), ...credentialValues(adapters.credentials)]);
   try {
     for (const call of calls) {
       for (let index = 1; index <= trials && !controller.signal.aborted; index++) {
@@ -292,6 +295,7 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
             env,
             portVariables,
             signal: controller.signal,
+            redact,
           });
           if (controller.signal.aborted) break;
           const outcome = String(ran.result.outcome);

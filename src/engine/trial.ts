@@ -10,6 +10,7 @@ import type { AgentStep } from '../sdk/steps';
 import type { Supplied } from './bindings';
 import { type AgentExecution, callProblems, runCall } from './call';
 import { aliasOf, type ProjectConfig } from './config';
+import type { Redactor } from './redact';
 import type { RunHeader } from './run-header';
 import type { Variant } from './variant';
 
@@ -32,6 +33,8 @@ export interface TrialRequest {
   env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
   portVariables?: Parameters<typeof runCall>[0]['portVariables'];
   signal?: AbortSignal;
+  /** Masks credentials in what the trial writes into the run's directory, as the run's own calls are. */
+  redact?: Redactor;
 }
 
 /** What a trial left: its `result.json` as written, and where. */
@@ -79,6 +82,7 @@ export async function runTrial(request: TrialRequest): Promise<TrialResult> {
       ...(request.env === undefined ? {} : { env: request.env as NodeJS.ProcessEnv }),
       ...(request.portVariables === undefined ? {} : { portVariables: request.portVariables }),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
+      ...(request.redact === undefined ? {} : { redact: request.redact }),
     });
     return { result: ran.result, callDir: ran.paths.dir };
   } finally {
