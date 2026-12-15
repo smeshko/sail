@@ -27,7 +27,9 @@ const emptyReads = fake ? 2 : 10;
 // GitHub can report the old head for seconds after a push: two minutes of quicker reads before giving up on it.
 const lagMs = fake ? 100 : 5_000;
 const lagReads = fake ? 3 : 24;
-const deadline = Date.now() + 55 * 60_000;
+// CI's `verify` may take its whole 60-minute timeout, and a timed_out one is rerun once: both, with room to queue.
+const waitMinutes = 125;
+const deadline = Date.now() + waitMinutes * 60_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const rerun = [];
 const { failingTests, failures, bunVersion } = await import(
@@ -152,7 +154,7 @@ probeBase();
 let empty = 0;
 let lagging = 0;
 for (;;) {
-  if (Date.now() > deadline) fail(`its checks were still pending after 55 minutes`);
+  if (Date.now() > deadline) fail(`its checks were still pending after ${waitMinutes} minutes`);
   const { answer, error } = port(['checks', String(pr.number)]);
   if (error) fail(`its checks could not be read: ${error}`);
   if (answer.headSha !== headSha) {
