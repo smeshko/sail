@@ -30,8 +30,9 @@ adapters:
   jev: { use: typesafe, model: jev-1.14.0 }
 
 # `effort` is the default of an agent step on the alias, and the step's own wins. High is what the Claude API runs at
-# when none is sent, so no session's effort changes. No alias sets a `price`, so each stage's dollar budget counts the
-# harness's own figure. `rank` orders `sail models`: 1 is the most capable.
+# when none is sent, so the sessions on default, deep and frontier keep their effort, and those on fast now run at low.
+# No alias sets a `price`, so each stage's dollar budget counts the harness's own figure. `rank` orders `sail models`:
+# 1 is the most capable.
 models:
   default: { model: claude-sonnet-5-5, effort: high, rank: 3, note: everyday work such as the stages that write and check code }
   deep: { model: claude-opus-5-5, effort: high, rank: 2, note: planning and review judgment that needs more reasoning }
