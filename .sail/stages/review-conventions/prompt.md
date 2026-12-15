@@ -1,5 +1,5 @@
 Review this pull request for one question: does the change follow AGENTS.md and CONTEXT.md, and is it fit for a public
-repository? Four other reviewers cover requirements, architecture, bugs and tests at the same time, and validation runs
+repository? Other reviewers may cover requirements, architecture, bugs and tests at the same time, and validation runs
 the typecheck, lint and the affected tests: stay on your question.
 
 The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
