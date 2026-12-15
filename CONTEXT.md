@@ -350,7 +350,7 @@ The object form also takes `effort`, `price`, `rank` and `note`, all optional.
 Its `effort` is the default effort of an agent step on the alias.
 Its `price` is dollars per million tokens (`input`, `output`, `cacheRead`, `cacheWrite`) and applies to a call on the alias's first model.
 Its `rank` is an integer, 1 the most capable, and orders the listing; its `note` is free text saying what the alias is for.
-`sail models` lists the aliases by rank with their sessions and spend from the clone's runs.
+`sail models` lists the aliases by rank with their sessions and cost from the clone's runs.
 `sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on one it can't.
 _Avoid_: model name, model preset, model profile
 

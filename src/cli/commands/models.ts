@@ -1,8 +1,8 @@
-// `sail models`: the model aliases of `project.yaml` by rank, with each one's sessions and spend from this clone's runs.
+// `sail models`: the model aliases of `project.yaml` by rank, with each one's sessions and cost from this clone's runs.
 // The runs come from the cost report (`engine/cost.ts`, which `sail cost` prints) and nothing else: this command reads
 // no run directory itself, so `--since` narrows them exactly as `sail cost` does.
 //
-// A run records the model id a session ran on, not the alias a stage named. So a model's sessions and spend count under
+// A run records the model id a session ran on, not the alias a stage named. So a model's sessions and cost count under
 // the first row, in the listing's order, one of whose targets (its first model or a backup) is that model id; two
 // aliases on one model id give it all to the first. A model id no alias names gets a row of its own, after the aliases,
 // with `-` as its alias. `sessions` counts the sessions the cost report counts under the model.
@@ -102,7 +102,7 @@ export function models(args: Parsed, io: Io): ExitCode {
     formatUsd(row.usd),
     row.cells.note,
   ]);
-  const header = ['alias', 'model', 'backups', 'effort', 'rank', 'price', 'sessions', 'spend', 'note'];
+  const header = ['alias', 'model', 'backups', 'effort', 'rank', 'price', 'sessions', 'cost', 'note'];
   for (const line of table([header, ...out])) io.stdout(`${line}\n`);
   return EXIT_OK;
 }
