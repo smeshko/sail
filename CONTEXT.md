@@ -214,6 +214,7 @@ _Avoid_: id, path, name
 
 **Loop**:
 A named, bounded repetition in a workflow, such as implement, test, implement again. Its iterations carry feedback forward.
+A loop declared with `resume` lets a stage's call continue the session of its call in the previous pass.
 _Avoid_: cycle, retry loop, while; and "loop" for a watched workflow
 
 **Iteration**:

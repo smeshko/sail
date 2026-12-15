@@ -59,6 +59,10 @@ export interface PendingCall {
   group?: string[];
   /** Set when the call passed `{ onError: 'return' }`: the workflow takes any `error`, an unavailable port's too. */
   onError?: 'return';
+  /** Asked inside a loop declared with `resume`, so the call's session may be resumed by a later pass. */
+  resumable?: true;
+  /** The key of the same stage's last call in the previous pass of that loop: set on the stage's first call in a pass. */
+  resumes?: string;
 }
 
 export type ReplayEnd =
@@ -149,6 +153,12 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
     const calls = new Map<string, number>();
     const stageIndexes = new Map<string, number>();
     const loops = new Set<string>();
+    /** The active loops declared with `resume`, innermost last: per stage, the keys of its calls in the two passes. */
+    const resuming: {
+      previous: Map<string, string>;
+      current: Map<string, string>;
+      seen: Set<string>;
+    }[] = [];
     /** Each file handed to the workflow, to its run-relative path. */
     const files = new WeakMap<object, string>();
     /** Each output handed to the workflow, to its JSON pointer. */
@@ -274,6 +284,24 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
       isObject(definition) && typeof (definition as { name?: unknown }).name === 'string';
 
     /** The call `keyed` names, ready to run, or undefined once the run has failed on why it can't. */
+    /**
+     * Registers a call with the innermost resuming loop, whether journaled or not, and says what it may resume. A
+     * group's member resumes none, and no call resumes it.
+     */
+    function marked(stage: string, key: string, inGroup: boolean): { resumable?: true; resumes?: string } {
+      const loop = resuming.at(-1);
+      if (loop === undefined) return {};
+      const first = !loop.seen.has(stage);
+      loop.seen.add(stage);
+      if (inGroup) {
+        loop.current.delete(stage);
+        return {};
+      }
+      const resumes = first ? loop.previous.get(stage) : undefined;
+      loop.current.set(stage, key);
+      return { resumable: true, ...(resumes === undefined ? {} : { resumes }) };
+    }
+
     function pending(
       keyed: ReturnType<typeof keyOf>,
       definition: StageDefinition,
@@ -323,6 +351,7 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
       }
       const keyed = keyOf(definition);
       const { key } = keyed;
+      const mark = marked(keyed.stage, key, false);
 
       const journaled = entries[position];
       if (journaled !== undefined) {
@@ -347,7 +376,7 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
       const call = pending(keyed, definition, bindings, callOptions);
       if (call === undefined) return never();
       move(key);
-      record({ kind: 'call', call });
+      record({ kind: 'call', call: { ...call, ...mark } });
       return never();
     }
 
@@ -377,6 +406,7 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
         members.push({ keyed: keyOf(definition), definition, bindings, options: options as CallOptions | undefined });
       }
       const keys = members.map((member) => member.keyed.key);
+      for (const member of members) marked(member.keyed.stage, member.keyed.key, true);
       const same = (group: readonly string[] | undefined) =>
         group !== undefined && group.length === keys.length && group.every((key, i) => key === keys[i]);
 
@@ -458,14 +488,26 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
      * A bounded loop: only `break` or `return` ends it, and asking for pass `max + 1` fails the run. A pass that
      * neither fails nor breaks runs again with no feedback, so a forgotten `fail()` costs passes, not a check.
      */
-    function loop(name: string, loopOptions: { max: number; feedback?: z.ZodType }): Iterable<Iteration<unknown>> {
+    function loop(
+      name: string,
+      loopOptions: { max: number; feedback?: z.ZodType; resume?: boolean },
+    ): Iterable<Iteration<unknown>> {
       if (loops.has(name)) halt(`loop "${name}" is started twice in one replay`);
       loops.add(name);
       const max = loopOptions?.max;
       const schema = loopOptions?.feedback;
       if (!Number.isInteger(max) || max < 1) halt(`loop "${name}" needs a whole max of at least 1`);
+      const resume = loopOptions?.resume;
+      if (resume !== undefined && typeof resume !== 'boolean')
+        halt(`loop "${name}" needs a resume that is true or false`);
+      const mine = { previous: new Map<string, string>(), current: new Map<string, string>(), seen: new Set<string>() };
       let passes = 0;
       let pending: { value: unknown } | undefined;
+      let registered = false;
+      const leave = () => {
+        const at = resuming.indexOf(mine);
+        if (at >= 0) resuming.splice(at, 1);
+      };
 
       const fail = guarded((feedback?: unknown) => {
         let value = feedback;
@@ -490,8 +532,16 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
             flush();
             emit({ type: 'loop:exit', loop: name, iterations: passes, max, reason: 'exceeded' });
           }
+          leave();
           halt(`loop "${name}" exceeded ${max}`);
         }
+        if (resume === true && !registered) {
+          registered = true;
+          resuming.push(mine);
+        }
+        mine.previous = mine.current;
+        mine.current = new Map();
+        mine.seen = new Set();
         passes++;
         const previous = pending?.value;
         if (live()) {
@@ -506,6 +556,7 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
       // `for…of` calls this on `break`, on `return` and when an exception leaves the body. Only the workflow's next
       // move shows it left on purpose, so the exit waits for it.
       const close = guarded((): IteratorResult<Iteration<unknown>> => {
+        leave();
         if (!ended && live())
           pendingExits.push({ type: 'loop:exit', loop: name, iterations: passes, max, reason: 'break' });
         return { done: true, value: undefined };
