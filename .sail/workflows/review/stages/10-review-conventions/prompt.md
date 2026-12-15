@@ -13,7 +13,9 @@ You review only. Don't change any file.
 1. Read `AGENTS.md` and `CONTEXT.md` first: they are the rules.
 2. Commits (`git log {{base}}..HEAD`): one per task, Conventional Commits, each subject ending with its ticket key.
 3. Vocabulary: identifiers, event names, schema fields, comments, docs and commit messages use `CONTEXT.md`'s terms,
-   never one it lists under _Avoid_. A new term is added to `CONTEXT.md` in the same change.
+   never a word an entry lists under _Avoid_ in the sense that entry forbids. Such a word is fine where it means
+   something else, is quoted as a word, or is a name the change can't rename, such as a language keyword or another
+   system's API. A new term is added to `CONTEXT.md` in the same change.
 4. Generated files: `types/` regenerated after a change to `src/sdk`, the golden fixtures after a change to what a run
    writes or the dashboard draws, as `AGENTS.md` says.
 5. Public repository: committed text names only sail and its `ADW-<n>` issues. A script already scans the added lines
