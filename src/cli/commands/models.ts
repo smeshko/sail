@@ -1,11 +1,11 @@
-// `sail models`: the model aliases of `project.yaml` by rank, with each one's calls and spend from this clone's runs.
+// `sail models`: the model aliases of `project.yaml` by rank, with each one's sessions and spend from this clone's runs.
 // The runs come from the cost report (`engine/cost.ts`, which `sail cost` prints) and nothing else: this command reads
 // no run directory itself, so `--since` narrows them exactly as `sail cost` does.
 //
 // A run records the model id a session ran on, not the alias a stage named. So a model's sessions and spend count under
 // the first row, in the listing's order, one of whose targets (its first model or a backup) is that model id; two
 // aliases on one model id give it all to the first. A model id no alias names gets a row of its own, after the aliases,
-// with `-` as its alias. `calls` counts the sessions the cost report counts under the model.
+// with `-` as its alias. `sessions` counts the sessions the cost report counts under the model.
 import { type ModelPrice, readConfig, settingsOf, targetsOf } from '../../engine/config';
 import { costReport, parseSince } from '../../engine/cost';
 import { findSailDir } from '../../engine/sail-dir';
@@ -21,10 +21,10 @@ const UNSET = '-';
 interface Row {
   alias: string;
   model: string;
-  /** Every model id the row's calls are counted under. */
+  /** Every model id the row's sessions are counted under. */
   models: string[];
   cells: { backups: string; effort: string; rank: string; price: string; note: string };
-  calls: number;
+  sessions: number;
   usd: number;
 }
 
@@ -76,7 +76,7 @@ export function models(args: Parsed, io: Io): ExitCode {
           price: priceOf(price),
           note: note ?? UNSET,
         },
-        calls: 0,
+        sessions: 0,
         usd: 0,
       };
     });
@@ -84,11 +84,11 @@ export function models(args: Parsed, io: Io): ExitCode {
   for (const { model, sessions, usd } of report.models) {
     const row = rows.find((candidate) => candidate.models.includes(model));
     if (row !== undefined) {
-      row.calls += sessions;
+      row.sessions += sessions;
       row.usd += usd;
     } else {
       const cells = { backups: UNSET, effort: UNSET, rank: UNSET, price: UNSET, note: UNSET };
-      unnamed.push({ alias: UNSET, model, models: [model], cells, calls: sessions, usd });
+      unnamed.push({ alias: UNSET, model, models: [model], cells, sessions, usd });
     }
   }
   const out = [...rows, ...unnamed].map((row) => [
@@ -98,11 +98,11 @@ export function models(args: Parsed, io: Io): ExitCode {
     row.cells.effort,
     row.cells.rank,
     row.cells.price,
-    String(row.calls),
+    String(row.sessions),
     formatUsd(row.usd),
     row.cells.note,
   ]);
-  const header = ['alias', 'model', 'backups', 'effort', 'rank', 'price', 'calls', 'spend', 'note'];
+  const header = ['alias', 'model', 'backups', 'effort', 'rank', 'price', 'sessions', 'spend', 'note'];
   for (const line of table([header, ...out])) io.stdout(`${line}\n`);
   return EXIT_OK;
 }

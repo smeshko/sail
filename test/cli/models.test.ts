@@ -10,7 +10,7 @@ import { runCaptured } from '../helpers/run-captured';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const MODELS = 'models: { default: claude-sonnet-5, deep: claude-opus-5-5 }';
-const HEADER = ['alias', 'model', 'backups', 'effort', 'rank', 'price', 'calls', 'spend', 'note'];
+const HEADER = ['alias', 'model', 'backups', 'effort', 'rank', 'price', 'sessions', 'spend', 'note'];
 
 /** The fixture's `.sail/` in `repoDir`, its `models` line replaced by `models`. */
 function withModels(repoDir: string, models: string): string {
@@ -34,7 +34,7 @@ const STACK = [
   '  alpha: alpha-model',
 ].join('\n');
 
-test('sail models prints a row per alias by rank, aliases with none last by name, with every cell and the golden run calls and spend', async () => {
+test('sail models prints a row per alias by rank, aliases with none last by name, with every cell and the golden run sessions and spend', async () => {
   await withTempRepo(async (repo) => {
     withModels(repo.dir, STACK);
     copyGoldenRun(repo.dir);
@@ -63,7 +63,7 @@ test('a model no alias names gets a row of its own after the aliases, with - as 
   });
 });
 
-test('two aliases on one model id give the calls and spend to the first in listing order', async () => {
+test('two aliases on one model id give the sessions and spend to the first in listing order', async () => {
   await withTempRepo(async (repo) => {
     const models = [
       'models:',
@@ -75,7 +75,7 @@ test('two aliases on one model id give the calls and spend to the first in listi
     const { stdout } = await runCaptured(['models'], repo.dir);
     const rows = rowsOf(stdout).map((row) => [row[0], row[6], row[7]]);
     expect(rows).toEqual([
-      ['alias', 'calls', 'spend'],
+      ['alias', 'sessions', 'spend'],
       ['beta', '3', '$0.82'],
       ['zeta', '0', '$0.00'],
       ['-', '2', '$0.53'],
@@ -83,7 +83,7 @@ test('two aliases on one model id give the calls and spend to the first in listi
   });
 });
 
-test('--since in the future counts no run: every row shows 0 calls and $0.00, and the stack is still printed', async () => {
+test('--since in the future counts no run: every row shows 0 sessions and $0.00, and the stack is still printed', async () => {
   await withTempRepo(async (repo) => {
     withModels(repo.dir, STACK);
     copyGoldenRun(repo.dir);
@@ -102,16 +102,16 @@ test('--since narrows the runs as sail cost does, by the clock it is given', asy
     copyGoldenRun(repo.dir, { runId: 'FAKE-2-01M3C0Q5ZJ3K8T1V9XRJ5KWD3P', startedAt: '2026-09-29T00:00:00.000Z' });
     const now = () => new Date('2026-09-30T00:00:00Z');
     const all = await runCaptured(['models'], repo.dir, { now });
-    expect(rowsOf(all.stdout).map((row) => row[6])).toEqual(['calls', '4', '6']);
+    expect(rowsOf(all.stdout).map((row) => row[6])).toEqual(['sessions', '4', '6']);
     const recent = await runCaptured(['models', '--since', '2d'], repo.dir, { now });
-    expect(rowsOf(recent.stdout).map((row) => row[6])).toEqual(['calls', '2', '3']);
+    expect(rowsOf(recent.stdout).map((row) => row[6])).toEqual(['sessions', '2', '3']);
     const bad = await runCaptured(['models', '--since', 'soon'], repo.dir, { now });
     expect(bad.code).toBe(EXIT_REFUSED);
     expect(bad.stderr).toStartWith("sail models: --since 'soon'");
   });
 });
 
-test('with no runs the stack is printed with 0 calls and $0.00', async () => {
+test('with no runs the stack is printed with 0 sessions and $0.00', async () => {
   await withTempRepo(async (repo) => {
     withModels(repo.dir, MODELS);
     const { code, stdout } = await runCaptured(['models'], repo.dir);
@@ -143,7 +143,7 @@ test('the usage lists sail models', async () => {
   expect(stdout).toContain('sail models [--since <7d|YYYY-MM-DD>]');
 });
 
-test('after a fake run, each alias row holds the calls and spend of the run summary, and a priced alias spends at its price', async () => {
+test('after a fake run, each alias row holds the sessions and spend of the run summary, and a priced alias spends at its price', async () => {
   await withTempRepo(async (repo) => {
     const models = [
       'models:',
