@@ -9,7 +9,7 @@
     "runId": { "type": "string" },
     "workflow": { "type": "string" },
     "source": {
-      "description": "a ticket by its key, or a pull request by its number at its head sha",
+      "description": "a ticket by its key, a pull request by its number at its head sha, or a tick by its workflow and due time",
       "type": "object",
       "required": ["kind"],
       "if": { "properties": { "kind": { "const": "pr" } }, "required": ["kind"] },
@@ -24,13 +24,26 @@
         "additionalProperties": false
       },
       "else": {
-        "properties": {
-          "kind": { "const": "ticket" },
-          "ticketKey": { "type": "string" },
-          "via": { "enum": ["cli", "watch"] }
+        "if": { "properties": { "kind": { "const": "tick" } }, "required": ["kind"] },
+        "then": {
+          "properties": {
+            "kind": { "const": "tick" },
+            "workflow": { "type": "string", "minLength": 1 },
+            "dueAt": { "type": "string" },
+            "via": { "enum": ["cli", "watch"] }
+          },
+          "required": ["kind", "workflow", "dueAt", "via"],
+          "additionalProperties": false
         },
-        "required": ["kind", "ticketKey", "via"],
-        "additionalProperties": false
+        "else": {
+          "properties": {
+            "kind": { "const": "ticket" },
+            "ticketKey": { "type": "string" },
+            "via": { "enum": ["cli", "watch"] }
+          },
+          "required": ["kind", "ticketKey", "via"],
+          "additionalProperties": false
+        }
       }
     },
     "ticket": {

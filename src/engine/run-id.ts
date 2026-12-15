@@ -18,6 +18,11 @@ export function ulid(
   return time + randomPart;
 }
 
+/** The run id key of a tick of `workflow`: `tick-<workflow>`, anything outside letters, digits and dashes turned into `-`. */
+export function tickRunKey(workflow: string): string {
+  return `tick-${workflow.replace(/[^A-Za-z0-9-]/g, '-')}`;
+}
+
 /** Whether `runId` is the id of a run of `key`: `<key>-` and 26 Crockford characters, as `newRunId()` makes them. */
 export function isRunIdOf(key: string, runId: string): boolean {
   if (!runId.startsWith(`${key}-`)) return false;

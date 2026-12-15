@@ -1,5 +1,5 @@
-// Spawning a dispatched run, `sail <ticket> --workflow <name> --dispatch <run id> [--force]` or, for a pull request,
-// `sail '#<n>' --workflow <name> --dispatch <run id> --head-sha <sha>`, and a resume of one,
+// Spawning a dispatched run, `sail <ticket> --workflow <name> --dispatch <run id> [--force]`, for a pull request
+// `sail '#<n>' --workflow <name> --dispatch <run id> --head-sha <sha>`, for a tick `sail run --workflow <name> --dispatch <run id> --due <dueAt>`, and a resume of one,
 // `sail resume <run id>`, each as a process of its own.
 //
 // - The child is detached: a session and a process group of its own, stdin ignored and unreferenced, so a run outlives
@@ -35,6 +35,8 @@ export interface SpawnRunOptions {
   ticketKey?: string;
   /** The pull request the run starts from, pinned to the head sha it was queued at. */
   pr?: { number: number; headSha: string };
+  /** A scheduled workflow's tick, due `dueAt`: the run starts as `sail run --workflow … --due …`, from no ticket or pull request. */
+  tick?: { dueAt: string };
   runId: string;
   /** The child's whole environment. */
   env: Readonly<Record<string, string>>;
@@ -94,7 +96,11 @@ export function spawnDetached(
 
 /** Starts the dispatched run, detached, its output appended to its dispatch log. */
 export function spawnRun(options: SpawnRunOptions): SpawnedRun {
-  const { root, runsDir, workflow, ticketKey, pr, runId, env } = options;
+  const { root, runsDir, workflow, ticketKey, pr, tick, runId, env } = options;
+  if (tick !== undefined) {
+    const args = ['run', '--workflow', workflow, '--dispatch', runId, '--due', tick.dueAt];
+    return spawnDetached(root, dispatchLog(runsDir, workflow, runId), args, env, options.cli);
+  }
   const ref = pr === undefined ? (ticketKey ?? '') : `#${pr.number}`;
   const pinned = pr === undefined ? [] : ['--head-sha', pr.headSha];
   const args = [

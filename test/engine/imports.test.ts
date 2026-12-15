@@ -62,6 +62,7 @@ test("the fixture's graph holds exactly the imports its files make within .sail/
         'workflows/review/stages/side-effects/stage.ts',
         'workflows/review/stages/style/stage.ts',
       ],
+      'workflows/sweep/workflow.ts': ['workflows/sweep/stages/look/stage.ts'],
       'workflows/ticket-to-pr/stages/self-review/stage.ts': ['stages/implement/stage.ts'],
       'workflows/ticket-to-pr/workflow.ts': [
         'stages/implement/stage.ts',

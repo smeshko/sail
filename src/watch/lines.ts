@@ -20,8 +20,12 @@ export interface WatchLine {
   alert?: boolean;
 }
 
-/** What a dedup key names an item as: `ticket:FAKE-1` is `FAKE-1`, and `pr:12@abc1234` is `#12@abc1234`. */
-const keyOf = (dedupKey: string) => dedupKey.replace(/^ticket:/, '').replace(/^pr:/, '#');
+/** What a dedup key names an item as: `ticket:FAKE-1` is `FAKE-1`, `pr:12@abc1234` is `#12@abc1234`, and `tick:sweep@<dueAt>` is `tick <dueAt>`. */
+const keyOf = (dedupKey: string) =>
+  dedupKey
+    .replace(/^ticket:/, '')
+    .replace(/^pr:/, '#')
+    .replace(/^tick:[^@]*@/, 'tick ');
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -30,12 +34,13 @@ function textOf(event: QueueEvent, afterError: boolean): { text: string; alert?:
   switch (event.type) {
     case 'watch:added':
       return {
-        text: `watching: label ${event.label}, every ${formatDuration(event.everyMs)}, at most ${event.maxConcurrentRuns} at once`,
+        text: `watching: ${event.label === '' ? '' : `label ${event.label}, `}every ${formatDuration(event.everyMs)}, at most ${event.maxConcurrentRuns} at once`,
       };
     case 'watch:removed':
       return { text: 'unwatched' };
     case 'queue:polled':
       if (event.found === 0 && event.added === 0 && !afterError) return undefined;
+      if (event.kind === 'tick') return { text: `tick due: ${event.added} queued` };
       return { text: `polled ${event.label}: ${event.found} found, ${event.added} queued` };
     case 'queue:item_added':
       return { text: `${keyOf(event.dedupKey)} queued: ${event.title}` };
@@ -100,8 +105,13 @@ export function queueLine(event: QueueEvent, afterError = false): WatchLine | un
 /** The line of an item the dispatch settled. A parked item has none: its `queue:parked` says so. */
 export function settledLine(workflow: string, settled: Settled, at: Date): WatchLine | undefined {
   const { runId } = settled;
-  const { pr } = settled;
-  const ticketKey = pr === undefined ? settled.ticketKey : `#${pr.number}@${pr.headSha.slice(0, 7)}`;
+  const { pr, tick } = settled;
+  const ticketKey =
+    tick !== undefined
+      ? `tick ${tick.dueAt}`
+      : pr === undefined
+        ? settled.ticketKey
+        : `#${pr.number}@${pr.headSha.slice(0, 7)}`;
   if (settled.outcome === 'done') return { at, workflow, text: `${ticketKey} done: run ${runId} completed` };
   if (settled.outcome === 'parked') return undefined;
   const due = settled.retryAt === undefined ? 0 : Math.max(0, Date.parse(settled.retryAt) - at.getTime());

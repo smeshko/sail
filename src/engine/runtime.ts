@@ -130,6 +130,7 @@ import {
 } from './call';
 import { type CallPaths, nextTry, runRelative } from './call-dir';
 import { type Clock, systemClock } from './clock';
+import type { ModelPrice } from './config';
 import type { ContractError } from './contract';
 import { releaseHold, stopNowRequested, suspendRequested, takeControl } from './control';
 import { bindingChanges } from './fingerprint';
@@ -164,6 +165,7 @@ import {
   reopenRun,
   rootRelative,
 } from './open-run';
+import { pricedHarness } from './price';
 import { type PendingCall, type ReplayEnd, replay } from './replay';
 import { type LostEvents, lostEvents, runStartOf } from './restore-events';
 import type { RosterEntry } from './roster';
@@ -317,11 +319,15 @@ function executionOf(
   const { conventions } = opened.config;
   // A multi-step stage's agent steps run on these harnesses too, so each of their requests is narrowed as a call's is.
   const tracked = (harness: Harness) => (tracker === undefined ? harness : tracker.harness(harness));
-  const named = (name: string): Harness => {
+  const raw = (name: string): Harness => {
     const harness = opened.harnesses[name];
     if (harness === undefined) throw new Error(`the run holds no harness named '${name}', which its roster names`);
-    return tracked(harness);
+    return harness;
   };
+  const named = (name: string): Harness => tracked(raw(name));
+  // A priced entry's harness counts its tokens at the alias's price, inside the run's budget wrapper.
+  const pricedly = (harness: Harness, price: ModelPrice | undefined) =>
+    tracked(price === undefined ? harness : pricedHarness(harness, price));
   const on = { harness: tracked(opened.adapters.harness), ...(conventions === undefined ? {} : { conventions }) };
   const keyOf = (harness: string | undefined, model: string) => harnessKey(opened.config.adapters, harness, model);
   const backupsOf = (targets: RosterEntry['backups']): AgentTarget[] =>
@@ -357,9 +363,14 @@ function executionOf(
       entry.steps.flatMap((step) => (step.model === undefined ? [] : [[step.step, step.model] as const])),
     );
     const steps = Object.fromEntries(
-      entry.steps.flatMap((step) =>
-        step.harness === undefined ? [] : [[step.step, { harness: named(step.harness), name: step.harness }] as const],
-      ),
+      entry.steps.flatMap((step) => {
+        if (step.harness !== undefined) {
+          return [[step.step, { harness: pricedly(raw(step.harness), step.price), name: step.harness }] as const];
+        }
+        return step.price === undefined
+          ? []
+          : [[step.step, { harness: pricedly(opened.adapters.harness, step.price) }] as const];
+      }),
     );
     const stepBackups = Object.fromEntries(
       entry.steps.flatMap((step) =>
@@ -368,12 +379,16 @@ function executionOf(
           : [[step.step, { key: keyOf(step.harness, step.model), backups: backupsOf(step.backups) }] as const],
       ),
     );
+    const efforts = Object.fromEntries(
+      entry.steps.flatMap((step) => (step.effort === undefined ? [] : [[step.step, step.effort] as const])),
+    );
     const [first] = Object.values(models);
     if (first === undefined) throw new Error(`run.json's roster holds no model for an agent step of '${stage}'`);
     return {
       ...on,
       model: first,
       models,
+      ...(Object.keys(efforts).length === 0 ? {} : { efforts }),
       ...(Object.keys(steps).length === 0 ? {} : { steps }),
       ...(Object.keys(stepBackups).length === 0 ? {} : { stepBackups, limits }),
     };
@@ -381,8 +396,11 @@ function executionOf(
   const model = entry?.model;
   if (model === undefined) throw new Error(`run.json's roster holds no model for the agent stage '${stage}'`);
   return {
-    ...(entry?.harness === undefined ? on : { ...on, harness: named(entry.harness), harnessName: entry.harness }),
+    ...(entry?.harness === undefined
+      ? { ...on, harness: pricedly(opened.adapters.harness, entry?.price) }
+      : { ...on, harness: pricedly(raw(entry.harness), entry.price), harnessName: entry.harness }),
     model,
+    ...(entry?.effort === undefined ? {} : { effort: entry.effort }),
     ...(entry?.backups === undefined
       ? {}
       : { key: keyOf(entry.harness, model), backups: backupsOf(entry.backups), limits }),
@@ -1023,7 +1041,12 @@ async function drive(
       options.onCall?.(intake);
     } else if (intake.key !== INTAKE_KEY) {
       const { source } = header;
-      const from = source.kind === 'ticket' ? `ticket ${source.ticketKey}` : `pull request #${source.number}`;
+      const from =
+        source.kind === 'ticket'
+          ? `ticket ${source.ticketKey}`
+          : source.kind === 'pr'
+            ? `pull request #${source.number}`
+            : `tick of ${source.workflow}`;
       const message = `the journal of a run from ${from} starts with '${intake.key}', not '${INTAKE_KEY}'`;
       return await failed('determinism_violation', message);
     }

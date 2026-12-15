@@ -86,18 +86,21 @@ function declaration(
 ): WatchDeclaration | { refused: string } {
   const { workflow } = loaded;
   const { models, adapters } = config;
-  if (workflow.watch === undefined) return { refused: `workflow '${name}' isn't watched: it declares no watch` };
-  const everyMs = parseEvery(workflow.watch.every);
+  if (workflow.watch === undefined && workflow.schedule === undefined) {
+    return { refused: `workflow '${name}' isn't watched: it declares no watch or schedule` };
+  }
+  const everyMs = parseEvery((workflow.watch ?? workflow.schedule)?.every);
   const problem = watchProblem(workflow);
   const { maxConcurrentRuns } = workflow;
   if (problem !== undefined || everyMs === undefined || maxConcurrentRuns === undefined) {
     return { refused: `workflow '${name}' ${problem}` };
   }
-  const kind = pollKind(workflow);
+  // A scheduled workflow polls no provider, so it has no label: its poll is a clock check.
+  const scheduled = workflow.schedule !== undefined;
   return {
     workflow: name,
-    kind,
-    label: watchLabel(workflow, config),
+    kind: scheduled ? 'tick' : pollKind(workflow),
+    label: scheduled ? '' : watchLabel(workflow, config),
     everyMs,
     maxConcurrentRuns,
     harnessKeys: models === undefined || adapters === undefined ? [] : harnessKeysOf(loaded, { models, adapters }),
@@ -126,7 +129,7 @@ export async function readWatches(options: {
   for (const name of names) {
     const loaded = await loadWorkflow(sailDir, name);
     if ('refused' in loaded) return loaded;
-    if (loaded.workflow.watch === undefined) continue;
+    if (loaded.workflow.watch === undefined && loaded.workflow.schedule === undefined) continue;
     const watch = declaration(name, loaded, config);
     if ('refused' in watch) return watch;
     watches.push(watch);
@@ -306,7 +309,14 @@ async function listPullRequests(target: WatchTarget): Promise<PullRequest[]> {
  * Lists `target`'s designated sources, filters them again, and queues them: how many were found, and how many queued.
  * A designated pull request is open, no draft, and carries the label, whatever its case.
  */
-async function pollSources(target: WatchTarget): Promise<() => { found: number; added: number }> {
+async function pollSources(target: WatchTarget, now: () => Date): Promise<() => { found: number; added: number }> {
+  // A scheduled workflow's poll is a clock check: no provider is asked, and a tick is queued only when one is due.
+  if (target.kind === 'tick') {
+    return () => {
+      if (!target.store.tickDue(target.everyMs)) return { found: 0, added: 0 };
+      return { found: 1, added: target.store.addTick(now().toISOString()) };
+    };
+  }
   if (target.kind === 'pr') {
     const answered = await listPullRequests(target);
     return () => {
@@ -337,7 +347,7 @@ export async function pollOnce(
   const started = now().getTime();
   let queue: () => { found: number; added: number };
   try {
-    queue = await pollSources(target);
+    queue = await pollSources(target, now);
   } catch (error) {
     if (dropped?.()) return 'dropped';
     const code = error instanceof PortError ? error.code : undefined;
@@ -358,6 +368,8 @@ export async function pollOnce(
   }
   if (dropped?.()) return 'dropped';
   const { found, added } = queue();
+  // A clock check that found nothing due says nothing and writes nothing: it runs every half minute at most.
+  if (target.kind === 'tick' && added === 0) return 'polled';
   target.store.polled({
     kind: target.kind,
     found,
@@ -377,6 +389,9 @@ export const systemTimers: Timers = {
   set: (fn, ms) => setTimeout(fn, ms),
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
+
+/** How often a scheduled workflow's clock is checked, at most. */
+export const TICK_CHECK_MS = 30_000;
 
 export interface Poller {
   /** Polls every target at once, then keeps each on its own timer. */
@@ -406,7 +421,8 @@ export interface PollerOptions {
   onError?: (workflow: string, error: unknown) => void;
   /**
    * Runs before each poll of a target, once for a poll that others join: it may change the target in place, as a
-   * re-read watch declaration does. One that throws goes to `onError`, and the poll runs all the same.
+   * re-read watch declaration does. One that throws goes to `onError`, and the poll runs all the same. A tick
+   * target's clock check runs it only when a tick is due.
    */
   refresh?: (target: WatchTarget) => Promise<void>;
 }
@@ -430,8 +446,9 @@ export function createPoller(options: PollerOptions): Poller {
   };
   const schedule = (target: WatchTarget, outcome: PollOutcome) => {
     if (stopped || outcome === 'paused') return;
-    const ms =
-      outcome === 'polled' ? target.everyMs : retryInMs(target, target.store.snapshot().polling.failures, policy);
+    // A tick target checks the clock at least every half minute, so a tick due is queued within that of its time.
+    const interval = target.kind === 'tick' ? Math.min(target.everyMs, TICK_CHECK_MS) : target.everyMs;
+    const ms = outcome === 'polled' ? interval : retryInMs(target, target.store.snapshot().polling.failures, policy);
     timer.set(
       target.workflow,
       timers.set(() => unawaited(target), ms),
@@ -442,7 +459,9 @@ export function createPoller(options: PollerOptions): Poller {
     if (running !== undefined) return running;
     clear(target);
     const refreshed = async (): Promise<PollOutcome> => {
-      if (options.refresh !== undefined) {
+      // A tick target is re-read only when a tick is due: its clock check runs every half minute, and a re-read fetches.
+      const idle = target.kind === 'tick' && !target.store.tickDue(target.everyMs);
+      if (options.refresh !== undefined && !idle) {
         try {
           await options.refresh(target);
         } catch (error) {

@@ -111,6 +111,27 @@ test('a forced dispatched run gets --force last on its command line', async () =
   );
 });
 
+test('a tick run gets sail run --workflow, --dispatch with the run id and --due with the due time, and no ref', async () => {
+  const dir = tempDir();
+  const root = join(dir, 'repo');
+  mkdirSync(root);
+  const runs = join(root, '.sail-runs');
+  const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: join(dir, 'home'), SAIL_SPAWN_MARK: 'tick' };
+  const spawned = spawnRun({
+    root,
+    runsDir: runs,
+    workflow: 'sweep',
+    tick: { dueAt: '2026-09-27T08:30:00.000Z' },
+    runId: RUN,
+    env,
+    cli: ['/bin/sh', fakeSail(dir)],
+  });
+  expect(await spawned.exited).toBe(3);
+  expect(readFileSync(dispatchLog(runs, 'sweep', RUN), 'utf8').split('\n')[0]).toBe(
+    `argv: run --workflow sweep --dispatch ${RUN} --due 2026-09-27T08:30:00.000Z`,
+  );
+});
+
 test('lastLine gives the last line that is not blank, cut to 500 characters, and nothing for an empty or missing log', () => {
   const dir = tempDir();
   const log = join(dir, 'run.log');

@@ -20,7 +20,9 @@ _Avoid_: pipeline, bot, the agent (for the whole)
 ### Input
 
 **Source**:
-What a run was started from: a ticket key such as `ADW-23`, or a pull request, which the run header records as its number and head sha. It comes from the CLI or from the watcher's queue, and intake resolves it into the input. The run header records it, with the checks `--force` overrode.
+What a run was started from: a ticket key such as `ADW-23`, a pull request, which the run header records as its number and head sha, or a tick, which it records as the workflow and its due time.
+It comes from the CLI or from the watcher's queue, and intake resolves it into the input.
+The run header records it, with the checks `--force` overrode.
 _Avoid_: trigger, argument, request
 
 **Input**:
@@ -30,6 +32,11 @@ _Avoid_: stage input, context, payload
 **Intake**:
 How a run gets its input. Before any workflow code runs, the engine takes the source, fetches what it points to and builds the typed input the workflow needs. Each workflow names the intake it uses, and workflow code can never call one.
 _Avoid_: intake stage, fetch, ingest, load
+
+**Tick**:
+A source that is no ticket and no pull request: a scheduled workflow's name and the time it fell due, `dueAt`, recorded as `{ kind: 'tick', workflow, dueAt }`.
+The watcher queues one when a scheduled workflow is due, and `sail run --workflow <name>` makes one by hand; the built-in `scheduled` intake accepts it and builds the input `{ workflow, dueAt }`.
+_Avoid_: cron job, timer, trigger
 
 **Ticket**:
 A unit of work in a ticket system. The TicketSource port always gives it the same shape, whatever the provider.
@@ -154,7 +161,9 @@ A step a harness runs. It has a prompt, an optional system file, the workspace, 
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
-How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`. The roster records it, and the harness runs the session at it; left out, the harness's default.
+How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`.
+A step's `effort` is its own, else its model alias's, else the harness's default.
+The roster records the one it runs at, and the harness runs the session at it.
 _Avoid_: thinking level, reasoning budget
 
 **System file**:
@@ -345,6 +354,11 @@ An alias may also be `{ model, harness?, backups }`, listing backups in order, e
 A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
 While a key is held, every call whose alias reaches it starts on its backup.
 A backup names no backups of its own, and `sail check` and `sail watch` check it as they check an alias.
+The object form also takes `effort`, `price`, `rank` and `note`, all optional.
+Its `effort` is the default effort of an agent step on the alias.
+Its `price` is dollars per million tokens (`input`, `output`, `cacheRead`, `cacheWrite`) and applies to a call on the alias's first model.
+Its `rank` is an integer, 1 the most capable, and orders the listing; its `note` is free text saying what the alias is for.
+`sail models` lists the aliases by rank with their sessions and cost from the clone's runs.
 `sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on one it can't.
 _Avoid_: model name, model preset, model profile
 
@@ -429,7 +443,7 @@ _Avoid_: top-up, extension, bump
 
 **Seeded run**:
 A new run whose journal starts with another run's calls, those before a named stage, so they aren't paid for again.
-`sail run --from-run <run> --stage <stage>` starts one.
+`sail run --from-run <run> --stage <stage>` starts one, never from a tick run.
 It runs that stage and stops, suspended with `until`, unless `--continue`.
 Its run header records the run it came from as `fromRun` and how many journal lines it reused as `reused`, and a resume restores the reports of reused calls its events lost.
 It claims nothing, and works on a branch of its own.
@@ -602,6 +616,7 @@ _Avoid_: bill, invoice, spend report
 The tokens and cost an agent step consumed, reported per turn by the harness.
 A harness that prices turns itself reports that estimate as the running cost, until the provider's own total replaces it.
 A harness that cannot report usage does not qualify.
+A call on the first model of an alias that sets a `price` is recorded at that price: its tokens at the alias's rates replace the harness's figure in its events, result and summary, and a try on a backup keeps the harness's own.
 A Jev call reports its tokens too, on its `jev:asked`, when its adapter has them.
 _Avoid_: consumption, spend, billing, metering
 
@@ -673,6 +688,7 @@ _Avoid_: hung, stuck, frozen
 
 **Budget**:
 An agent step's budget also names its idle limit, which warns rather than ends it. The most a step may spend (turns, dollars, minutes) and the most a run may spend overall. A step over budget ends in `error`; a run over budget is suspended, and a raise lets it resume.
+A priced step's dollar budget counts its tokens at its alias's price, and ends its session when it is reached.
 _Avoid_: limit, quota, cap, allowance
 
 **Usage limit**:
@@ -809,9 +825,17 @@ Before each poll the watcher re-reads that `watch` and `maxConcurrentRuns` from 
 Several can run at once, each with its own queue and cap (ADR-0017, ADR-0019).
 _Avoid_: loop, line, daemon, pipeline
 
+**Scheduled workflow**:
+A workflow that declares `schedule: { every }` and `maxConcurrentRuns`, with an intake that accepts a tick, such as the built-in `scheduled`; it declares no `watch`.
+It is named to a watcher like a watched workflow, with its own queue and cap.
+Its poll is a clock check that queues one tick when `every` has passed since the last, at most one tick queued or running, and due times missed while no watcher ran collapse into one item.
+Its tick item's dedup key is `tick:<workflow>@<dueAt>`.
+A seeded run cannot start from a tick run.
+_Avoid_: cron workflow, periodic job
+
 **Watcher**:
 The resident process that automates one repository's watch set: it polls and it dispatches.
-`sail watch <workflow…>` starts it in the clone where it is run, or adds to the live one; `sail watch` with no names does so for every workflow that declares a watch.
+`sail watch <workflow…>` starts it in the clone where it is run, or adds to the live one; `sail watch` with no names does so for every workflow that declares a watch or a schedule.
 There is one per repository.
 Each run it dispatches fetches before it makes its worktree, and runs start from `origin/<default>` in detached worktrees.
 A dispatched run, and every resume of it, reads its `.sail/` and conventions from the commit it fetched, never the clone's working tree, and records that commit as `definitionsSha`; a workflow missing or broken there is refused, naming the commit; one whose definitions need a newer sail holds the dispatch rather than failing or parking its item.
@@ -820,7 +844,7 @@ It re-reads each watched workflow's `watch` and `maxConcurrentRuns` from the com
 A watcher started by hand keeps the code it started with through such a change and says once that it needs a restart.
 It is sail's home in v1.
 Without one running, nothing starts on its own, unless it is installed as a login service, which is the standing `sail watch`.
-_Avoid_: daemon, monitor, poller, scheduler
+_Avoid_: daemon, monitor, poller, scheduler (for the watcher itself; a workflow may be scheduled)
 
 **Login service**:
 A watcher or the dashboard installed as a launchd agent in the user's login session, macOS only: `sail watch --install` writes one per repository, `sail dashboard --install` one for the machine, and `--restart` and `--uninstall` act on it.
@@ -831,7 +855,7 @@ Its output goes to `services/<label>.log` in the machine directory.
 _Avoid_: daemon, background service, launch agent (as a sail word)
 
 **Watch set**:
-The watched workflows a watcher is watching now: exactly those named with `sail watch` (every workflow that declares a watch, when it names none), minus those removed with `sail unwatch` (the whole set, when it names none).
+The watched workflows a watcher is watching now: exactly those named with `sail watch` (every workflow that declares a watch or a schedule, when it names none), minus those removed with `sail unwatch` (the whole set, when it names none).
 It is never remembered across restarts, and the watcher exits when it becomes empty.
 Each change is a `watch:added` or `watch:removed` event in that workflow's queue event stream, naming the watcher's pid.
 Neither unwatching a workflow nor stopping the watcher touches its runs, which go on running; `sail stop` stops one (ADR-0019).
@@ -873,6 +897,7 @@ _Avoid_: reattach, recovery, takeover
 
 **Poll**:
 One timed sweep for eligible designated tickets and designated pull requests, appending each as a source to its workflow's queue.
+A scheduled workflow's poll asks no provider: it is a clock check that queues a tick when one is due.
 _Avoid_: sweep, scan, sync
 
 **Queue**:
@@ -884,14 +909,14 @@ The order a queue dispatches its items in, and the order `queue.json` keeps them
 A pull request counts as none.
 A poll that finds a queued ticket at another priority moves it to its new place.
 A person can move a queued item next to another by hand (`sail queue move`, or the dashboard's arrows, which also have `move to the top`, Shift+T): it keeps that place, whatever its priority, until it is dispatched or dropped.
-_Avoid_: ranking, sort, schedule
+_Avoid_: ranking, sort, schedule (as a noun for the order; a scheduled workflow's `schedule` is its own term)
 
 **Queue event stream**:
 A watched workflow's own event stream, `.sail-runs/queue/<workflow>/events.ndjson`: polls, queue items, dispatches, skips, a ticket waiting on its prerequisites, parking and errors, in the run's envelope without `runId`, and append-only across restarts.
 _Avoid_: queue log, daemon log
 
 **Dedup key**:
-The key a queue item is known by, minted from its source: `ticket:<ticket key>`, and `pr:<number>@<sha7>` so a new push is a new item. A key already queued, dispatched, waiting to retry or parked is not queued again.
+The key a queue item is known by, minted from its source: `ticket:<ticket key>`, `pr:<number>@<sha7>` so a new push is a new item, and `tick:<workflow>@<dueAt>`. A key already queued, dispatched, waiting to retry or parked is not queued again.
 _Avoid_: item id, queue key
 
 **Held dispatch**:
@@ -923,7 +948,7 @@ A ticket with an open prerequisite waits too, using no slot and counting no atte
 An item a failed ticket read left failed is queued again, and says so again, once its ticket reads with a prerequisite still open.
 For a ticket, the dispatched run's intake claims the ticket, as a run started by hand does.
 A ticket claimed by the workflow's own run that then failed or was stopped stays eligible, so its retry and its requeue run again, and that run starts with `--force`.
-_Avoid_: pickup, schedule, spawn
+_Avoid_: pickup, schedule (as a verb for dispatching), spawn
 
 **Dashboard**:
 The live view `sail dashboard` serves on localhost for the whole machine: every watcher in the registry, with its runs, stage cards from the roster, the inspector, what needs attention, its queues and a command menu on Cmd+K.

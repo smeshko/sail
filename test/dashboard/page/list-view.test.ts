@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AttentionItem } from '../../../src/dashboard/page/attention';
 import type { ListRepo, ListRun, ListWorkflow } from '../../../src/dashboard/page/index-model';
-import { renderList } from '../../../src/dashboard/page/list-view';
+import { renderList, runLabel } from '../../../src/dashboard/page/list-view';
 import { initialUi, pillOf } from '../../../src/dashboard/page/ui-state';
 
 const NOW = Date.parse('2026-10-01T12:00:00.000Z');
@@ -755,4 +755,14 @@ test('while a clean of every failed run is out, the word under way takes the cle
   expect(markup).not.toContain('clean all failed');
   const scoped = drawHistory(list, { repoFilter: 'alpha', underway: { 'clean:*': 'cleaning…' } });
   expect(scoped).toContain('clean all failed');
+});
+
+test('a tick run is listed by its due time in place of a ticket key or pull request, and a run with neither keeps its run id', () => {
+  const base = { runId: 'tick-sweep-1', status: 'completed' };
+  expect([
+    runLabel({ ...base, dueAt: '2026-10-01T08:30:00.000Z', title: 'sweep tick 2026-10-01T08:30:00.000Z' }),
+    runLabel({ ...base, ticketKey: 'FAKE-1' }),
+    runLabel({ ...base, pr: 12 }),
+    runLabel(base),
+  ]).toEqual(['tick 08:30', 'FAKE-1', 'PR #12', 'tick-sweep-1']);
 });

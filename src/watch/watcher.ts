@@ -237,8 +237,9 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
    * one label to two pull-request workflows.
    */
   const labelClash = (all: readonly WatchTarget[]): string | undefined => {
+    // A scheduled workflow polls no label, so it clashes with none.
     const clash = (a: WatchTarget, b: WatchTarget) =>
-      a.kind === b.kind && (a.kind === 'pr' ? sameLabel(a.label, b.label) : a.label === b.label);
+      a.kind !== 'tick' && a.kind === b.kind && (a.kind === 'pr' ? sameLabel(a.label, b.label) : a.label === b.label);
     for (const [index, target] of all.entries()) {
       const other = all.slice(0, index).find((each) => clash(each, target));
       if (other !== undefined) {
@@ -419,7 +420,9 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
     if (dispatcher === undefined || set.get(workflow)?.target !== target) return;
     if ('refused' in next) return keep(next.refused);
     if (next.kind !== target.kind) {
-      return keep(`it now polls ${next.kind === 'pr' ? 'pull requests' : 'tickets'}: unwatch and watch it again`);
+      const now =
+        next.kind === 'tick' ? 'runs on a schedule' : next.kind === 'pr' ? 'polls pull requests' : 'polls tickets';
+      return keep(`it now ${now}: unwatch and watch it again`);
     }
     target.harnessKeys = next.harnessKeys ?? [];
     target.aliasKeys = next.aliasKeys ?? [];

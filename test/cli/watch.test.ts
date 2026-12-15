@@ -16,7 +16,7 @@ import { writePrWorkflow } from '../helpers/pr-workflow';
 import { fakeInterrupts, runCaptured } from '../helpers/run-captured';
 import { writeStub } from '../helpers/stub-workflow';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
-import { FAKE_PID, fakeSpawner, writeTickets, writeWatched } from '../helpers/watched';
+import { FAKE_PID, fakeSpawner, writeScheduled, writeTickets, writeWatched } from '../helpers/watched';
 
 const START = '2026-10-15T09:00:00.000Z';
 /** The pid an in-process watcher records itself under: not this process's, which a second command runs in. */
@@ -136,7 +136,10 @@ test('sail watch outside a git repository, without .sail/, with no names and no 
       { code: EXIT_REFUSED, stderr: `sail watch: no .sail/ between ${repo.dir} and the git root ${repo.dir}` },
       { code: EXIT_REFUSED, stderr: 'sail watch: no workflow declares a watch' },
       { code: EXIT_REFUSED, stderr: expect.stringMatching(/^sail watch: .*'nope'/) },
-      { code: EXIT_REFUSED, stderr: "sail watch: workflow 'ticket-to-pr' isn't watched: it declares no watch" },
+      {
+        code: EXIT_REFUSED,
+        stderr: "sail watch: workflow 'ticket-to-pr' isn't watched: it declares no watch or schedule",
+      },
     ]);
     expect(existsSync(join(repo.home, 'sail-home', 'watchers'))).toBe(false);
   });
@@ -520,3 +523,13 @@ test('sail watch --release-hold with workflow names as well exits 3 saying it ta
     expect(releasedAt(sailHome, 'claude-code')).toBeUndefined();
   });
 });
+
+test('sail watch with no names takes a scheduled workflow with the watched ones, and prints no label for it', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await running(repo, [], (sail) => writeScheduled(sail, 'sweep', { cap: 1 }));
+    expect(w.recorded).toBe(true);
+    expect(w.watcher.printed.stdout).toContain(' watch set: a, b, c, sweep\n');
+    w.interrupts.interrupt();
+    expect(await w.exited).toBe(EXIT_OK);
+  });
+}, 30_000);

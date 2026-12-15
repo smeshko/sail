@@ -37,6 +37,12 @@ function entryLines(entry: RosterEntry | StepRosterEntry, indent: string): strin
   };
   if (entry.model !== undefined) lines.push(field(indent, 'model', entry.model));
   if (entry.effort !== undefined) lines.push(field(indent, 'effort', entry.effort));
+  if (entry.price !== undefined) {
+    const { input, output, cacheRead, cacheWrite } = entry.price;
+    lines.push(
+      field(indent, 'price', `${input}/${output}/${cacheRead}/${cacheWrite} per million tokens (in/out/read/write)`),
+    );
+  }
   if (entry.system !== undefined) lines.push(field(indent, 'system', `${entry.system.path} (${entry.system.mode})`));
   if (entry.harness !== undefined) lines.push(field(indent, 'harness', entry.harness));
   if (entry.budget !== undefined) lines.push(field(indent, 'budget', budgetOf(entry.budget)));
@@ -80,7 +86,12 @@ export function rosterText(
   branch: string,
 ) {
   const { workflow, source, adapters, budget } = header;
-  const on = source.kind === 'ticket' ? source.ticketKey : `#${source.number}`;
+  const on =
+    source.kind === 'ticket'
+      ? source.ticketKey
+      : source.kind === 'pr'
+        ? `#${source.number}`
+        : `tick of ${source.workflow}`;
   const state = typeof from.state === 'string' ? from.state : from.state.name;
   const lines = [`${workflow.name}@${workflow.version} on ${on}: ${from.title} (${state})`];
   lines.push(field('  ', 'branch', branch));

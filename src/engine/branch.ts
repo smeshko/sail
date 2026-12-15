@@ -29,6 +29,19 @@ export function slugOf(title: string): string {
   return slug;
 }
 
+/**
+ * The branch of a tick of `workflow` that fell due at `dueAt`, an ISO time: `<prefix>tick-<workflow>-<YYYYMMDDTHHMMSSZ>`,
+ * the workflow's name keeping letters, digits, `.`, `_` and `-`. A retry of the same tick names the same branch.
+ */
+export function tickBranch(prefix: string, workflow: string, dueAt: string): string {
+  const name = workflow.replace(/[^A-Za-z0-9._-]/g, '-');
+  const due = new Date(dueAt)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
+  return `${prefix}tick-${name}-${due}`;
+}
+
 /** The branch of a run on `ticketKey`: the key keeps its case, with anything outside `[A-Za-z0-9._-]` turned into `-`. */
 export function branchFor(prefix: string, ticketKey: string, title: string): string {
   const key = ticketKey.replace(/[^A-Za-z0-9._-]/g, '-');

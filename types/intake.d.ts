@@ -2,7 +2,7 @@
 import type { z } from 'zod';
 import { type EndsIn, type Produces, type StepList } from './steps';
 /** What a run can start from. */
-export type SourceKind = 'ticket' | 'pr';
+export type SourceKind = 'ticket' | 'pr' | 'tick';
 export interface IntakeOptions<O extends z.ZodType, P extends Produces, Steps extends StepList> {
     /** The sources this intake builds an input from. */
     readonly accepts: readonly SourceKind[];

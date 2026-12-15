@@ -1,5 +1,5 @@
 // Writes $STAGE_OUT/commits.txt: `git log --stat --format=fuller` of the base in $INPUT_BASE up to HEAD, run in the
-// workspace. Prints the Commits, the number of commits. The base must be a sha, so no value reaches git as an option.
+// workspace. Prints the Commits, the number of commits, as JSON. The base must be a sha, so no value reaches git as an option.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +13,8 @@ function git(...args) {
   return result.stdout;
 }
 
-const log = git('log', '--no-color', '--stat', '--format=fuller', `${base}..HEAD`);
+// Wide enough for any path: by default `--stat` cuts names to 80 columns, and a reviewer with no shell can't recover them.
+const log = git('log', '--no-color', '--stat=1000,900', '--stat-graph-width=20', '--format=fuller', `${base}..HEAD`);
 const count = Number.parseInt(git('rev-list', '--count', `${base}..HEAD`).trim(), 10);
 writeFileSync(join(process.env.STAGE_OUT, 'commits.txt'), log);
 console.log(JSON.stringify({ commits: count }));

@@ -37,6 +37,6 @@ export const merge = script('merge', {
     blocked: value(z.string()).optional(),
   },
   output: Merged,
-  // CI's `verify` takes minutes, may queue behind other runs, and a rerun waits for it again.
-  timeoutSeconds: 3600,
+  // CI's `verify` takes minutes, may queue behind other runs, and a rerun waits for it again: past merge.mjs's 125.
+  timeoutSeconds: 7800,
 });

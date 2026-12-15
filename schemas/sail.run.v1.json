@@ -12,12 +12,16 @@
       "enum": [2, 3]
     },
     "source": {
-      "description": "what the run was started from, a ticket or a pull request; intake resolves it into the input",
+      "description": "what the run was started from, a ticket, a pull request or a tick; intake resolves it into the input",
       "type": "object",
       "required": ["kind"],
       "if": { "properties": { "kind": { "const": "pr" } }, "required": ["kind"] },
       "then": { "$ref": "#/$defs/prSource" },
-      "else": { "$ref": "#/$defs/ticketSource" }
+      "else": {
+        "if": { "properties": { "kind": { "const": "tick" } }, "required": ["kind"] },
+        "then": { "$ref": "#/$defs/tickSource" },
+        "else": { "$ref": "#/$defs/ticketSource" }
+      }
     },
     "fromRun": { "description": "the run a seeded run reused calls from", "type": "string", "minLength": 1 },
     "reused": {
@@ -155,6 +159,19 @@
       "required": ["kind", "number", "headSha", "via", "forced"],
       "additionalProperties": false
     },
+    "tickSource": {
+      "description": "a tick of a scheduled workflow, by the workflow and the time it fell due",
+      "type": "object",
+      "properties": {
+        "kind": { "const": "tick" },
+        "workflow": { "type": "string", "minLength": 1 },
+        "dueAt": { "$ref": "#/$defs/ts" },
+        "via": { "enum": ["cli", "watch"] },
+        "forced": { "$ref": "#/$defs/forced" }
+      },
+      "required": ["kind", "workflow", "dueAt", "via", "forced"],
+      "additionalProperties": false
+    },
     "ts": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
     "origin": { "type": "string", "pattern": "^(builtin|repo:.+)$" },
     "ticketState": {
@@ -236,6 +253,18 @@
       "patternProperties": { "^(passed|failed|error)$": { "type": "array", "items": { "type": "integer" } } },
       "additionalProperties": false
     },
+    "price": {
+      "description": "what the model alias charges per million tokens, which a call on the alias's first model is recorded at",
+      "type": "object",
+      "properties": {
+        "input": { "type": "number", "minimum": 0 },
+        "output": { "type": "number", "minimum": 0 },
+        "cacheRead": { "type": "number", "minimum": 0 },
+        "cacheWrite": { "type": "number", "minimum": 0 }
+      },
+      "required": ["input", "output", "cacheRead", "cacheWrite"],
+      "additionalProperties": false
+    },
     "backups": {
       "description": "the targets a call on the step's model alias is retried on, in order, when it hits the usage limit; absent when the alias has none",
       "type": "array",
@@ -265,6 +294,7 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
@@ -295,6 +325,7 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
@@ -325,6 +356,7 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },

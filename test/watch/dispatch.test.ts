@@ -2498,3 +2498,100 @@ test('a release of another key the workflow reaches leaves its hold on the limit
     t.cleanup();
   });
 });
+
+// A scheduled workflow's tick item (ADW-601): no ticket to re-check, only its branch, under the cap like any item.
+const TICK_DUE = '2026-10-15T08:30:00.000Z';
+
+/** A dispatcher of workflow `sweep` at `cap`, and its queue holding the tick due at `TICK_DUE`. */
+async function tickWorld(repo: TempRepo, cap: number) {
+  writeStub(repo.dir);
+  const adapters = await fakeAdapters(repo.dir);
+  const runs = join(repo.dir, '.sail-runs');
+  const clock = manualClock(START);
+  const store = openQueue({ runsDir: runs, workflow: 'sweep', label: '', now: clock });
+  if ('refused' in store) throw new Error(store.refused);
+  store.addTick(TICK_DUE);
+  const spawner = fakeSpawner(runs);
+  const settled: Settled[] = [];
+  const dispatcher = createDispatcher({
+    workflow: 'sweep',
+    label: '',
+    maxConcurrentRuns: cap,
+    branchPrefix: 'sail/',
+    runsDir: runs,
+    root: repo.dir,
+    store,
+    ticketSource: adapters.ports.ticketSource,
+    codeHost: adapters.ports.codeHost,
+    workspace: adapters.ports.workspace,
+    env: repo.env,
+    now: clock,
+    usageLimitBackoffMs: BACKOFF,
+    portUnavailableBackoffMs: PORT_BACKOFF,
+    spawn: spawner.spawn,
+    resume: spawner.resume,
+    isAlive: spawner.isAlive,
+    onSettled: (each) => settled.push(each),
+    onError: () => undefined,
+  });
+  return { runs, clock, store, adapters, spawner, settled, dispatcher };
+}
+
+test('a tick item is dispatched under a tick-<workflow> run id with its due time, and settles done when its run completes', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await tickWorld(repo, 1);
+    await w.dispatcher.tick();
+    const [spawned] = w.spawner.runs;
+    expect(spawned).toMatchObject({ workflow: 'sweep', tick: { dueAt: TICK_DUE } });
+    expect(spawned?.runId).toMatch(/^tick-sweep-[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(spawned?.ticketKey).toBeUndefined();
+    expect(w.store.snapshot().items.map((item) => [item.state, item.attempts])).toEqual([['dispatched', 1]]);
+    await w.spawner.end('tick');
+    await w.dispatcher.inFlight();
+    await w.dispatcher.tick();
+    expect(w.store.snapshot().items.map((item) => item.state)).toEqual(['done']);
+    expect(w.settled).toEqual([
+      expect.objectContaining({
+        dedupKey: `tick:sweep@${TICK_DUE}`,
+        tick: { workflow: 'sweep', dueAt: TICK_DUE },
+        outcome: 'done',
+      }),
+    ]);
+    expect(queueEventIssues(queueDir(w.runs, 'sweep'))).toEqual([]);
+  });
+});
+
+test('a tick item waits while its branch is leased, using no attempt, and starts once the lease is gone', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await tickWorld(repo, 1);
+    const { workspace } = w.adapters.ports;
+    const { url } = await workspace.repository();
+    const branch = `sail/tick-sweep-20261015T083000Z`;
+    const runDir = join(w.runs, 'tick-sweep-HOLDER');
+    mkdirSync(runDir, { recursive: true });
+    const leased = await workspace.lease(url, branch, { runId: 'tick-sweep-HOLDER', runDir, pid: process.pid });
+    expect(leased.leased).toBe(true);
+    await w.dispatcher.tick();
+    expect([w.spawner.runs.length, w.store.snapshot().items[0]?.attempts]).toEqual([0, 0]);
+    expect(queueEvents(queueDir(w.runs, 'sweep')).map((event) => event.type)).toContain('queue:skipped_leased');
+    await workspace.releaseLease(url, branch, 'tick-sweep-HOLDER');
+    await w.dispatcher.tick();
+    expect(w.spawner.runs).toHaveLength(1);
+  });
+});
+
+test('a tick item that failed is retried as the same tick, and parked once it has failed its last attempt', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await tickWorld(repo, 1);
+    for (const round of [1, 2]) {
+      w.clock.advance(60 * 60_000);
+      await w.dispatcher.tick();
+      expect(w.spawner.runs).toHaveLength(round);
+      await w.spawner.end('tick', { refused: 'boom' });
+      await w.dispatcher.inFlight();
+      await w.dispatcher.tick();
+    }
+    expect(w.store.snapshot().items.map((item) => [item.state, item.attempts])).toEqual([['parked', 2]]);
+    expect(w.spawner.runs.map((run) => run.tick?.dueAt)).toEqual([TICK_DUE, TICK_DUE]);
+  });
+});

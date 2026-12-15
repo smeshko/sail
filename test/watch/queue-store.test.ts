@@ -1389,3 +1389,101 @@ test('relabel writes polling.label and the next watch:added and queue:polled car
     { type: 'queue:polled', label: 'sail-next' },
   ]);
 });
+
+const TICK_EVERY = 60 * 60_000;
+
+test('dedupKey of a tick is tick:<workflow>@<dueAt>', () => {
+  expect(dedupKey({ kind: 'tick', workflow: 'sweep', dueAt: START })).toBe(`tick:sweep@${START}`);
+});
+
+test('addTick queues one tick item with its event and sets lastTickAt, and tickDue is false until the interval has passed', () => {
+  const runs = runsDir();
+  const clock = manualClock(START);
+  const store = open(runs, clock, 'sweep');
+  expect(store.tickDue(TICK_EVERY)).toBe(true);
+  expect(store.addTick(START)).toBe(1);
+  expect(store.snapshot().items).toEqual([
+    {
+      dedupKey: `tick:sweep@${START}`,
+      source: { kind: 'tick', workflow: 'sweep', dueAt: START },
+      title: `sweep tick ${START}`,
+      url: '',
+      state: 'queued',
+      attempts: 0,
+      addedAt: START,
+    },
+  ]);
+  expect(store.snapshot().polling.lastTickAt).toBe(START);
+  expect(queueEvents(queueDir(runs, 'sweep')).map((event) => [event.type, event.dedupKey])).toEqual([
+    ['queue:item_added', `tick:sweep@${START}`],
+  ]);
+  expect(queueEventIssues(queueDir(runs, 'sweep'))).toEqual([]);
+  store.done(`tick:sweep@${START}`);
+  clock.advance(TICK_EVERY - 1);
+  expect(store.tickDue(TICK_EVERY)).toBe(false);
+  clock.advance(1);
+  expect(store.tickDue(TICK_EVERY)).toBe(true);
+});
+
+test.each(['queued', 'dispatched', 'failed', 'parked'] as const)(
+  'a tick item that is %s keeps the schedule from queueing another, however long ago the last tick was',
+  (state) => {
+    const runs = runsDir();
+    const clock = manualClock(START);
+    const store = open(runs, clock, 'sweep');
+    store.addTick(START);
+    const key = `tick:sweep@${START}`;
+    if (state !== 'queued') store.dispatched(key, 'tick-sweep-01');
+    if (state === 'failed') store.failed(key, 'x');
+    if (state === 'parked') {
+      store.failed(key, 'x');
+      store.dispatched(key, 'tick-sweep-02');
+      store.failed(key, 'y');
+    }
+    expect(store.snapshot().items[0]?.state).toBe(state);
+    clock.advance(10 * TICK_EVERY);
+    expect([store.tickDue(TICK_EVERY), store.addTick(clock().toISOString())]).toEqual([false, 0]);
+    expect(store.snapshot().items).toHaveLength(1);
+  },
+);
+
+test('several missed intervals make one tick, and a dropped tick is not due again before the interval', () => {
+  const runs = runsDir();
+  const clock = manualClock(START);
+  const store = open(runs, clock, 'sweep');
+  store.addTick(START);
+  store.done(`tick:sweep@${START}`);
+  clock.advance(5 * TICK_EVERY + 17);
+  expect(store.tickDue(TICK_EVERY)).toBe(true);
+  expect(store.addTick(clock().toISOString())).toBe(1);
+  expect(store.snapshot().items.filter((item) => item.state === 'queued')).toHaveLength(1);
+  const [, queued] = store.snapshot().items;
+  store.drop(queued?.dedupKey ?? '', 'by hand');
+  clock.advance(TICK_EVERY - 1);
+  expect(store.tickDue(TICK_EVERY)).toBe(false);
+});
+
+test('polled takes the kind tick, and a queue.json without lastTickAt, holding ticket and pull-request items, still opens', () => {
+  const runs = runsDir();
+  const store = open(runs, manualClock(START), 'sweep');
+  store.polled({ kind: 'tick', found: 1, added: 1, durationMs: 0 });
+  expect(queueEvents(queueDir(runs, 'sweep')).map((event) => [event.type, event.kind])).toEqual([
+    ['queue:polled', 'tick'],
+  ]);
+  expect(queueEventIssues(queueDir(runs, 'sweep'))).toEqual([]);
+  const written = open(runs, manualClock(START));
+  written.add([ticket('FAKE-1')]);
+  written.addPullRequests([pullRequest(12, 'a'.repeat(40))]);
+  written.polled({ kind: 'ticket', found: 1, added: 1, durationMs: 3 });
+  const path = join(queueDir(runs, 'ticket-to-pr'), 'queue.json');
+  const older = JSON.parse(readFileSync(path, 'utf8'));
+  delete older.polling.lastTickAt;
+  writeFileSync(path, JSON.stringify(older));
+  const reopened = open(runs, manualClock(START));
+  expect(reopened.snapshot().items.map((item) => [item.dedupKey, item.source.kind, item.state])).toEqual([
+    ['ticket:FAKE-1', 'ticket', 'queued'],
+    [`pr:12@${'a'.repeat(7)}`, 'pr', 'queued'],
+  ]);
+  expect(reopened.snapshot().polling).toEqual(older.polling);
+  expect(reopened.snapshot().polling).not.toHaveProperty('lastTickAt');
+});

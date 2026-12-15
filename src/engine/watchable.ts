@@ -1,4 +1,4 @@
-// What makes a watched workflow one the watcher can act on. The SDK's types already refuse a watch without its bound,
+// What makes a watched or scheduled workflow one the watcher can act on. The SDK's types already refuse a watch without its bound,
 // a malformed `every` and a misspelt option, at `sail check`'s type-check. They can't see a bound of 0, an `every` of
 // `0s`, an empty label, an intake that accepts nothing the watcher can poll, or a value cast past them, so
 // `loadDefinitions()` checks the declared values here.
@@ -9,6 +9,8 @@
 //   would poll without pause.
 // - Tickets are polled through the TicketSource, and pull requests through the CodeHost. A watched workflow polls one kind:
 //   the one its intake accepts, so an intake that accepts both, or neither, is refused (14.2's D9).
+// - A scheduled workflow declares `schedule` instead of `watch`, never both, with the same bound and `every` range, and
+//   an intake that accepts a tick: it polls no provider.
 import type { Workflow } from '../sdk/index';
 import type { SourceKind } from '../sdk/intake';
 import { DEFAULT_LABEL, type ProjectConfig } from './config';
@@ -41,24 +43,53 @@ export function parseEvery(every: unknown): number | undefined {
   return ms !== undefined && ms >= MIN_EVERY_MS && ms <= MAX_EVERY_MS ? ms : undefined;
 }
 
-/** What keeps the watcher from acting on `workflow`'s watch declaration, or undefined when nothing does. */
-export function watchProblem(workflow: Workflow): string | undefined {
-  const { watch, maxConcurrentRuns, intake } = workflow;
-  if (watch === undefined && maxConcurrentRuns === undefined) return undefined;
-  if (maxConcurrentRuns === undefined) {
-    return 'declares watch without maxConcurrentRuns: a watched workflow bounds its runs';
+/** `workflow.schedule.every` in milliseconds, or undefined for a workflow that isn't scheduled or whose `every` is bad. */
+export function scheduleEveryMs(workflow: Workflow): number | undefined {
+  return workflow.schedule === undefined ? undefined : parseEvery(workflow.schedule.every);
+}
+
+/** A problem with an `every`, worded for the declaration `field` it came from, or undefined when it is sound. */
+function everyProblem(field: string, every: unknown): string | undefined {
+  if ((everyMs(every) ?? 0) > MAX_EVERY_MS) {
+    const longest = `${MAX_EVERY_MS} ms (about 596h), the longest a timer can wait`;
+    return `has ${field} ${JSON.stringify(every)}, which is longer than ${longest}`;
   }
-  if (watch === undefined) return 'declares maxConcurrentRuns without watch: only a watched workflow bounds its runs';
+  if (parseEvery(every) === undefined) {
+    return `has ${field} ${JSON.stringify(every)}, which is not a number of s, m or h of at least 30s`;
+  }
+  return undefined;
+}
+
+/** What keeps the watcher from acting on `workflow`'s watch or schedule declaration, or undefined when nothing does. */
+export function watchProblem(workflow: Workflow): string | undefined {
+  const { watch, schedule, maxConcurrentRuns, intake } = workflow;
+  if (watch === undefined && schedule === undefined && maxConcurrentRuns === undefined) return undefined;
+  if (watch !== undefined && schedule !== undefined) {
+    return 'declares both watch and schedule: a workflow is watched or scheduled';
+  }
+  if (watch === undefined && schedule === undefined) {
+    return 'declares maxConcurrentRuns without watch or schedule: only a watched or scheduled workflow bounds its runs';
+  }
+  const scheduledRun = schedule !== undefined;
+  if (maxConcurrentRuns === undefined) {
+    return scheduledRun
+      ? 'declares schedule without maxConcurrentRuns: a scheduled workflow bounds its runs'
+      : 'declares watch without maxConcurrentRuns: a watched workflow bounds its runs';
+  }
   if (!Number.isInteger(maxConcurrentRuns) || maxConcurrentRuns < 1) {
     return `has maxConcurrentRuns ${JSON.stringify(maxConcurrentRuns)}, which is not a whole number of 1 or more`;
   }
-  if ((everyMs(watch.every) ?? 0) > MAX_EVERY_MS) {
-    const longest = `${MAX_EVERY_MS} ms (about 596h), the longest a timer can wait`;
-    return `has watch.every ${JSON.stringify(watch.every)}, which is longer than ${longest}`;
+  if (scheduledRun) {
+    const problem = everyProblem('schedule.every', schedule.every);
+    if (problem !== undefined) return problem;
+    if (!intake.accepts.includes('tick')) {
+      const accepts = intake.accepts.length > 0 ? intake.accepts.join(', ') : 'nothing';
+      return `its intake '${intake.name}' accepts ${accepts}, and a scheduled workflow starts from a tick`;
+    }
+    return undefined;
   }
-  if (parseEvery(watch.every) === undefined) {
-    return `has watch.every ${JSON.stringify(watch.every)}, which is not a number of s, m or h of at least 30s`;
-  }
+  const problem = everyProblem('watch.every', (watch as { every: unknown }).every);
+  if (problem !== undefined) return problem;
   const { label } = watch as { label?: unknown };
   if (label !== undefined && (typeof label !== 'string' || label.trim() === '')) {
     return `has watch.label ${JSON.stringify(label)}, and a label is a non-empty string`;

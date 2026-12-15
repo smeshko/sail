@@ -1,8 +1,8 @@
 // The runtime rules for a watched workflow: its interval, its bound, its label and an intake the watcher can poll for.
 import { expect, test } from 'bun:test';
-import { parseEvery, pollKind, watchLabel, watchProblem } from '../../src/engine/watchable';
+import { parseEvery, pollKind, scheduleEveryMs, watchLabel, watchProblem } from '../../src/engine/watchable';
 import { intake, type Workflow, workflow, z } from '../../src/sdk/index';
-import { ticket } from '../../src/sdk/intakes';
+import { scheduled, ticket } from '../../src/sdk/intakes';
 
 /** A workflow on the `ticket` intake with `options` as declared, past the types: these cases are what types miss. */
 const declared = (options: Record<string, unknown>, on = ticket): Workflow =>
@@ -35,7 +35,7 @@ test.each([
   [
     'maxConcurrentRuns without watch',
     { maxConcurrentRuns: 2 },
-    'declares maxConcurrentRuns without watch: only a watched workflow bounds its runs',
+    'declares maxConcurrentRuns without watch or schedule: only a watched or scheduled workflow bounds its runs',
   ],
   [
     'a cap of 0',
@@ -112,4 +112,46 @@ test('parseEvery refuses an every longer than a timer can wait, and watchProblem
   expect(watchProblem(declared({ watch: { every: '600h' }, maxConcurrentRuns: 2 }))).toBe(
     'has watch.every "600h", which is longer than 2147483647 ms (about 596h), the longest a timer can wait',
   );
+});
+
+test.each([
+  [
+    'watch and schedule together',
+    { watch: { every: '5m' }, schedule: { every: '5m' }, maxConcurrentRuns: 1 },
+    ticket,
+    'declares both watch and schedule: a workflow is watched or scheduled',
+  ],
+  [
+    'a schedule without maxConcurrentRuns',
+    { schedule: { every: '5m' } },
+    scheduled,
+    'declares schedule without maxConcurrentRuns: a scheduled workflow bounds its runs',
+  ],
+  [
+    'a schedule of 10s',
+    { schedule: { every: '10s' }, maxConcurrentRuns: 1 },
+    scheduled,
+    'has schedule.every "10s", which is not a number of s, m or h of at least 30s',
+  ],
+  [
+    'a schedule of 600h',
+    { schedule: { every: '600h' }, maxConcurrentRuns: 1 },
+    scheduled,
+    'has schedule.every "600h", which is longer than 2147483647 ms (about 596h), the longest a timer can wait',
+  ],
+  [
+    'an intake without tick',
+    { schedule: { every: '5m' }, maxConcurrentRuns: 1 },
+    ticket,
+    "its intake 'ticket' accepts ticket, and a scheduled workflow starts from a tick",
+  ],
+] as const)('watchProblem names the fault of a scheduled workflow: %s', (_, options, on, message) => {
+  expect(watchProblem(declared(options, on as never))).toBe(message);
+});
+
+test('watchProblem finds nothing in a valid scheduled workflow, and scheduleEveryMs reads its interval', () => {
+  const sweep = declared({ schedule: { every: '6h' }, maxConcurrentRuns: 1 }, scheduled as never);
+  expect(watchProblem(sweep)).toBeUndefined();
+  expect(scheduleEveryMs(sweep)).toBe(21_600_000);
+  expect(scheduleEveryMs(declared({ watch: { every: '5m' }, maxConcurrentRuns: 1 }))).toBeUndefined();
 });

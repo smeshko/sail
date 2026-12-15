@@ -130,7 +130,8 @@ export interface Summary {
   workflow: string;
   source:
     | { kind: 'ticket'; ticketKey: string; via: 'cli' | 'watch' }
-    | { kind: 'pr'; number: number; headSha: string; via: 'cli' | 'watch' };
+    | { kind: 'pr'; number: number; headSha: string; via: 'cli' | 'watch' }
+    | { kind: 'tick'; workflow: string; dueAt: string; via: 'cli' | 'watch' };
   ticket?: { ticketKey: string; title: string; url?: string };
   status: 'running' | 'suspended' | 'completed' | 'failed';
   stopReason?: StopReason;
@@ -367,7 +368,9 @@ function foldRunStart(state: SummaryState, event: EventOf<'run:start'>): void {
     source:
       source.kind === 'ticket'
         ? { kind: 'ticket', ticketKey: source.ticketKey, via: source.via }
-        : { kind: 'pr', number: source.number, headSha: source.headSha, via: source.via },
+        : source.kind === 'pr'
+          ? { kind: 'pr', number: source.number, headSha: source.headSha, via: source.via }
+          : { kind: 'tick', workflow: source.workflow, dueAt: source.dueAt, via: source.via },
     startedAt: event.ts,
     maxUsd: event.budget?.maxUsd,
   };

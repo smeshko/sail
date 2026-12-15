@@ -1359,7 +1359,12 @@ test('project.yaml: models take a model id or a { harness, model } object, and a
   expect(projectIssues(withDeep('{ model: x }'))).toEqual([]);
   expect(projectIssues(withDeep('{ model: x, backups: [y, { harness: second, model: z }] }'))).toEqual([]);
   expect(projectIssues(withDeep('{ model: x, backups: [] }'))).toContain('/models/deep/backups');
-  expect(projectIssues(withDeep('{ harness: second, model: x, effort: high }'))).toContain('/models/deep/effort');
+  expect(
+    projectIssues(
+      withHarnesses('{ harness: second, model: x, effort: high, rank: 1, note: n }', '{ second: { use: fake } }'),
+    ),
+  ).toEqual([]);
+  expect(projectIssues(withDeep('{ harness: second, model: x, speed: high }'))).toContain('/models/deep/speed');
   expect(projectIssues(withDeep('{ harness: Second, model: x }'))).toContain('/models/deep/harness');
   expect(projectIssues(withDeep('""'))).toContain('/models/deep');
   expect(projectIssues(withHarnesses('claude-opus-5-5', '{ Second: { use: fake } }'))).toEqual([
@@ -1943,7 +1948,7 @@ test('the watch and dispatch queue events validate closed, without runId, and ea
   expect(WATCHED.map((sample) => broken(sample, { runId: RUN_ID }))).toEqual(WATCHED.map(() => ['/runId']));
 });
 
-test('the watch and dispatch queue events refuse a missing field, a pid or attempt below 1, and an empty reason, label or branch', () => {
+test('the watch and dispatch queue events refuse a missing field, a pid or attempt below 1, and an empty reason or branch, and takes the empty label of a scheduled workflow', () => {
   const [added, removed, dispatched, skipped, dropped] = WATCHED as [NewQueueEvent, ...NewQueueEvent[]];
   expect({
     addedNoLabel: broken(added, {}, 'label'),
@@ -1962,7 +1967,7 @@ test('the watch and dispatch queue events refuse a missing field, a pid or attem
     droppedNoWorkflow: broken(dropped as NewQueueEvent, {}, 'workflow'),
   }).toEqual({
     addedNoLabel: ['/label'],
-    addedEmptyLabel: ['/label'],
+    addedEmptyLabel: [],
     addedPid: ['/pid'],
     addedEvery: ['/everyMs'],
     addedCap: ['/maxConcurrentRuns'],
@@ -2102,6 +2107,32 @@ test('queue events: queue:polled takes the kind pr, queue:item_added a pull requ
     zero: ['/dedupKey'],
     short: ['/dedupKey'],
     noBranch: ['/source/branch'],
+  });
+});
+
+test('queue events: a scheduled workflow queues a tick source under tick:<workflow>@<dueAt> and polls with kind tick and no label', () => {
+  const queueEnvelope = { seq: 1, ts: TS, workflow: 'sweep' };
+  const dueAt = '2026-10-15T09:00:00.000Z';
+  const added = {
+    ...queueEnvelope,
+    type: 'queue:item_added',
+    dedupKey: `tick:sweep@${dueAt}`,
+    source: { kind: 'tick', workflow: 'sweep', dueAt },
+    title: `sweep tick ${dueAt}`,
+  };
+  const polled = { ...queueEnvelope, type: 'queue:polled', kind: 'tick', label: '', found: 1, added: 1, durationMs: 0 };
+  expect({
+    added: paths('sail.event.v1', added),
+    polled: paths('sail.event.v1', polled),
+    noDueAt: paths('sail.event.v1', { ...added, source: { kind: 'tick', workflow: 'sweep' } }).length > 0,
+    withTicketKey: paths('sail.event.v1', { ...added, source: { ...added.source, ticketKey: 'FAKE-1' } }).length > 0,
+    badKey: paths('sail.event.v1', { ...added, dedupKey: 'sweep@x' }),
+  }).toEqual({
+    added: [],
+    polled: [],
+    noDueAt: true,
+    withTicketKey: true,
+    badKey: ['/dedupKey'],
   });
 });
 

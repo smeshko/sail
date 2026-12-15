@@ -686,3 +686,18 @@ test('a hold with no harness key, timed or not, draws no release button', () => 
   expect(plain).toContain('held — claude-code hit the usage limit');
   expect(plain).not.toContain('release-hold');
 });
+
+test("a scheduled workflow's poll event line names what was due, with no empty label", () => {
+  const polled = {
+    type: 'queue:polled',
+    seq: 1,
+    ts: '2026-10-01T08:30:00.000Z',
+    workflow: 'sweep',
+    kind: 'tick',
+    label: '',
+    found: 1,
+    added: 1,
+    durationMs: 0,
+  };
+  expect(queueEventLine(polled as unknown as QueueEvent)).toBe('due 1, added 1');
+});

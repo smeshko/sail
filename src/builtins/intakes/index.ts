@@ -5,8 +5,9 @@ import type { CodeHost } from '../../ports/code-host';
 import type { TicketSource } from '../../ports/ticket-source';
 import type { WorkspacePort } from '../../ports/workspace';
 import type { Intake } from '../../sdk/intake';
-import { pr, ticket } from '../../sdk/intakes';
+import { pr, scheduled, ticket } from '../../sdk/intakes';
 import { prIntake } from './pr/index';
+import { scheduledIntake } from './scheduled/index';
 import { ticketIntake } from './ticket/index';
 
 /** What a built-in intake's body is given. */
@@ -38,4 +39,5 @@ export type IntakeBody = (context: IntakeContext) => Promise<unknown>;
 export const BUILTIN_INTAKES: ReadonlyMap<Intake, IntakeBody> = new Map<Intake, IntakeBody>([
   [ticket, ticketIntake],
   [pr, prIntake],
+  [scheduled, scheduledIntake],
 ]);

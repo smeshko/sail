@@ -152,6 +152,11 @@ export function dropReview(sail: string): void {
   rmSync(join(sail, 'workflows', 'review'), { recursive: true, force: true });
 }
 
+/** Takes the scheduled `sweep` workflow out of a copy of the fixture's `.sail/`, for a case about ticket-to-pr's own layout. */
+export function dropSweep(sail: string): void {
+  rmSync(join(sail, 'workflows', 'sweep'), { recursive: true, force: true });
+}
+
 /** The harness script of the copy in `repoDir`. */
 function harnessScript(repoDir: string): HarnessScript {
   return JSON.parse(readFileSync(join(repoDir, '.sail', 'fake', 'harness.json'), 'utf8')) as HarnessScript;

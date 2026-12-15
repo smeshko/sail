@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { render } from '../../src/engine/render';
 import { markUntrusted } from '../../src/engine/untrusted';
-import { PrInput, pr, TicketInput, ticket } from '../../src/sdk/intakes';
+import { PrInput, pr, scheduled, TicketInput, ticket } from '../../src/sdk/intakes';
 import { isUntrusted, untrusted } from '../../src/sdk/untrusted';
 
 const goldenIntake = join(
@@ -213,4 +213,17 @@ test('pr is the built-in intake for pull requests, and PrInput marks every strin
     comments: [],
   };
   expect(PrInput.safeParse(pullRequest).error?.issues.map((issue) => issue.path)).toEqual([['url']]);
+});
+
+test('scheduled is the built-in intake for tick sources', () => {
+  expect(scheduled).toMatchObject({
+    kind: 'intake',
+    name: 'scheduled',
+    accepts: ['tick'],
+    produces: { 'tick.json': 'file' },
+  });
+  expect(scheduled.output.parse({ workflow: 'sweep', dueAt: '2026-01-01T00:00:00.000Z' })).toEqual({
+    workflow: 'sweep',
+    dueAt: '2026-01-01T00:00:00.000Z',
+  });
 });
