@@ -138,6 +138,14 @@ test('failureScanner sees the ✗ line Bun prints for a failed test when colour 
   expect(scan.failed).toBe(true);
 });
 
+test('failureScanner sees an error between tests, as a file that fails to load prints', () => {
+  const scan = failureScanner();
+  scan.push(
+    bytes('\n# Unhandled error between tests\n-------------------------------\nerror: Cannot find module "./nope"\n'),
+  );
+  expect(scan.failed).toBe(true);
+});
+
 test('failureScanner ignores (fail) that is not at a line start, or has no newline yet', () => {
   const scan = failureScanner();
   scan.push(bytes('note: (fail) is a word\n'));

@@ -100,7 +100,8 @@ export function workerFiles(tree: readonly string[], files: ReadonlyMap<number, 
 
 /**
  * Whether the output pushed so far holds a failed test's line: one that starts `(fail) `, or `✗ ` as Bun prints it with
- * colour on, once colour codes are removed. A chunk may end mid-line.
+ * colour on, or `# Unhandled error between tests`, as a file that fails to load prints, once colour codes are removed.
+ * A chunk may end mid-line.
  */
 export function failureScanner(): { push(chunk: Uint8Array): void; readonly failed: boolean } {
   const decoder = new TextDecoder();
@@ -109,7 +110,9 @@ export function failureScanner(): { push(chunk: Uint8Array): void; readonly fail
   const check = (line: string) => {
     // biome-ignore lint/suspicious/noControlCharactersInRegex: strips ANSI colour codes
     const plain = line.replace(/\x1b\[[0-9;]*m/g, '');
-    if (plain.startsWith('(fail) ') || plain.startsWith('✗ ')) failed = true;
+    if (plain.startsWith('(fail) ') || plain.startsWith('✗ ') || plain.startsWith('# Unhandled error between tests')) {
+      failed = true;
+    }
   };
   return {
     push(chunk: Uint8Array): void {
