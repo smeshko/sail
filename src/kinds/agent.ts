@@ -354,9 +354,13 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       conventions: prompt.conventions,
       ...(prompt.system === undefined ? {} : { system: { path: prompt.system.path, mode: prompt.system.mode } }),
       ...(prompt.memory === undefined ? {} : { memory: prompt.memory }),
-      ...(resuming === undefined ? {} : { resumes: resuming.from }),
     };
-    emit({ type: 'prompt:rendered', try: context.try, ...rendered });
+    emit({
+      type: 'prompt:rendered',
+      try: context.try,
+      ...rendered,
+      ...(resuming === undefined ? {} : { resumes: resuming.from }),
+    });
 
     const { seen, onEvent } = listen(emit);
     const { result, reasonless, broken, reported } = await ask(agent.harness, {

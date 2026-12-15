@@ -205,6 +205,7 @@ One execution of a call's body, in a directory of its own, whose `out/` is its `
 A call has a later try when a resume runs it again after an interruption, and one corrective try when the engine rejects what an agent step handed in: invalid output, a missing declared file or a failed validator.
 A corrective try's prompt ends with the problems of the try it corrects.
 A call also has a later try on each backup of its model alias after a try ends in the usage limit, a new session from the step's start, which its start event, result and summary mark as a backup.
+A first try of a call in a loop that resumes may continue a resumed session, which it records as `resumes`; a resumed try that fails before any turn is followed by one fresh try.
 A try belongs to a call's body, or to one step of a multi-step call: a step's later try sits in that step's own directory, and the call keeps one `out/`.
 _Avoid_: attempt, retry (as a noun)
 
@@ -460,6 +461,7 @@ _Avoid_: paused run, frozen run
 
 **Resume**:
 Continuing a suspended or interrupted run from its journal. Every journaled call is replayed, and the first one that is not journaled runs. A resume runs the run's own copy of `.sail/` in its `definition/`, never the checkout's, so a workflow edited since the run started changes nothing for it.
+A resume of the run keeps no session in memory, so every session it starts is fresh, as a seeded run's and a watcher's resume do.
 _Avoid_: restart, rerun, retry, continue
 
 **Raise**:

@@ -171,6 +171,7 @@ import { type LostEvents, lostEvents, runStartOf } from './restore-events';
 import type { RosterEntry } from './roster';
 import { copiedIntakeFile, copiedStageFile, type StopReason, writeStatus } from './run-dir';
 import { openSeededRun, type SeededRunOptions } from './seed-run';
+import { createSessionKeeper } from './sessions';
 
 /** Who else receives a run's events, beside `events.ndjson`. */
 interface EventOptions {
@@ -592,6 +593,8 @@ async function drive(
     ...(options.unreported === undefined ? {} : { unreported: options.unreported }),
   });
   let replays = 0;
+  /** The sessions this process keeps for a loop's next pass: never across processes, so a resume starts fresh ones. */
+  const sessions = createSessionKeeper();
   /** The call being run or journaled, which a crash names and a provider event is stamped with. */
   let running: string | undefined;
   /** Set as `run:end` goes out: it ends the stream. */
@@ -633,6 +636,15 @@ async function drive(
   let finishing = false;
   const finish = async (end: RunEnd): Promise<RunEnd> => {
     finishing = true;
+    // Every kept session's transcript goes, whether the run ends or suspends: no later process resumes one.
+    for (const [key, kept] of sessions.all()) {
+      sessions.drop(key);
+      try {
+        await kept.harness.forget?.({ sessionId: kept.sessionId, cwd: kept.cwd });
+      } catch {
+        // A transcript that can't be deleted is no reason to fail the run's end.
+      }
+    }
     syncEvents(dir);
     writeStatus(dir, end.status, end.stopReason);
     const { status, stopReason } = end;
@@ -844,9 +856,19 @@ async function drive(
   }
   /** The call's agent execution, its gitDiff patches and its contract's check, or why it can't run. */
   const prepare = async (call: PendingCall, finished: JournalEntry[]): Promise<Ready | { failed: string }> => {
-    const agent = runsAgent(call.definition)
+    const own = runsAgent(call.definition)
       ? executionOf(opened, call.stage, header.stages[call.stage], tracker, clock)
       : undefined;
+    // Only a single call asked inside a loop that resumes keeps a session, or resumes one.
+    const agent =
+      own !== undefined && call.group === undefined && call.resumable === true
+        ? {
+            ...own,
+            sessions,
+            resumable: true as const,
+            ...(call.resumes === undefined ? {} : { resumes: call.resumes }),
+          }
+        : own;
     const diffs = await gitDiffs(opened, call);
     if ('failed' in diffs) return diffs;
     const supplied = { ...call.supplied, ...diffs.supplied };

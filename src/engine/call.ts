@@ -33,6 +33,7 @@ import type { JournalEntry } from './journal';
 import type { Redactor } from './redact';
 import { buildResult, writeResult } from './result';
 import { formatIssue, validateDocument } from './schemas';
+import { addUsage, type SessionKeeper } from './sessions';
 import { runStageCall, type StageHooks } from './stage-call';
 
 /** What an agent call runs on, resolved by its caller before anything is written. */
@@ -63,6 +64,12 @@ export interface AgentExecution {
   limits?: UsageLimits;
   /** A multi-step stage's: the key and backups of each agent step that has backups, by step name. */
   stepBackups?: Readonly<Record<string, { key: string; backups: readonly AgentTarget[] }>>;
+  /** The run's kept sessions, for a call asked inside a loop that resumes. Left out for a group's call and the intake's. */
+  sessions?: SessionKeeper;
+  /** Asked inside a loop that resumes: a session this call leaves may be resumed by the next pass. */
+  resumable?: true;
+  /** The key of the call, in the previous pass, whose session this call may resume. */
+  resumes?: string;
 }
 
 /** One model a call may run on, with the harness that runs it and the key a usage limit on it holds. */
@@ -556,6 +563,16 @@ export async function runAgentTries(
   let current = Math.max(nextFree(), 0);
   triedTargets.add(current);
   let tryNumber = Math.max(site.step === undefined ? (request.try ?? 1) : 1, (tries.at(-1)?.try ?? 0) + 1);
+  // A session may be kept, and resumed by the first try of a call that has no try on disk and no correction to make.
+  const { sessions } = agent;
+  const resumableCall =
+    sessions !== undefined &&
+    agent.resumable === true &&
+    definition.resumePrompt !== undefined &&
+    supportsResume(agent.harness);
+  let mayResume = resumableCall && tries.length === 0 && found === undefined;
+  const resumeKey =
+    agent.resumes === undefined ? undefined : `${agent.resumes}${site.step === undefined ? '' : `/${site.step}`}`;
   while (true) {
     // Before the try's directory exists, so a try that crashes creating it still shows it started.
     const target = targets[current];
@@ -577,6 +594,10 @@ export async function runAgentTries(
     }
     const startedAt = clock();
     let ran: Awaited<ReturnType<typeof KINDS.agent.run>>;
+    // The session the previous pass left is this try's alone: whatever follows it starts fresh.
+    const offered = mayResume && current === 0 && resumeKey !== undefined ? sessions?.kept(resumeKey) : undefined;
+    if (offered !== undefined && resumeKey !== undefined) sessions?.drop(resumeKey);
+    mayResume = false;
     try {
       ran = await KINDS.agent.run(definition, {
         ...(request.redact === undefined ? {} : { redact: request.redact }),
@@ -605,6 +626,12 @@ export async function runAgentTries(
           ...(agent.conventions === undefined ? {} : { conventions: agent.conventions }),
           validationTry: found === undefined ? 1 : 2,
           ...(found === undefined ? {} : { feedback: found.map((error) => error.message) }),
+          ...(resumableCall && current === 0 && found === undefined ? { resumable: true as const } : {}),
+          ...(offered === undefined || resumeKey === undefined
+            ? {}
+            : {
+                resume: { from: resumeKey, sessionId: offered.sessionId, spent: offered.spent, shape: offered.shape },
+              }),
         },
       });
     } finally {
@@ -634,6 +661,36 @@ export async function runAgentTries(
       ...(request.redact === undefined ? {} : { redact: request.redact }),
     });
     emit(site.end(tryNumber, result, runRelative(runDir, paths.result)));
+    const resumed = (ran.record.harness as { resumes?: string } | undefined)?.resumes !== undefined;
+    const kept =
+      resumableCall && current === 0 && found === undefined && ran.outcome === 'done' && ran.session !== undefined
+        ? ran.session
+        : undefined;
+    if (kept !== undefined) {
+      const own = (ran.record.usage as Usage | undefined) ?? { costUsd: 0 };
+      sessions?.keep(site.key, {
+        sessionId: kept.sessionId,
+        shape: kept.shape,
+        spent: resumed && offered !== undefined ? addUsage(offered.spent, own) : own,
+        harness: agent.harness,
+        cwd: request.workspace,
+      });
+    }
+    // A session the previous pass left is deleted unless this one continued it and it was kept again.
+    if (offered !== undefined && kept?.sessionId !== offered.sessionId) {
+      await agent.harness.forget?.({ sessionId: offered.sessionId, cwd: request.workspace });
+    }
+    // A resumed try that failed before any turn is followed by one fresh try with the full prompt.
+    if (
+      resumed &&
+      run.outcome === 'error' &&
+      run.errors.some((error) => error.reason === 'harness') &&
+      (ran.record.harness as { turns?: number }).turns === 0 &&
+      request.signal?.aborted !== true
+    ) {
+      tryNumber = nextOnDisk();
+      continue;
+    }
     // A try that hit the usage limit holds its key, and the call goes on at once on the next backup with no hold.
     const hit =
       targets.length > 0 && target !== undefined && result.outcome === 'error' && request.signal?.aborted !== true
@@ -654,5 +711,14 @@ export async function runAgentTries(
     found = ran.errors;
     // From disk, not the try after this one, so a directory already there is never reused.
     tryNumber = nextOnDisk();
+  }
+}
+
+/** Whether `harness` declares it resumes sessions. A harness whose capabilities can't be read resumes none. */
+function supportsResume(harness: Harness): boolean {
+  try {
+    return harness.capabilities().resume === true;
+  } catch {
+    return false;
   }
 }
