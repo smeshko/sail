@@ -73,3 +73,17 @@ test('a schema whose parsed value is no object is refused', async () => {
     });
   });
 });
+
+test.each([
+  ['a Date', z.object({ since: z.coerce.date() }), '{"since":"2026-01-02"}'],
+  ['a Map', z.object({ a: z.number() }).transform((v) => ({ m: new Map([['a', v.a]]) })), '{"a":1}'],
+  ['a bigint', z.object({ n: z.coerce.bigint() }), '{"n":"5"}'],
+])('a schema whose parsed value holds %s, which JSON does not keep, is refused', async (_, settings, text) => {
+  await withTempRepo((repo) => {
+    const dir = folder(repo.dir, text);
+    expect(readSettings(dir, { settings: settings as never })).toEqual({
+      file: join(dir, 'settings.json'),
+      refused: expect.stringContaining('the settings schema must give plain JSON'),
+    });
+  });
+});

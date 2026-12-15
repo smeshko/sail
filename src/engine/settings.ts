@@ -43,5 +43,19 @@ export function readSettings(
     return { file, refused: `breaks the workflow's settings schema: ${issues.join('; ')}` };
   }
   if (!isObject(parsed.data)) return { file, refused: 'the settings schema must give a JSON object' };
-  return { settings: parsed.data, file };
+  // The run header keeps the value as JSON and a resume reads it back from there, so a value JSON would change (a
+  // Date, a Map, a bigint) would reach the workflow as one thing on the first start and another on a resume.
+  const kept = jsonRoundTrip(parsed.data);
+  if (kept === undefined || !Bun.deepEquals(kept, parsed.data)) {
+    return { file, refused: 'the settings schema must give plain JSON, which the run header keeps as it is' };
+  }
+  return { settings: kept, file };
+}
+
+function jsonRoundTrip(value: Record<string, unknown>): Record<string, unknown> | undefined {
+  try {
+    return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
 }
