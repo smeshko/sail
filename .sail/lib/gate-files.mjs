@@ -37,7 +37,9 @@ export const GUARD_FILES = [
 ];
 // Every file in these folders but a `.md` prompt or template.
 export const GUARD_CODE_DIRS = ['.sail/workflows/review/', '.sail/stages/file-follow-ups/', '.sail/stages/validate/'];
+// An entry of a memory steers the agent that loads it, so a change to one is a person's to merge (ADW-610).
 export const GUARD_DIRS = [
+  '.sail/memory/',
   '.sail/workflows/review/stages/18-merge/',
   '.sail/workflows/review/stages/21-hand-over/',
   '.sail/workflows/review/stages/22-gate-files/',

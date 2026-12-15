@@ -211,6 +211,7 @@ export default workflow(
       triage,
       brief,
       requirements: reading.requirements,
+      diff: run.intake.files['diff.patch'],
       findings: { findings },
       evidence: {
         validation: validated.output,
