@@ -10,7 +10,7 @@ import {
   stageName,
 } from '../../src/engine/definitions';
 import { z } from '../../src/sdk/index';
-import { dropReview } from '../helpers/review-fixture';
+import { dropReview, dropSweep } from '../helpers/review-fixture';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const fixture = join(import.meta.dir, '..', 'fixtures', 'repo', '.sail');
@@ -24,6 +24,7 @@ function copyFixture(repoDir: string): string {
   const sail = join(repoDir, '.sail');
   cpSync(fixture, sail, { recursive: true });
   dropReview(sail);
+  dropSweep(sail);
   return sail;
 }
 
