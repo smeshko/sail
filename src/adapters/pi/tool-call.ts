@@ -6,6 +6,7 @@
 // normalise it first. A `find` pattern that is absolute or climbs searches beyond its path, which nothing bounds.
 import { resolve } from 'node:path';
 import type { ToolCall, ToolKind } from '../../engine/permissions';
+import { offersShell, offersWrites } from '../../engine/permissions';
 import type { Permissions } from '../../engine/permissions/types';
 import { refusedCommand } from '../claude-code/command-check';
 import type { Mapped } from '../claude-code/tool-call';
@@ -107,7 +108,7 @@ export function toToolCall(name: string, input: unknown, cwd: string): Mapped {
 /** The session's built-in tools: the reads always, the writes and bash only when the step can use them. */
 export function sessionTools(permissions: Permissions): string[] {
   const tools = ['read', 'grep', 'find', 'ls'];
-  if (permissions.write.length > 0) tools.push('write', 'edit');
-  if (permissions.commands.length > 0) tools.push('bash');
+  if (offersWrites(permissions)) tools.push('write', 'edit');
+  if (offersShell(permissions)) tools.push('bash');
   return tools;
 }
