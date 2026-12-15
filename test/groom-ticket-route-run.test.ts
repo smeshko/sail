@@ -202,3 +202,25 @@ test('a chore ticket groomed again to open questions or a cancel loses chore, so
     expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['groomed']);
   });
 }, 240_000);
+
+test('a ticket the chore workflow handed over before is not routed chore again, even on a clear yes', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = routedRepo(repo, 0.95, { route: 'chore', reason: 'prose only' }, ['groom']);
+    const handOver = [
+      '## sail chore',
+      '',
+      'The run stopped: not a chore: the branch changed src/a.ts: groom it again for the factory',
+      '',
+      'sail run chore-1 handed this ticket over.',
+    ].join('\n');
+    patchTicket(sailDir, 'FAKE-2', {
+      comments: [{ author: 'sail', body: handOver, createdAt: '2026-10-02T09:00:00.000Z' }],
+    });
+    repo.git('add', '.sail/fake');
+    repo.git('commit', '-q', '-m', 'handed over');
+    const dir = await groom(repo);
+    const call = readJournal(dir).entries.find((entry) => entry.key === 'ticket-route#1');
+    expect(call?.output).toMatchObject({ route: null });
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['planned', 'factory']);
+  });
+}, 120_000);
