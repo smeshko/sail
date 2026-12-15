@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import pkg from '../../package.json' with { type: 'json' };
 import type { KeepAwake } from '../engine/keep-awake';
 import type { Tty } from '../events/consumers/screen';
+import { ab } from './commands/ab';
 import { check } from './commands/check';
 import { clean } from './commands/clean';
 import { cost } from './commands/cost';
@@ -37,6 +38,8 @@ export interface Io {
   tsc?: string;
   /** What holds the machine awake while a run, or a stage run alone, is going. Falls back to `systemKeepAwake(io.env)`. */
   keepAwake?: KeepAwake;
+  /** Asks a yes/no question and answers it. Present only when stdin and stdout are terminals. */
+  confirm?: (question: string) => Promise<boolean>;
   /** The clock `sail cost`'s window counts back from. Falls back to `new Date()`. */
   now?: () => Date;
 }
@@ -61,6 +64,8 @@ Usage:
   sail run --from-run <run> --stage <stage> [--continue] [--from-base] [--run-id <id>]
                                                              Rerun one stage on another run's earlier calls: a seeded run
   sail runs                                                  List the runs in .sail-runs/
+  sail ab <run> <stage> --variant <key=value,…> [-n <trials>] [--last <K>] [--yes]
+                                                             Run a stage's recorded calls again under the recorded configuration and under a variant of it, and compare
   sail cost [--since <7d|YYYY-MM-DD>] [--workflow <name>] [--top <n>]
                                                              Add up what the runs in .sail-runs/ cost: in all, per merged pull request, and by workflow, stage and model
   sail show <run> [--events|--follow|--rebuild] [-q|-v|-vv]  Show a run's calls, loops, routes and totals
@@ -118,6 +123,12 @@ A seeded run:
   --continue  Runs the rest of the workflow after the stage, not just the stage
   --from-base Starts the workspace at the source run's base, not from the commits it made
   --run-id    Names the new run (also of sail <ticket>), ready to be told before it exists: <ticket key>-<26 Crockford characters>, of no existing run
+
+A comparison:
+  --variant   What side B changes of the stage's agent step: model=<alias>, effort=<low|medium|high|xhigh|max>, tools=+<Name> or tools=-<Name> (repeatable), prompt=<file>, joined with commas
+  -n          Trials a side for each call (default 5, at most 50)
+  --last      Compares the stage's last K calls (default 1)
+  --yes       Starts without asking; off a terminal it is required
 
 Output of a run and a resume:
   -q, --quiet    Only the run's start, its errors and the final block
@@ -210,6 +221,19 @@ const VERBOSITY_OPTIONS: Readonly<Record<string, OptionSpec>> = {
 
 /** Each command, with what it takes. Anything else after its name is refused. */
 const commands = new Map<string, CommandSpec>([
+  [
+    'ab',
+    {
+      options: {
+        variant: { type: 'string' },
+        n: { type: 'string', short: 'n' },
+        last: { type: 'string' },
+        yes: { type: 'boolean' },
+      },
+      positionals: 2,
+      command: ab,
+    },
+  ],
   ['check', { options: { list: { type: 'boolean' } }, positionals: 0, command: check }],
   [
     'dashboard',

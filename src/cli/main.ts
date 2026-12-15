@@ -1,4 +1,5 @@
 #!/usr/bin/env -S bun --no-env-file
+import { createInterface } from 'node:readline/promises';
 import { stopLiveGroups } from '../engine/process';
 import { run } from './index';
 import { quietOnClosedPipe } from './output';
@@ -20,6 +21,18 @@ const code = await run(process.argv.slice(2), {
   },
   env: process.env,
   stdin: () => Bun.stdin.text(),
+  ...(process.stdin.isTTY && process.stdout.isTTY
+    ? {
+        confirm: async (question: string) => {
+          const lines = createInterface({ input: process.stdin, output: process.stdout });
+          try {
+            return /^y(es)?$/i.test((await lines.question(question)).trim());
+          } finally {
+            lines.close();
+          }
+        },
+      }
+    : {}),
   ...(tty === undefined ? {} : { tty }),
 });
 
