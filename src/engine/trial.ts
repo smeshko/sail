@@ -93,7 +93,7 @@ export async function runTrial(request: TrialRequest): Promise<TrialResult> {
 
 export interface SideInput {
   /** The model id and named harness the run's roster froze for the stage. */
-  entry: { model?: string; harness?: string };
+  entry: { model?: string; harness?: string; effort?: AgentStep['effort'] };
   config: ProjectConfig;
   /** The config's default harness, and the named ones the sides reach. */
   harness: Harness;
@@ -124,9 +124,11 @@ export function sideExecution(
     return { refused: `the harness '${harnessName}' is not defined in .sail/project.yaml's adapters.harnesses` };
   }
   const { conventions } = config;
+  const effort = side === 'b' && variant.effort !== undefined ? variant.effort : entry.effort;
   return {
     harness,
     model,
+    ...(effort === undefined ? {} : { effort }),
     ...(harnessName === undefined ? {} : { harnessName }),
     ...(conventions === undefined ? {} : { conventions }),
   };
