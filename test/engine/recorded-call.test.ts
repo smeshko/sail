@@ -1,0 +1,151 @@
+// recordedCalls(): a stage's recorded calls of a run read for a comparison, on the fixture repository's source run.
+import { afterAll, expect, test } from 'bun:test';
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { bindingProblems } from '../../src/engine/bindings';
+import { recordedCalls } from '../../src/engine/recorded-call';
+import { readRunHeader } from '../../src/engine/run-header';
+import { fakeAdapters } from '../helpers/adapters';
+import { sharedSource } from '../helpers/seeded';
+import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
+
+const source = sharedSource();
+afterAll(() => source.release());
+
+/** The source run copied into a repository of its own, with the fake workspace adapter of that repository. */
+async function inRepo<T>(
+  body: (ctx: {
+    repo: TempRepo;
+    runDir: string;
+    workspace: Awaited<ReturnType<typeof fakeAdapters>>['ports']['workspace'];
+  }) => Promise<T>,
+): Promise<T> {
+  return withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    // The source run's own commits (implement's) are dated by the test's fixed git clock: none counts here.
+    Bun.spawnSync(['git', '-C', repo.dir, 'update-ref', '-d', `refs/sail/runs/${from.runId}`], { env: repo.env });
+    const adapters = await fakeAdapters(repo.dir, repo.env);
+    return body({ repo, runDir: from.dir, workspace: adapters.ports.workspace });
+  });
+}
+
+/** Commits on top of the run's base at `date`, and keeps the commit at the run's ref. */
+function commitAt(repo: TempRepo, runDir: string, date: string): string {
+  const base = readRunHeader(runDir).repository?.baseSha ?? '';
+  const git = (...args: string[]) => {
+    const ran = Bun.spawnSync(['git', '-C', repo.dir, ...args], {
+      env: { ...repo.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+    });
+    return ran.stdout.toString().trim();
+  };
+  const sha = git('commit-tree', `${base}^{tree}`, '-p', base, '-m', 'work');
+  git('update-ref', `refs/sail/runs/${readRunHeader(runDir).runId}`, sha);
+  return sha;
+}
+
+test("spec#1's brief is supplied as the recorded file, with its recorded outcome, output and cost", async () => {
+  await inRepo(async ({ runDir, workspace }) => {
+    const found = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    if ('refused' in found) throw new Error(found.refused);
+    const [call] = found.calls;
+    expect(found.calls).toHaveLength(1);
+    expect(call?.key).toBe('spec#1');
+    expect(call?.supplied.brief).toMatchObject({
+      kind: 'file',
+      path: join(runDir, '01-spec', 'call-1', 'in', 'brief.md'),
+    });
+    expect(call?.outcome).toBe('done');
+    expect(call?.costUsd).toBeGreaterThan(0);
+    expect((call?.output as { tasks: unknown[] }).tasks.length).toBeGreaterThan(0);
+    expect(found.step.name).toBe('spec');
+  });
+}, 120_000);
+
+test('a value recorded as .json is supplied parsed, one recorded as .txt as its string, and attachments/ beside a file raises no problem', async () => {
+  await inRepo(async ({ runDir, workspace }) => {
+    const inDir = join(runDir, '02-implement', 'call-2', 'in');
+    const json = await recordedCalls({ runDir, stage: 'implement', last: 1, workspace });
+    if ('refused' in json) throw new Error(json.refused);
+    const feedback = json.calls[0]?.supplied.feedback;
+    expect(feedback?.kind).toBe('value');
+    expect(feedback && 'value' in feedback && typeof feedback.value).toBe('object');
+    // The same binding recorded as text.
+    renameSync(join(inDir, 'feedback.json'), join(inDir, 'feedback.txt'));
+    writeFileSync(join(inDir, 'feedback.txt'), 'plain words');
+    const txt = await recordedCalls({ runDir, stage: 'implement', last: 1, workspace });
+    if ('refused' in txt) throw new Error(txt.refused);
+    expect(txt.calls[0]?.supplied.feedback).toMatchObject({ kind: 'value', value: 'plain words' });
+    // An attachments folder beside the spec call's brief.
+    const spec = join(runDir, '01-spec', 'call-1', 'in');
+    mkdirSync(join(spec, 'attachments'));
+    writeFileSync(join(spec, 'attachments', 'a.txt'), 'x');
+    const withAttachments = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    if ('refused' in withAttachments) throw new Error(withAttachments.refused);
+    expect(bindingProblems(withAttachments.step.consumes, withAttachments.calls[0]?.supplied ?? {})).toEqual([]);
+  });
+}, 120_000);
+
+test('last 2 on a stage called twice returns calls 1 and 2, and last 3 is refused naming 2 calls', async () => {
+  await inRepo(async ({ runDir, workspace }) => {
+    const two = await recordedCalls({ runDir, stage: 'implement', last: 2, workspace });
+    if ('refused' in two) throw new Error(two.refused);
+    expect(two.calls.map((c) => c.call)).toEqual([1, 2]);
+    const three = await recordedCalls({ runDir, stage: 'implement', last: 3, workspace });
+    expect('refused' in three && three.refused).toContain('has 2 calls');
+  });
+}, 120_000);
+
+test('a script stage, a multi-step stage and an unknown stage are each refused with their reason', async () => {
+  await inRepo(async ({ runDir, workspace }) => {
+    const refused = async (stage: string) => {
+      const found = await recordedCalls({ runDir, stage, last: 1, workspace });
+      return 'refused' in found ? found.refused : '';
+    };
+    expect(await refused('tests')).toContain('script stage');
+    expect(await refused('publish')).toContain('multi-step');
+    expect(await refused('nope')).toContain("no stage 'nope'");
+  });
+}, 120_000);
+
+test('a call that started after a commit in the run is refused with the committed message, and a call before the commit is not', async () => {
+  await inRepo(async ({ repo, runDir, workspace }) => {
+    const sha = commitAt(repo, runDir, '2000-01-01T00:00:00Z');
+    const refused = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    expect('refused' in refused && refused.refused).toContain('had committed to its workspace before this call');
+    expect('refused' in refused && refused.refused).toContain(sha.slice(0, 7));
+    expect('refused' in refused && refused.refused).toContain("a trial starts at the run's base");
+    commitAt(repo, runDir, '2090-01-01T00:00:00Z');
+    const fine = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    expect('refused' in fine ? fine.refused : '').toBe('');
+  });
+}, 120_000);
+
+test('a call whose recorded gitDiff patch is not empty is refused, and an empty one is supplied as it is', async () => {
+  await inRepo(async ({ runDir, workspace }) => {
+    const stageFile = join(
+      runDir,
+      'definition',
+      '.sail',
+      'workflows',
+      'ticket-to-pr',
+      'stages',
+      'self-review',
+      'stage.ts',
+    );
+    chmodSync(stageFile, 0o644);
+    writeFileSync(
+      stageFile,
+      readFileSync(stageFile, 'utf8')
+        .replace('import { agent, file, z }', 'import { agent, file, gitDiff, z }')
+        .replace("consumes: { spec: file('spec.md') }", "consumes: { spec: file('spec.md'), diff: gitDiff('HEAD') }"),
+    );
+    const inDir = join(runDir, '04-self-review', 'call-1', 'in');
+    writeFileSync(join(inDir, 'diff.patch'), '');
+    const empty = await recordedCalls({ runDir, stage: 'self-review', last: 1, workspace });
+    if ('refused' in empty) throw new Error(empty.refused);
+    expect(empty.calls[0]?.supplied.diff).toMatchObject({ kind: 'gitDiff', patch: '' });
+    writeFileSync(join(inDir, 'diff.patch'), 'diff --git a/x b/x\n');
+    const found = await recordedCalls({ runDir, stage: 'self-review', last: 1, workspace });
+    expect('refused' in found && found.refused).toContain('its workspace had changed before the call');
+  });
+}, 120_000);
