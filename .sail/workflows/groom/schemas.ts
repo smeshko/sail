@@ -1,6 +1,7 @@
 // groom's contracts, shared by its intake, stages and workflow: the ticket it reads, what each check finds, what the
 // judge decides, what the planner wrote, which ticket's plan overlaps it, what the act step did, and whether the
-// rulings stage found the ticket's rulings to answer every earlier open question (Ruled).
+// rulings stage found the ticket's rulings to answer every earlier open question (Ruled), and which ticket route Jev
+// named for it (TicketRouted).
 import { untrusted, z } from 'sail';
 import { PlanOutput } from '../../lib/plan';
 
@@ -29,6 +30,23 @@ export const Ruled = z.object({
   threshold: z.number(),
   questions: z.number(),
   answers: z.array(z.object({ id: z.string(), yes: z.number() })),
+});
+
+/**
+ * What the ticket-route stage found: the ticket routes of `ticket-routes.json` in order, with their criteria, Jev's
+ * probability of yes for each criterion, and the ticket route Jev named, null when its answers aren't clear or it
+ * couldn't be asked (`asked` false). `yes` and `no` are the thresholds, provisional.
+ */
+export const TicketRouted = z.object({
+  asked: z.boolean(),
+  note: z.string(),
+  yes: z.number(),
+  no: z.number(),
+  routes: z.array(
+    z.object({ route: z.string(), labels: z.array(z.string()), plan: z.boolean(), criterion: z.string().nullable() }),
+  ),
+  answers: z.array(z.object({ id: z.string(), yes: z.number() })),
+  route: z.object({ route: z.string(), reason: z.string(), yes: z.number().nullable() }).nullable(),
 });
 
 /** The open tickets Jev ranks closest to the groomed one, each with its score. */
@@ -119,6 +137,11 @@ export const Decision = z.object({
    * ones a person most needs to answer. The judge settles the rest as assumptions.
    */
   questions: z.array(Question).max(2),
+  /**
+   * The ticket route the judge names, only when the ticket-route stage's `route` is null and the ticket would be
+   * planned: an entry of `ticket-routes.json`, with a one-sentence reason. Absent when Jev named it or none is needed.
+   */
+  route: z.object({ route: z.string(), reason: z.string() }).optional(),
 });
 
 /**
@@ -130,16 +153,27 @@ export const Planned = PlanOutput.extend({ questions: z.array(Question).max(2) }
 /**
  * The actions the workflow lets through, the ones it only reports, the questions it posts, the label the groomed ticket
  * ends with, and the plan act attaches: `groomed` for a ticket an action ended, `open-questions` while a person must
- * answer, `manual` for a ticket only a person can do, and `planned` once the plan is written, which puts `factory` on too.
+ * answer, `manual` for a ticket only a person can do, `planned` once the plan is written, which puts the labels of its
+ * ticket route on (`planned` and `factory`), and `routed` for a ticket whose ticket route needs no plan, which puts that
+ * route's labels on (`chore`). `route` is the ticket route a `routed` or `planned` verdict took, who named it and why.
  */
 export const Verdict = z.object({
   apply: z.array(Action),
   reported: z.array(z.string()),
   /** The open questions the comment posts: none once an action ended the ticket or ruled it manual. */
   questions: z.array(Question),
-  outcome: z.enum(['groomed', 'manual', 'open-questions', 'planned']),
+  outcome: z.enum(['groomed', 'manual', 'open-questions', 'planned', 'routed']),
   /** The plan's structured part when the outcome is `planned`, and null otherwise. */
   plan: PlanOutput.nullable(),
+  /** The ticket route taken, by whom (`jev`, the judge `decide`, or the catch-all `default`), and Jev's answer for a clear yes. */
+  route: z
+    .object({
+      route: z.string(),
+      reason: z.string(),
+      by: z.enum(['jev', 'decide', 'default']),
+      yes: z.number().nullable(),
+    })
+    .optional(),
 });
 
 /**
@@ -161,7 +195,7 @@ export const Acted = z.object({
   failed: z.array(z.string()),
   comment: z.string(),
   unlabelled: z.boolean(),
-  /** The labels put on: the outcome (`manual` included), and `factory` beside `planned`. */
+  /** The labels put on: the outcome (`manual` included), or the labels of the ticket route a `routed` or `planned` ticket took. */
   labelled: z.array(z.string()),
   /** The attached plan's URL, or null when no plan was attached. */
   attached: z.string().nullable(),

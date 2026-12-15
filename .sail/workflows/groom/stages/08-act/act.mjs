@@ -2,8 +2,9 @@
 // attaches $INPUT_PLAN, the plan.md the plan stage wrote, with an AttachedPlan trailer (.sail/lib/plan.ts) as its last
 // line: the plan's structured part, this run, the commit the workspace stands on and when it was attached, which is how
 // the factory finds the plan. Then it comments report.md, a `## Plan` section for a planned ticket, an `## Open questions`
-// section rendered from the verdict's questions and an `## Actions` section on it, then swaps the label in $INPUT_LABEL
-// for the verdict's outcome, `groomed`, `manual`, `open-questions`, or `planned` with `factory` beside it. The swap is
+// section rendered from the verdict's questions, a `## Ticket route` section when the verdict took one and an `## Actions`
+// section on it, then swaps the label in $INPUT_LABEL for the verdict's outcome, `groomed`, `manual`, `open-questions`,
+// or the labels of its ticket route (`chore`; `planned` and `factory`), taking off the other routes' labels the ticket carries. The swap is
 // tried three times, a second apart, as open.sh does for its comment, so a short provider failure after the report is
 // posted does not fail the step. The report ends with a line naming the run, and the step reads the ticket first and
 // comments only when no comment holds that line: a later try has a fresh $STAGE_OUT, so the guard lives on the ticket.
@@ -15,13 +16,16 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const ticketKey = read('INPUT_TICKETKEY').trim();
 const label = read('INPUT_LABEL').trim();
 const verdict = JSON.parse(read('INPUT_ACTIONS'));
 const report = read('INPUT_REPORT').trimEnd();
+const sailDir = dirname(process.env.SAIL_CONFIG);
+const routesLib = await import(pathToFileURL(join(sailDir, 'lib', 'ticket-routes.mjs')).href);
 const planDoc = process.env.INPUT_PLAN ? read('INPUT_PLAN').trimEnd() : null;
 if (verdict.outcome === 'planned' && (planDoc === null || verdict.plan === null)) {
   throw new Error('a planned verdict needs its plan.md and its plan');
@@ -126,6 +130,18 @@ for (const action of verdict.apply) {
   }
 }
 
+/** The `## Ticket route` section: the route a `routed` or `planned` verdict took, who named it and why. */
+function routeSection(route) {
+  const yes = route.yes === null || route.yes === undefined ? '' : ` (${route.yes.toFixed(2)})`;
+  const line =
+    route.by === 'jev'
+      ? `\`${route.route}\`, named by Jev${yes}: ${route.reason}`
+      : route.by === 'decide'
+        ? `\`${route.route}\`, named by the judge: ${route.reason}`
+        : `\`${route.route}\`: ${route.reason}`;
+  return ['## Ticket route', '', line];
+}
+
 const section = [
   '## Actions',
   '',
@@ -134,8 +150,13 @@ const section = [
   ...failed.map((line) => `- failed: ${line}`),
 ];
 if (section.length === 2) section.push('- none');
-/** The labels the ticket ends with: the outcome, and `factory` beside `planned`, so the factory implements the plan. */
-const outcomeLabels = verdict.outcome === 'planned' ? ['planned', 'factory'] : [verdict.outcome];
+/** The labels the ticket ends with: the outcome, or the labels of its ticket route (`planned` and `factory` for the plan-driven one). */
+const routes = routesLib.readRoutes(sailDir);
+const routedLabels = verdict.route === undefined ? undefined : routesLib.labelsOf(routes, verdict.route.route);
+const outcomeLabels =
+  verdict.outcome === 'routed' || verdict.outcome === 'planned'
+    ? (routedLabels?.labels ?? ['planned', 'factory'])
+    : [verdict.outcome];
 section.push('', `Labelled ${outcomeLabels.map((name) => `\`${name}\``).join(' and ')}.`);
 
 /**
@@ -203,19 +224,35 @@ function planned() {
   ];
 }
 
+const routed = verdict.route === undefined ? '' : `${routeSection(verdict.route).join('\n')}\n\n`;
 const marker = `sail run ${process.env.RUN_ID} groomed this ticket.`;
 const body = join(process.env.STAGE_OUT, 'comment.md');
 writeFileSync(
   body,
-  `${report}\n\n${[...planned(), ...questioned(verdict.questions)].join('\n')}\n\n${section.join('\n')}\n\n${marker}\n`,
+  `${report}\n\n${[...planned(), ...questioned(verdict.questions)].join('\n')}\n\n${routed}${section.join('\n')}\n\n${marker}\n`,
 );
 const posted = current.comments.some((each) => each.body.split('\n').some((line) => line.trim() === marker));
 const comment = posted ? { url: current.url } : port(['ticket-source', 'comment', ticketKey, '--body-file', body]);
 for (const name of outcomeLabels) tried(['ticket-source', 'add-label', ticketKey, name]);
-// A regroomed ticket can carry `factory`; a manual ticket is not the factory's.
+// A regroomed ticket can carry the labels of another ticket route, and a `routed` or `planned` one drops them, with a
+// label the ticket lacks left alone: Linear refuses to remove a label the team has none of.
+if (verdict.outcome === 'routed' || verdict.outcome === 'planned') {
+  for (const name of routedLabels?.others ?? []) {
+    if (current.labels.includes(name)) tried(['ticket-source', 'remove-label', ticketKey, name]);
+  }
+}
+// A regroomed ticket can carry `factory`; a manual ticket is not the factory's. A ticket that ends with no ticket route
+// (manual, groomed or open-questions) drops every route's label it carries, so no route's watch dispatches it.
 if (verdict.outcome === 'manual') tried(['ticket-source', 'remove-label', ticketKey, 'factory']);
+if (verdict.outcome !== 'routed' && verdict.outcome !== 'planned') {
+  for (const name of new Set(routes.flatMap((entry) => entry.labels))) {
+    const done = verdict.outcome === 'manual' && name === 'factory';
+    if (!done && current.labels.includes(name)) tried(['ticket-source', 'remove-label', ticketKey, name]);
+  }
+}
 // A ticket ruled manual before and groomed to another outcome now is no longer waiting on a person.
-else if (current.labels.includes('manual')) tried(['ticket-source', 'remove-label', ticketKey, 'manual']);
+if (verdict.outcome !== 'manual' && current.labels.includes('manual'))
+  tried(['ticket-source', 'remove-label', ticketKey, 'manual']);
 const relabelled = tried(['ticket-source', 'remove-label', ticketKey, label]);
 console.log(
   JSON.stringify({

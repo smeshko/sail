@@ -1,0 +1,17 @@
+{
+  "routes": [
+    {
+      "route": "chore",
+      "labels": ["chore"],
+      "plan": false,
+      "criterion": "Does the ticket ask only for changes to Markdown docs and prose, such as README.md, AGENTS.md or CONTEXT.md?",
+      "yes": "Every change the ticket asks for is to the wording of a `.md` file outside `.sail/`, `src/` and `test/`.",
+      "no": "The ticket asks for a change to code, config, a test, a fixture, or an agent prompt or template, or it is unclear what must change."
+    },
+    {
+      "route": "factory",
+      "labels": ["planned", "factory"],
+      "plan": true
+    }
+  ]
+}

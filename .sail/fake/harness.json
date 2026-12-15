@@ -609,5 +609,26 @@
         "costUsd": 0.8
       }
     }
+  ],
+  "write": [
+    {
+      "outcome": "done",
+      "output": {
+        "title": "docs(sail): say how the cost total is read (FAKE-2)",
+        "notes": ""
+      },
+      "files": {
+        "pr-body.md": "## Summary\n\nSays how `sail show` reads the cost total.\n\n## Changes\n\n- README.md: one sentence on the total.\n\n## Demonstration\n\nSurface: none. A prose-only change: nothing a user runs changes.\n\nCloses FAKE-2\n"
+      },
+      "messages": ["Committed the README change."],
+      "turns": 12,
+      "usage": {
+        "inputTokens": 2000,
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 1000,
+        "outputTokens": 800,
+        "costUsd": 0.6
+      }
+    }
   ]
 }

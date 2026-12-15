@@ -27,6 +27,10 @@
     "follow-up-1:FAKE-2": {
       "type": "noul",
       "noul": 0.2
+    },
+    "ticket-route:chore": {
+      "type": "noul",
+      "noul": 0.1
     }
   }
 }

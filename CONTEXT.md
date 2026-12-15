@@ -52,6 +52,13 @@ A state a designated ticket is picked up from: by default every state the ticket
 The ticket source decides it with `canPickUp`; a poll, a dispatch, a claim and a start all apply that one rule, and `--force` overrides it.
 _Avoid_: ready state, eligible state
 
+**Ticket route**:
+The path groom picks for a ticket it would plan, named by the first entry of its routing criteria whose criterion holds, the last entry being the catch-all.
+Jev is asked first, and groom's judge names it when Jev's answer isn't clear.
+Its labels start the workflow that watches them: `chore` takes a ticket that is prose only, with no plan, and `factory` the plan-driven path.
+Always said in full, since a bare "route" is a workflow's move after a call.
+_Avoid_: route (alone), lane, track, path
+
 **Prerequisite**:
 A ticket the ticket system says blocks another, reported by TicketSource's `get` with the state it is in now.
 It is *open* while that state is not completed or canceled, and also when the source can't read it.

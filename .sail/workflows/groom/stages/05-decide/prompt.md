@@ -91,6 +91,14 @@ submit `questions` empty.
 A `## Rulings` section in the ticket's description holds a person's answers to questions an earlier grooming asked. A
 question a ruling answers is not open: never ask it again.
 
+## 5. Name the ticket route
+
+`$STAGE_IN/routes.json` holds the ticket routes in order, each with its criterion (the last has none: it is the
+catch-all), Jev's answers and the ticket route Jev named in `route`. When `route` is not null, Jev named it: submit no
+`route`. When it is null and the ticket would be planned (you chose no ending action, did not rule it `manual` and
+confirmed no open question), submit `route`: the `route` of the first entry whose criterion holds for the ticket, or of
+the last entry when none does, with a one-sentence `reason`. Otherwise submit none.
+
 ## Submit
 
-Submit a one-paragraph `summary`, the `actions` and the `questions`.
+Submit a one-paragraph `summary`, the `actions`, the `questions` and, when step 5 says so, the `route`.
