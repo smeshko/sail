@@ -3,12 +3,6 @@
 // questions checks on a ticket its rulings settle.
 import { noul } from './jev-check.mjs';
 
-/**
- * The probability of yes at or above which Jev's answer says the rulings answer a question. Measured on ruled tickets:
- * 42 of 43 answered question-and-rulings pairs were at 0.6 or more, and 0 of 45 unanswered pairs were.
- */
-export const RULED_YES = 0.6;
-
 const MARKER = /^sail run \S+ groomed this ticket\.$/;
 
 /** The text under the first `## Rulings` line of `description`, trimmed, up to the next `# ` or `## ` line; `''` when there is none. */

@@ -113,16 +113,11 @@ export function askSameWork(state, pairs, ask = askJev) {
   return answers;
 }
 
-/** How many tickets groom's check names: the ticket's measurement kept 30 of 32 true pairs at 1.8 candidates a run. */
-export const RANK_LIMIT = 3;
-/** The lowest score a ticket is named at, from the same measurement. */
-export const RANK_FLOOR = 0.05;
-
 /**
  * The closest tickets of `[{ ticketKey, confidence }]`: those at or over the floor, highest first, ties in the order
  * given, cut to the limit, each with why it is named.
  */
-export function closest(scores, limit = RANK_LIMIT, floor = RANK_FLOOR) {
+export function closest(scores, limit, floor) {
   const kept = scores.filter((each) => each.confidence >= floor).sort((a, b) => b.confidence - a.confidence);
   return kept.slice(0, limit).map((each, index) => ({
     ticketKey: each.ticketKey,

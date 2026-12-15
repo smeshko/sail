@@ -200,3 +200,39 @@ export const Acted = z.object({
   /** The attached plan's URL, or null when no plan was attached. */
   attached: z.string().nullable(),
 });
+
+const Confidence = z.number().min(0).max(1);
+
+/** The worth check's two numbers a `cancel` is let through at. */
+const CancelBar = z.object({ cancel: Confidence, keep: Confidence }).strict();
+
+/**
+ * groom's numbers, `settings.json` beside its workflow. `cancel` and `reviewCancel` are the worth check's numbers that
+ * let a `cancel` through: a `cancel` verdict at `cancel` or more, or a `keep` under `keep`, which is no case for keeping
+ * it. A ticket a review filed carries no person's ask, so its bar (`reviewCancel`) is lower. The judge can ask for a
+ * cancel but only these numbers, which the judge didn't measure, let it through.
+ */
+export const Settings = z
+  .object({
+    cancel: CancelBar,
+    reviewCancel: CancelBar,
+    /** The confidence the worth check must name another ticket at for a `merge` with it to pass. */
+    mergeConfidence: Confidence,
+    /**
+     * The score Jev's ranking in the duplicates check must give that two tickets describe the same work for a
+     * `duplicate` action, or a `merge` it alone names, to pass.
+     */
+    duplicateConfidence: Confidence,
+    /** The most tickets one run merges into another. */
+    maxAbsorbed: z.number().int().positive(),
+    /**
+     * The probability of yes at or above which Jev's answer says the rulings answer a question. Measured on ruled
+     * tickets: 42 of 43 answered question-and-rulings pairs were at 0.6 or more, and 0 of 45 unanswered pairs were.
+     */
+    ruledYes: Confidence,
+    /** How many tickets the duplicates check names: the ticket's measurement kept 30 of 32 true pairs at 1.8 candidates a run. */
+    rankLimit: z.number().int().positive(),
+    /** The lowest score the duplicates check names a ticket at, from the same measurement. */
+    rankFloor: Confidence,
+  })
+  .strict();
