@@ -63,3 +63,36 @@ test('validate waits without a cap for another holder, printing its wait line, a
     expect(await Bun.file(join(tmp, 'sail-validate.lock')).exists()).toBe(false);
   });
 });
+
+test('validate says a head it validated before already passed its tests, and says nothing once the head moves', async () => {
+  await withTempRepo(async (repo) => {
+    const tmp = join(repo.home, 'tmp');
+    mkdirSync(tmp);
+    const stub = join(repo.home, 'bun-stub.sh');
+    writeFileSync(stub, '#!/bin/sh\necho gate passed\nexit 0\n');
+    chmodSync(stub, 0o755);
+    const tailOf = () => {
+      const run = Bun.spawnSync([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
+        cwd: repo.dir,
+        env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      expect(run.exitCode).toBe(0);
+      return JSON.parse(run.stdout.toString()).verify.tail.trim();
+    };
+    const commit = (name: string) => {
+      writeFileSync(join(repo.dir, name), `${name}\n`);
+      repo.git('add', name);
+      repo.git('commit', '-m', name);
+      return repo.git('rev-parse', 'HEAD').slice(0, 12);
+    };
+    const head = commit('one.txt');
+    expect(tailOf()).toBe('gate passed');
+    expect(tailOf()).toBe(
+      `validate: ${head} already passed the affected tests when it was validated before, and nothing changed since, so none ran again. CI's verify runs the full suite before a merge.\n\ngate passed`,
+    );
+    commit('two.txt');
+    expect(tailOf()).toBe('gate passed');
+  });
+});

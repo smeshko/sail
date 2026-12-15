@@ -125,6 +125,10 @@ const judged = failing.length > 0 ? await classify(failing) : [];
 const flaky = judged.filter((each) => each.verdict === 'flaky');
 const red = judged.filter((each) => each.verdict === 'base');
 const verdicts = [
+  // Review validates the head the factory just validated: without this line the judge reads "no tests ran" as a gap.
+  code === 0 && since !== undefined && since === head
+    ? `validate: ${head.slice(0, 12)} already passed the affected tests when it was validated before, and nothing changed since, so none ran again. CI's verify runs the full suite before a merge.`
+    : '',
   flaky.length > 0
     ? `validate: ${flaky.length} flaky, passing on a rerun: ${flaky.map((each) => each.test).join('; ')}`
     : '',
