@@ -247,6 +247,16 @@ export const Settings = z
     rankLimit: z.number().int().positive(),
     /** The lowest score the duplicates check names a ticket at, from the same measurement. */
     rankFloor: Confidence,
+    /**
+     * Asking Jev first in the worth and questions checks. Both checks always ask Jev (the jev-worth and jev-questions
+     * stages), and the jev-settled stage records what Jev would have settled and whether each agent agreed. While
+     * `settle` is false both agents still run and findings are their outputs, so Jev's answers cannot move a verdict.
+     * With `settle` true, a check Jev settles runs no agent: Jev settles only a clear keep that is not stale
+     * (`worth-keep` at least `keep`, `worth-stale` at most `stale`) and a clear "no question is open" (`questions-none`
+     * at least `none`), never a cancel, a stale verdict or a merge. The thresholds are provisional: a person measures
+     * them from the `jev-settled` records of live runs before setting `settle` to true.
+     */
+    jevFirst: z.object({ settle: z.boolean(), keep: Confidence, stale: Confidence, none: Confidence }).strict(),
   })
   .strict();
 

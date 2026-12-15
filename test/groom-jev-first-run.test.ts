@@ -1,6 +1,7 @@
 // sail's own `groom` workflow asking Jev first in the worth and questions checks, end to end through the CLI on the
 // fakes: `jev-worth` and `jev-questions` ask before each agent, `jev-settled` records what Jev would have settled and
-// whether each agent agreed, and with `JEV_FIRST.settle` changed to true a check Jev settles runs no agent.
+// whether each agent agreed, and with `jevFirst.settle` set to true in groom's `settings.json` a check Jev settles runs
+// no agent.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { readStatus } from '../src/engine/run-dir';
 import { readEvents } from '../src/events/consumers/ndjson';
-import { edit, seedHarness } from './helpers/fixture';
+import { seedHarness } from './helpers/fixture';
 import { fakeTicket, GROOM_RUN, onlyRun, reseed, writeGroomRepo } from './helpers/groom-fixture';
 import { runCaptured } from './helpers/run-captured';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
@@ -33,7 +34,11 @@ function groomRepo(repo: TempRepo, options: Options = {}): string {
     writeFileSync(path, JSON.stringify(seed));
   }
   if (options.rawJev !== undefined) writeFileSync(join(sailDir, 'fake', 'jev.json'), JSON.stringify(options.rawJev));
-  if (options.settle) edit(sailDir, 'workflows/groom/workflow.ts', 'settle: false', 'settle: true');
+  if (options.settle) {
+    const file = join(sailDir, 'workflows', 'groom', 'settings.json');
+    const settings = JSON.parse(readFileSync(file, 'utf8')) as { jevFirst: Record<string, unknown> };
+    writeFileSync(file, JSON.stringify({ ...settings, jevFirst: { ...settings.jevFirst, settle: true } }));
+  }
   options.prepare?.(sailDir);
   repo.git('add', '.sail');
   if (repo.git('status', '--porcelain').trim() !== '') repo.git('commit', '-q', '-m', 'seed the run');
@@ -162,6 +167,8 @@ test('with settle true and Jev settling both checks, no agent runs and decide se
     expect(findings.questions).toEqual({ questions: [] });
     const record = outputOf(dir, 'jev-settled#1');
     expect(record).toMatchObject({ settle: true, settled: 2, wouldSettle: 2 });
+    const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+    expect(header.settings.jevFirst).toEqual({ settle: true, keep: 0.8, stale: 0.2, none: 0.8 });
     expect(record.worth).toMatchObject({ settled: true, agent: null, agreed: null });
     expect(record.questions).toMatchObject({ settled: true, agent: null });
   });

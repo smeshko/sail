@@ -1,6 +1,6 @@
 // Groom's Jev-first checks: the requests that ask Jev whether the worth and questions checks need their agents, the rule
 // that says when its answers settle a check, and the record that compares them with the agents' verdicts. The thresholds
-// are the workflow's (`JEV_FIRST`), passed in by the stage. Jev never settles a cancel or a stale verdict: only a clear
+// are groom's settings.json (`jevFirst`), passed in by the stage. Jev never settles a cancel or a stale verdict: only a clear
 // keep that is not stale, and a clear "no question is open".
 
 import { wrapAll } from './duplicates.mjs';

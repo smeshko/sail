@@ -4,7 +4,7 @@
 // questions, only when worth keeps the ticket; none of the three runs on a ticket whose `## Rulings` answer every open
 // question the last grooming asked, as the rulings stage finds by asking Jev; Jev is also asked first in the worth and
 // questions checks, in shadow: the jev-settled stage records what it would have settled and whether each agent agreed,
-// and the agents still run unless `JEV_FIRST.settle` is on); a judge writes the report, chooses actions
+// and the agents still run unless the settings' `jevFirst.settle` is on); a judge writes the report, chooses actions
 // from a fixed set and confirms the open questions. A ticket that survives them with none open is planned, as the
 // factory's plan stage did, and a plan that leaves no question open is attached to the ticket. Before it is, the overlap
 // stage reads the plans of the other open `planned` tickets, and the ticket is blocked by the one whose plan changes a
@@ -47,17 +47,6 @@ import { act } from './stages/08-act/stage';
 
 /** The designation label: a ticket carrying it is groomed, and the run takes it off. */
 const LABEL = 'groom';
-
-/**
- * Asking Jev first in the worth and questions checks. Both checks always ask Jev (the jev-worth and jev-questions
- * stages) and always run their agents, and the jev-settled stage records what Jev would have settled and whether each
- * agent agreed. While `settle` is false that is all it does: findings are the agents' outputs, so Jev's answers cannot
- * move a verdict. With `settle` true, a check Jev settles runs no agent: Jev settles only a clear keep that is not stale
- * (`worth-keep` at least `keep`, `worth-stale` at most `stale`) and a clear "no question is open" (`questions-none` at
- * least `none`), never a cancel, a stale verdict or a merge. The thresholds are provisional: a person measures them
- * from the `jev-settled` records of live runs before setting `settle` to true.
- */
-const JEV_FIRST = { settle: false, keep: 0.8, stale: 0.2, none: 0.8 };
 
 /**
  * What `decide` and `limit()` see when the rulings stage skipped the three checks: no candidates, a `keep` at full
@@ -307,6 +296,7 @@ export default workflow(
     };
 
     const { settings } = run;
+    const { jevFirst } = settings;
     const ruled = await run.stage(rulings, {
       ticket: run.intake.files['ticket.json'],
       thresholds: { ruledYes: settings.ruledYes },
@@ -326,12 +316,12 @@ export default workflow(
             thresholds: { rankLimit: settings.rankLimit, rankFloor: settings.rankFloor },
           },
         ],
-        [jevWorth, { ticket, thresholds: { keep: JEV_FIRST.keep, stale: JEV_FIRST.stale } }],
+        [jevWorth, { ticket, thresholds: { keep: jevFirst.keep, stale: jevFirst.stale } }],
       ]);
       // With the setting on, a clear keep Jev settles needs no worth agent and has no merge candidates.
       let earned: z.infer<typeof Worth>;
       let worthAgent: z.infer<typeof Worth> | null = null;
-      if (JEV_FIRST.settle && jevOnWorth.output.settles) {
+      if (jevFirst.settle && jevOnWorth.output.settles) {
         const [keepYes, staleYes] = jevOnWorth.output.answers.map((each) => each.yes);
         earned = {
           verdict: 'keep',
@@ -350,9 +340,9 @@ export default workflow(
       // A ticket worth would cancel needs no questions asked of it: decide sees none.
       let open: z.infer<typeof Findings>['questions'] = { questions: [] };
       if (earned.verdict === 'keep') {
-        const jev = await run.stage(jevQuestions, { ticket, thresholds: { none: JEV_FIRST.none } });
+        const jev = await run.stage(jevQuestions, { ticket, thresholds: { none: jevFirst.none } });
         let agent: { questions: number } | null = null;
-        if (!(JEV_FIRST.settle && jev.output.settles)) {
+        if (!(jevFirst.settle && jev.output.settles)) {
           const asked = await run.stage(questions, { brief, others });
           if (asked.outcome === 'blocked') return handOff(`questions blocked: ${asked.reason}`);
           open = asked.output;
@@ -373,7 +363,7 @@ export default workflow(
     if (decided.outcome === 'blocked') return handOff(`decide blocked: ${decided.reason}`);
     if (jevOnWorthChecked !== null) {
       await run.stage(jevSettled, {
-        settle: JEV_FIRST.settle,
+        settle: jevFirst.settle,
         worth: jevOnWorthChecked,
         questions: jevOnQuestions,
         confirmed: decided.output.questions.length,
