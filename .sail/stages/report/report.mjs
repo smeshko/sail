@@ -3,15 +3,42 @@
 // The reviewers' nits (`record.nits`, below medium, neither judged nor fixed) are listed under `### Nits`.
 // Then, when findings are
 // still open or a review was too thin to trust, swaps the designation label in $INPUT_LABEL for needs-human. Prints
-// whether it removed it.
+// whether it removed it. The report also says what the run's agent sessions cost so far, summed from the run's
+// events.ndjson (a run's cost is its harness:session_end events'), when the run directory is found above $STAGE_OUT.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const record = JSON.parse(read('INPUT_RECORD'));
 const pr = JSON.parse(read('INPUT_PR'));
 const label = read('INPUT_LABEL').trim();
+
+/** The dollars the run's agent sessions cost up to now, or null when no run directory is above $STAGE_OUT or its events can't be read. */
+function runCost() {
+  let dir = resolve(process.env.STAGE_OUT);
+  while (!existsSync(join(dir, 'run.json'))) {
+    const up = dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+  try {
+    let total = 0;
+    for (const line of readFileSync(join(dir, 'events.ndjson'), 'utf8').split('\n')) {
+      if (line.trim() === '') continue;
+      const event = JSON.parse(line);
+      if (event.type === 'harness:session_end') total += Number(event.usage?.costUsd ?? 0);
+    }
+    return total;
+  } catch {
+    return null;
+  }
+}
+const spent = runCost();
+const cost =
+  spent === null
+    ? []
+    : [`This review's agent sessions cost $${spent.toFixed(2)} up to this report (run ${process.env.RUN_ID}).`, ''];
 const cell = (text) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 /** Runs `sail port …`, failing the step when it fails. */
@@ -87,6 +114,7 @@ function build(level) {
       ? 'Every finding to fix is fixed, and validation passes.'
       : `${why.join(', and ')}: this pull request needs a human: its \`${label}\` label is off and \`needs-human\` is on.`,
     '',
+    ...cost,
   );
   if (level >= 2)
     lines.push(

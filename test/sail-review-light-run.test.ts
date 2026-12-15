@@ -59,6 +59,9 @@ test('a prose-only pull request is merged by the conventions reviewer and the ju
       expect(keys).not.toContain(absent);
     }
     expect(readEvents(dir).some((event) => event.type === 'codehost:merged')).toBe(true);
+    // The report's comment says what the run's agent sessions cost up to it: the fake harness's own session costs, summed.
+    const comments = (await pullRequest(repo)).comments;
+    expect(comments.some((body) => /cost \$\d+\.\d\d up to this report/.test(body))).toBe(true);
     const { stages } = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
     const roster = Object.keys(stages);
     expect(roster).toEqual(expect.arrayContaining(['prose-changes', 'reroute', 'review-conventions', 'judge']));
