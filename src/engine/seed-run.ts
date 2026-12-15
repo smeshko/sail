@@ -64,9 +64,11 @@ import { effortProblems, harnessesReached, modelProblems, systemProblems } from 
 import {
   copyDefinitions,
   DEFINITION_DIR,
+  type PullRequestRunSource,
   removeOpening,
   runsDir,
   type Source,
+  type TickRunSource,
   unmarkedRefusal,
   writeStatus,
 } from './run-dir';
@@ -190,9 +192,11 @@ function callDirs(sourceDir: string, runId: string, entries: readonly JournalEnt
   return [...dirs];
 }
 
-/** Why a seeded run can't start from the pull-request run `fromRun`, as a refusal words it. */
-export const notTicketRun = (fromRun: string, number: number) =>
-  `a seeded run starts from a ticket run: run ${fromRun} started from pull request #${number}`;
+/** Why a seeded run can't start from `fromRun`, a run of `source`, a pull request or a tick, as a refusal words it. */
+export const notTicketRun = (fromRun: string, source: PullRequestRunSource | TickRunSource) =>
+  `a seeded run starts from a ticket run: run ${fromRun} started from ${
+    source.kind === 'tick' ? `a tick of ${source.workflow}` : `pull request #${source.number}`
+  }`;
 
 /** Why a seeded run can't start from the run `fromRun` that started before runs had workspaces. */
 export const noWorkspaceRun = (fromRun: string) =>
@@ -244,7 +248,7 @@ export async function openSeededRun(options: SeededRunOptions): Promise<OpenedRu
   if ('refused' in source) return source;
   const from = source.header.source;
   if (from.kind !== 'ticket') {
-    return { refused: notTicketRun(fromRun, from.number) };
+    return { refused: notTicketRun(fromRun, from) };
   }
   const { ticketKey } = from;
   const { branch: sourceBranch, repository } = source.header;

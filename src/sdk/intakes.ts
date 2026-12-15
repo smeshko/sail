@@ -68,3 +68,14 @@ export const pr = intake('pr', {
   output: PrInput,
   produces: { 'pr.json': 'file', 'diff.patch': 'file', 'brief.md': 'file' },
 });
+
+/** A tick as the `scheduled` intake hands it to the workflow: the scheduled workflow and the time it fell due. */
+export const TickInput = z.object({ workflow: z.string(), dueAt: z.string() });
+export type TickInput = z.infer<typeof TickInput>;
+
+/** The built-in intake for tick sources. The engine runs its body, which leaves `tick.json`; it claims nothing. */
+export const scheduled = intake('scheduled', {
+  accepts: ['tick'],
+  output: TickInput,
+  produces: { 'tick.json': 'file' },
+});

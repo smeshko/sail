@@ -2,7 +2,7 @@
 // test/types/expect-error.test.ts proves that each directive's line fails with the code it names. Cases import only
 // from `sail` and `sail/intakes`, because the harness checks a copy of this file in a temp directory.
 import { agent, file, fromStep, gitDiff, script, stage, type Untrusted, untrusted, value, workflow, z } from 'sail';
-import { pr, TicketInput, ticket } from 'sail/intakes';
+import { pr, scheduled, TicketInput, ticket } from 'sail/intakes';
 
 /** Marks a value as read, so a case can be one expression. */
 declare function read(...values: unknown[]): void;
@@ -283,6 +283,23 @@ workflow('unbounded', { intake: ticket, watch: { every: '5m' } }, async () => un
 workflow('vague', { intake: ticket, watch: { every: '5 min' }, maxConcurrentRuns: 1 }, async () => undefined);
 // @ts-expect-error TS2322: a misspelt option is an error, not an unwatched workflow
 workflow('misspelt', { intake: ticket, wacth: { every: '5m' } }, async () => undefined);
+
+// A scheduled workflow bounds its runs, and is scheduled or watched, never both.
+workflow('swept', { intake: scheduled, schedule: { every: '6h' }, maxConcurrentRuns: 1 }, async () => undefined);
+// @ts-expect-error TS2345: a scheduled workflow must bound its concurrent runs
+workflow('swept-unbounded', { intake: scheduled, schedule: { every: '6h' } }, async () => undefined);
+workflow(
+  'swept-vague',
+  // @ts-expect-error TS2322: a schedule interval is a number and s, m or h
+  { intake: scheduled, schedule: { every: '6 hours' }, maxConcurrentRuns: 1 },
+  async () => undefined,
+);
+workflow(
+  'swept-and-watched',
+  // @ts-expect-error TS2322: a workflow is watched or scheduled, not both
+  { intake: scheduled, schedule: { every: '6h' }, watch: { every: '5m' }, maxConcurrentRuns: 1 },
+  async () => undefined,
+);
 
 // Any workflow may ignore prerequisites, watched or not: the option covers a manual start as well as the queue.
 workflow('independent', { intake: ticket, ignorePrerequisites: true }, async () => undefined);

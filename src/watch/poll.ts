@@ -359,7 +359,7 @@ export async function pollOnce(
   if (dropped?.()) return 'dropped';
   const { found, added } = queue();
   target.store.polled({
-    kind: target.kind,
+    kind: target.kind as 'ticket' | 'pr', // a tick target's poll arrives with the watcher's tick queue
     found,
     added,
     durationMs: Math.max(0, now().getTime() - started),

@@ -86,8 +86,19 @@ export interface PullRequestRunSource {
   forced: Forced[];
 }
 
+/** A run started from a tick: a scheduled workflow fell due, at `dueAt`. */
+export interface TickRunSource {
+  kind: 'tick';
+  workflow: string;
+  /** When the tick fell due, an ISO time. */
+  dueAt: string;
+  via: 'cli' | 'watch';
+  /** The checks `--force` overrode: only `cap`, when the workflow's live and held runs filled its maxConcurrentRuns. */
+  forced: Forced[];
+}
+
 /** What a run was started from: the run header's `source`. Intake resolves it into the run's input. */
-export type Source = TicketRunSource | PullRequestRunSource;
+export type Source = TicketRunSource | PullRequestRunSource | TickRunSource;
 
 /**
  * Creates the directory of run `runId` and returns its absolute path, creating `.sail-runs/` on first use. Both entries

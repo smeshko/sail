@@ -211,7 +211,7 @@ function restartOf(runId: string, header: RunHeader, entries: readonly JournalEn
   const budget: Budget = { ...header.budget };
   const { source } = header;
   const refuse = (why: string): RestartOffer => ({ enabled: false, why, stages: [], budget });
-  if (source.kind !== 'ticket') return refuse(notTicketRun(runId, source.number));
+  if (source.kind !== 'ticket') return refuse(notTicketRun(runId, source));
   if (header.branch === undefined || header.repository === undefined) return refuse(noWorkspaceRun(runId));
   const [intake] = entries;
   if (intake?.key !== INTAKE_KEY || intake.outcome !== 'passed') return refuse(noIntakeRun(runId));

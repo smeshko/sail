@@ -163,6 +163,10 @@ export interface Watch {
     /** The designation label to poll for. The engine defaults to project.yaml's `label`. */
     readonly label?: string;
 }
+/** A schedule: the watcher starts a run of the workflow each time `every` has passed since the last. */
+export interface Schedule {
+    readonly every: Duration;
+}
 export interface WorkflowOptions<In extends Intake = Intake> {
     /** The intake that builds the run's input. */
     readonly intake: In;
@@ -170,7 +174,9 @@ export interface WorkflowOptions<In extends Intake = Intake> {
     readonly description?: string;
     /** Watching: the watcher starts a run for each designated source. */
     readonly watch?: Watch;
-    /** How many runs of a watched workflow may be in flight at once. */
+    /** Scheduling: the watcher starts a run, from a tick, each time `every` has passed. Not with `watch`. */
+    readonly schedule?: Schedule;
+    /** How many runs of a watched or scheduled workflow may be in flight at once. */
     readonly maxConcurrentRuns?: number;
     /**
      * Runs a ticket that waits on an open prerequisite, in the queue and from a manual start alike, as
@@ -185,13 +191,20 @@ export interface WorkflowOptions<In extends Intake = Intake> {
     };
 }
 /**
- * A watched workflow declares both `watch` and `maxConcurrentRuns`, and an unwatched one neither. A union of the two
- * shapes would report a missing bound as a bad `every`, so the rule is checked against the options as written.
+ * A watched or scheduled workflow declares `watch` or `schedule` with `maxConcurrentRuns`, and any other neither. A
+ * workflow is never both. A union of the shapes would report a missing bound as a bad `every`, so the rule is checked
+ * against the options as written.
  */
 export type WatchRule<O> = O extends {
     readonly watch: object;
 } ? {
     readonly maxConcurrentRuns: number;
+    readonly schedule?: never;
+} : O extends {
+    readonly schedule: object;
+} ? {
+    readonly maxConcurrentRuns: number;
+    readonly watch?: never;
 } : O extends {
     readonly maxConcurrentRuns: number;
 } ? {
@@ -207,6 +220,6 @@ export interface Workflow<In extends Intake = Intake, R = unknown> extends Workf
     readonly name: string;
     readonly fn: WorkflowBody<In, R>;
 }
-/** Declares a workflow: its intake, whether it is watched, and the body that composes stages. */
+/** Declares a workflow: its intake, whether it is watched or scheduled, and the body that composes stages. */
 export declare function workflow<O extends WorkflowOptions, R>(name: string, options: O & WatchRule<O> & KnownOptions<O>, fn: WorkflowBody<O['intake'], R>): Workflow<O['intake'], R>;
 export {};
