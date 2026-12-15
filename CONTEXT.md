@@ -546,6 +546,13 @@ _Avoid_: branch, transition, edge
 The rolled-up view of a run derived from its events: calls, loops, totals, and cost against budget, and for a call or step the port calls that failed under it, as `portErrors`. It is rewritten after every call for people and dashboards and never read for resume.
 _Avoid_: report, status file, digest
 
+**Cost report**:
+What the runs in `.sail-runs/` spent, folded from each run's event stream by `sail cost` and the dashboard's server: in all, per merged pull request, per run of each workflow, per agent stage and per model id.
+A run is counted by its start, and everything it spent counts with it; its spend is the sum of its `harness:session_end` events, so it equals the `summary.json` total.
+A merged pull request is a `codehost:merged` event, counted once per report, so a merge made on the code host is not counted.
+A backup try is spent under the model it ran on, and a run `sail clean` archived is not read.
+_Avoid_: bill, invoice, spend report
+
 **Usage**:
 The tokens and cost an agent step consumed, reported per turn by the harness.
 A harness that prices turns itself reports that estimate as the running cost, until the provider's own total replaces it.

@@ -4,6 +4,7 @@ import type { KeepAwake } from '../engine/keep-awake';
 import type { Tty } from '../events/consumers/screen';
 import { check } from './commands/check';
 import { clean } from './commands/clean';
+import { cost } from './commands/cost';
 import { dashboard } from './commands/dashboard';
 import { fromRun } from './commands/from-run';
 import { init } from './commands/init';
@@ -36,6 +37,8 @@ export interface Io {
   tsc?: string;
   /** What holds the machine awake while a run, or a stage run alone, is going. Falls back to `systemKeepAwake(io.env)`. */
   keepAwake?: KeepAwake;
+  /** The clock `sail cost`'s window counts back from. Falls back to `new Date()`. */
+  now?: () => Date;
 }
 
 const USAGE = `sail: a software factory. A ticket goes in and a pull request comes out.
@@ -58,6 +61,8 @@ Usage:
   sail run --from-run <run> --stage <stage> [--continue] [--from-base] [--run-id <id>]
                                                              Rerun one stage on another run's earlier calls: a seeded run
   sail runs                                                  List the runs in .sail-runs/
+  sail cost [--since <7d|YYYY-MM-DD>] [--workflow <name>] [--top <n>]
+                                                             Add up what the runs in .sail-runs/ spent: in all, per merged pull request, and by workflow, stage and model
   sail show <run> [--events|--follow|--rebuild] [-q|-v|-vv]  Show a run's calls, loops, routes and totals
   sail stage run <stage-dir> [--bind name=value]...          Run one stage in isolation
   sail dashboard [--port <n>]                                Serve every repository's runs and queues on localhost
@@ -252,6 +257,14 @@ const commands = new Map<string, CommandSpec>([
     },
   ],
   ['runs', bare(runs)],
+  [
+    'cost',
+    {
+      options: { since: { type: 'string' }, workflow: { type: 'string' }, top: { type: 'string' } },
+      positionals: 0,
+      command: cost,
+    },
+  ],
   [
     'show',
     {

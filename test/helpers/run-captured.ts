@@ -24,6 +24,8 @@ export interface CaptureOptions {
   stdin?: string;
   /** Handed to the command as `io.tsc`: the `tsc` its type-check runs. */
   tsc?: string;
+  /** Handed to the command as `io.now`: the clock it counts a window back from. */
+  now?: Io['now'];
 }
 
 /** `text` with each duration the terminal view prints, such as `850ms`, `2.5s`, `1m 11s` or `2h 2m`, as `<t>`. */
@@ -50,6 +52,7 @@ export async function runCaptured(
     ...(options.tty === undefined ? {} : { tty: options.tty }),
     ...(options.env === undefined ? {} : { env: options.env }),
     ...(options.tsc === undefined ? {} : { tsc: options.tsc }),
+    ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.keepAwake === undefined ? {} : { keepAwake: options.keepAwake }),
     ...(options.stdin === undefined ? {} : { stdin: () => Promise.resolve(options.stdin as string) }),
   };
