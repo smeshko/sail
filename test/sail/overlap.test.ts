@@ -215,6 +215,7 @@ function runStage(paths: string[], world: Record<string, StubTicket>) {
       INPUT_TICKETKEY: join(dir, 'ticketKey'),
       INPUT_PLAN: join(dir, 'plan.md'),
       TMPDIR: join(dir, 'scratch'),
+      WORKSPACE: ROOT,
       STUB_WORLD: join(dir, 'world.json'),
       STUB_CALLS: calls,
     },
@@ -294,6 +295,17 @@ test('the overlap stage passes over a ticket that waits on this one, directly or
   expect(output).toMatchObject({
     blockedBy: 'FAKE-1',
     notes: ['FAKE-4: already waits on FAKE-2', 'FAKE-3: already waits on FAKE-2'],
+  });
+});
+
+test('the overlap stage ignores a bare name that is no file at the root, such as a run file, and keeps one that is', () => {
+  const world = {
+    'FAKE-1': planned({ files: [planOf(['run.json', 'package.json'], '2026-11-01T09:00:00.000Z')] }),
+  };
+  expect(runStage(['run.json', SHOW], world).output).toMatchObject({ blockedBy: null, shared: [] });
+  expect(runStage(['run.json', 'package.json'], world).output).toMatchObject({
+    blockedBy: 'FAKE-1',
+    shared: ['package.json'],
   });
 });
 
