@@ -14,6 +14,7 @@ import { systemClock } from '../engine/clock';
 import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
 import { documentProblems, renderDocuments, validateDocuments } from '../engine/documents';
 import { preamble } from '../engine/preamble';
+import { sessionShape } from '../engine/sessions';
 import type { CallEmit } from '../events/types';
 import type { Harness, HarnessEvent, HarnessRequest } from '../ports/harness';
 import { HarnessResult, Usage } from '../ports/types';
@@ -60,6 +61,13 @@ function problems(step: AgentStep): string[] {
       found.push(`system must be a non-empty path: '${String(step.system)}'`);
     } else if (isAbsolute(step.system)) {
       found.push(`system must be relative to the stage directory: '${step.system}'`);
+    }
+  }
+  if (step.resumePrompt !== undefined) {
+    if (typeof step.resumePrompt !== 'string' || step.resumePrompt === '') {
+      found.push(`resumePrompt must be a non-empty path: '${String(step.resumePrompt)}'`);
+    } else if (isAbsolute(step.resumePrompt)) {
+      found.push(`resumePrompt must be relative to the stage directory: '${step.resumePrompt}'`);
     }
   }
   if (step.systemMode !== undefined && !SYSTEM_MODES.includes(step.systemMode)) {
@@ -281,18 +289,41 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
 
     // The step's own conventions replace the project's.
     const conventions = step.conventions ?? agent.conventions;
-    const prompt = prepareAgentPrompt({
+    const promptOptions = (file: string, withMemory: boolean) => ({
       sailDir: dirname(context.config),
-      file: resolve(context.stageDir, step.prompt),
+      file: resolve(context.stageDir, file),
       bindings: agent.bindings,
       inputs: context.inputs,
       ...(step.system === undefined
         ? {}
         : { system: { file: resolve(context.stageDir, step.system), mode: step.systemMode ?? 'append' } }),
-      ...(step.memory === undefined ? {} : { memory: step.memory }),
+      ...(step.memory === undefined || !withMemory ? {} : { memory: step.memory }),
       ...(conventions === undefined ? {} : { conventions }),
       ...(agent.feedback === undefined ? {} : { feedback: agent.feedback }),
     });
+    const full = prepareAgentPrompt(promptOptions(step.prompt, true));
+    const shape = full.ok
+      ? sessionShape({
+          harness: agent.harness.name,
+          model: agent.model,
+          effort: agent.effort,
+          permissions: step.permissions,
+          conventions: full.conventionsText,
+          system: full.system === undefined ? undefined : { text: full.system.text, mode: full.system.mode },
+        })
+      : '';
+    // A first try of a step with a resume prompt, whose session was made the way this one would be, continues it.
+    const resuming =
+      agent.resume !== undefined &&
+      step.resumePrompt !== undefined &&
+      agent.validationTry === 1 &&
+      agent.resume.shape === shape
+        ? agent.resume
+        : undefined;
+    const prompt =
+      resuming === undefined || step.resumePrompt === undefined
+        ? full
+        : prepareAgentPrompt(promptOptions(step.resumePrompt, false));
     /** A try that never reached a session: there is nothing to say of one, so an empty transcript and nothing spent. */
     const unstarted = (message: string): StepRun => {
       writeFileSync(sessionLog, '');
@@ -323,6 +354,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       conventions: prompt.conventions,
       ...(prompt.system === undefined ? {} : { system: { path: prompt.system.path, mode: prompt.system.mode } }),
       ...(prompt.memory === undefined ? {} : { memory: prompt.memory }),
+      ...(resuming === undefined ? {} : { resumes: resuming.from }),
     };
     emit({ type: 'prompt:rendered', try: context.try, ...rendered });
 
@@ -341,6 +373,8 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       permissions: step.permissions,
       budget: step.budget,
       outputSchema: submission.schema,
+      ...(agent.resumable === true && step.resumePrompt !== undefined ? { resumable: true as const } : {}),
+      ...(resuming === undefined ? {} : { resume: { sessionId: resuming.sessionId, spent: resuming.spent } }),
       ...(context.signal === undefined ? {} : { signal: context.signal }),
       onEvent,
     });
@@ -360,7 +394,12 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     const record = {
       ...place,
       prompt: rendered,
-      harness: { ...on, ...(sessionId === undefined ? {} : { sessionId }), ...counters },
+      harness: {
+        ...on,
+        ...(sessionId === undefined ? {} : { sessionId }),
+        ...counters,
+        ...(resuming === undefined ? {} : { resumes: resuming.from }),
+      },
       usage,
     };
     const rawTranscript = reported.transcript ?? seen.messages.map((text) => `assistant: ${text}`).join('\n');
@@ -410,7 +449,14 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     const { files, derived } = checkFiles(step, context, emit, errors, templates.placeholders);
     const checked = { ...record, ...(Object.keys(derived).length > 0 ? { derived } : {}) };
     if (errors.length > 0 || !output.ok) return ended(errors, { ...checked, validationFailed: true }, files);
-    return { outcome: 'done', output: output.data, files, errors: [], record: { ...checked, validationFailed: false } };
+    return {
+      outcome: 'done',
+      output: output.data,
+      files,
+      errors: [],
+      record: { ...checked, validationFailed: false },
+      ...(sessionId === undefined ? {} : { session: { sessionId, shape } }),
+    };
   } finally {
     clearTimeout(timer);
   }

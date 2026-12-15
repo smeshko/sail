@@ -2245,3 +2245,23 @@ test('prompt:rendered and a result prompt record a memory as a name, a file and 
     '/prompt/memory/loaded',
   ]);
 });
+
+test('prompt:rendered and a result harness record the call a try resumes, and refuse an empty one', () => {
+  const rendered = {
+    ...envelope,
+    type: 'prompt:rendered',
+    key: SPEC,
+    try: 1,
+    path: '01-spec/call-1/prompt.md',
+    untrusted: 0,
+    fragments,
+    conventions: [],
+  };
+  expect(paths('sail.event.v1', { ...rendered, resumes: 'spec#1' })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, resumes: '' })).toEqual(['/resumes']);
+  const harness = { ...agentResult.harness, resumes: 'spec#1' };
+  expect(paths('sail.result.v1', { ...agentResult, harness })).toEqual([]);
+  expect(paths('sail.result.v1', { ...agentResult, harness: { ...harness, resumes: '' } })).toEqual([
+    '/harness/resumes',
+  ]);
+});

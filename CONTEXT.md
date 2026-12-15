@@ -157,7 +157,7 @@ What a step is. v1 ships two kinds: `agent` and `script`. Kinds belong to steps;
 _Avoid_: type, mode, flavour
 
 **Agent step**:
-A step a harness runs. It has a prompt, an optional system file, an optional memory, the workspace, permissions, a budget, an optional `effort`, and a schema the agent submits its output against.
+A step a harness runs. It has a prompt, an optional system file, an optional memory, the workspace, permissions, a budget, an optional `effort`, an optional resume prompt, and a schema the agent submits its output against.
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
@@ -292,9 +292,15 @@ An agent step's instructions, rendered with the step's bindings.
 The engine appends both shared fragments, about untrusted input and submitting, and hands the repository's conventions to the harness apart from the prompt.
 The harness puts them in the session's system prompt after its own static text, so sessions with the same conventions and tools share it.
 A step's system file goes there too, after them or in place of the harness's own text.
+A resumed session is sent the resume prompt in its place.
 `prompt.md` records the conventions and the prompt together.
 A harness ends the prompt it sends a session with the call's own values, under "Where you work".
 _Avoid_: instructions file; "system prompt" for the prompt (it names the harness's own session text, where the conventions go)
+
+**Resume prompt**:
+The file an agent step's `resumePrompt` names, relative to its stage directory, rendered with the call's bindings and sent to a resumed session in place of the prompt.
+Only a step that names one is resumed.
+_Avoid_: follow-up prompt, feedback prompt
 
 **Fragment**:
 A piece of prompt text sail appends to every agent step's prompt: one about untrusted input, one about submitting. Each is a built-in that a repository may shadow.

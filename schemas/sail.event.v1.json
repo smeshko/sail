@@ -1666,6 +1666,11 @@
           },
           "required": ["name", "path", "loaded"],
           "additionalProperties": false
+        },
+        "resumes": {
+          "description": "the key of the call whose session this try resumes",
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": ["try", "path", "untrusted", "fragments", "conventions"],
