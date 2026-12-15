@@ -6,16 +6,20 @@
 /** The paths that never count as overlap: nearly every plan adds a term to the glossary. */
 export const IGNORED = ['CONTEXT.md'];
 
+/** A top-level folder, such as `.sail/`: a plan names one in passing, and it says nothing about which files change. */
+const TOP_FOLDER = /^[^/]+\/$/;
+
 /** The trailer's line: the last line of an attached plan, an HTML comment holding the AttachedPlan as JSON. */
 const TRAILER = /^<!-- sail:plan (\{.*\}) -->$/;
 
 /**
- * The paths the plan's tasks name in their Files blocks, each once and without a leading `./`, less those in `IGNORED`.
- * `parseTasks` is jev-check.mjs's.
+ * The paths the plan's tasks name in their Files blocks, each once and without a leading `./`, less those in `IGNORED`
+ * and top-level folders. A deeper folder stays: `test/fixtures/runs/` names what a plan regenerates. `parseTasks` is
+ * jev-check.mjs's.
  */
 export function planPaths(planText, parseTasks) {
   const paths = parseTasks(planText).flatMap((task) => task.paths.map((path) => path.replace(/^(\.\/)+/, '')));
-  return [...new Set(paths)].filter((path) => !IGNORED.includes(path));
+  return [...new Set(paths)].filter((path) => !IGNORED.includes(path) && !TOP_FOLDER.test(path));
 }
 
 /** The paths of `mine` that `theirs` holds, in `mine`'s order. */

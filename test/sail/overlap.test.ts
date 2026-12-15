@@ -70,6 +70,14 @@ test('planPaths names each path of the tasks once, without a leading ./, a :line
   expect(lib.IGNORED).toEqual(['CONTEXT.md']);
 });
 
+test('planPaths leaves out a top-level folder, and keeps a deeper one and a file inside either', () => {
+  const text = plan(
+    '`.sail/` beside `src/a.ts`, and `./test/`',
+    '`test/fixtures/runs/`, regenerated, and `.sail/project.yaml`',
+  );
+  expect(lib.planPaths(text, jev.parseTasks)).toEqual(['src/a.ts', 'test/fixtures/runs/', '.sail/project.yaml']);
+});
+
 test('planPaths of a plan with no task details is empty', () => {
   expect(lib.planPaths('# Plan: nothing\n', jev.parseTasks)).toEqual([]);
 });
