@@ -1,6 +1,6 @@
 // scripts/test.ts, inside a sail run, makes a broad test run wait for the machine's gate lock, which validate holds.
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -209,12 +209,101 @@ test('a run the watchdog stops names the test file its worker was in, and not on
     const lines = run.stderr.split('\n');
     const at = lines.indexOf('The test file each was in:');
     expect(at).toBeGreaterThan(0);
-    const after = lines.slice(at + 1);
+    const next = lines.findIndex((line, index) => index > at && line.startsWith('scripts/test.ts: '));
+    const after = lines.slice(at + 1, next === -1 ? undefined : next);
     const named = after.find((line) => /^\s+\d+\s+test\/hang\.test\.ts$/.test(line));
     expect(named).toBeDefined();
     const pid = named?.trim().split(/\s+/)[0];
     expect(lines.slice(0, at).some((line) => line.trim().split(/\s+/)[0] === pid)).toBe(true);
     expect(after.some((line) => line.includes('pass.test.ts'))).toBe(false);
+  });
+}, 60_000);
+
+const hanging = (flag: string, seconds: number) =>
+  `import { test } from 'bun:test';\nimport { existsSync, writeFileSync } from 'node:fs';\n` +
+  `const flag = ${JSON.stringify(flag)};\n` +
+  `test('hangs once', () => { if (!existsSync(flag)) { writeFileSync(flag, ''); Bun.spawnSync(['sleep', '${seconds}']); } });\n`;
+
+test('a run that goes silent once and passes the second time exits 0, naming the files the first run was in', async () => {
+  await withTempRepo(async (repo) => {
+    lockDir(repo);
+    mkdirSync(join(repo.dir, 'test'), { recursive: true });
+    writeFileSync(join(repo.dir, 'test/once.test.ts'), hanging(join(repo.dir, 'once.flag'), 62.1));
+    const run = await finish(launch(repo, ['./test/once.test.ts'], { SAIL_TEST_SILENCE_SECONDS: '2' }));
+    expect(run.code).toBe(0);
+    expect(run.stderr.split('bun test printed nothing for 2 s, so it is stopped').length - 1).toBe(1);
+    expect(run.stderr).toContain('so the whole selection runs again, once, with the same options.');
+    const lines = run.stderr.split('\n');
+    const at = lines.findIndex((line) =>
+      line.includes('the second run exited with 0. The first was stopped after 2 s of silence, its workers in:'),
+    );
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toMatch(/^\s+\d+\s+test\/once\.test\.ts$/);
+    expect(run.stdout + run.stderr).toContain('1 pass');
+  });
+}, 60_000);
+
+test('a run that goes silent on both runs exits 1 after exactly two runs, naming the file', async () => {
+  await withTempRepo(async (repo) => {
+    lockDir(repo);
+    mkdirSync(join(repo.dir, 'test'), { recursive: true });
+    const marker = `sleep ${63 + (process.pid % 1000) / 1000}`;
+    const counter = join(repo.dir, 'counter');
+    writeFileSync(
+      join(repo.dir, 'test/twice.test.ts'),
+      `import { test } from 'bun:test';\nimport { appendFileSync } from 'node:fs';\n` +
+        `test('hangs', () => { appendFileSync(${JSON.stringify(counter)}, 'run\\n'); Bun.spawnSync(['sleep', '${marker.slice(6)}']); });\n`,
+    );
+    const run = await finish(launch(repo, ['./test/twice.test.ts'], { SAIL_TEST_SILENCE_SECONDS: '2' }));
+    expect(run.code).toBe(1);
+    const lines = run.stderr.split('\n');
+    const at = lines.findIndex((line) =>
+      line.includes('the second run printed nothing for 2 s too, so the run fails.'),
+    );
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toMatch(/^\s+\d+\s+test\/twice\.test\.ts$/);
+    expect(readFileSync(counter, 'utf8').split('\n').filter(Boolean)).toHaveLength(2);
+    await Bun.sleep(300);
+    expect(sleepers().some((line) => line.includes(marker))).toBe(false);
+  });
+}, 60_000);
+
+test('a run that goes silent after a test failed exits 1 without running again', async () => {
+  await withTempRepo(async (repo) => {
+    lockDir(repo);
+    mkdirSync(join(repo.dir, 'test'), { recursive: true });
+    writeFileSync(
+      join(repo.dir, 'test/fail.test.ts'),
+      "import { expect, test } from 'bun:test';\ntest('fails', () => { expect(1).toBe(2); });\n",
+    );
+    writeFileSync(
+      join(repo.dir, 'test/hang.test.ts'),
+      `import { test } from 'bun:test';\ntest('hangs', () => { Bun.spawnSync(['sleep', '${64 + (process.pid % 1000) / 1000}']); });\n`,
+    );
+    const run = await finish(
+      launch(repo, ['./test/fail.test.ts', './test/hang.test.ts'], { SAIL_TEST_SILENCE_SECONDS: '3' }),
+    );
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain('(fail) ');
+    expect(run.stderr).toContain('a test had failed before the silence, so the tests are not run again.');
+    expect(run.stderr.split('bun test printed nothing for').length - 1).toBe(1);
+    expect(run.stderr).not.toContain('runs again');
+  });
+}, 60_000);
+
+test("a failing test with no silence exits with bun test's code and prints no second-run line", async () => {
+  await withTempRepo(async (repo) => {
+    lockDir(repo);
+    mkdirSync(join(repo.dir, 'test'), { recursive: true });
+    writeFileSync(
+      join(repo.dir, 'test/fail.test.ts'),
+      "import { expect, test } from 'bun:test';\ntest('fails', () => { expect(1).toBe(2); });\n",
+    );
+    const run = await finish(launch(repo, ['./test/fail.test.ts'], { SAIL_TEST_SILENCE_SECONDS: '15' }));
+    expect(run.code).toBe(1);
+    expect(run.stderr).not.toContain('printed nothing');
+    expect(run.stderr).not.toContain('runs again');
+    expect(run.stderr).not.toContain('the second run');
   });
 }, 60_000);
 

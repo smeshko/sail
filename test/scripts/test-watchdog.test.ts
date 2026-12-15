@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   descendants,
+  failureScanner,
   markEnded,
   markStarted,
   runningFiles,
@@ -98,4 +99,57 @@ test('workerFiles lists the tree processes that have a marker, relative to cwd w
   expect(workerFiles(tree, files, '/repo')).toEqual(['  300  test/a.test.ts']);
   expect(workerFiles(tree, new Map([[300, '/elsewhere/b.test.ts']]), '/repo')).toEqual(['  300  /elsewhere/b.test.ts']);
   expect(workerFiles(tree, new Map([[500, '/repo/x.test.ts']]), '/repo')).toEqual([]);
+});
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+test('failureScanner is false before any push and after only passing lines', () => {
+  const scan = failureScanner();
+  expect(scan.failed).toBe(false);
+  scan.push(bytes('(pass) a [1.00ms]\n'));
+  expect(scan.failed).toBe(false);
+});
+
+test('failureScanner sees a failed test line in one chunk', () => {
+  const scan = failureScanner();
+  scan.push(bytes('(fail) a test [2.00ms]\n'));
+  expect(scan.failed).toBe(true);
+});
+
+test('failureScanner sees a failed test line split across chunks, and only once it is whole', () => {
+  const scan = failureScanner();
+  scan.push(bytes('(pass) x\n(fa'));
+  expect(scan.failed).toBe(false);
+  scan.push(bytes('il) a test\n'));
+  expect(scan.failed).toBe(true);
+});
+
+test('failureScanner sees a failed test line with colour codes around its prefix', () => {
+  const scan = failureScanner();
+  scan.push(bytes('\x1b[31m(fail)\x1b[0m a test\n'));
+  expect(scan.failed).toBe(true);
+});
+
+test('failureScanner sees the ✗ line Bun prints for a failed test when colour is on', () => {
+  const scan = failureScanner();
+  scan.push(bytes('\x1b[0m\x1b[32m✓\x1b[0m\x1b[0m\x1b[1m passes\x1b[0m\n'));
+  expect(scan.failed).toBe(false);
+  scan.push(bytes('\x1b[0m\x1b[31m✗\x1b[0m\x1b[0m\x1b[1m fails\x1b[0m \x1b[0m\x1b[2m[1.00ms]\x1b[0m\n'));
+  expect(scan.failed).toBe(true);
+});
+
+test('failureScanner sees an error between tests, as a file that fails to load prints', () => {
+  const scan = failureScanner();
+  scan.push(
+    bytes('\n# Unhandled error between tests\n-------------------------------\nerror: Cannot find module "./nope"\n'),
+  );
+  expect(scan.failed).toBe(true);
+});
+
+test('failureScanner ignores (fail) that is not at a line start, or has no newline yet', () => {
+  const scan = failureScanner();
+  scan.push(bytes('note: (fail) is a word\n'));
+  expect(scan.failed).toBe(false);
+  scan.push(bytes('(fail)'));
+  expect(scan.failed).toBe(false);
 });
