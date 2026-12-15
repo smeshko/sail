@@ -1,7 +1,7 @@
 // groom's contracts, shared by its intake, stages and workflow: the ticket it reads, what each check finds, what the
 // judge decides, what the planner wrote, which ticket's plan overlaps it, what the act step did, and whether the
 // rulings stage found the ticket's rulings to answer every earlier open question (Ruled), and which ticket route Jev
-// named for it (TicketRouted).
+// named for it (TicketRouted), and whether Jev's answers would settle the worth or questions check (JevFirst).
 import { untrusted, z } from 'sail';
 import { PlanOutput } from '../../lib/plan';
 
@@ -47,6 +47,19 @@ export const TicketRouted = z.object({
   ),
   answers: z.array(z.object({ id: z.string(), yes: z.number() })),
   route: z.object({ route: z.string(), reason: z.string(), yes: z.number().nullable() }).nullable(),
+});
+
+/**
+ * What Jev answered when asked whether it could settle a check before its agent: `asked` says whether it was reached,
+ * `note` why not, `thresholds` the cut-offs in force, `answers` its probability of yes for each question, and `settles`
+ * whether those answers clear the thresholds.
+ */
+export const JevFirst = z.object({
+  asked: z.boolean(),
+  note: z.string(),
+  thresholds: z.record(z.string(), z.number()),
+  answers: z.array(z.object({ id: z.string(), yes: z.number() })),
+  settles: z.boolean(),
 });
 
 /** The open tickets Jev ranks closest to the groomed one, each with its score. */

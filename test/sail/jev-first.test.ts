@@ -1,0 +1,189 @@
+// sail's own groom jev-worth, jev-questions and jev-settled stages: the requests Jev is asked, the rule that says when
+// its answers settle a check, and the stages run as scripts on the fake Jev. The helpers are `.sail/lib/jev-first.mjs`.
+import { expect, test } from 'bun:test';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
+
+interface Answer {
+  id: string;
+  yes: number;
+}
+interface Request {
+  state: { ticket: { title: string; description: string }; commits?: string };
+  questions: Record<string, { type: string }>;
+}
+interface Lib {
+  WORTH_IDS: string[];
+  QUESTIONS_IDS: string[];
+  worthRequest(ticket: object, wrapped: object, commits: string): Request;
+  questionsRequest(ticket: object, wrapped: object): Request;
+  settlesWorth(answers: Answer[], thresholds: { keep: number; stale: number }): boolean;
+  settlesQuestions(answers: Answer[], thresholds: { none: number }): boolean;
+}
+const ROOT = join(import.meta.dir, '..', '..');
+const lib = (await import(join(ROOT, '.sail', 'lib', 'jev-first.mjs'))) as Lib;
+
+const T = { keep: 0.8, stale: 0.2 };
+const worthAnswers = (keep: number, stale: number): Answer[] => [
+  { id: 'worth-keep', yes: keep },
+  { id: 'worth-stale', yes: stale },
+];
+
+test('settlesWorth is true at worth-keep 0.8 with worth-stale 0.2, and false under or over, or with an answer missing', () => {
+  expect(lib.settlesWorth(worthAnswers(0.8, 0.2), T)).toBe(true);
+  expect(lib.settlesWorth(worthAnswers(0.79, 0.2), T)).toBe(false);
+  expect(lib.settlesWorth(worthAnswers(0.8, 0.21), T)).toBe(false);
+  expect(lib.settlesWorth([{ id: 'worth-keep', yes: 0.9 }], T)).toBe(false);
+  expect(lib.settlesWorth([{ id: 'worth-stale', yes: 0 }], T)).toBe(false);
+});
+
+test('settlesQuestions is true at questions-none 0.8 and false at 0.79 or with no answer', () => {
+  expect(lib.settlesQuestions([{ id: 'questions-none', yes: 0.8 }], { none: 0.8 })).toBe(true);
+  expect(lib.settlesQuestions([{ id: 'questions-none', yes: 0.79 }], { none: 0.8 })).toBe(false);
+  expect(lib.settlesQuestions([], { none: 0.8 })).toBe(false);
+});
+
+test('worthRequest asks exactly worth-keep and worth-stale as nouls with the title, description and commits in its state', () => {
+  const request = lib.worthRequest({}, { title: 'T', description: 'D' }, 'fix a\nfix b');
+  expect(Object.keys(request.questions).sort()).toEqual(['worth-keep', 'worth-stale']);
+  expect(request.questions['worth-keep']?.type).toBe('noul');
+  expect(request.questions['worth-stale']?.type).toBe('noul');
+  expect(request.state.ticket).toEqual({ title: 'T', description: 'D' });
+  expect(request.state.commits).toBe('fix a\nfix b');
+  expect(lib.WORTH_IDS).toEqual(['worth-keep', 'worth-stale']);
+});
+
+test('questionsRequest asks exactly questions-none as a noul', () => {
+  const request = lib.questionsRequest({}, { title: 'T', description: 'D' });
+  expect(Object.keys(request.questions)).toEqual(['questions-none']);
+  expect(request.questions['questions-none']?.type).toBe('noul');
+  expect(request.state.ticket).toEqual({ title: 'T', description: 'D' });
+  expect(request.state.commits).toBeUndefined();
+  expect(lib.QUESTIONS_IDS).toEqual(['questions-none']);
+});
+
+interface Output {
+  asked: boolean;
+  note: string;
+  thresholds: Record<string, number>;
+  answers: Answer[];
+  settles: boolean;
+}
+
+/** Runs a Jev stage's run.sh in `repo`'s copy of `.sail/` on `ticket`: its exit code, its last stdout line parsed, and its out. */
+function runStage(
+  repo: TempRepo,
+  folder: string,
+  ticket: object,
+  thresholds: object,
+): { code: number; output: Output; out: string } {
+  const stageDir = join(repo.dir, '.sail', 'workflows', 'groom', 'stages', folder);
+  const out = join(repo.home, `out-${folder}`);
+  mkdirSync(out);
+  const ticketFile = join(repo.home, 'ticket.json');
+  writeFileSync(ticketFile, JSON.stringify(ticket));
+  const thresholdsFile = join(repo.home, 'thresholds.json');
+  writeFileSync(thresholdsFile, JSON.stringify(thresholds));
+  const child = Bun.spawnSync([join(stageDir, 'run.sh')], {
+    cwd: repo.dir,
+    env: {
+      ...repo.env,
+      PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
+      SAIL_BUN: process.execPath,
+      SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      INPUT_TICKET: ticketFile,
+      INPUT_THRESHOLDS: thresholdsFile,
+      STAGE_OUT: out,
+    },
+  });
+  const lines = child.stdout.toString().trim().split('\n');
+  return { code: child.exitCode ?? -1, output: JSON.parse(lines.at(-1) ?? 'null'), out };
+}
+
+const ticket = { ticketKey: 'FAKE-2', title: 'Add a flag', description: 'Add --x to sail.', comments: [] };
+const worthT = { keep: 0.8, stale: 0.2 };
+const questionsT = { none: 0.8 };
+
+test('the jev-worth stage on a Jev seeded keep 0.9 and stale 0.05 prints asked, settles, both answers and the thresholds', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'worth-keep': 0.9, 'worth-stale': 0.05 }) });
+    const { code, output } = runStage(repo, '02-jev-worth', ticket, worthT);
+    expect(code).toBe(0);
+    expect(output).toEqual({
+      asked: true,
+      note: '',
+      thresholds: worthT,
+      answers: worthAnswers(0.9, 0.05),
+      settles: true,
+    });
+  });
+}, 60_000);
+
+test('the jev-worth stage with worth-stale seeded 0.5 prints settles false', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'worth-keep': 0.9, 'worth-stale': 0.5 }) });
+    const { code, output } = runStage(repo, '02-jev-worth', ticket, worthT);
+    expect(code).toBe(0);
+    expect(output).toMatchObject({ asked: true, settles: false });
+  });
+}, 60_000);
+
+test('the jev-questions stage prints settles true seeded 0.9 and false seeded 0.3', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'questions-none': 0.9 }) });
+    const yes = runStage(repo, '04-jev-questions', ticket, questionsT);
+    expect(yes.code).toBe(0);
+    expect(yes.output).toEqual({
+      asked: true,
+      note: '',
+      thresholds: questionsT,
+      answers: [{ id: 'questions-none', yes: 0.9 }],
+      settles: true,
+    });
+  });
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'questions-none': 0.3 }) });
+    expect(runStage(repo, '04-jev-questions', ticket, questionsT).output).toMatchObject({
+      asked: true,
+      settles: false,
+    });
+  });
+}, 60_000);
+
+test('each stage exits 0 with asked false, a note and settles false with no Jev adapter, and with a Jev answering 503', async () => {
+  for (const jev of [undefined, { error: { status: 503, detail: 'down' } }]) {
+    await withTempRepo(async (repo) => {
+      writeOwnSail(repo, jev === undefined ? {} : { jev });
+      for (const [folder, thresholds] of [
+        ['02-jev-worth', worthT],
+        ['04-jev-questions', questionsT],
+      ] as const) {
+        const { code, output } = runStage(repo, folder, ticket, thresholds);
+        expect(code).toBe(0);
+        expect(output.asked).toBe(false);
+        expect(output.note).not.toBe('');
+        expect(output.settles).toBe(false);
+        expect(output.answers).toEqual([]);
+        expect(output.thresholds).toEqual(thresholds);
+      }
+    });
+  }
+}, 120_000);
+
+test('the jev-worth stage on a 100,000-character description exits 0 and leaves a request under 64,000 bytes', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'worth-keep': 0.9, 'worth-stale': 0.05 }) });
+    const { code, output, out } = runStage(
+      repo,
+      '02-jev-worth',
+      { ...ticket, description: 'x'.repeat(100_000) },
+      worthT,
+    );
+    expect(code).toBe(0);
+    expect(output.asked).toBe(true);
+    expect(statSync(join(out, 'jev-request.json')).size).toBeLessThan(64_000);
+    expect(readFileSync(join(out, 'jev-request.json'), 'utf8')).toContain('more characters');
+  });
+}, 60_000);
