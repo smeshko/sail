@@ -11,7 +11,7 @@
 // When the report was already posted, `comment` in the output is the ticket's URL, and a plan already attached under
 // this run's title is not attached again. An action
 // the port refuses is listed as failed and stops nothing. The comment goes before the labels, so a run that fails before
-// the end leaves the ticket designated. Every action sets a whole value (a description, a state, a relation, a label), so
+// the end leaves the ticket designated. A `related` the port kept as `blocks` is listed with the block. Every action sets a whole value (a description, a state, a relation, a label), so
 // a retry that applies it again changes nothing. Prints the Acted.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -109,7 +109,11 @@ function apply(action) {
     return action.why === undefined ? `blocked_by ${action.to}` : `blocked_by ${action.to} (${action.why})`;
   }
   const other = action.kind === 'duplicate' ? action.of : action.to;
-  port(['ticket-source', 'relate', ticketKey, '--kind', action.kind, '--to', other]);
+  const answer = port(['ticket-source', 'relate', ticketKey, '--kind', action.kind, '--to', other]);
+  // A pair has one relation: a related on a pair that has blocks leaves the block, which the port answers.
+  if (action.kind === 'related' && answer.kind === 'blocks') {
+    return `related ${other} (kept as blocks: ${answer.ticketKey} blocks ${answer.to})`;
+  }
   return `${action.kind} ${other}`;
 }
 
