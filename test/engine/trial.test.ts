@@ -8,7 +8,7 @@ import { redactor } from '../../src/engine/redact';
 import { readRunHeader } from '../../src/engine/run-header';
 import { newRunId } from '../../src/engine/run-id';
 import { validateDocument } from '../../src/engine/schemas';
-import { runTrial, sideExecution, type TrialRequest } from '../../src/engine/trial';
+import { runTrial, type SideInput, sideExecution, type TrialRequest } from '../../src/engine/trial';
 import { applyVariant, type Variant } from '../../src/engine/variant';
 import { PortError } from '../../src/ports/errors';
 import type { Harness } from '../../src/ports/harness';
@@ -28,7 +28,7 @@ interface World {
   harness: Harness;
   /** The efforts the harness was asked to run at. */
   efforts: (string | undefined)[];
-  request(side: 'a' | 'b', variant?: Variant, promptFile?: string): TrialRequest;
+  request(side: 'a' | 'b', variant?: Variant, promptFile?: string, side_?: Partial<SideInput>): TrialRequest;
 }
 
 async function inWorld<T>(body: (world: World) => Promise<T>): Promise<T> {
@@ -52,12 +52,17 @@ async function inWorld<T>(body: (world: World) => Promise<T>): Promise<T> {
     const config = readConfig(sailDir);
     if ('issues' in config) throw new Error('config');
     const header = readRunHeader(from.dir);
-    const request = (side: 'a' | 'b', variant: Variant = {}, promptFile?: string): TrialRequest => {
+    const request = (
+      side: 'a' | 'b',
+      variant: Variant = {},
+      promptFile?: string,
+      overrides: Partial<SideInput> = {},
+    ): TrialRequest => {
       const call = found.calls[0];
       if (call === undefined) throw new Error('no call');
       const agent = sideExecution(
         'b' === side ? 'b' : 'a',
-        { entry: header.stages.spec ?? {}, config, harness, named: {} },
+        { entry: header.stages.spec ?? {}, config, harness, named: {}, ...overrides },
         variant,
       );
       if ('refused' in agent) throw new Error(agent.refused);
@@ -118,6 +123,16 @@ test("side B's effort reaches the harness, and a variant prompt is the prompt th
     expect(world.efforts.at(-1)).toBe('low');
     expect(world.efforts[0]).not.toBe('low');
     expect(readFileSync(join(b.callDir ?? '', 'prompt.md'), 'utf8')).toContain('A VARIANT PROMPT WORDING');
+  });
+}, 120_000);
+
+test("a side runs at the effort the run's roster froze for the stage, and a variant's effort overrides it on side B", async () => {
+  await inWorld(async (world) => {
+    const entry = { model: 'claude-opus-5-5', effort: 'high' as const };
+    await runTrial(world.request('a', {}, undefined, { entry }));
+    await runTrial(world.request('b', {}, undefined, { entry }));
+    await runTrial(world.request('b', { effort: 'low' }, undefined, { entry }));
+    expect(world.efforts).toEqual(['high', 'high', 'low']);
   });
 }, 120_000);
 
