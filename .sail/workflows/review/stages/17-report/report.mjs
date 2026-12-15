@@ -52,8 +52,7 @@ const bytes = (lines) => Buffer.byteLength(lines.join('\n'));
 const open = new Set(record.open.map((each) => each.finding));
 /** A finding is kept as a row when it is to be fixed or is still open. */
 const kept = (finding) => verdict(finding.id) === 'fix' || open.has(finding.id);
-const rule = (finding) =>
-  finding.source === 'leak-check' || finding.source === 'banned-words' ? finding.title.split(':')[0] : '';
+const rule = (finding) => (finding.source === 'leak-check' ? finding.title.split(':')[0] : '');
 
 /** The findings as a counts table: one row per source, rule and verdict. */
 function counts(findings) {
@@ -100,10 +99,9 @@ function build(level) {
     incomplete.set(note, [...(incomplete.get(note) ?? []), stage]);
   for (const [note, stages] of incomplete)
     lines.push(`Jev check incomplete (${stages.join(', ')}): ${cell(note)}.`, '');
-  if (record.bannedWordsNote) lines.push(`Banned-words check incomplete: ${cell(record.bannedWordsNote)}.`, '');
   if (record.findings.length === 0) {
     lines.push(
-      'No findings: validation passed, the leak check found nothing, the banned-words check returned no flagged hits, the judge raised nothing, and no reviewer found anything at medium or above.',
+      'No findings: validation passed, the leak check found nothing, the judge raised nothing, and no reviewer found anything at medium or above.',
     );
   } else {
     if (rows.length > 0) {
