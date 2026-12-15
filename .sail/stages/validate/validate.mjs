@@ -2,8 +2,9 @@
 // typecheck, lint and the affected tests. The full suite with its coverage gate is CI's `verify` check on the pull
 // request, which the run doesn't wait for. The gate's output goes to stderr as it comes, so the call's log fills while the
 // gate runs. A validation tests what changed since the branch's last validated commit, when it has one, so the
-// validation after a fix tests only what the fix changed: typecheck and lint still check everything. One gate runs at a
-// time on the machine: its test files already take a worker per core, and two runs' gates side by side slow each other.
+// validation after a fix tests only what the fix changed: typecheck and lint still check everything. One broad gate runs
+// at a time on the machine: its test files already take a worker per core, and two broad gates side by side slow each
+// other.
 // Only a broad selection takes the lock: one of BROAD_FILES test files or fewer, none long by its recorded timing, runs
 // without it, as scripts/test.ts lets any such run, and so do its reruns. A selection that can't be read takes the lock.
 // The lock is lib/gate-lock.mjs's, and a broad validate's gate and reruns carry its pid in SAIL_GATE_LOCK_HOLDER, so the

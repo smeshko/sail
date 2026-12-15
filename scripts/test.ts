@@ -15,7 +15,7 @@
 // failed, or a second silence, ends the run with exit 1. Locally the child inherits stdio.
 //
 // Inside a sail run (RUN_ID set), a broad run (see broadRun) takes the machine's gate lock first, the one validate holds
-// while its gate runs: one broad run goes at a time, so several runs' test files don't overload the machine. It waits up
+// while the gate of a broad selection runs: one broad run goes at a time, so several runs' test files don't overload the machine. It waits up
 // to SAIL_TEST_LOCK_SECONDS (180, also when that is no number of seconds) and then stops with exit 2. Validate's own
 // gate is let through: it names its pid in SAIL_GATE_LOCK_HOLDER, or is an ancestor of this process.
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
