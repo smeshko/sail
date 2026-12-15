@@ -78,6 +78,7 @@ test('the committed dashboard views are what the fixtures render now', async () 
     'dense-queues.html',
     'dense-menu-title.html',
     'dense-menu-key.html',
+    'ticket.html',
   ]);
   expect(stale(fresh, COMMITTED)).toEqual([]);
 });

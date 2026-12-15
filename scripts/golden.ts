@@ -43,6 +43,8 @@ import { queueId, renderQueue } from '../src/dashboard/page/queue-view';
 import { foldRun } from '../src/dashboard/page/run-model';
 import { renderRun, runControls } from '../src/dashboard/page/run-view';
 import { renderSidebar } from '../src/dashboard/page/sidebar-view';
+import { ticketId, ticketTrail } from '../src/dashboard/page/ticket-model';
+import { renderTicket } from '../src/dashboard/page/ticket-view';
 import { renderTimeline } from '../src/dashboard/page/timeline-view';
 import { renderToasts } from '../src/dashboard/page/toast-view';
 import { type InspectorTab, initialUi, type MenuState, type UiState } from '../src/dashboard/page/ui-state';
@@ -64,6 +66,8 @@ import {
   queueDirOf,
   seedDense,
   seedFixtures,
+  seedTrail,
+  TRAIL_KEY,
 } from '../test/helpers/dashboard';
 import { FAKE_4_ID } from '../test/helpers/review-fixture';
 import { writeDenseFixture } from './dense-fixture';
@@ -284,6 +288,19 @@ function renderDenseViews(): Record<string, SafeHtml> {
       'dense-menu-title.html': menuView('retry'),
       'dense-menu-key.html': menuView('fake-2004'),
     };
+  } finally {
+    machine.remove();
+  }
+}
+
+/** The trail fixture's ticket view: the four runs of one ticket, its totals and where it stands. */
+function renderTrailViews(): Record<string, SafeHtml> {
+  const machine = seedTrail();
+  try {
+    const repos = listRepos(index(machine.registryDir), VIEWS_NOW);
+    const trail = ticketTrail(repos, ticketId('trail', TRAIL_KEY));
+    if (trail === undefined) throw new Error('the trail fixture lists no ticket view');
+    return { 'ticket.html': renderTicket(trail, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW) };
   } finally {
     machine.remove();
   }
@@ -581,7 +598,7 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
       const opened = card.timeline.flatMap((entry) => (entry.kind === 'tool' ? [entry.callId] : [])).slice(0, 3);
       views[file] = renderTimeline(card, ui({ key, timeline: true, opened }), VIEWS_NOW);
     }
-    Object.assign(views, renderDenseViews());
+    Object.assign(views, renderDenseViews(), renderTrailViews());
     mkdirSync(outDir, { recursive: true });
     return Object.entries(views).map(([file, view]) => {
       writeFileSync(join(outDir, file), `${view.value}\n`);
