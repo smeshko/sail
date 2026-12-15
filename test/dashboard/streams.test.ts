@@ -6,8 +6,9 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { appendFileSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { IndexRepo, RunCache } from '../../src/dashboard/files';
 import { type Dashboard, startDashboard } from '../../src/dashboard/server';
-import { openRunStream } from '../../src/dashboard/streams';
+import { createIndexFeed, openRunStream } from '../../src/dashboard/streams';
 import {
   eventLines,
   GOLDEN_RUN_ID,
@@ -431,4 +432,47 @@ test("the index carries each repository's queues, and an item added to queue.jso
     'ticket:FAKE-4',
     'ticket:FAKE-7',
   ]);
+}, 15_000);
+
+test('the index feed starts a pass no sooner than pollMs after the last one ended, gives each the same cache, and stops with its last socket (ADW-640)', async () => {
+  const passes: { start: number; end: number; cache: unknown }[] = [];
+  const read = (_dir: string, cache: RunCache): IndexRepo[] => {
+    const start = Date.now();
+    while (Date.now() - start < 80) {
+      // a pass that takes longer than the poll
+    }
+    passes.push({ start, end: Date.now(), cache });
+    return [];
+  };
+  const feed = createIndexFeed(m.registryDir, 40, read);
+  const socket = { send: () => 0, close: () => {} };
+  feed.add(socket);
+  expect(await until(() => passes.length >= 4)).toBe(true);
+  for (const [at, pass] of passes.entries()) {
+    expect(pass.cache).toBeInstanceOf(Map);
+    expect(pass.cache).toBe(passes[0]?.cache);
+    if (at > 0) expect(pass.start - (passes[at - 1]?.end ?? 0)).toBeGreaterThanOrEqual(35);
+  }
+  feed.remove(socket);
+  const settled = passes.length;
+  await Bun.sleep(150);
+  expect(passes.length).toBe(settled);
+  feed.stop();
+});
+
+test('an index socket gets a new index after an ended run is rewritten, and another when its STATUS says running (ADW-640)', async () => {
+  const server = start();
+  const socket = connect(server, 'index=1');
+  expect(await until(() => socket.messages.length > 0)).toBe(true);
+  const sent = () => socket.messages.length;
+  const before = sent();
+  const summary = JSON.parse(readFileSync(join(m.alpha.runDir, 'summary.json'), 'utf8'));
+  summary.totals.stageCalls = 99;
+  writeFileSync(join(m.alpha.runDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  expect(await until(() => sent() > before)).toBe(true);
+  expect(socket.messages.at(-1).repos[0].runs[0].summary.totals.stageCalls).toBe(99);
+  const then = sent();
+  writeFileSync(join(m.alpha.runDir, 'STATUS'), 'running\n');
+  expect(await until(() => sent() > then)).toBe(true);
+  expect(socket.messages.at(-1).repos[0].runs[0].status).toEqual({ status: 'running' });
 }, 15_000);
