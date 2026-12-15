@@ -1313,11 +1313,16 @@ test("a criterion the demonstration didn't show reaches the judge as evidence, n
   await withTempRepo(async (repo) => {
     setUp(repo);
     const { dir, keys } = await review(repo);
-    // A run under this rule records review@17, apart from the runs that made a D finding of each unshown criterion.
+    // A run under this rule records the workflow's current version, apart from the runs that made a D finding of each
+    // unshown criterion. The version is read from the workflow, so raising it fails no test.
+    const { default: own } = (await import(join(OWN_SAIL, 'workflows', 'review', 'workflow.ts'))) as {
+      default: { version?: number };
+    };
+    expect(typeof own.version).toBe('number');
     const header = readFileSync(join(dir, 'run.json'), 'utf8');
     expect(JSON.parse(header).workflow).toMatchObject({
       name: 'review',
-      version: 17,
+      version: own.version,
     });
     expect(keys).toContain('leak-check#1');
     expect(keys.filter((key) => key.startsWith('banned-words#'))).toEqual([]);
