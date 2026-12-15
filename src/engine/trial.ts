@@ -9,7 +9,8 @@ import type { WorkspacePort } from '../ports/workspace';
 import type { AgentStep } from '../sdk/steps';
 import type { Supplied } from './bindings';
 import { type AgentExecution, callProblems, runCall } from './call';
-import { aliasOf, type ProjectConfig } from './config';
+import { aliasOf, type ModelPrice, type ProjectConfig, settingsOf } from './config';
+import { pricedHarness } from './price';
 import type { Redactor } from './redact';
 import type { RunHeader } from './run-header';
 import type { Variant } from './variant';
@@ -92,8 +93,10 @@ export async function runTrial(request: TrialRequest): Promise<TrialResult> {
 }
 
 export interface SideInput {
-  /** The model id and named harness the run's roster froze for the stage. */
-  entry: { model?: string; harness?: string };
+  /** The model id, named harness, effort and price the run's roster froze for the stage. */
+  entry: { model?: string; harness?: string; effort?: AgentStep['effort']; price?: ModelPrice };
+  /** The step's own effort, which wins over side B's variant alias's. */
+  stepEffort?: AgentStep['effort'];
   config: ProjectConfig;
   /** The config's default harness, and the named ones the sides reach. */
   harness: Harness;
@@ -101,8 +104,10 @@ export interface SideInput {
 }
 
 /**
- * What a side runs on: side A the roster's frozen model and harness, side B the variant's alias when it names a model,
- * else A's. No backups: a trial that hits the usage limit ends `error`.
+ * What a side runs on: side A the roster's frozen model, harness and price, side B the variant's alias and its price
+ * when it names a model, else A's. A side runs at the roster's frozen effort, and side B at its variant's, else on a
+ * variant alias at the step's own or that alias's, as a run of the step on it would. A priced side counts its tokens
+ * at the price, as the run's own calls were. No backups: a trial that hits the usage limit ends `error`.
  */
 export function sideExecution(
   side: 'a' | 'b',
@@ -112,21 +117,29 @@ export function sideExecution(
   const { entry, config } = input;
   let model = entry.model;
   let harnessName = entry.harness;
+  let price = entry.price;
+  let effort = entry.effort;
   if (side === 'b' && variant.model !== undefined) {
     const target = aliasOf(config, variant.model);
     if (target === undefined) return { refused: `the model alias '${variant.model}' is not defined` };
     model = target.model;
     harnessName = target.harness;
+    const settings = settingsOf(config, variant.model);
+    price = settings.price;
+    effort = input.stepEffort ?? settings.effort;
   }
+  if (side === 'b' && variant.effort !== undefined) effort = variant.effort;
   if (model === undefined) return { refused: 'the run recorded no model for the stage' };
-  const harness = harnessName === undefined ? input.harness : input.named[harnessName];
-  if (harness === undefined) {
+  const raw = harnessName === undefined ? input.harness : input.named[harnessName];
+  if (raw === undefined) {
     return { refused: `the harness '${harnessName}' is not defined in .sail/project.yaml's adapters.harnesses` };
   }
+  const harness = price === undefined ? raw : pricedHarness(raw, price);
   const { conventions } = config;
   return {
     harness,
     model,
+    ...(effort === undefined ? {} : { effort }),
     ...(harnessName === undefined ? {} : { harnessName }),
     ...(conventions === undefined ? {} : { conventions }),
   };

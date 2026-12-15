@@ -37,6 +37,12 @@ function entryLines(entry: RosterEntry | StepRosterEntry, indent: string): strin
   };
   if (entry.model !== undefined) lines.push(field(indent, 'model', entry.model));
   if (entry.effort !== undefined) lines.push(field(indent, 'effort', entry.effort));
+  if (entry.price !== undefined) {
+    const { input, output, cacheRead, cacheWrite } = entry.price;
+    lines.push(
+      field(indent, 'price', `${input}/${output}/${cacheRead}/${cacheWrite} per million tokens (in/out/read/write)`),
+    );
+  }
   if (entry.system !== undefined) lines.push(field(indent, 'system', `${entry.system.path} (${entry.system.mode})`));
   if (entry.harness !== undefined) lines.push(field(indent, 'harness', entry.harness));
   if (entry.budget !== undefined) lines.push(field(indent, 'budget', budgetOf(entry.budget)));

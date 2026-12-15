@@ -46,7 +46,7 @@
       "additionalProperties": false
     },
     "models": {
-      "description": "model aliases: alias → a model id on the default harness, or { model, harness?, backups? }: a model id on the harness adapters.harnesses names, and the backups a call on the alias is retried on, in order, when it hits the usage limit",
+      "description": "model aliases: alias → a model id on the default harness, or { model, harness?, backups? }: a model id on the harness adapters.harnesses names, and the backups a call on the alias is retried on, in order, when it hits the usage limit, and optionally effort (the default of its steps), price (dollars per million tokens), rank (1 the most capable) and a note",
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/slug" },
       "additionalProperties": {
@@ -57,6 +57,21 @@
             "properties": {
               "harness": { "$ref": "#/$defs/slug" },
               "model": { "type": "string", "minLength": 1 },
+              "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+              "price": {
+                "description": "dollars per million tokens, replacing the harness's figure for a call on the alias's first model",
+                "type": "object",
+                "properties": {
+                  "input": { "type": "number", "minimum": 0 },
+                  "output": { "type": "number", "minimum": 0 },
+                  "cacheRead": { "type": "number", "minimum": 0 },
+                  "cacheWrite": { "type": "number", "minimum": 0 }
+                },
+                "required": ["input", "output", "cacheRead", "cacheWrite"],
+                "additionalProperties": false
+              },
+              "rank": { "type": "integer", "minimum": 1 },
+              "note": { "type": "string", "minLength": 1 },
               "backups": {
                 "description": "tried in order when a call on the alias hits the usage limit: a model id on the default harness, or { harness, model }",
                 "type": "array",

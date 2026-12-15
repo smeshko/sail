@@ -153,7 +153,9 @@ A step a harness runs. It has a prompt, an optional system file, the workspace, 
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
-How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`. The roster records it, and the harness runs the session at it; left out, the harness's default.
+How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`.
+A step's `effort` is its own, else its model alias's, else the harness's default.
+The roster records the one it runs at, and the harness runs the session at it.
 _Avoid_: thinking level, reasoning budget
 
 **System file**:
@@ -344,6 +346,11 @@ An alias may also be `{ model, harness?, backups }`, listing backups in order, e
 A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
 While a key is held, every call whose alias reaches it starts on its backup.
 A backup names no backups of its own, and `sail check` and `sail watch` check it as they check an alias.
+The object form also takes `effort`, `price`, `rank` and `note`, all optional.
+Its `effort` is the default effort of an agent step on the alias.
+Its `price` is dollars per million tokens (`input`, `output`, `cacheRead`, `cacheWrite`) and applies to a call on the alias's first model.
+Its `rank` is an integer, 1 the most capable, and orders the listing; its `note` is free text saying what the alias is for.
+`sail models` lists the aliases by rank with their sessions and cost from the clone's runs.
 `sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on one it can't.
 _Avoid_: model name, model preset, model profile
 
@@ -600,6 +607,7 @@ _Avoid_: bill, invoice, spend report
 The tokens and cost an agent step consumed, reported per turn by the harness.
 A harness that prices turns itself reports that estimate as the running cost, until the provider's own total replaces it.
 A harness that cannot report usage does not qualify.
+A call on the first model of an alias that sets a `price` is recorded at that price: its tokens at the alias's rates replace the harness's figure in its events, result and summary, and a try on a backup keeps the harness's own.
 A Jev call reports its tokens too, on its `jev:asked`, when its adapter has them.
 _Avoid_: consumption, spend, billing, metering
 
@@ -671,6 +679,7 @@ _Avoid_: hung, stuck, frozen
 
 **Budget**:
 An agent step's budget also names its idle limit, which warns rather than ends it. The most a step may spend (turns, dollars, minutes) and the most a run may spend overall. A step over budget ends in `error`; a run over budget is suspended, and a raise lets it resume.
+A priced step's dollar budget counts its tokens at its alias's price, and ends its session when it is reached.
 _Avoid_: limit, quota, cap, allowance
 
 **Usage limit**:

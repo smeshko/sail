@@ -29,13 +29,18 @@ adapters:
   # .sail/lib/jev-check.mjs) were tuned on that version, so they are measured again before it moves.
   jev: { use: typesafe, model: jev-1.14.0 }
 
+# `effort` is the default of an agent step on the alias, and the step's own wins. Medium is what a claude-code session
+# of each of these models ran at when none was sent (measured through the agent SDK on 2026-12-15), so no session's
+# effort changes. Raise or lower one only with a `sail ab` comparison behind it.
+# No alias sets a `price`, so each stage's dollar budget counts the harness's own figure. `rank` orders `sail models`:
+# 1 is the most capable.
 models:
-  default: claude-sonnet-5-5
-  deep: claude-opus-5-5
+  default: { model: claude-sonnet-5-5, effort: medium, rank: 3, note: everyday work such as the stages that write and check code }
+  deep: { model: claude-opus-5-5, effort: medium, rank: 2, note: planning and review judgment that needs more reasoning }
   # Judgment that everything downstream leans on: groom's decide and plan, review's architecture and bugs reviewers and
   # its judge. Twice deep's price.
-  frontier: claude-fable-5-2
-  fast: claude-haiku-5-5
+  frontier: { model: claude-fable-5-2, effort: medium, rank: 1, note: judgment everything downstream leans on }
+  fast: { model: claude-haiku-5-5, effort: medium, rank: 4, note: quick and cheap checks }
 # No dollar cap on the run: each agent stage carries its own, with its turns. Minutes are wall time, which a machine
 # busy with two runs and a gate stretches: each stage's maxMinutes, and the run's, only stop a session that hung.
 budgets: { run: { maxMinutes: 360 } }

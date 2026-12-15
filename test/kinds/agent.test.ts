@@ -440,15 +440,15 @@ test('the harness receives the rendered prompt with its feedback, the preamble a
   expect(run.record).toMatchObject({ try: 3, validationTry: 2, validationFailed: false });
 });
 
-test('the harness request carries the step effort, and has no effort key when the step sets none', async () => {
-  const sent = async (step: AgentStep) => {
-    const s = setup(step, 'Write the spec from {{brief}}.\n');
+test("the harness request carries the context's effort, and none when the context has none", async () => {
+  const sent = async (effort: 'high' | undefined) => {
+    const s = setup(spec(), 'Write the spec from {{brief}}.\n');
     const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
-    await agentKind.run(step, s.context(harness));
+    await agentKind.run(spec(), s.context(harness, effort === undefined ? {} : { effort }));
     return harness.requests[0] ?? ({} as Partial<HarnessRequest>);
   };
-  expect((await sent(spec({ effort: 'xhigh' }))).effort).toBe('xhigh');
-  expect(await sent(spec())).not.toHaveProperty('effort');
+  expect((await sent('high')).effort).toBe('high');
+  expect(await sent(undefined)).not.toHaveProperty('effort');
 });
 
 test('a step with a system file hands its text and mode to the harness, and records the file on prompt:rendered and in the prompt record, with its text in prompt.md', async () => {

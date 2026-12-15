@@ -1359,7 +1359,12 @@ test('project.yaml: models take a model id or a { harness, model } object, and a
   expect(projectIssues(withDeep('{ model: x }'))).toEqual([]);
   expect(projectIssues(withDeep('{ model: x, backups: [y, { harness: second, model: z }] }'))).toEqual([]);
   expect(projectIssues(withDeep('{ model: x, backups: [] }'))).toContain('/models/deep/backups');
-  expect(projectIssues(withDeep('{ harness: second, model: x, effort: high }'))).toContain('/models/deep/effort');
+  expect(
+    projectIssues(
+      withHarnesses('{ harness: second, model: x, effort: high, rank: 1, note: n }', '{ second: { use: fake } }'),
+    ),
+  ).toEqual([]);
+  expect(projectIssues(withDeep('{ harness: second, model: x, speed: high }'))).toContain('/models/deep/speed');
   expect(projectIssues(withDeep('{ harness: Second, model: x }'))).toContain('/models/deep/harness');
   expect(projectIssues(withDeep('""'))).toContain('/models/deep');
   expect(projectIssues(withHarnesses('claude-opus-5-5', '{ Second: { use: fake } }'))).toEqual([

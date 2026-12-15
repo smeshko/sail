@@ -1,7 +1,7 @@
 // `sail ab`, in process through run(): the fixture repository's source run (`sail FAKE-1`, run once per file) copied into
 // a repository of its own, whose fake ports answer every trial.
 import { afterAll, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import type { Comparison } from '../../src/engine/comparison';
@@ -70,6 +70,28 @@ test('a comparison of spec under model=default prints a row per side, agreement 
     expect(stored?.status).toBe('completed');
     expect(stored?.results).toHaveLength(4);
     expect(worktrees(world.repo)).not.toContain('comparisons');
+  });
+}, 180_000);
+
+test("each side records and prints the effort it runs at: A the roster's, B its variant alias's", async () => {
+  await inWorld(async (world) => {
+    const yaml = join(world.repo.dir, '.sail', 'project.yaml');
+    writeFileSync(
+      yaml,
+      readFileSync(yaml, 'utf8').replace(
+        'models: { default: claude-sonnet-5, deep: claude-opus-5-5 }',
+        'models: { default: { model: claude-sonnet-5, effort: low }, deep: claude-opus-5-5 }',
+      ),
+    );
+    const runJson = join(world.runDir, 'run.json');
+    const header = JSON.parse(readFileSync(runJson, 'utf8'));
+    header.stages.spec.effort = 'high';
+    chmodSync(runJson, 0o644);
+    writeFileSync(runJson, JSON.stringify(header));
+    const ran = await world.ab(['spec', '--variant', 'model=default', '-n', '1', '--yes']);
+    expect(ran.code).toBe(EXIT_OK);
+    expect(ran.stdout).toContain('A  claude-opus-5-5 high');
+    expect(world.comparisons()[0]?.sides).toMatchObject({ a: { effort: 'high' }, b: { effort: 'low' } });
   });
 }, 180_000);
 
