@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
 import { jevListing } from '../../src/cli/commands/check';
 import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
-import { readConfig } from '../../src/engine/config';
+import { readConfig, settingsOf } from '../../src/engine/config';
 import { editorDeclarations } from '../../src/engine/editor';
 import { withCatalog } from '../helpers/catalog-harness';
 import { dropReview, dropSweep } from '../helpers/review-fixture';
@@ -196,6 +196,25 @@ test("sail's own config pins the typesafe Jev to jev-1.14.0", () => {
   const config = readConfig(join(import.meta.dir, '..', '..', '.sail'));
   if ('issues' in config) throw new Error(JSON.stringify(config.issues));
   expect(jevListing(config)).toEqual(['', 'jev', '  typesafe  jev-1.14.0']);
+});
+
+test("sail's own config reads with no issue, and each alias sets effort, rank and a note and none sets a price", () => {
+  const config = readConfig(join(import.meta.dir, '..', '..', '.sail'));
+  if ('issues' in config) throw new Error(JSON.stringify(config.issues));
+  expect(Object.keys(config.models).sort()).toEqual(['deep', 'default', 'fast', 'frontier']);
+  for (const alias of ['default', 'deep', 'frontier', 'fast']) {
+    const settings = settingsOf(config, alias);
+    expect(settings.effort).toBeDefined();
+    expect(settings.rank).toBeDefined();
+    expect(settings.note).toBeDefined();
+    expect(settings).not.toHaveProperty('price');
+  }
+  expect(Object.values(config.models).map((alias) => (alias as { model: string }).model)).toEqual([
+    'claude-sonnet-5-5',
+    'claude-opus-5-5',
+    'claude-fable-5-2',
+    'claude-haiku-5-5',
+  ]);
 });
 
 test('check without --list prints only the summary', async () => {
