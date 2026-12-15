@@ -98,14 +98,18 @@ export function workerFiles(tree: readonly string[], files: ReadonlyMap<number, 
   return lines;
 }
 
-/** Whether the output pushed so far holds a failed test's line: one that starts `(fail) ` once colour codes are removed. A chunk may end mid-line. */
+/**
+ * Whether the output pushed so far holds a failed test's line: one that starts `(fail) `, or `✗ ` as Bun prints it with
+ * colour on, once colour codes are removed. A chunk may end mid-line.
+ */
 export function failureScanner(): { push(chunk: Uint8Array): void; readonly failed: boolean } {
   const decoder = new TextDecoder();
   let tail = '';
   let failed = false;
   const check = (line: string) => {
     // biome-ignore lint/suspicious/noControlCharactersInRegex: strips ANSI colour codes
-    if (line.replace(/\x1b\[[0-9;]*m/g, '').startsWith('(fail) ')) failed = true;
+    const plain = line.replace(/\x1b\[[0-9;]*m/g, '');
+    if (plain.startsWith('(fail) ') || plain.startsWith('✗ ')) failed = true;
   };
   return {
     push(chunk: Uint8Array): void {

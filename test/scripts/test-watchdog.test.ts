@@ -130,6 +130,14 @@ test('failureScanner sees a failed test line with colour codes around its prefix
   expect(scan.failed).toBe(true);
 });
 
+test('failureScanner sees the ✗ line Bun prints for a failed test when colour is on', () => {
+  const scan = failureScanner();
+  scan.push(bytes('\x1b[0m\x1b[32m✓\x1b[0m\x1b[0m\x1b[1m passes\x1b[0m\n'));
+  expect(scan.failed).toBe(false);
+  scan.push(bytes('\x1b[0m\x1b[31m✗\x1b[0m\x1b[0m\x1b[1m fails\x1b[0m \x1b[0m\x1b[2m[1.00ms]\x1b[0m\n'));
+  expect(scan.failed).toBe(true);
+});
+
 test('failureScanner ignores (fail) that is not at a line start, or has no newline yet', () => {
   const scan = failureScanner();
   scan.push(bytes('note: (fail) is a word\n'));
