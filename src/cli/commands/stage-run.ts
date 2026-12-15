@@ -20,6 +20,7 @@ import { type AgentExecution, callProblems, runCall } from '../../engine/call';
 import { aliasOf, type ProjectConfig, readConfig, settingsOf } from '../../engine/config';
 import { loadStageFile, stageFileProblem, stageFolder } from '../../engine/definitions';
 import { systemKeepAwake } from '../../engine/keep-awake';
+import { pricedHarness } from '../../engine/price';
 import { effortProblemsOf, modelProblemsOf, systemProblemsOf } from '../../engine/roster';
 import { runsDir } from '../../engine/run-dir';
 import { newRunId } from '../../engine/run-id';
@@ -128,12 +129,27 @@ async function executionOf(
       : {}),
     ...(conventions === undefined ? {} : { conventions }),
   };
+  // A priced alias's steps run on a harness that counts their tokens at its price.
+  const priceOf = (step: AgentStep) => settingsOf(config, step.model ?? 'default').price;
+  const priced = (harness: Harness, step: AgentStep): Harness => {
+    const price = priceOf(step);
+    return price === undefined ? harness : pricedHarness(harness, price);
+  };
   const [only] = Object.values(onNamed);
   if (definition.kind !== 'stage' || definition.steps.length <= 1) {
-    return only === undefined ? base : { ...base, harness: named.ports[only] as Harness, harnessName: only };
+    const [step] = agents as [AgentStep];
+    return only === undefined
+      ? { ...base, harness: priced(base.harness, step) }
+      : { ...base, harness: priced(named.ports[only] as Harness, step), harnessName: only };
   }
   const own = Object.fromEntries(
-    Object.entries(onNamed).map(([step, name]) => [step, { harness: named.ports[name] as Harness, name }]),
+    agents.flatMap((step) => {
+      const name = onNamed[step.name];
+      if (name === undefined) {
+        return priceOf(step) === undefined ? [] : [[step.name, { harness: priced(base.harness, step) }] as const];
+      }
+      return [[step.name, { harness: priced(named.ports[name] as Harness, step), name }] as const];
+    }),
   );
   return {
     ...base,

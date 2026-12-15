@@ -458,6 +458,18 @@
     }
   ],
   "$defs": {
+    "price": {
+      "description": "what the model alias charges per million tokens",
+      "type": "object",
+      "properties": {
+        "input": { "type": "number", "minimum": 0 },
+        "output": { "type": "number", "minimum": 0 },
+        "cacheRead": { "type": "number", "minimum": 0 },
+        "cacheWrite": { "type": "number", "minimum": 0 }
+      },
+      "required": ["input", "output", "cacheRead", "cacheWrite"],
+      "additionalProperties": false
+    },
     "envelope": {
       "description": "the envelope's names, which the root validates: a closed payload $refs this so they count as evaluated",
       "type": "object",
@@ -616,6 +628,7 @@
           }
         },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
@@ -649,6 +662,7 @@
                 }
               },
               "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+              "price": { "$ref": "#/$defs/price" },
               "system": { "$ref": "#/$defs/system" },
               "output": { "type": "string" },
               "produces": { "type": "array", "items": { "type": "string" } },

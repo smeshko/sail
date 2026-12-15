@@ -567,3 +567,16 @@ test('a step with no effort records its alias effort, its own effort wins, and a
   expect(entryOf(plain, config)).not.toHaveProperty('effort');
   expect(entryOf(two, config)?.steps?.map((step) => step.effort)).toEqual(['high', undefined]);
 });
+
+test("the roster records the price of a step's alias, in a flat entry and a step, and none for a string alias", () => {
+  const price = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
+  const config: ProjectConfig = {
+    ...CONFIG,
+    models: { default: 'model-default', deep: { model: 'model-deep', price } },
+  };
+  const base = { prompt: './p.md', output: Out, permissions, budget };
+  const two = stage('two', { output: Out, steps: [agent('first', { ...base, model: 'deep' }), agent('plain', base)] });
+  expect(entryOf(agent('priced', { ...base, model: 'deep' }), config)).toMatchObject({ price });
+  expect(entryOf(agent('plain', base), config)).not.toHaveProperty('price');
+  expect(entryOf(two, config)?.steps?.map((step) => step.price)).toEqual([price, undefined]);
+});

@@ -16,7 +16,7 @@ import {
   SYSTEM_MODES,
   type SystemMode,
 } from '../sdk/steps';
-import { aliasOf, type ProjectConfig, settingsOf, targetsOf } from './config';
+import { aliasOf, type ModelPrice, type ProjectConfig, settingsOf, targetsOf } from './config';
 import type { LoadedWorkflow } from './load-workflow';
 
 /** One step of a multi-step stage or intake. */
@@ -30,6 +30,8 @@ export interface StepRosterEntry {
   backups?: { model: string; harness?: string }[];
   /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
+  /** What the step's model alias charges per million tokens, which a call on its first model is recorded at. */
+  price?: ModelPrice;
   /** An agent step's system file, as declared, and the mode it runs in. */
   system?: { path: string; mode: SystemMode };
   output?: string;
@@ -52,6 +54,8 @@ export interface RosterEntry {
   backups?: { model: string; harness?: string }[];
   /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
+  /** What the step's model alias charges per million tokens, which a call on its first model is recorded at. */
+  price?: ModelPrice;
   /** An agent step's system file, as declared, and the mode it runs in. */
   system?: { path: string; mode: SystemMode };
   output?: string;
@@ -209,6 +213,7 @@ function stepFields(
   const own = { ...field('output', name(step.output)), ...field('produces', produces) };
   if (step.kind === 'agent') {
     const { model, harness } = aliasOf(config, step.model ?? 'default') ?? {};
+    const settings = settingsOf(config, step.model ?? 'default');
     const backups = (targetsOf(config, step.model ?? 'default') ?? []).slice(1);
     // An empty list is recorded: it appends none, where a step that names none gets the project's.
     const conventions = step.conventions === undefined ? {} : { conventions: [...step.conventions] };
@@ -217,7 +222,8 @@ function stepFields(
       ...field('model', model),
       ...field('harness', harness),
       ...field('backups', backups),
-      ...field('effort', step.effort ?? settingsOf(config, step.model ?? 'default').effort),
+      ...field('effort', step.effort ?? settings.effort),
+      ...field('price', settings.price),
       ...(step.system === undefined ? {} : { system: { path: step.system, mode: step.systemMode ?? 'append' } }),
       ...own,
       permissions: step.permissions,
