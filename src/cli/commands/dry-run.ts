@@ -44,6 +44,7 @@ function entryLines(entry: RosterEntry | StepRosterEntry, indent: string): strin
     );
   }
   if (entry.system !== undefined) lines.push(field(indent, 'system', `${entry.system.path} (${entry.system.mode})`));
+  if (entry.memory !== undefined) lines.push(field(indent, 'memory', entry.memory));
   if (entry.harness !== undefined) lines.push(field(indent, 'harness', entry.harness));
   if (entry.budget !== undefined) lines.push(field(indent, 'budget', budgetOf(entry.budget)));
   list('produces', entry.produces);

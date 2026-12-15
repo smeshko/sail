@@ -23,7 +23,7 @@ import { type ContractError, recordFiles, validateOutput } from './contract';
 import type { LoadedIntake } from './load-workflow';
 import type { Redactor } from './redact';
 import { buildResult, writeResult } from './result';
-import { effortProblemsOf, systemProblemsOf } from './roster';
+import { effortProblemsOf, memoryProblemsOf, systemProblemsOf } from './roster';
 import type { Source } from './run-dir';
 import { stepProblems } from './stage-call';
 
@@ -107,7 +107,7 @@ export function intakeProblems(own: Intake): string[] {
       }
     }
   }
-  found.push(...effortProblemsOf(at, own), ...systemProblemsOf(at, own));
+  found.push(...effortProblemsOf(at, own), ...systemProblemsOf(at, own), ...memoryProblemsOf(at, own));
   return found;
 }
 

@@ -289,6 +289,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       ...(step.system === undefined
         ? {}
         : { system: { file: resolve(context.stageDir, step.system), mode: step.systemMode ?? 'append' } }),
+      ...(step.memory === undefined ? {} : { memory: step.memory }),
       ...(conventions === undefined ? {} : { conventions }),
       ...(agent.feedback === undefined ? {} : { feedback: agent.feedback }),
     });
@@ -321,6 +322,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       fragments: prompt.fragments,
       conventions: prompt.conventions,
       ...(prompt.system === undefined ? {} : { system: { path: prompt.system.path, mode: prompt.system.mode } }),
+      ...(prompt.memory === undefined ? {} : { memory: prompt.memory }),
     };
     emit({ type: 'prompt:rendered', try: context.try, ...rendered });
 

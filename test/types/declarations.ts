@@ -45,6 +45,17 @@ agent('append-system', {
   systemMode: 'append',
 });
 
+agent('own-memory', { prompt: './prompt.md', output: Output, permissions, budget, memory: 'review' });
+
+agent('bad-memory', {
+  prompt: './prompt.md',
+  output: Output,
+  permissions,
+  budget,
+  // @ts-expect-error TS2322: a memory is named by a string
+  memory: 3,
+});
+
 agent('bad-system-mode', {
   prompt: './prompt.md',
   output: Output,

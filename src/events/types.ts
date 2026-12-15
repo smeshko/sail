@@ -224,6 +224,8 @@ interface Payloads {
     conventions: string[];
     /** The step's system file, relative to the workspace, and its mode. */
     system?: { path: string; mode: SystemMode };
+    /** The step's memory: its name, its file relative to the workspace and the ids of the entries loaded. */
+    memory?: { name: string; path: string; loaded: string[] };
   };
   'script:exec': {
     key: string;
