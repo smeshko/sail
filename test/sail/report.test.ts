@@ -104,7 +104,7 @@ async function report(value: Record) {
     const calls = join(repo.home, 'calls.txt');
     writeFileSync(join(bin, 'sail'), `#!/bin/sh\necho "$*" >> '${calls}'\n`);
     chmodSync(join(bin, 'sail'), 0o755);
-    const child = Bun.spawnSync([join(import.meta.dir, '../../.sail/workflows/review/stages/17-report/run.sh')], {
+    const child = Bun.spawnSync([join(import.meta.dir, '../../.sail/stages/report/run.sh')], {
       cwd: repo.dir,
       env: {
         ...repo.env,

@@ -88,7 +88,7 @@ function runStage(
   thresholds: object = { clearYes: 0.8 },
 ): { code: number; stderr: string; output: Asked } {
   if (port) writeFileSync(join(repo.home, 'sail'), port, { mode: 0o755 });
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'review', 'stages', '12-jev-fix');
+  const stageDir = join(repo.dir, '.sail', 'stages', 'jev-fix');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const files = {

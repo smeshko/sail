@@ -2,8 +2,8 @@
 // reviewers alongside Jev's triage, deciding what it leaves open or overruling a clear decision. It names the reviews
 // too thin to trust, which stop the merge. It reads the demonstration as evidence and may raise a criterion it didn't show. The workflow routes on its verdicts.
 import { agent, file, value } from 'sail';
-import { reader } from '../../../../lib/permissions';
-import { Evidence, Findings, Judgement, Triaged } from '../../schemas';
+import { reader } from '../../lib/permissions';
+import { Evidence, Findings, Judgement, Triaged } from '../../lib/review/schemas';
 
 export const judge = agent('judge', {
   prompt: './prompt.md',

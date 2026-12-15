@@ -2,7 +2,7 @@
 // may run and may spend, and each names the model alias it runs on and, where the alias costs more, its dollar cap. A reviewer reads the change as
 // files (the brief, the requirements, the pull request's patch and its commit log) and runs no command, so all five run beside each other. A reviewer may name its own conventions, which replace the config's list; the others take it.
 import { agent, file } from 'sail';
-import { reader } from '../../lib/permissions';
+import { reader } from '../permissions';
 import { Reviewed } from './schemas';
 
 export function reviewer<const N extends string>(

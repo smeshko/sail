@@ -1,8 +1,8 @@
 // check-fix: reviews the fixes made since the review began: is each finding they target resolved, and did they break
 // anything? It runs beside validation, and judges nothing: the workflow decides whether another fix pass runs.
 import { agent, untrusted, value, z } from 'sail';
-import { readonly } from '../../../../lib/permissions';
-import { Findings, FixAsked, FixChecked, Fixed } from '../../schemas';
+import { readonly } from '../../lib/permissions';
+import { Findings, FixAsked, FixChecked, Fixed } from '../../lib/review/schemas';
 
 export const checkFix = agent('check-fix', {
   prompt: './prompt.md',

@@ -36,12 +36,28 @@ export const GUARD_FILES = [
   '.sail/workflows/review/workflow.ts',
 ];
 // Every file in these folders but a `.md` prompt or template.
-export const GUARD_CODE_DIRS = ['.sail/workflows/review/', '.sail/stages/file-follow-ups/', '.sail/stages/validate/'];
-export const GUARD_DIRS = [
-  '.sail/workflows/review/stages/18-merge/',
-  '.sail/workflows/review/stages/21-hand-over/',
-  '.sail/workflows/review/stages/22-gate-files/',
+export const GUARD_CODE_DIRS = [
+  '.sail/workflows/review/',
+  '.sail/lib/review/',
+  '.sail/stages/file-follow-ups/',
+  '.sail/stages/validate/',
+  '.sail/stages/requirements/',
+  '.sail/stages/commits/',
+  '.sail/stages/leak-check/',
+  '.sail/stages/review-conventions/',
+  '.sail/stages/jev-triage/',
+  '.sail/stages/judge/',
+  '.sail/stages/fix/',
+  '.sail/stages/jev-fix/',
+  '.sail/stages/check-fix/',
+  '.sail/stages/push/',
+  '.sail/stages/update-description/',
+  '.sail/stages/report/',
+  '.sail/stages/sync-base/',
+  '.sail/stages/resolve-conflicts/',
 ];
+// Every file in these folders.
+export const GUARD_DIRS = ['.sail/stages/merge/', '.sail/stages/hand-over/', '.sail/stages/gate-files/'];
 
 export function isGateFile(path) {
   return (

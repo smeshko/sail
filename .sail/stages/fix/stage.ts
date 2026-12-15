@@ -1,8 +1,8 @@
 // fix: fixes what the judge decided to fix on this pull request, one commit each, test first. A later pass reads what
 // check-fix found still open, what the fixes broke, and a failed validation.
 import { agent, file, untrusted, value, z } from 'sail';
-import { builder } from '../../../../lib/permissions';
-import { Findings, Fixed, FixFeedback } from '../../schemas';
+import { builder } from '../../lib/permissions';
+import { Findings, Fixed, FixFeedback } from '../../lib/review/schemas';
 
 export const fix = agent('fix', {
   prompt: './prompt.md',

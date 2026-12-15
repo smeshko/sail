@@ -2,8 +2,8 @@
 // and what is still open, with the reviewers' nits listed. The comment is shortened to fit what a host accepts; REVIEW.md keeps the full report. A review that left findings open, or one too thin to trust, also takes the designation label
 // off, so the watcher doesn't review the pushed head again.
 import { script, value, z } from 'sail';
-import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
-import { ReviewRecord } from '../../schemas';
+import { ReviewRecord } from '../../lib/review/schemas';
+import { PullRequestRef } from '../file-follow-ups/stage';
 
 export const report = script('report', {
   run: './run.sh',

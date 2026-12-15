@@ -18,35 +18,43 @@
 // Composition only: every contract lives on its stage, and every check that needs no judgment is a script.
 import { workflow, type z } from 'sail';
 import { pr } from 'sail/intakes';
+import type {
+  Demonstrated,
+  Judgement,
+  Lens,
+  NumberedFinding,
+  Reviewed,
+  ReviewRecord,
+  Triaged,
+} from '../../lib/review/schemas';
+import { FixFeedback, Settings } from '../../lib/review/schemas';
+import { checkFix } from '../../stages/check-fix/stage';
+import { commits } from '../../stages/commits/stage';
 import type { FollowUp } from '../../stages/file-follow-ups/stage';
 import { fileFollowUps } from '../../stages/file-follow-ups/stage';
+import { fix } from '../../stages/fix/stage';
+import { gateFiles } from '../../stages/gate-files/stage';
+import { handOver } from '../../stages/hand-over/stage';
+import { jevFix } from '../../stages/jev-fix/stage';
+import { jevTriage } from '../../stages/jev-triage/stage';
+import { judge } from '../../stages/judge/stage';
+import { leakCheck } from '../../stages/leak-check/stage';
+import { merge } from '../../stages/merge/stage';
+import { push } from '../../stages/push/stage';
+import { report } from '../../stages/report/stage';
+import { requirements } from '../../stages/requirements/stage';
+import { resolveConflicts } from '../../stages/resolve-conflicts/stage';
+import { reviewConventions } from '../../stages/review-conventions/stage';
+import { syncBase } from '../../stages/sync-base/stage';
+import { updateDescription } from '../../stages/update-description/stage';
 import { redTests, validate } from '../../stages/validate/stage';
 import { NO_SURFACE, noSurface } from './demonstration';
-import type { Demonstrated, Judgement, Lens, NumberedFinding, Reviewed, ReviewRecord, Triaged } from './schemas';
-import { FixFeedback, Settings } from './schemas';
-import { commits } from './stages/01-commits/stage';
-import { requirements } from './stages/01-requirements/stage';
-import { leakCheck } from './stages/03-leak-check/stage';
 import { demonstrate } from './stages/04-demonstrate/stage';
 import { reviewRequirements } from './stages/05-review-requirements/stage';
 import { reviewArchitecture } from './stages/06-review-architecture/stage';
 import { reviewBugs } from './stages/07-review-bugs/stage';
 import { reviewTests } from './stages/08-review-tests/stage';
-import { reviewConventions } from './stages/10-review-conventions/stage';
-import { jevTriage } from './stages/11-jev-triage/stage';
-import { judge } from './stages/11-judge/stage';
-import { fix } from './stages/12-fix/stage';
-import { jevFix } from './stages/12-jev-fix/stage';
-import { checkFix } from './stages/13-check-fix/stage';
-import { push } from './stages/14-push/stage';
-import { updateDescription } from './stages/15-update-description/stage';
 import { attachDemonstration } from './stages/16-attach-demonstration/stage';
-import { report } from './stages/17-report/stage';
-import { merge } from './stages/18-merge/stage';
-import { syncBase } from './stages/19-sync-base/stage';
-import { resolveConflicts } from './stages/20-resolve-conflicts/stage';
-import { handOver } from './stages/21-hand-over/stage';
-import { gateFiles } from './stages/22-gate-files/stage';
 
 /** The designation label: the factory's pull requests carry it, and a review that can't finish takes it off. */
 const LABEL = 'factory';

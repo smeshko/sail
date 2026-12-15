@@ -1,7 +1,7 @@
 // jev-triage: asks Jev once about cited hunks, deciding only clear non-merge-stopping findings.
 // Unclear answers and unavailable Jev leave every affected finding to the judge.
 import { file, script, value, z } from 'sail';
-import { Findings, Triaged } from '../../schemas';
+import { Findings, Triaged } from '../../lib/review/schemas';
 
 export const jevTriage = script('jev-triage', {
   run: './run.sh',

@@ -2,7 +2,7 @@
 // the workspace can't meet, leaves the pull request to a human. It comments why, takes the designation label off, so
 // the watcher doesn't review it again, and puts NEEDS_HUMAN on. Putting the designation label back reviews it again.
 import { script, value, z } from 'sail';
-import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
+import { PullRequestRef } from '../file-follow-ups/stage';
 
 /** The label a pull request left to a human carries. */
 export const NEEDS_HUMAN = 'needs-human';

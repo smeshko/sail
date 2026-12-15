@@ -135,7 +135,7 @@ async function stageCase(
     writeFileSync(diff, diffText);
     const thresholdsFile = join(repo.home, 'thresholds.json');
     writeFileSync(thresholdsFile, JSON.stringify(thresholds));
-    const child = Bun.spawnSync(['bash', join(repo.dir, '.sail/workflows/review/stages/11-jev-triage/run.sh')], {
+    const child = Bun.spawnSync(['bash', join(repo.dir, '.sail/stages/jev-triage/run.sh')], {
       cwd: repo.dir,
       env: {
         ...repo.env,

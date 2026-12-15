@@ -59,7 +59,7 @@ function runMerge(
   repo: TempRepo,
   options: { lastTry?: boolean; landing?: string[]; blocked?: string; head?: string } = {},
 ): { code: number; stderr: string; output: Merged; out: string } {
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'review', 'stages', '18-merge');
+  const stageDir = join(repo.dir, '.sail', 'stages', 'merge');
   const out = join(repo.home, `stage-out-${Date.now()}`);
   mkdirSync(out);
   const inputs: Record<string, string> = {

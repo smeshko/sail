@@ -6,7 +6,7 @@
 // On the last try those, a head that moves or a merge the host refuses fail the step: it comments why and takes the
 // designation label off, so the watcher leaves the pull request to a human.
 import { script, value, z } from 'sail';
-import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
+import { PullRequestRef } from '../file-follow-ups/stage';
 
 /** A failed check, still red after its rerun: its failing tests, their files, errors and Bun version first, then its log's tail, for the fix pass. */
 export const FailedCheck = z.object({ name: z.string(), url: z.string().nullable(), log: z.string() });

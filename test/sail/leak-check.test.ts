@@ -38,7 +38,7 @@ function stage(
   writeFileSync(baseFile, `${base}\n`);
   const thresholdsFile = join(repo.home, 'thresholds.json');
   writeFileSync(thresholdsFile, JSON.stringify(thresholds));
-  const child = Bun.spawnSync([join(repo.dir, '.sail/workflows/review/stages/03-leak-check/run.sh')], {
+  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/leak-check/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
