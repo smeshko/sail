@@ -107,6 +107,25 @@ test('sail FAKE-1 --dry-run prints the roster the run would freeze and exits 0, 
   expect([after.files.some((file) => file.startsWith('.sail-runs/')), after.registry]).toEqual([false, false]);
 }, 60_000);
 
+test('--dry-run prints the system file and its mode under a stage that names one, and under no other', async () => {
+  const { code, stdout } = await dryIn(['FAKE-1', '--dry-run'], (repo) => {
+    const sail = join(repo.dir, '.sail');
+    edit(
+      sail,
+      'workflows/ticket-to-pr/stages/spec/stage.ts',
+      "model: 'deep',",
+      "model: 'deep', system: './system.md', systemMode: 'replace',",
+    );
+    edit(sail, 'stages/implement/stage.ts', "prompt: './prompt.md',", "prompt: './prompt.md', system: './system.md',");
+  });
+  expect(code).toBe(EXIT_OK);
+  const lines = stdout.split('\n');
+  const at = (stage: string) => lines.findIndex((line) => line.startsWith(`stage ${stage}  `));
+  expect(lines[at('spec') + 2]).toBe('  system    ./system.md (replace)');
+  expect(lines[at('implement') + 2]).toBe('  system    ./system.md (append)');
+  expect(lines.filter((line) => line.includes('system '))).toHaveLength(2);
+}, 60_000);
+
 test.each<[string, string, (repo: TempRepo) => Promise<void> | void, string]>([
   [
     'a ticket that is not designated',

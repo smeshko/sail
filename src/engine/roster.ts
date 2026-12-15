@@ -14,6 +14,7 @@ import {
   type StageDefinition,
   type Step,
   SYSTEM_MODES,
+  type SystemMode,
 } from '../sdk/steps';
 import { aliasOf, type ProjectConfig, targetsOf } from './config';
 import type { LoadedWorkflow } from './load-workflow';
@@ -29,6 +30,8 @@ export interface StepRosterEntry {
   backups?: { model: string; harness?: string }[];
   /** An agent step's reasoning effort, when it sets one. */
   effort?: Effort;
+  /** An agent step's system file, as declared, and the mode it runs in. */
+  system?: { path: string; mode: SystemMode };
   output?: string;
   produces?: string[];
   network?: readonly string[];
@@ -49,6 +52,8 @@ export interface RosterEntry {
   backups?: { model: string; harness?: string }[];
   /** An agent step's reasoning effort, when it sets one. */
   effort?: Effort;
+  /** An agent step's system file, as declared, and the mode it runs in. */
+  system?: { path: string; mode: SystemMode };
   output?: string;
   produces?: string[];
   network?: readonly string[];
@@ -213,6 +218,7 @@ function stepFields(
       ...field('harness', harness),
       ...field('backups', backups),
       ...field('effort', step.effort),
+      ...(step.system === undefined ? {} : { system: { path: step.system, mode: step.systemMode ?? 'append' } }),
       ...own,
       permissions: step.permissions,
       budget: step.budget,

@@ -403,6 +403,23 @@ test('an agent step records the effort it sets, one that sets none records no ef
   ).not.toEqual([]);
 });
 
+test('an agent step records the system file it names with its mode, append by default, and one that names none records no system key', () => {
+  const opts = { prompt: './p.md', output: Out, permissions, budget };
+  const plain = agent('plain', opts);
+  const named = agent('named', { ...opts, system: './system.md' });
+  const replaced = agent('replaced', { ...opts, system: './role.md', systemMode: 'replace' });
+  const two = stage('two', {
+    output: Out,
+    steps: [agent('first', { ...opts, system: '../shared.md', systemMode: 'replace' }), plain],
+  });
+  expect(entryOf(named)).toMatchObject({ system: { path: './system.md', mode: 'append' } });
+  expect(entryOf(replaced)).toMatchObject({ system: { path: './role.md', mode: 'replace' } });
+  expect(entryOf(plain)).not.toHaveProperty('system');
+  const steps = entryOf(two)?.steps;
+  expect(steps?.[0]?.system).toEqual({ path: '../shared.md', mode: 'replace' });
+  expect(steps?.[1]).not.toHaveProperty('system');
+});
+
 const LEVELS = 'low, medium, high, xhigh, max';
 
 const effortAgent = (name: string, effort: unknown) =>
