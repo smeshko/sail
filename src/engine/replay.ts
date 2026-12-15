@@ -81,6 +81,8 @@ export interface ReplayOptions {
   runDir: string;
   /** The journaled `intake#1`: `run.input` is its output, and `run.intake.files` its files. Never among `entries`. */
   intake: JournalEntry;
+  /** The workflow's settings, as the run header recorded them: `run.settings`, deep-frozen. */
+  settings?: Record<string, unknown>;
   /** Where the loop and route events of moves past the journal's end go. */
   emit?: Emit;
 }
@@ -136,6 +138,7 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
   const { workflow, stages, entries, runDir, intake } = options;
   const emit = options.emit ?? (() => {});
   const input = deepFreeze(intake.output);
+  const settings = deepFreeze(options.settings === undefined ? undefined : structuredClone(options.settings));
   /** Where `run.input` came from, as `consumed` records it: the intake's result. */
   const inputFrom = `${intake.resultPath}#/output`;
   if (!process.listeners('unhandledRejection').includes(dropStrayHalt)) process.on('unhandledRejection', dropStrayHalt);
@@ -513,6 +516,7 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
 
     const run = {
       input,
+      settings,
       intake: { files: intakeFiles },
       /** An exception here is a bug in sail: it ends the replay as a crash and never reaches the workflow. */
       stage(definition: StageDefinition, bindings: unknown = {}, callOptions?: CallOptions): Promise<unknown> {

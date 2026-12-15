@@ -9,7 +9,8 @@ const lib = await import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'l
 const plan = lib.parseTasks(readFileSync(process.env.INPUT_PLAN, 'utf8'));
 const verified = new Set(JSON.parse(readFileSync(process.env.INPUT_VERIFIED, 'utf8')));
 const tasks = plan.filter((task) => !verified.has(task.id));
-const asked = { asked: false, note: '', threshold: lib.CLEAR_YES, answers: [], checked: null };
+const { clearYes } = JSON.parse(readFileSync(process.env.INPUT_THRESHOLDS, 'utf8'));
+const asked = { asked: false, note: '', threshold: clearYes, answers: [], checked: null };
 const accepted = (task) => ({
   id: task.id,
   implemented: true,
@@ -34,7 +35,7 @@ if (plan.length === 0) {
     asked.answers = lib.yesses(result.answers, ids);
     if (asked.answers.length < ids.length) asked.note = [...unchanged, 'Jev left a task unanswered'].join('; ');
     else if (unchanged.length > 0) asked.note = unchanged.join('; ');
-    else if (lib.clearYes(result.answers, ids)) {
+    else if (lib.clearYes(result.answers, ids, clearYes)) {
       const commits = lib
         .git(['log', `${lib.BASE}..HEAD`, '--format=%h'])
         .trim()
@@ -47,12 +48,12 @@ if (plan.length === 0) {
             ? {
                 id: task.id,
                 implemented: true,
-                evidence: `Jev answers yes at ${yes.get(task.id)} (clear from ${lib.CLEAR_YES}); branch commits: ${commits.join(', ') || 'none found'}.`,
+                evidence: `Jev answers yes at ${yes.get(task.id)} (clear from ${clearYes}); branch commits: ${commits.join(', ') || 'none found'}.`,
               }
             : accepted(task),
         ),
       };
-    } else asked.note = [...unchanged, `not every task is a clear yes (from ${lib.CLEAR_YES})`].join('; ');
+    } else asked.note = [...unchanged, `not every task is a clear yes (from ${clearYes})`].join('; ');
   }
 }
 console.log(JSON.stringify(asked));

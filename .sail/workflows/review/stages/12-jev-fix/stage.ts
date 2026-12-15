@@ -6,7 +6,12 @@ import { Findings, FixAsked, Fixed } from '../../schemas';
 export const jevFix = script('jev-fix', {
   run: './run.sh',
   ports: ['jev'],
-  consumes: { findings: value(Findings), fixed: value(Fixed), since: value(z.string()) },
+  consumes: {
+    findings: value(Findings),
+    fixed: value(Fixed),
+    since: value(z.string()),
+    thresholds: value(z.object({ clearYes: z.number() })),
+  },
   output: FixAsked,
   exitCodes: { passed: [0], failed: [] },
 });

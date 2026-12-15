@@ -10,7 +10,8 @@ const lib = await import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'l
 const { findings } = JSON.parse(readFileSync(process.env.INPUT_FINDINGS, 'utf8'));
 const fixed = JSON.parse(readFileSync(process.env.INPUT_FIXED, 'utf8'));
 const since = readFileSync(process.env.INPUT_SINCE, 'utf8').trim();
-const asked = { asked: false, note: '', threshold: lib.CLEAR_YES, answers: [] };
+const { clearYes } = JSON.parse(readFileSync(process.env.INPUT_THRESHOLDS, 'utf8'));
+const asked = { asked: false, note: '', threshold: clearYes, answers: [] };
 
 if (findings.length === 0) {
   asked.note = 'no finding is targeted';
@@ -23,8 +24,8 @@ if (findings.length === 0) {
     asked.asked = true;
     asked.answers = lib.yesses(result.answers, ids);
     if (asked.answers.length < ids.length) asked.note = 'Jev left a finding unanswered';
-    else if (!lib.clearYes(result.answers, ids))
-      asked.note = `not every finding is a clear yes (from ${lib.CLEAR_YES})`;
+    else if (!lib.clearYes(result.answers, ids, clearYes))
+      asked.note = `not every finding is a clear yes (from ${clearYes})`;
   }
 }
 console.log(JSON.stringify(asked));

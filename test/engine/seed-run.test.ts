@@ -23,7 +23,7 @@ import { runWorkflow } from '../../src/engine/runtime';
 import { openSeededRun, type SeededRunOptions } from '../../src/engine/seed-run';
 import { fakeAdapters } from '../helpers/adapters';
 import { AGENT_WORKFLOW } from '../helpers/agent-fixture';
-import { edit } from '../helpers/fixture';
+import { edit, withSettings } from '../helpers/fixture';
 import { TRIO_JOURNAL, trioRunInto } from '../helpers/review-fixture';
 import { cutJournal, reorderJournal, runIds, SOURCE_BRANCH, sharedSource } from '../helpers/seeded';
 import { copyRun } from '../helpers/stub-workflow';
@@ -797,5 +797,28 @@ test("a seeded run carries the intake's downloaded attachments over with the res
     const opened = openedFrom(await seed(repo, { fromRun: from.runId }));
     const copied = join(opened.dir, '00-intake', 'call-1', 'out', 'attachments', 'shot.png');
     expect([...readFileSync(copied)]).toEqual([0x89, 0x50, 0, 255]);
+  });
+}, 60_000);
+
+test('a seeded run refuses a bad settings.json of the clone, naming it, and leaves only the source run', async () => {
+  await withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    withSettings(join(repo.dir, '.sail'), '{"threshold":2}');
+    const result = await seed(repo, { fromRun: from.runId });
+    expect(result).toEqual({
+      refused: expect.stringContaining(
+        ".sail/workflows/ticket-to-pr/settings.json: breaks the workflow's settings schema: threshold: ",
+      ),
+    });
+    expect(runIds(repo.dir)).toEqual([from.runId]);
+  });
+}, 60_000);
+
+test("a seeded run records the settings of the clone's settings.json at its start", async () => {
+  await withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    withSettings(join(repo.dir, '.sail'), '{"threshold":0.4}');
+    const opened = openedFrom(await seed(repo, { fromRun: from.runId }));
+    expect(readRunHeader(opened.dir).settings).toEqual({ threshold: 0.4 });
   });
 }, 60_000);

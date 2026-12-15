@@ -53,6 +53,8 @@ export interface RunHeader {
   startedAt: string;
   /** The commit whose `.sail/` the run's definitions were read from. Absent for a run on the clone's `.sail/`. */
   definitionsSha?: string;
+  /** The workflow's settings as its schema parsed them at the start. Absent for a workflow that declares none. */
+  settings?: Record<string, unknown>;
   /** The run's branch, named once at its start. A run from before workspaces has none. */
   branch?: string;
   /** The repository the workspace was made from, and the base it started at. `startSha` is the commit a seeded run carried. */
@@ -88,6 +90,7 @@ const filesUnder = (dir: string) =>
 export function workflowHash(sailDir: string, loaded: LoadedWorkflow): string {
   const files = new Set(loaded.files);
   for (const stage of loaded.stages) for (const file of filesUnder(stage.dir)) files.add(file);
+  if (loaded.settingsFile !== undefined) files.add(loaded.settingsFile);
   const intake = loaded.intake.path;
   if (intake !== undefined) {
     for (const file of statSync(intake).isDirectory() ? filesUnder(intake) : [intake]) files.add(file);
@@ -172,6 +175,7 @@ export function buildRunHeader(fields: HeaderFields): RunHeader {
     ...(budget === undefined ? {} : { budget }),
     startedAt: now.toISOString(),
     ...(fields.definitionsSha === undefined ? {} : { definitionsSha: fields.definitionsSha }),
+    ...(loaded.settings === undefined ? {} : { settings: loaded.settings }),
     ...(fields.workspace === undefined ? {} : workspaceFields(fields.workspace)),
   };
 }

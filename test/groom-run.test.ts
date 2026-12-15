@@ -957,8 +957,18 @@ test('groom reports, never applies, a cancel the checks do not back', async () =
 }, 120_000);
 
 /** Runs groom with the worth check at `verdict` and `confidence`, FAKE-2 labelled `code-review` when `fromReview`. */
-async function cancelWith(repo: TempRepo, verdict: string, confidence: number, fromReview = false) {
+async function cancelWith(
+  repo: TempRepo,
+  verdict: string,
+  confidence: number,
+  fromReview = false,
+  settings: Record<string, unknown> = {},
+) {
   const sailDir = writeGroomRepo(repo);
+  if (Object.keys(settings).length > 0) {
+    const file = join(sailDir, 'workflows', 'groom', 'settings.json');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...settings }));
+  }
   if (fromReview) edit(sailDir, 'fake/tickets.json', '"labels": ["groom"]', '"labels": ["groom", "code-review"]');
   reseed(sailDir, 'worth', (output) => {
     Object.assign(output, { verdict, confidence });
@@ -990,6 +1000,29 @@ test.each([
   },
   120_000,
 );
+
+test('a lower cancel bar in groom’s settings.json lets through the cancel the present one holds back, and the run header records it', async () => {
+  await withTempRepo(async (repo) => {
+    const state = await cancelWith(repo, 'cancel', 0.55, false, { cancel: { cancel: 0.5, keep: 0.6 } });
+    expect(state).toBe('canceled');
+    const header = JSON.parse(readFileSync(join(onlyRun(repo.dir), 'run.json'), 'utf8'));
+    expect(header.settings.cancel).toEqual({ cancel: 0.5, keep: 0.6 });
+  });
+}, 120_000);
+
+test("the repository's groom settings.json holds the values the constants had", () => {
+  const file = join(import.meta.dir, '..', '.sail', 'workflows', 'groom', 'settings.json');
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+    cancel: { cancel: 0.6, keep: 0.6 },
+    reviewCancel: { cancel: 0.5, keep: 0.7 },
+    mergeConfidence: 0.65,
+    duplicateConfidence: 0.8,
+    maxAbsorbed: 5,
+    ruledYes: 0.6,
+    rankLimit: 3,
+    rankFloor: 0.05,
+  });
+});
 
 const MERGED = 'Print the total.\n\n## Merged from FAKE-2\n\nShow the cost total.';
 

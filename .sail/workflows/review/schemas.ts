@@ -171,3 +171,25 @@ export const ReviewRecord = z.object({
   /** What the reviewers named below medium, three at most each: listed in the report, neither judged nor fixed. */
   nits: z.array(Nit.extend({ lens: Lens })),
 });
+
+const Confidence = z.number().min(0).max(1);
+
+/** review's numbers, `settings.json` beside its workflow. */
+export const Settings = z
+  .object({
+    /** The probability of yes at or above which Jev's answer that a fix resolved a finding is clear. Measured as factory's. */
+    clearYes: Confidence,
+    /** Provisional until ADW-416 calibrates it: the support at or over which Jev's triage of a finding is clear. */
+    triageYes: Confidence,
+    /** Provisional until ADW-416 calibrates it: a finding Jev supports at or under this is unsupported through it. */
+    triageNo: Confidence,
+    /** Provisional until ADW-416 calibrates it: the confidence of Jev's verdict at or over which it is taken. */
+    triageChoice: Confidence,
+    /**
+     * The probability of yes at or above which a Jev leak-check hit goes to the judge. Measured on 160 synthetic leak
+     * lines in real requests: it catches 147 at 0.8, 154 at 0.65 and 158 at 0.5, flagging 1, 1 and 7 of 4,391 real
+     * lines, and no real line of 5,952 scored over 0.63.
+     */
+    leakYes: Confidence,
+  })
+  .strict();

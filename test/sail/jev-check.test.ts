@@ -140,3 +140,18 @@ test('the library exports the helpers the other Jev checks share, and none of th
   expect(names).toEqual(expect.arrayContaining(['commitLines', 'askNouls', 'leakRequests', 'triageRequest']));
   expect(names.filter((name) => /banned|glossary|JS_KEYWORDS|messageContext/i.test(name))).toEqual([]);
 });
+
+test("the workflows' settings.json files hold the cut-offs the constants had, and jev-check.mjs exports none of them", () => {
+  const settings = (workflow: string) =>
+    JSON.parse(readFileSync(join(ROOT, '.sail', 'workflows', workflow, 'settings.json'), 'utf8'));
+  expect(settings('factory')).toEqual({ clearYes: 0.8 });
+  expect(settings('review')).toEqual({
+    clearYes: 0.8,
+    triageYes: 0.9,
+    triageNo: 0.1,
+    triageChoice: 0.9,
+    leakYes: 0.65,
+  });
+  const exported = ['CLEAR_YES', 'TRIAGE_YES', 'TRIAGE_NO', 'TRIAGE_CHOICE', 'LEAK_YES'].filter((name) => name in lib);
+  expect(exported).toEqual([]);
+});

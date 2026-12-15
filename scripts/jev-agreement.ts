@@ -1,4 +1,4 @@
-// Measures Jev against the check agents on past runs, to set CLEAR_YES from data: `bun scripts/jev-agreement.ts <run
+// Measures Jev against the check agents on past runs, to set `clearYes` (factory's and review's settings.json) from data: `bun scripts/jev-agreement.ts <run
 // directory>...`, from a repository holding the branches those runs reviewed. For each journaled `check-tasks` and
 // `check-fix` call that is done, it rebuilds the state the jev-tasks and jev-fix stages ask Jev about, at the commit the
 // call saw (the run's `workspace:created` base, and the head of the implement or fix call before it), asks through `sail port jev ask`, and prints per stage how Jev's answers agree with the agent's at each

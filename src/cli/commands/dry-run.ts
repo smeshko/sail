@@ -103,6 +103,7 @@ export function rosterText(
   ];
   lines.push(field('  ', 'adapters', used.join(', ')));
   if (budget !== undefined) lines.push(field('  ', 'budget', `run ${budgetOf(budget)}`));
+  if (header.settings !== undefined) lines.push(field('  ', 'settings', JSON.stringify(header.settings)));
   if (source.forced.length > 0) lines.push(field('  ', 'forced', source.forced.join(', ')));
   lines.push(...intakeLines(header.intake));
   for (const [name, entry] of Object.entries(header.stages)) lines.push(...stageLines(name, entry));

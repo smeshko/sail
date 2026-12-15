@@ -3402,3 +3402,57 @@ test('a resume of a run whose journal lines lack bindings completes, since an ol
     expect(keys(dir)).toEqual(ALL_KEYS);
   });
 });
+
+// Workflow settings (ADW-607): the body reads the header's values on a fresh run and a resume alike.
+
+type Seen = { threshold: number; frozen: boolean }[];
+
+/** Makes the stub's workflow declare `settings` and note what `run.settings` holds on each replay. */
+function noteSettings(sail: string): void {
+  const workflow = 'workflows/ticket-to-pr/workflow.ts';
+  edit(sail, workflow, "import { workflow } from 'sail';", "import { workflow, z } from 'sail';");
+  edit(sail, workflow, 'version: 1 }', 'version: 1, settings: z.object({ threshold: z.number() }).strict() }');
+  edit(
+    sail,
+    workflow,
+    '  const s = await run.stage(spec,',
+    '  const seen = ((globalThis as { settingsSeen?: object[] }).settingsSeen ??= []);\n' +
+      '  seen.push({ threshold: run.settings.threshold, frozen: Object.isFrozen(run.settings) });\n' +
+      '  const s = await run.stage(spec,',
+  );
+  write(sail, 'workflows/ticket-to-pr/settings.json', '{"threshold":0.7}');
+}
+
+const settingsSeen = () => ((globalThis as { settingsSeen?: Seen }).settingsSeen ??= []);
+
+test('a run records its settings in run.json, and a resume reads the header’s values though the settings.json of its definition copy changed', async () => {
+  settingsSeen().length = 0;
+  await withTempRepo(async (from) => {
+    noteSettings(writeStub(from.dir));
+    const end = await ran(from.dir, { until: 'spec' });
+    const header = JSON.parse(readFileSync(join(end.dir, RUN_HEADER_FILE), 'utf8'));
+    expect(header.settings).toEqual({ threshold: 0.7 });
+    expect(settingsSeen().length).toBeGreaterThan(0);
+    expect(settingsSeen().every((seen) => seen.threshold === 0.7 && seen.frozen)).toBe(true);
+  });
+});
+
+test('a resume of a run stopped by until hands the workflow the values its header recorded, not the changed file', async () => {
+  settingsSeen().length = 0;
+  await withTempRepo(async (repo) => {
+    const runId = await withTempRepo(async (from) => {
+      noteSettings(writeStub(from.dir));
+      const end = await ran(from.dir, { until: 'spec' });
+      copyRun(from.dir, repo.dir);
+      return end.runId;
+    });
+    const dir = join(repo.dir, '.sail-runs', runId);
+    write(join(dir, 'definition', '.sail'), 'workflows/ticket-to-pr/settings.json', '{"threshold":0.2}');
+    settingsSeen().length = 0;
+    const end = await resumeWorkflow({ cwd: repo.dir, adapters: await fakeAdapters(repo.dir), runId });
+    expect(end).toMatchObject({ runId, status: 'completed' });
+    expect(settingsSeen().length).toBeGreaterThan(0);
+    expect(settingsSeen().map((seen) => seen.threshold)).toEqual(settingsSeen().map(() => 0.7));
+    expect(JSON.parse(readFileSync(join(dir, RUN_HEADER_FILE), 'utf8')).settings).toEqual({ threshold: 0.7 });
+  });
+});

@@ -18,6 +18,7 @@ import { layoutProblems, reach } from '../../engine/layout';
 import { portCallProblems } from '../../engine/port-calls';
 import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
+import { readSettings } from '../../engine/settings';
 import { typecheck } from '../../engine/typecheck';
 import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
 import { count, formatDiagnostic } from '../format';
@@ -33,6 +34,17 @@ function columns(rows: readonly (readonly string[])[], indent = 2): string[] {
   const kept = widths.flatMap((width, i) => (width === 0 ? [] : [i]));
   const pad = ' '.repeat(indent);
   return rows.map((row) => `${pad}${kept.map((i) => (row[i] ?? '').padEnd(widths[i] ?? 0)).join('  ')}`.trimEnd());
+}
+
+/** Each workflow's `settings.json` that its declared schema refuses, or that sits beside a workflow declaring none. */
+async function settingsProblems(definitions: Definitions): Promise<{ file: string; message: string }[]> {
+  const problems: { file: string; message: string }[] = [];
+  for (const entry of definitions.workflows) {
+    const workflow = (await import(entry.file)).default;
+    const read = readSettings(dirname(entry.file), workflow);
+    if ('refused' in read) problems.push({ file: read.file, message: read.refused });
+  }
+  return problems;
 }
 
 /**
@@ -153,6 +165,7 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
     ...definitions.problems,
     ...layoutProblems(found.dir, definitions, imports.graph),
     ...portCallProblems(found.dir, definitions),
+    ...(await settingsProblems(definitions)),
   ].sort(byFile);
   const { workflows, stages } = definitions;
   if (problems.length > 0) {

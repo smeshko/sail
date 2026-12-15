@@ -154,8 +154,10 @@ test('with Jev answering every task a clear yes, jev-tasks#1 runs, check-tasks n
     // `open` is a shared stage, which the chore workflow imports too.
     const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')) as {
       stages: Record<string, { origin: string }>;
+      settings: { clearYes: number };
     };
     expect(header.stages.open?.origin).toBe('repo:.sail/stages/open');
+    expect(header.settings).toEqual({ clearYes: 0.8 });
   });
 }, 120_000);
 

@@ -14,7 +14,7 @@ import { fileFollowUps } from '../../stages/file-follow-ups/stage';
 import { handOverTicket } from '../../stages/hand-over-ticket/stage';
 import { open } from '../../stages/open/stage';
 import { redTests, validate } from '../../stages/validate/stage';
-import { PassFeedback } from './schemas';
+import { PassFeedback, Settings } from './schemas';
 import { loadPlan } from './stages/01-load-plan/stage';
 import { type Implemented, implement } from './stages/02-implement/stage';
 import { jevTasks } from './stages/03-jev-tasks/stage';
@@ -28,7 +28,8 @@ export default workflow(
   'factory',
   {
     intake: ticket,
-    version: 12,
+    version: 13,
+    settings: Settings,
     watch: { every: '5m' },
     // Two at a time: their broad test runs take turns on the machine's gate lock (ADW-443). Without it, two factory runs
     // beside the reviews loaded the machine until every gate turned flaky (ADW-444).
@@ -87,7 +88,11 @@ export default workflow(
       }
       // Jev first: when it answers every task with a clear yes the agent's session is not paid for. The tasks implement
       // reported with no commit are not asked about: Jev has no diff to judge them on.
-      const asked = await run.stage(jevTasks, { plan: planFile, verified: verified.map((task) => task.id) });
+      const asked = await run.stage(jevTasks, {
+        plan: planFile,
+        verified: verified.map((task) => task.id),
+        thresholds: { clearYes: run.settings.clearYes },
+      });
       let tasks = asked.output.checked;
       if (tasks === null) {
         const checked = await run.stage(checkTasks, {

@@ -25,8 +25,8 @@ adapters:
   # earlier open questions, which skips the duplicates, worth and questions checks. Without TYPESAFE_API_KEY, or when
   # Jev can't be asked, the check agents run as before, follow-ups are filed unchecked, groom takes its full path with
   # every check, and its decide runs with no candidates.
-  # The model is pinned because the Jev thresholds (CLEAR_YES, LEAK_YES and the triage ones in
-  # .sail/lib/jev-check.mjs) were tuned on that version, so they are measured again before it moves.
+  # The model is pinned because the Jev thresholds (the settings.json of factory, review and groom) were tuned on that
+  # version, so they are measured again before it moves.
   jev: { use: typesafe, model: jev-1.14.0 }
 
 # `effort` is the default of an agent step on the alias, and the step's own wins. Medium is what a claude-code session

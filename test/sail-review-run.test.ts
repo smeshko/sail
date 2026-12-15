@@ -1313,11 +1313,11 @@ test("a criterion the demonstration didn't show reaches the judge as evidence, n
   await withTempRepo(async (repo) => {
     setUp(repo);
     const { dir, keys } = await review(repo);
-    // A run under this rule records review@16, apart from the runs that made a D finding of each unshown criterion.
+    // A run under this rule records review@17, apart from the runs that made a D finding of each unshown criterion.
     const header = readFileSync(join(dir, 'run.json'), 'utf8');
     expect(JSON.parse(header).workflow).toMatchObject({
       name: 'review',
-      version: 16,
+      version: 17,
     });
     expect(keys).toContain('leak-check#1');
     expect(keys.filter((key) => key.startsWith('banned-words#'))).toEqual([]);

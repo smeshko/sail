@@ -1074,6 +1074,7 @@ async function drive(
         runDir: dir,
         entries,
         intake: journaledIntake,
+        ...(header.settings === undefined ? {} : { settings: header.settings }),
         emit: replayEmit,
       });
       const end = await unlessStopped(replaying, signal, tracker);

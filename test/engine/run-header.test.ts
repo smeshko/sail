@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
@@ -17,7 +17,7 @@ import {
   workflowHash,
   writeRunHeader,
 } from '../../src/engine/run-header';
-import { copyFixture, edit, write } from '../helpers/fixture';
+import { copyFixture, edit, withSettings, write } from '../helpers/fixture';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const GOLDEN = join(import.meta.dir, '..', 'fixtures', 'runs', 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N');
@@ -423,6 +423,52 @@ test('a header built with definitionsSha records it after startedAt, round-trips
     without: false,
     refused: [true, true, true],
   });
+});
+
+test('the header of a workflow with settings holds them, validates, and reads back through run.json', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    withSettings(sail);
+    const { loaded, config } = await load(sail);
+    const header = buildRunHeader({
+      runId: RUN_ID,
+      source: FAKE_1,
+      sailDir: sail,
+      loaded,
+      config,
+      adapters: FAKE_ENTRIES,
+      now: new Date('2026-09-27T09:00:00.000Z'),
+    });
+    expect(header.settings).toEqual({ threshold: 0.7 });
+    expect(validateRunHeader(header)).toEqual([]);
+    const dir = join(repo.dir, 'run');
+    mkdirSync(dir);
+    writeRunHeader(dir, header);
+    expect(readRunHeader(dir).settings).toEqual({ threshold: 0.7 });
+  });
+});
+
+test('the header of a workflow without settings has no settings field', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    const { loaded, config } = await load(sail);
+    const header = buildRunHeader({
+      runId: RUN_ID,
+      source: FAKE_1,
+      sailDir: sail,
+      loaded,
+      config,
+      adapters: FAKE_ENTRIES,
+      now: new Date('2026-09-27T09:00:00.000Z'),
+    });
+    expect('settings' in header).toBe(false);
+  });
+});
+
+test('the workflow hash changes when only settings.json changes', async () => {
+  const hashOf = (file: string) => hashAfter((sail) => withSettings(sail, file));
+  expect(await hashOf('{"threshold":0.7}')).not.toBe(await hashOf('{"threshold":0.6}'));
+  expect(await hashOf('{"threshold":0.7}')).toBe(await hashOf('{"threshold":0.7}'));
 });
 
 const GOLDEN_HEADER = join(import.meta.dir, '..', 'fixtures', 'runs', 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N', 'run.json');

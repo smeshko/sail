@@ -2,10 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const { askNouls, triageRequest, triageAnswers, triageVerdict, TRIAGE_YES, TRIAGE_NO, TRIAGE_CHOICE } = await import(
+const { askNouls, triageRequest, triageAnswers, triageVerdict } = await import(
   join(dirname(process.env.SAIL_CONFIG), 'lib/jev-check.mjs')
 );
 const { findings } = JSON.parse(readFileSync(process.env.INPUT_FINDINGS, 'utf8'));
+const thresholds = JSON.parse(readFileSync(process.env.INPUT_THRESHOLDS, 'utf8'));
+const { triageYes, triageNo, triageChoice } = thresholds;
 const request = triageRequest(findings, readFileSync(process.env.INPUT_DIFF, 'utf8'));
 const { state, asked, questions } = request;
 const reply = asked.length
@@ -16,12 +18,12 @@ const decided = [];
 const judge = [];
 for (const finding of findings) {
   const answer = answers.find((a) => a.id === finding.id);
-  const verdict = triageVerdict(finding, answer);
+  const verdict = triageVerdict(finding, answer, thresholds);
   if (verdict)
     decided.push({
       finding: finding.id,
       verdict,
-      rationale: `Jev: supported at ${answer.supported} (${answer.supported <= TRIAGE_NO ? `unsupported through ${TRIAGE_NO}` : `clear from ${TRIAGE_YES}`}), ${verdict} at ${answer.confidence} (clear from ${TRIAGE_CHOICE}).`,
+      rationale: `Jev: supported at ${answer.supported} (${answer.supported <= triageNo ? `unsupported through ${triageNo}` : `clear from ${triageYes}`}), ${verdict} at ${answer.confidence} (clear from ${triageChoice}).`,
     });
   else judge.push(finding.id);
 }
@@ -29,7 +31,7 @@ console.log(
   JSON.stringify({
     asked: reply.asked,
     note: reply.asked ? request.note || 'Jev triaged the cited findings.' : reply.note,
-    thresholds: { supported: TRIAGE_YES, unsupported: TRIAGE_NO, verdict: TRIAGE_CHOICE },
+    thresholds: { supported: triageYes, unsupported: triageNo, verdict: triageChoice },
     answers,
     decided,
     judge,

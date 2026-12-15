@@ -41,3 +41,19 @@ export const PassFeedback = z.object({
   validation: Validation.nullable(),
   tasks: TasksChecked.nullable(),
 });
+
+/** factory's numbers, `settings.json` beside its workflow. */
+export const Settings = z
+  .object({
+    /**
+     * The probability of yes at or above which Jev's answer to a task is clear: just above Jev's highest yes on a task
+     * the check agent found not implemented, and never below 0.8 (ADW-396). On 51 live check-tasks calls (123 tasks)
+     * the agent said no once, where Jev's yes was 0.58, so the floor holds: no false yeses, and 23 of the 51 calls Jev
+     * could have answered. A replay on `jev-1.14.0` (199 calls, 561 tasks) skipped 158 calls with 0 wrong against the
+     * agent. But with a task's test diffs emptied, 13 of 245 tasks were still at 0.8 or more and 4 at 0.95, so no
+     * threshold closes that hole: the test check (`unchangedTests`) does. And 8 of 60 requests flip across 0.8 over 5
+     * repeats. Measure again as noes come in.
+     */
+    clearYes: z.number().min(0).max(1),
+  })
+  .strict();

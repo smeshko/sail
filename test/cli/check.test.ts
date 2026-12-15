@@ -21,6 +21,7 @@ import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import { readConfig, settingsOf } from '../../src/engine/config';
 import { editorDeclarations } from '../../src/engine/editor';
 import { withCatalog } from '../helpers/catalog-harness';
+import { withSettings } from '../helpers/fixture';
 import { dropReview, dropSweep } from '../helpers/review-fixture';
 import { runCaptured } from '../helpers/run-captured';
 import { copyRun, writeStub } from '../helpers/stub-workflow';
@@ -673,3 +674,21 @@ test('only sail check writes them: a run and a resume in a clone that lacks them
     });
   });
 }, 60_000);
+
+test('a settings.json that breaks its workflow’s schema is refused, naming the file and the key', async () => {
+  await withTempRepo(async (repo) => {
+    withSettings(copyFixture(repo.dir), '{"threshold":2}');
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toStartWith(
+      ".sail/workflows/ticket-to-pr/settings.json  breaks the workflow's settings schema: threshold: ",
+    );
+  });
+});
+
+test('a valid settings.json passes check', async () => {
+  await withTempRepo(async (repo) => {
+    withSettings(copyFixture(repo.dir));
+    expect((await runCaptured(['check'], repo.dir)).code).toBe(EXIT_OK);
+  });
+});

@@ -30,7 +30,7 @@ import type { TicketSource } from '../../src/ports/ticket-source';
 import type { WorkspacePort } from '../../src/ports/workspace';
 import { fakeAdapters } from '../helpers/adapters';
 import { GOLDEN_START, GOLDEN_STEP_MS, goldenRandom, steppingClock } from '../helpers/clock';
-import { copyFixture, edit, write } from '../helpers/fixture';
+import { copyFixture, edit, withSettings, write } from '../helpers/fixture';
 import { writeLiveRun } from '../helpers/live-run';
 import { rejection } from '../helpers/ports';
 import { commitBranch, seedPullRequests, writePrWorkflow } from '../helpers/pr-workflow';
@@ -2004,6 +2004,102 @@ test('a pull-request start refuses an agent step whose effort is none of the fiv
     expect(run).toEqual({
       refused:
         ".sail/workflows/review-pr/stages/review/stage.ts: stage 'review' sets effort 'huge', which is not one of low, medium, high, xhigh, max",
+    });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+// A settings.json the workflow's schema refuses refuses every start path before anything is written (ADW-607).
+
+const BAD_SETTINGS = ".sail/workflows/ticket-to-pr/settings.json: breaks the workflow's settings schema: threshold: ";
+
+test('openRun for a ticket refuses a bad settings.json, naming it, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    withSettings(copyFixture(repo.dir), '{"threshold":2}');
+    const run = await openRun({
+      cwd: repo.dir,
+      workflow: 'ticket-to-pr',
+      ticket: 'FAKE-1',
+      adapters: await fakeAdapters(repo.dir),
+    });
+    expect(run).toEqual({ refused: expect.stringContaining(BAD_SETTINGS) });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+test('a dispatched start refuses a bad committed settings.json, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    withSettings(copyFixture(repo.dir), '{"threshold":2}');
+    commitDefinitions(repo, 'conventions\n');
+    const adapters = await fakeAdapters(repo.dir);
+    const definitions = await committedDefinitions(adapters);
+    const run = await openRun({
+      cwd: repo.dir,
+      workflow: 'ticket-to-pr',
+      ticket: 'FAKE-1',
+      adapters,
+      definitions,
+      dispatch: { runId: DISPATCHED },
+    });
+    expect(run).toEqual({ refused: expect.stringContaining(BAD_SETTINGS) });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+test('a pull-request start refuses a workflow whose settings.json is missing, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeStub(repo.dir);
+    writePrOnly(sail);
+    edit(
+      sail,
+      'workflows/pr-only/workflow.ts',
+      "import { workflow } from 'sail';",
+      "import { workflow, z } from 'sail';",
+    );
+    edit(sail, 'workflows/pr-only/workflow.ts', 'version: 1 }', 'version: 1, settings: z.object({}) }');
+    const run = await openStub(repo.dir, { ticket: '#1', workflow: 'pr-only' });
+    expect(run).toEqual({
+      refused: expect.stringContaining(
+        '.sail/workflows/pr-only/settings.json: the workflow declares settings, and this file is missing',
+      ),
+    });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+test('reopenRun refuses a bad settings.json in the run’s definition copy, and leaves STATUS and the events as they were', async () => {
+  await withTempRepo(async (repo) => {
+    const run = await suspendedCopy(repo.dir);
+    const dir = join(repo.dir, '.sail-runs', run.runId);
+    const before = ['STATUS', 'events.ndjson'].map((file) => readFileSync(join(dir, file), 'utf8'));
+    withSettings(join(dir, 'definition', '.sail'), '{"threshold":2}');
+    const reopened = await reopenRun({ cwd: repo.dir, runId: run.runId, adapters: await fakeAdapters(repo.dir) });
+    expect(reopened).toEqual({ refused: expect.stringContaining(BAD_SETTINGS) });
+    expect(['STATUS', 'events.ndjson'].map((file) => readFileSync(join(dir, file), 'utf8'))).toEqual(before);
+  });
+});
+
+test('a tick start refuses a scheduled workflow whose settings.json is missing, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeStub(repo.dir);
+    writeScheduled(sail, 'sweep');
+    edit(
+      sail,
+      'workflows/sweep/workflow.ts',
+      "import { workflow } from 'sail';",
+      "import { workflow, z } from 'sail';",
+    );
+    edit(sail, 'workflows/sweep/workflow.ts', 'version: 1,', 'version: 1, settings: z.object({}),');
+    const run = await openRun({
+      cwd: repo.dir,
+      workflow: 'sweep',
+      tick: { dueAt: '2026-09-27T08:30:00.000Z' },
+      adapters: await fakeAdapters(repo.dir),
+    });
+    expect(run).toEqual({
+      refused: expect.stringContaining(
+        '.sail/workflows/sweep/settings.json: the workflow declares settings, and this file is missing',
+      ),
     });
     expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
   });

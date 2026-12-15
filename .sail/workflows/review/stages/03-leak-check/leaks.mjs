@@ -11,7 +11,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-const { LEAK_YES, leakLines, commitLines, leakRequests, askNouls, yesses, git } = await import(
+const { leakLines, commitLines, leakRequests, askNouls, yesses, git } = await import(
   join(dirname(process.env.SAIL_CONFIG), 'lib', 'jev-check.mjs')
 );
 
@@ -35,6 +35,7 @@ const keyOf = [];
 let file = '';
 let line = 0;
 const diff = readFileSync(process.env.INPUT_DIFF, 'utf8');
+const { leakYes } = JSON.parse(readFileSync(process.env.INPUT_THRESHOLDS, 'utf8'));
 for (const text of diff.split('\n')) {
   if (text.startsWith('+++ ')) {
     file = text === '+++ /dev/null' ? '' : text.slice(4).replace(/^b\//, '');
@@ -85,7 +86,7 @@ if (answer.asked) {
     answer.answers,
     lines.map((_, i) => `leak-${i + 1}`),
   )) {
-    if (yes < LEAK_YES) continue;
+    if (yes < leakYes) continue;
     const item = lines[Number(id.slice(5)) - 1];
     hits.push({ file: item.file, line: item.line, match: item.text.trim().slice(0, 200), kind: 'jev', yes });
     keyOf.push(`jev:${hits.length}`);
@@ -126,10 +127,10 @@ const jev = {
   asked: answer.asked,
   failed: results.some((result) => result.failed === true),
   note,
-  threshold: LEAK_YES,
+  threshold: leakYes,
   lines: lines.length,
 };
 process.stderr.write(
-  `${hits.length} hit${hits.length === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}; denylist: ${terms.length > 0 ? listed : 'none'}; jev: ${answer.asked ? `${lines.length} lines in ${requests.length} request${requests.length === 1 ? '' : 's'}, ${count} over ${LEAK_YES}${note ? `; ${note}` : ''}` : `not asked (${note})`}\n`,
+  `${hits.length} hit${hits.length === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}; denylist: ${terms.length > 0 ? listed : 'none'}; jev: ${answer.asked ? `${lines.length} lines in ${requests.length} request${requests.length === 1 ? '' : 's'}, ${count} over ${leakYes}${note ? `; ${note}` : ''}` : `not asked (${note})`}\n`,
 );
 console.log(JSON.stringify({ hits, groups, denylist: terms.length > 0 ? listed : null, jev }));
