@@ -9,13 +9,23 @@ import { listRepos } from './index-model';
 import { historyWorkflows, VIEWS, type ViewName } from './list-model';
 import { syncUrl } from './location';
 import { closeMenu, runRow } from './menu';
-import { cleanSelected, closeFile, openedOutputKeys, openFile, readLog, readOutput, selectCard } from './reads';
+import {
+  cleanSelected,
+  closeFile,
+  openCostReport,
+  openedOutputKeys,
+  openFile,
+  readCost,
+  readLog,
+  readOutput,
+  selectCard,
+} from './reads';
 import { FILTER_KEY, LIST_KEY, THEME_KEY } from './saved';
 import { cursorToOpen, keepSelection, selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
 import { dismissToast, endMissing, toast, undoToast } from './toast';
-import { FILTERS, type InspectorTab, TABS, THEMES, type TimelineFilter } from './ui-state';
+import { COST_WINDOWS, FILTERS, type InspectorTab, TABS, THEMES, type TimelineFilter } from './ui-state';
 
 /** How long a copy button says whether its copy took. */
 export const COPIED_MS = 3000;
@@ -83,12 +93,18 @@ export const actions: Record<string, Action> = {
   'select-cost': (store, data) => {
     if (data.repo === undefined) return;
     endMissing(store);
-    delete store.ui.queue;
-    store.ui.cost = data.repo;
+    openCostReport(store, data.repo);
     store.deselected = false;
     store.revealOpen = true;
     store.mark('list', 'main', 'inspector', 'status');
   },
+  'cost-since': (store, data) => {
+    const window = COST_WINDOWS.find((each) => each === data.since);
+    if (window === undefined || store.ui.cost === undefined) return;
+    store.ui.costSince = window;
+    readCost(store);
+  },
+  'cost-refresh': (store) => readCost(store),
   'select-card': (store, data) => selectCard(store, data.key, undefined, true),
   open: (store, data) => {
     if (data.repo === undefined || data.run === undefined) return;

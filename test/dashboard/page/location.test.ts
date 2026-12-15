@@ -49,6 +49,7 @@ test('a cost report is named by its repository, and a query naming one reads bac
   expect(toQuery(ui({ repo: 'a', runId: 'r', queue: 'b/t', cost: 'beta', view: 'cost' }))).toBe('cost=beta&view=cost');
   expect(fromQuery(asked('cost=beta&view=cost'))).toEqual({
     cost: 'beta',
+    since: '30d',
     tab: 'overview',
     timeline: false,
     view: 'cost',

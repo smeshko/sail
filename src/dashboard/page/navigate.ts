@@ -12,7 +12,7 @@ import { listRepos, queuePanels } from './index-model';
 import { historyWorkflows } from './list-model';
 import { fromQuery, syncUrl } from './location';
 import { queueId } from './queue-view';
-import { closeFile, openFile, readLog, selectCard } from './reads';
+import { closeFile, openCostReport, openFile, readLog, selectCard } from './reads';
 import { selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
@@ -70,8 +70,8 @@ export function navigate(store: Store, asked: Record<string, string>, moved: boo
   if (target.cost !== undefined) {
     const name = target.cost;
     if (repos.some((each) => each.name === name)) {
-      delete ui.queue;
-      ui.cost = name;
+      if (target.since !== undefined) ui.costSince = target.since;
+      openCostReport(store, name);
       store.deselected = false;
       store.revealOpen = true;
     } else sayMissing(store, `cost of ${name} is not listed`);

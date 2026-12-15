@@ -37,6 +37,8 @@ test('the committed dashboard views are what the fixtures render now', async () 
     'list-history-selected.html',
     'list-queues.html',
     'list-cost.html',
+    'cost.html',
+    'cost-empty.html',
     'empty-inbox.html',
     'empty-active.html',
     'empty-queues.html',

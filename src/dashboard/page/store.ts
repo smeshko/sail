@@ -7,6 +7,7 @@ import type { IndexRepo } from '../files';
 import { type Actor, inertActor } from './act';
 import type { OfferSource, Subject } from './action-registry';
 import { attention, identity } from './attention';
+import type { CostState } from './cost-view';
 import type { PageHost, Region } from './host';
 import { queuePanels } from './index-model';
 import type { Loaded } from './inspector-view';
@@ -92,6 +93,9 @@ export interface Store {
   outputRead: number;
   docRead: number;
   offersRead: number;
+  /** The open repository's cost report, as read, and the count of reads asked for it. */
+  cost?: CostState;
+  costRead: number;
   /** The latest read of the offers of a selection's runs: a read that is not the latest, or that a change of the selection outran, is dropped. */
   selectionRead: number;
   lastLogRead: number;
@@ -165,6 +169,7 @@ export function createStore(host: PageHost): Store {
     outputRead: 0,
     docRead: 0,
     offersRead: 0,
+    costRead: 0,
     selectionRead: 0,
     lastLogRead: Number.NEGATIVE_INFINITY,
     lastOutputRead: Number.NEGATIVE_INFINITY,

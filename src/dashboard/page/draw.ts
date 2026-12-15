@@ -94,7 +94,8 @@ export function regions(store: Store): Record<Region, () => string> {
         return renderQueue(panel, store.queues.get(ui.queue ?? '')?.stream, ui, host.now()).value;
       }
       const costRepo = openCost(store);
-      if (costRepo !== undefined) return renderCost(costRepo, undefined, ui).value;
+      if (costRepo !== undefined)
+        return renderCost(costRepo, store.cost?.repo === costRepo ? store.cost : undefined, ui).value;
       if (store.run === undefined) return renderEmpty(ui.view, emptyGroups(store), ui, store.index?.length).value;
       const error = store.run.error === undefined ? '' : html`<div class="code bad">${store.run.error}</div>`;
       const card = opened(store);
@@ -112,7 +113,8 @@ export function regions(store: Store): Record<Region, () => string> {
       const panel = openQueue(store);
       if (panel !== undefined) return renderQueueStatus(panel).value;
       const costRepo = openCost(store);
-      if (costRepo !== undefined) return renderCostStatus(costRepo).value;
+      if (costRepo !== undefined)
+        return renderCostStatus(costRepo, store.cost?.repo === costRepo ? store.cost : undefined).value;
       // Nothing open: the view's name and counts, once an index lists a repository. Before one there is nothing to count.
       const groups = emptyGroups(store);
       return groups === undefined || store.index?.length === 0 ? '' : renderViewStatus(ui.view, groups, ui).value;

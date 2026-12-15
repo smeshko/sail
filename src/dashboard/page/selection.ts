@@ -5,7 +5,7 @@
 import { listRepos } from './index-model';
 import { type ListRow, shownGroups } from './list-model';
 import { queueId } from './queue-view';
-import { selectCard } from './reads';
+import { openCostReport, selectCard } from './reads';
 import { listed, openCost, openQueue, type Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
 
@@ -65,8 +65,7 @@ export function openRow(store: Store, row: ListRow): void {
   const target = opens(row);
   if (target === undefined) return;
   if ('cost' in target) {
-    delete ui.queue;
-    ui.cost = target.cost;
+    openCostReport(store, target.cost);
   } else if ('queue' in target) {
     reopenQueue(store, target.queue);
     delete ui.cost;

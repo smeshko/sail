@@ -173,6 +173,7 @@ export function closeRun(store: Store) {
 export function closeDetail(store: Store) {
   delete store.ui.queue;
   delete store.ui.cost;
+  delete store.cost;
   leaveRun(store);
 }
 

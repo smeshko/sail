@@ -1,6 +1,7 @@
 // What the page reads over REST for the selection: a call's result and log, a script command's output, a file for the
 // drawer and what the open run offers. Each read drops its answer when the selection has moved on or a newer read of
 // the same kind has been asked for, and a running call's log and output are read again at most once a second.
+import type { CostReport } from '../../engine/cost';
 import type { RunActions } from '../actions';
 import type { Subject } from './action-registry';
 import { isMarkdown } from './drawer-view';
@@ -207,6 +208,49 @@ export function offerSignature(store: Store, open: OpenRun) {
 export function markOffers(store: Store, ...also: Region[]): void {
   if (store.ui.menu === undefined) store.mark('list', ...also);
   else store.mark('list', ...also, 'menu');
+}
+
+/** Reads the open repository's cost report for the window chosen, dropping an answer the page has moved on from. */
+export function readCost(store: Store) {
+  const { ui, host } = store;
+  const repo = ui.cost;
+  if (repo === undefined) return;
+  const since = ui.costSince;
+  const asked = ++store.costRead;
+  store.cost = { repo, since, state: 'loading' };
+  store.mark('main', 'status');
+  void host.get(`/api/repos/${enc(repo)}/cost?since=${enc(since)}`).then((answer) => {
+    if (asked !== store.costRead || store.stopped || ui.cost !== repo || ui.costSince !== since) return;
+    let body: { error?: string } | CostReport | undefined;
+    try {
+      body = JSON.parse(answer.body) as { error?: string } | CostReport;
+    } catch {
+      body = undefined;
+    }
+    if (answer.status === 200 && body !== undefined && 'totalUsd' in body)
+      store.cost = { repo, since, state: 'loaded', report: body };
+    else {
+      const message = body !== undefined && 'error' in body ? body.error : undefined;
+      store.cost = {
+        repo,
+        since,
+        state: 'failed',
+        message: message ?? `the cost report could not be read (${answer.status})`,
+      };
+    }
+    store.mark('main', 'status');
+  });
+}
+
+/** Opens `repo`'s cost report in the centre in place of a queue, reading it unless it is open and read already. */
+export function openCostReport(store: Store, repo: string) {
+  const { ui } = store;
+  const was = ui.cost;
+  delete ui.queue;
+  ui.cost = repo;
+  if (was === repo && store.cost?.repo === repo && store.cost.since === ui.costSince && store.cost.state !== 'failed')
+    return;
+  readCost(store);
 }
 
 export function readOffers(store: Store) {

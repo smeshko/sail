@@ -6409,4 +6409,85 @@ describe('the Cost view (ADW-596)', () => {
     host.advance(100);
     expect(host.regions.toasts).toContain('cost of nope is not listed');
   });
+
+  describe('the report of the open repository', () => {
+    const report = (totalUsd: number) =>
+      JSON.stringify({
+        runs: 1,
+        skipped: 0,
+        totalUsd,
+        merged: [],
+        workflows: [
+          { workflow: 'ticket-to-pr', runs: 1, usd: totalUsd, share: 1, p10: totalUsd, p50: totalUsd, p90: totalUsd },
+        ],
+        stages: [],
+        stagesTotal: 0,
+        models: [{ model: 'm', sessions: 1, usd: totalUsd, share: 1 }],
+      });
+    const costReads = () => host.reads.map((read) => read.path).filter((path) => path.includes('/cost'));
+
+    test('opening a cost row reads the route for the 30d window and draws the answer', async () => {
+      host.bodies.set('/api/repos/alpha/cost?since=30d', { status: 200, body: report(1.35) });
+      host.narrowed = false;
+      page = boot(host);
+      plainIndex();
+      host.press('5');
+      await settle();
+      host.advance(100);
+      expect(costReads()).toEqual(['/api/repos/alpha/cost?since=30d']);
+      expect(host.regions.main).toContain('<b>$1.35</b><span>total</span>');
+      expect(host.regions.status).toContain('Cost · alpha · 1 run · $1.35');
+    });
+
+    test('choosing 7d reads since=7d, marks it pressed, puts since=7d in the URL, and drops a late answer for 30d', async () => {
+      host.bodies.set('/api/repos/alpha/cost?since=30d', { status: 200, body: report(30) });
+      host.bodies.set('/api/repos/alpha/cost?since=7d', { status: 200, body: report(7) });
+      host.narrowed = false;
+      host.hold = true;
+      page = boot(host);
+      plainIndex();
+      host.press('5');
+      host.click({ action: 'cost-since', since: '7d' });
+      const [late, current] = host.reads.filter((read) => read.path.includes('/cost'));
+      current?.resolve();
+      await settle();
+      late?.resolve();
+      await settle();
+      host.advance(100);
+      expect(host.reads.filter((read) => read.path.includes('/cost')).map((read) => read.path)).toEqual([
+        '/api/repos/alpha/cost?since=30d',
+        '/api/repos/alpha/cost?since=7d',
+      ]);
+      expect(host.regions.main).toContain('<b>$7.00</b><span>total</span>');
+      expect(host.regions.main).not.toContain('$30.00');
+      expect(host.regions.main).toContain('data-since="7d" aria-pressed="true"');
+      expect(host.urls.at(-1)).toEqual({ query: 'cost=alpha&since=7d&view=cost', push: true });
+    });
+
+    test('refresh reads again, and a 400 from the route is drawn in its words', async () => {
+      host.bodies.set('/api/repos/alpha/cost?since=30d', { status: 400, body: '{"error":"--since nope is bad"}' });
+      host.narrowed = false;
+      page = boot(host);
+      plainIndex();
+      host.press('5');
+      await settle();
+      host.advance(100);
+      expect(host.regions.main).toContain('<div class="code bad">--since nope is bad</div>');
+      host.click({ action: 'cost-refresh' });
+      await settle();
+      expect(costReads()).toHaveLength(2);
+    });
+
+    test('a URL with since=all reads that window', async () => {
+      host.bodies.set('/api/repos/beta/cost?since=all', { status: 200, body: report(2) });
+      host.narrowed = false;
+      host.startAt = { cost: 'beta', since: 'all', view: 'cost' };
+      page = boot(host);
+      host.push(host.open('index')[0], indexMessage());
+      await settle();
+      host.advance(100);
+      expect(costReads()).toEqual(['/api/repos/beta/cost?since=all']);
+      expect(host.regions.main).toContain('data-since="all" aria-pressed="true"');
+    });
+  });
 });
