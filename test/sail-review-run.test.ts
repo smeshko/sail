@@ -1425,3 +1425,13 @@ test('a judge that raises nothing leaves the unshown criterion out of the findin
     expect(findings.filter((each: { id: string }) => each.id.startsWith('D'))).toEqual([]);
   });
 }, 120_000);
+
+test("the judge's roster entry records no commands, so it runs without a shell", async () => {
+  await withTempRepo(async (repo) => {
+    setUp(repo);
+    const { code, dir } = await review(repo);
+    expect(code).toBe(0);
+    const { stages } = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+    expect(stages.judge.permissions.commands).toEqual([]);
+  });
+}, 120_000);
