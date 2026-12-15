@@ -1,7 +1,7 @@
 // A run's branch (D3): `<branchPrefix><ticket key>-<slug>`, the slug ASCII, lower-case, single-dashed and at most 40
 // characters cut at a dash, and the key kept as typed but for characters a branch name can't hold.
 import { expect, test } from 'bun:test';
-import { branchFor, DEFAULT_BRANCH_PREFIX } from '../../src/engine/branch';
+import { branchFor, DEFAULT_BRANCH_PREFIX, tickBranch } from '../../src/engine/branch';
 
 test('a branch is the prefix, the ticket key and the slug of the title, ASCII, lower-case and single-dashed', () => {
   const branches = [
@@ -37,4 +37,9 @@ test("a 120-character title's slug is at most 40 characters, ends at a word, and
     length: true,
     slug: 'word-word-word-word-word-word-word-word',
   });
+});
+
+test('a tick branch is the prefix, tick, the workflow and the due time without separators or milliseconds', () => {
+  expect(tickBranch('sail/', 'sweep', '2026-09-27T08:30:05.123Z')).toBe('sail/tick-sweep-20260927T083005Z');
+  expect(tickBranch('bot/', 'a b', '2026-01-02T03:04:05.000Z')).toBe('bot/tick-a-b-20260102T030405Z');
 });

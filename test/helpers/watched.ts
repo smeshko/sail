@@ -6,14 +6,14 @@
 // `claimSource()`. The test then ends it: with a run directory and a STATUS, or refused, with only a dispatch log. It
 // stands in for `sail resume <run>` too: a resume takes a pid from the same counter, and the test ends it with the
 // STATUS it leaves and the line it logs.
-import { appendFileSync, cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isAlive as processIsAlive } from '../../src/adapters/leases';
 import { type Status, type StopReason, writeStatus } from '../../src/engine/run-dir';
 import { claimSource } from '../../src/engine/source';
 import type { TicketSource } from '../../src/ports/ticket-source';
 import { dispatchLog, type SpawnedRun, type SpawnResumeOptions, type SpawnRunOptions } from '../../src/watch/spawn';
-import { edit } from './fixture';
+import { edit, write } from './fixture';
 
 /** One ticket of the fake TicketSource: Todo with the title `Ticket <key>` unless it says otherwise. */
 export interface SeedTicket {
@@ -196,4 +196,53 @@ export function fakeSpawner(runsDir: string, ticketSource?: TicketSource): FakeS
       await Promise.all(runs.map((each) => each.claimed));
     },
   };
+}
+
+/**
+ * Adds a scheduled workflow `name` to a stub `.sail/` (from `writeStub()`): the built-in `scheduled` intake, a schedule
+ * of `every`, at most `cap` runs at once, and one script stage, `look`, called twice, that passes with `{"looked":true}` and reads
+ * no ticket.
+ */
+export function writeScheduled(
+  sail: string,
+  name: string,
+  schedule: { cap: number; every?: string } = { cap: 1 },
+): void {
+  const every = schedule.every ?? '30s';
+  write(
+    sail,
+    join('workflows', name, 'workflow.ts'),
+    `import { workflow } from 'sail';
+import { scheduled } from 'sail/intakes';
+import { look } from './stages/look/stage';
+
+export default workflow(
+  '${name}',
+  { intake: scheduled, version: 1, schedule: { every: '${every}' }, maxConcurrentRuns: ${schedule.cap} },
+  async (run) => {
+    await run.stage(look);
+    const seen = await run.stage(look);
+    return { dueAt: run.input.dueAt, looked: seen.output.looked };
+  },
+);
+`,
+  );
+  write(
+    sail,
+    join('workflows', name, 'stages', 'look', 'stage.ts'),
+    `import { script, z } from 'sail';
+
+export const look = script('look', {
+  run: './run.sh',
+  output: z.object({ looked: z.boolean() }),
+  exitCodes: { passed: [0], failed: [1] },
+});
+`,
+  );
+  const sh = write(
+    sail,
+    join('workflows', name, 'stages', 'look', 'run.sh'),
+    '#!/usr/bin/env bash\necho \'{"looked":true}\'\n',
+  );
+  chmodSync(sh, 0o755);
 }

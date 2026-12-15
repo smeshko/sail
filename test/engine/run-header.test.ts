@@ -424,3 +424,20 @@ test('a header built with definitionsSha records it after startedAt, round-trips
     refused: [true, true, true],
   });
 });
+
+const GOLDEN_HEADER = join(import.meta.dir, '..', 'fixtures', 'runs', 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N', 'run.json');
+
+test('a tick source validates against sail.run.v1; one without dueAt, one carrying a ticketKey, and one that is no ISO time do not; the golden header still does', () => {
+  const golden = JSON.parse(readFileSync(GOLDEN_HEADER, 'utf8')) as RunHeader;
+  const tick = { kind: 'tick', workflow: 'sweep', dueAt: '2026-09-27T08:30:00.000Z', via: 'watch', forced: ['cap'] };
+  const issues = (source: unknown) =>
+    validateRunHeader({ ...golden, source } as RunHeader).map((issue) => issue.message);
+  const { dueAt: _, ...undue } = tick;
+  expect({
+    golden: validateRunHeader(golden),
+    tick: issues(tick),
+    undue: issues(undue).length > 0,
+    withTicketKey: issues({ ...tick, ticketKey: 'FAKE-1' }).length > 0,
+    notATime: issues({ ...tick, dueAt: 'soon' }).length > 0,
+  }).toEqual({ golden: [], tick: [], undue: true, withTicketKey: true, notATime: true });
+});

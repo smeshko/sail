@@ -65,7 +65,7 @@ import type { RunRef, WorkspacePort } from '../ports/workspace';
 import type { SourceKind } from '../sdk/intake';
 import type { NamedHarnesses, ProviderRelay, ResolvedAdapters } from './adapters';
 import { DEFAULT_CONVENTIONS } from './agent-prompt';
-import { branchFor, DEFAULT_BRANCH_PREFIX } from './branch';
+import { branchFor, DEFAULT_BRANCH_PREFIX, tickBranch } from './branch';
 import { type Raise, raiseProblem } from './budget';
 import { isPlainName } from './call-dir';
 import { type Clock, systemClock } from './clock';
@@ -103,7 +103,7 @@ import {
   workspaceFields,
   writeRunHeader,
 } from './run-header';
-import { isRunIdOf, newRunId } from './run-id';
+import { isRunIdOf, newRunId, tickRunKey } from './run-id';
 import { slotRuns } from './runs';
 import { findSailDir } from './sail-dir';
 import { formatIssue } from './schemas';
@@ -199,8 +199,13 @@ export interface OpenRunOptions {
   cwd: string;
   /** The workflow's name, its folder under `.sail/workflows/`. */
   workflow: string;
-  /** The ticket the run starts from, as typed: a ticket key, or a URL the ticket source owns. */
-  ticket: string;
+  /** The ticket the run starts from, as typed: a ticket key, or a URL the ticket source owns. Exactly one of this and `tick`. */
+  ticket?: string;
+  /**
+   * A tick of the scheduled workflow: the run starts from the workflow's own schedule, with no ticket or pull request.
+   * `dueAt` is when it fell due, an ISO time, and is now when left out.
+   */
+  tick?: { dueAt?: string };
   /**
    * Runs a ticket that is not designated or not in a pick-up state, or a workflow whose live runs fill its
    * maxConcurrentRuns, and records which check it overrode.
@@ -282,6 +287,9 @@ function intakeProblem(loaded: LoadedWorkflow, sailDir: string, ref: string, kin
   const { name, accepts } = loaded.intake.definition;
   const file = relative(dirname(sailDir), join(loaded.dir, 'workflow.ts'));
   if (!accepts.includes(kind)) {
+    if (kind === 'tick') {
+      return `${file}: its intake '${name}' accepts ${accepts.join(', ') || 'nothing'}, and a tick is no ${accepts[0] ?? 'source'}`;
+    }
     const is = kind === 'ticket' ? 'a ticket' : 'a pull request';
     return `${file}: its intake '${name}' accepts ${accepts.join(', ') || 'nothing'}, and ${ref} is ${is}`;
   }
@@ -542,7 +550,10 @@ async function checkCap(options: {
  * and the header, built and checked. It writes nothing, but it claims the `.sail/` for the process.
  */
 export async function preflightRun(options: OpenRunOptions): Promise<Preflight | Refusal> {
-  const { cwd, workflow, ticket, force = false, dispatch } = options;
+  const { cwd, workflow, ticket, tick, force = false, dispatch } = options;
+  if ((ticket === undefined) === (tick === undefined)) {
+    throw new Error('a start takes exactly one of ticket and tick');
+  }
   // Read before anything can refuse, so the run id's time is the clock's first reading whatever else reads it later.
   const now = (options.clock ?? systemClock)();
   const { definitions } = options;
@@ -575,11 +586,15 @@ export async function preflightRun(options: OpenRunOptions): Promise<Preflight |
   const { ticketSource, codeHost } = options.adapters.ports;
   // Both adapters read the ref (D6). One neither reads is taken as a ticket's for an intake that takes no pull request,
   // so the ticket source's own refusal names it, as before pull requests were sources.
-  const ref = resolveRef(ticket, ticketSource, codeHost);
-  const neither = 'refused' in ref && ticketSource.parseKey(ticket) === undefined;
-  if ('refused' in ref && !(neither && !loaded.intake.definition.accepts.includes('pr'))) return ref;
-  const kind: SourceKind = 'refused' in ref ? 'ticket' : ref.kind;
-  const unfit = intakeProblem(loaded, found.dir, ticket, kind);
+  // A tick has no ref to resolve: the scheduled workflow itself is what it names.
+  const ref = ticket === undefined ? undefined : resolveRef(ticket, ticketSource, codeHost);
+  const neither =
+    ref !== undefined && ticket !== undefined && 'refused' in ref && ticketSource.parseKey(ticket) === undefined;
+  if (ref !== undefined && 'refused' in ref && !(neither && !loaded.intake.definition.accepts.includes('pr'))) {
+    return ref;
+  }
+  const kind: SourceKind = ref === undefined ? 'tick' : 'refused' in ref ? 'ticket' : ref.kind;
+  const unfit = intakeProblem(loaded, found.dir, ticket ?? workflow, kind);
   if (unfit !== undefined) return { refused: unfit };
   const { until } = options;
   const stages = loaded.stages.map((stage) => stage.definition.name);
@@ -626,7 +641,34 @@ export async function preflightRun(options: OpenRunOptions): Promise<Preflight |
     return refused === undefined ? named : { refused };
   };
 
-  if (!('refused' in ref) && ref.kind === 'pr') {
+  if (ticket === undefined) {
+    if (options.headSha !== undefined)
+      return { refused: '--head-sha pins a pull request to its head, and a tick has none' };
+    const dueAt = tick?.dueAt ?? now.toISOString();
+    const runId = runIdOf(tickRunKey(loaded.name));
+    if (typeof runId !== 'string') return runId;
+    const source: Source = {
+      kind: 'tick',
+      workflow: loaded.name,
+      dueAt,
+      via,
+      forced: capForced ? ['cap'] : [],
+    };
+    const header = headerOf(runId, source);
+    return {
+      sailDir: found.dir,
+      home: homeDir,
+      config,
+      loaded,
+      source,
+      runId,
+      branch: tickBranch(branchPrefix, loaded.name, dueAt),
+      header,
+      harnesses: named.ports,
+    };
+  }
+
+  if (ref !== undefined && !('refused' in ref) && ref.kind === 'pr') {
     let repository: Repository;
     try {
       repository = await options.adapters.ports.workspace.repository();

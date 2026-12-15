@@ -685,14 +685,36 @@
             "additionalProperties": false
           },
           "else": {
-            "properties": {
-              "kind": { "const": "ticket" },
-              "ticketKey": { "type": "string" },
-              "via": { "enum": ["cli", "watch"] },
-              "forced": { "type": "array", "items": { "enum": ["designation", "state", "cap"] }, "uniqueItems": true }
+            "if": { "properties": { "kind": { "const": "tick" } }, "required": ["kind"] },
+            "then": {
+              "properties": {
+                "kind": { "const": "tick" },
+                "workflow": { "type": "string", "minLength": 1 },
+                "dueAt": { "type": "string" },
+                "via": { "enum": ["cli", "watch"] },
+                "forced": {
+                  "type": "array",
+                  "items": { "enum": ["designation", "state", "cap"] },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["kind", "workflow", "dueAt", "via", "forced"],
+              "additionalProperties": false
             },
-            "required": ["kind", "ticketKey", "via", "forced"],
-            "additionalProperties": false
+            "else": {
+              "properties": {
+                "kind": { "const": "ticket" },
+                "ticketKey": { "type": "string" },
+                "via": { "enum": ["cli", "watch"] },
+                "forced": {
+                  "type": "array",
+                  "items": { "enum": ["designation", "state", "cap"] },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["kind", "ticketKey", "via", "forced"],
+              "additionalProperties": false
+            }
           }
         },
         "workflow": {
