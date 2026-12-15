@@ -30,6 +30,8 @@ import {
   COST,
   done,
   init,
+  MODEL,
+  modelUsage,
   resultError,
   resultSuccess,
   SESSION_ID,
@@ -770,7 +772,7 @@ test("the transcript renders the session's events and how it ended", async () =>
 
 test('claude-code declares structured output, permissions, usage and abort', () => {
   const { budgets: _budgets, ...rest } = createClaudeCodeHarness({ env: {} }).capabilities();
-  expect(rest).toEqual({ structuredOutput: true, permissions: true, usage: true, abort: true });
+  expect(rest).toEqual({ structuredOutput: true, permissions: true, usage: true, abort: true, resume: true });
   expect(createClaudeCodeHarness({ env: {} }).name).toBe('claude-code');
 });
 
@@ -1347,4 +1349,75 @@ test('stepGuide names the working temp-file forms for a session with a shell and
   // The deny guide names the section the values are in, which no longer holds the advice.
   expect(append(shell)).toContain('A variable listed under "Where you work"');
   expect(whereYouWork(withScratch(shell), true)).not.toContain('mktemp');
+});
+
+test('a request with neither resumable nor resume gets persistSession false and no resume', () => {
+  const options = sessionOptions(request(), {}) as Record<string, unknown>;
+  expect({ persist: options.persistSession, resume: 'resume' in options }).toEqual({ persist: false, resume: false });
+});
+
+test('a resumable request persists its session, and one that resumes names the session and persists it', () => {
+  const resumable = sessionOptions(request('p', { resumable: true }), {}) as Record<string, unknown>;
+  const resumed = sessionOptions(request('p', { resume: { sessionId: 'abc', spent: { costUsd: 0.5 } } }), {}) as Record<
+    string,
+    unknown
+  >;
+  expect({
+    resumable: [resumable.persistSession, 'resume' in resumable],
+    resumed: [resumed.persistSession, resumed.resume],
+  }).toEqual({ resumable: [true, false], resumed: [true, 'abc'] });
+});
+
+test("a resumed session reports only what it spent: the result's totals less what the session had spent before", async () => {
+  const events: HarnessEvent[] = [];
+  const query = scriptedQuery([
+    session(
+      resultSuccess({
+        structured: done(SPEC),
+        cost: 0.7,
+        models: { [MODEL]: modelUsage({ input: 120, output: 300, cacheRead: 9000, cacheWrite: 1200 }, 0.7) },
+      }),
+    ),
+  ]);
+  const result = await createClaudeCodeHarness({ env: {}, query }).run({
+    ...request('Pass again.', {
+      resume: {
+        sessionId: SESSION_ID,
+        spent: { costUsd: 0.5, inputTokens: 100, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 1000 },
+      },
+    }),
+    onEvent: (event) => {
+      events.push(event);
+    },
+  });
+  const end = events.find((event) => event.type === 'harness:session_end');
+  const expected = {
+    costUsd: expect.closeTo(0.2, 6),
+    inputTokens: 20,
+    outputTokens: 200,
+    cacheReadTokens: 9000,
+    cacheWriteTokens: 200,
+  };
+  expect(result.usage).toEqual(expected);
+  expect(end?.type === 'harness:session_end' ? end.usage : undefined).toEqual(expected);
+  expect(query.calls[0]?.options.resume).toBe(SESSION_ID);
+});
+
+test('forget deletes the session under its directory, and resolves when the deletion throws', async () => {
+  const calls: [string, { dir: string }][] = [];
+  const forgetting = createClaudeCodeHarness({
+    env: {},
+    deleteSession: async (id, options) => {
+      calls.push([id, options]);
+    },
+  });
+  await forgetting.forget?.({ sessionId: 'abc', cwd: '/work' });
+  const failing = createClaudeCodeHarness({
+    env: {},
+    deleteSession: async () => {
+      throw new Error('gone');
+    },
+  });
+  await expect(failing.forget?.({ sessionId: 'abc', cwd: '/work' })).resolves.toBeUndefined();
+  expect(calls).toEqual([['abc', { dir: '/work' }]]);
 });

@@ -25,6 +25,11 @@ export interface SessionReaderOptions {
   readonly model: string;
   /** Milliseconds, for a tool call's duration. */
   readonly now?: () => number;
+  /**
+   * What the session had spent before this request, when it resumes one: the SDK's result totals continue from what
+   * the transcript saved, so the reader subtracts it and reports the request's own spend.
+   */
+  readonly resumedFrom?: Usage;
 }
 
 /** What a session has said so far. */
@@ -92,6 +97,24 @@ export function resultTokens(result: SDKResultMessage): Tokens {
       }),
     ZERO,
   );
+}
+
+/**
+ * A resumed session's result totals less what it had spent before, each floored at 0. A total below the earlier cost
+ * means the transcript saved none, and the totals are the request's own.
+ */
+function ownTotals(tokens: Tokens, costUsd: number, before: Usage | undefined): { tokens: Tokens; costUsd: number } {
+  if (before === undefined || costUsd < before.costUsd) return { tokens, costUsd };
+  const less = (total: number, earlier: number | undefined) => Math.max(0, total - (earlier ?? 0));
+  return {
+    tokens: {
+      input: less(tokens.input, before.inputTokens),
+      cacheRead: less(tokens.cacheRead, before.cacheReadTokens),
+      cacheWrite: less(tokens.cacheWrite, before.cacheWriteTokens),
+      output: less(tokens.output, before.outputTokens),
+    },
+    costUsd: costUsd - before.costUsd,
+  };
 }
 
 /** The text an assistant message carries, its text blocks joined. */
@@ -263,9 +286,9 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
       for (const callId of [...held.keys()]) found.push(...denialOf(callId));
       if (result !== undefined) {
         turns = Math.max(turns, result.num_turns);
-        const tokens = resultTokens(result);
-        spent = usageOf(tokens, result.total_cost_usd);
-        found.push({ type: 'usage:update', turn: Math.max(1, turns), tokens, costUsdSoFar: result.total_cost_usd });
+        const own = ownTotals(resultTokens(result), result.total_cost_usd, options.resumedFrom);
+        spent = usageOf(own.tokens, own.costUsd);
+        found.push({ type: 'usage:update', turn: Math.max(1, turns), tokens: own.tokens, costUsdSoFar: own.costUsd });
       }
       return out(found);
     },

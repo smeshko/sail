@@ -2,7 +2,8 @@
 // the workspace, the paths its preamble names (D23), which end its prompt, the submission envelope and the turn and
 // dollar budgets, and none of the user's own Claude Code settings, skills, memory or MCP servers (D8). Its messages
 // become events as they come, every session that started ends once, and every failure, an abort included, is the
-// `error` outcome: run() never rejects.
+// `error` outcome: run() never rejects. A request that is `resumable` is written to disk, a later one `resume`s it and
+// reports only its own spend, and `forget()` deletes its transcript.
 //
 // Every tool call passes the gate first (7.3 D1): its PreToolUse hook asks the permission engine, and canUseTool denies
 // whatever still reaches it. The session is offered only the tools its step can use (D2). The CLI scrubs the provider's
@@ -41,6 +42,8 @@ export interface ClaudeCodeHarnessOptions {
   readonly now?: () => number;
   /** The timers the minute budget runs on: the system's when left out (D14). */
   readonly timers?: BudgetTimers;
+  /** Deletes a session's transcript: the SDK's `deleteSession`, or a test's stand-in. */
+  readonly deleteSession?: (sessionId: string, options: { dir: string }) => Promise<void>;
 }
 
 /** Hands `message` to the request's onRaw, if it has one: a recorder's trouble never changes the session. */
@@ -243,7 +246,9 @@ export function sessionOptions(
     skills: [],
     strictMcpConfig: true,
     mcpServers: {},
-    persistSession: false,
+    // A session a later request may resume is written to disk; any other leaves nothing behind.
+    persistSession: request.resumable === true || request.resume !== undefined,
+    ...(request.resume === undefined ? {} : { resume: request.resume.sessionId }),
     includePartialMessages: false,
     // Adaptive is the default; summarized display makes a thinking block carry its text, which the dashboard's timeline
     // shows, where the default omits it.
@@ -265,6 +270,7 @@ const CAPABILITIES: HarnessCapabilities = {
   usage: true,
   abort: true,
   budgets: ['turns', 'usd', 'minutes'],
+  resume: true,
 };
 
 /** How far a session got: what it said, whether its onEvent still listens, and whether it started and ended. */
@@ -383,7 +389,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeHarnessOptions): Harn
     if (result !== undefined) {
       const over =
         result.subtype === 'error_max_turns' ? 'turns' : result.subtype === 'error_max_budget_usd' ? 'usd' : undefined;
-      watch.settle({ usd: result.total_cost_usd, turns: result.num_turns, over });
+      watch.settle({ usd: state.spent.costUsd, turns: result.num_turns, over });
     }
     const ended = toHarnessResult({
       result,
@@ -478,6 +484,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeHarnessOptions): Harn
         adapter: 'claude-code',
         model: request.model,
         ...(options.now === undefined ? {} : { now: options.now }),
+        ...(request.resume === undefined ? {} : { resumedFrom: request.resume.spent }),
       });
       const progress: Progress = { said: [], deaf: false, started: false, ended: false };
       let onAbort: (() => void) | undefined;
@@ -500,5 +507,13 @@ export function createClaudeCodeHarness(options: ClaudeCodeHarnessOptions): Harn
       }
     },
     capabilities: () => ({ ...CAPABILITIES, budgets: [...CAPABILITIES.budgets] }),
+    async forget({ sessionId, cwd }) {
+      try {
+        const remove = options.deleteSession ?? (await import('@anthropic-ai/claude-agent-sdk')).deleteSession;
+        await remove(sessionId, { dir: cwd });
+      } catch {
+        // A transcript that is already gone, or can't be removed, is no failure of the run.
+      }
+    },
   };
 }
