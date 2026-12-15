@@ -47,7 +47,9 @@ export async function fromRun(args: Parsed, io: Io): Promise<ExitCode> {
   const source = args.values['from-run'];
   const { stage } = args.values;
   if (typeof source !== 'string' || typeof stage !== 'string') {
-    return refuse('usage: sail run --from-run <run> --stage <stage> [--continue] [--from-base] [--run-id <id>]');
+    return refuse(
+      'usage: sail run --from-run <run> --stage <stage> [--continue] [--from-base] [--run-id <id>], or sail run --workflow <name> [--force] [--until <stage>] [--run-id <id>]',
+    );
   }
   const verbosity = verbosityOf(args, io, COMMAND);
   if (typeof verbosity === 'number') return verbosity;

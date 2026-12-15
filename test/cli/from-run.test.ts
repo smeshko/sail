@@ -36,7 +36,8 @@ const OPEN = 'workflows/ticket-to-pr/stages/publish/open.sh';
 const PROMPT = 'workflows/ticket-to-pr/stages/spec/prompt.md';
 const EDIT = 'Keep the spec to one page.';
 const SUMMARY = 'Add --shout to greet() and the CLI, upper-casing the whole line.';
-const USAGE = 'sail run: usage: sail run --from-run <run> --stage <stage> [--continue] [--from-base] [--run-id <id>]\n';
+const USAGE =
+  'sail run: usage: sail run --from-run <run> --stage <stage> [--continue] [--from-base] [--run-id <id>], or sail run --workflow <name> [--force] [--until <stage>] [--run-id <id>]\n';
 const STAGES = 'implement, publish, self-review, spec, tests';
 
 const sha256 = (path: string) => new Bun.CryptoHasher('sha256').update(readFileSync(path)).digest('hex');

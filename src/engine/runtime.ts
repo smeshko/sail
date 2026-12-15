@@ -1023,7 +1023,12 @@ async function drive(
       options.onCall?.(intake);
     } else if (intake.key !== INTAKE_KEY) {
       const { source } = header;
-      const from = source.kind === 'ticket' ? `ticket ${source.ticketKey}` : `pull request #${source.number}`;
+      const from =
+        source.kind === 'ticket'
+          ? `ticket ${source.ticketKey}`
+          : source.kind === 'pr'
+            ? `pull request #${source.number}`
+            : `tick of ${source.workflow}`;
       const message = `the journal of a run from ${from} starts with '${intake.key}', not '${INTAKE_KEY}'`;
       return await failed('determinism_violation', message);
     }

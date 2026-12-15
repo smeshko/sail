@@ -510,7 +510,9 @@ async function restartRoute(starts: Starts, segments: string[], request: Request
     return error(400, `'${stage}' is no stage to restart ${runId} from: ${known}`);
   }
   const { source } = readRunHeader(dir);
-  if (source.kind !== 'ticket') return error(409, `run ${runId} started from a pull request`);
+  if (source.kind !== 'ticket') {
+    return error(409, `run ${runId} started from ${source.kind === 'tick' ? 'a tick' : 'a pull request'}`);
+  }
   if (underway.has(runId)) return error(409, `a start of ${runId} is already under way`);
   underway.add(runId);
   try {

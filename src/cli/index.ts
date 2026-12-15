@@ -13,7 +13,7 @@ import { login } from './commands/login';
 import { port } from './commands/port';
 import { queue } from './commands/queue';
 import { resume } from './commands/resume';
-import { runWorkflowCommand } from './commands/run-workflow';
+import { runScheduledCommand, runWorkflowCommand } from './commands/run-workflow';
 import { runs } from './commands/runs';
 import { show } from './commands/show';
 import { stageRun } from './commands/stage-run';
@@ -61,6 +61,8 @@ Usage:
                                                              Remove a failed run's worktree, branches and run ref, archive its run
                                                              directory, reset its ticket, and settle its queue item; --all-repos
                                                              does so for every registered repository
+  sail run --workflow <name> [--force] [--until <stage>] [--run-id <id>] [-q|-v|-vv]
+                                                             Start a run of a scheduled workflow now
   sail run --from-run <run> --stage <stage> [--continue] [--from-base] [--run-id <id>]
                                                              Rerun one stage on another run's earlier calls: a seeded run
   sail runs                                                  List the runs in .sail-runs/
@@ -276,10 +278,17 @@ const commands = new Map<string, CommandSpec>([
         stage: { type: 'string' },
         continue: { type: 'boolean' },
         'from-base': { type: 'boolean' },
+        workflow: { type: 'string' },
+        force: { type: 'boolean' },
+        until: { type: 'string' },
+        record: { type: 'string' },
+        // The watcher's: the run id it minted for the tick it dispatches, and when the tick fell due. Not in USAGE.
+        dispatch: { type: 'string' },
+        due: { type: 'string' },
         ...VERBOSITY_OPTIONS,
       },
       positionals: 0,
-      command: fromRun,
+      command: runCommand,
     },
   ],
   ['runs', bare(runs)],
@@ -378,6 +387,15 @@ const commands = new Map<string, CommandSpec>([
   ['-h', bare(help)],
   ['--version', bare(version)],
 ]);
+
+/** `sail run`: a scheduled workflow's start by hand with `--workflow`, else a seeded run, whose own usage refusal names both. */
+async function runCommand(args: Parsed, io: Io): Promise<ExitCode> {
+  const named = args.values.workflow !== undefined;
+  if (args.values['from-run'] !== undefined && named) {
+    return refuse(io, "sail run: --workflow and --from-run can't be combined");
+  }
+  return named ? runScheduledCommand(args, io) : fromRun(args, io);
+}
 
 /** `sail <ticket>`: what starts a run. The ticket is its one positional, so it is parsed with the options after it. */
 const TICKET: CommandSpec = {

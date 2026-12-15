@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { newRunId, ulid } from '../../src/engine/run-id';
+import { newRunId, tickRunKey, ulid } from '../../src/engine/run-id';
 import { GOLDEN_START, goldenRandom } from '../helpers/clock';
 
 const CROCKFORD = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -42,4 +42,9 @@ test('a run id on a fixed time and fixed random bytes is known, and without the 
   expect([one.slice(0, 17), two.slice(0, 17)]).toEqual(['FAKE-1-01M3BWNZM0', 'FAKE-1-01M3BWNZM0']);
   expect([one.slice(17).length, two.slice(17).length]).toEqual([16, 16]);
   expect(one.slice(17)).not.toBe(two.slice(17));
+});
+
+test('a tick run key is tick- and the workflow, with anything but letters, digits and dashes turned into a dash, and makes a run id', () => {
+  expect([tickRunKey('sweep'), tickRunKey('find.dead_code')]).toEqual(['tick-sweep', 'tick-find-dead-code']);
+  expect(newRunId(tickRunKey('find.dead_code'))).toMatch(/^tick-find-dead-code-[0-9A-HJKMNP-TV-Z]{26}$/);
 });

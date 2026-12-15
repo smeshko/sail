@@ -562,6 +562,22 @@ test('seeding from a pull-request run is refused, naming its pull request, and l
   });
 }, 60_000);
 
+test('seeding from a tick run is refused, saying it started from a tick, and leaves only the source run and the fakes', async () => {
+  await withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    const path = join(from.dir, 'run.json');
+    const { claim: _, ...header } = JSON.parse(readFileSync(path, 'utf8'));
+    const tick = { kind: 'tick', workflow: 'sweep', dueAt: '2026-09-27T08:30:00.000Z', via: 'cli', forced: [] };
+    chmodSync(path, 0o644);
+    writeFileSync(path, `${JSON.stringify({ ...header, source: tick }, null, 2)}\n`);
+    const result = await seed(repo, { fromRun: from.runId });
+    expect([result, runIds(repo.dir)]).toEqual([
+      { refused: `a seeded run starts from a ticket run: run ${from.runId} started from a tick of sweep` },
+      [from.runId],
+    ]);
+  });
+}, 60_000);
+
 test('a seeded run reads no ticket and claims nothing: the fake ticket state is as it was, and nothing it reports is about the ticket', async () => {
   await withTempRepo(async (repo) => {
     const from = await source.copyInto(repo.dir);

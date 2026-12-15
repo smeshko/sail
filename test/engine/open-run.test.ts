@@ -36,7 +36,7 @@ import { rejection } from '../helpers/ports';
 import { commitBranch, seedPullRequests, writePrWorkflow } from '../helpers/pr-workflow';
 import { copyRun, writePrOnly, writeStub } from '../helpers/stub-workflow';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
-import { writeWatched } from '../helpers/watched';
+import { writeScheduled, writeWatched } from '../helpers/watched';
 
 const GOLDEN = join(import.meta.dir, '..', 'fixtures', 'runs', 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N');
 const WORKFLOW = 'workflows/ticket-to-pr/workflow.ts';
@@ -2006,5 +2006,156 @@ test('a pull-request start refuses an agent step whose effort is none of the fiv
         ".sail/workflows/review-pr/stages/review/stage.ts: stage 'review' sets effort 'huge', which is not one of low, medium, high, xhigh, max",
     });
     expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+/** Opens a tick run of the scheduled workflow `sweep` in a stub repository that has one with cap `cap`. */
+async function openTick(repoDir: string, options: Partial<OpenRunOptions> = {}, cap = 1) {
+  writeScheduled(join(repoDir, '.sail'), 'sweep', { cap });
+  return openRun({
+    cwd: repoDir,
+    workflow: 'sweep',
+    tick: { dueAt: '2026-09-27T08:30:00.000Z' },
+    clock: () => NOW,
+    adapters: await fakeAdapters(repoDir),
+    ...options,
+  });
+}
+
+test('a tick start opens a run whose header records the tick, whose id is tick-<workflow>-<ulid> and whose branch names the due time', async () => {
+  await withTempRepo(async (repo) => {
+    writeStub(repo.dir);
+    const run = await openTick(repo.dir);
+    if ('refused' in run) throw new Error(`refused: ${run.refused}`);
+    expect(run.runId).toMatch(/^tick-sweep-[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(run.header.source).toEqual({
+      kind: 'tick',
+      workflow: 'sweep',
+      dueAt: '2026-09-27T08:30:00.000Z',
+      via: 'cli',
+      forced: [],
+    });
+    expect(run.header.branch).toBe('sail/tick-sweep-20260927T083000Z');
+    expect(validateRunDir(run.dir)).toEqual({ counts: { 'sail.run.v1': 1 }, issues: [] });
+  });
+});
+
+test('a tick start without a due time is due now, and a dispatched one records via watch', async () => {
+  await withTempRepo(async (repo) => {
+    writeStub(repo.dir);
+    const run = await openTick(repo.dir, { tick: {}, dispatch: { runId: 'tick-sweep-01M9X7GAQB2FRHVY6MBDPFBAMW' } });
+    if ('refused' in run) throw new Error(`refused: ${run.refused}`);
+    expect(run.runId).toBe('tick-sweep-01M9X7GAQB2FRHVY6MBDPFBAMW');
+    expect(run.header.source).toEqual({
+      kind: 'tick',
+      workflow: 'sweep',
+      dueAt: NOW.toISOString(),
+      via: 'watch',
+      forced: [],
+    });
+  });
+});
+
+test.each([
+  ['FAKE-1', "its intake 'scheduled' accepts tick, and FAKE-1 is a ticket"],
+  ['#3', "its intake 'scheduled' accepts tick, and #3 is a pull request"],
+])(
+  'a start of a scheduled workflow from %s is refused naming what its intake accepts, and leaves no run directory',
+  async (ticket, why) => {
+    await withTempRepo(async (repo) => {
+      writeStub(repo.dir);
+      writeScheduled(join(repo.dir, '.sail'), 'sweep');
+      const refused = await openRun({
+        cwd: repo.dir,
+        workflow: 'sweep',
+        ticket,
+        clock: () => NOW,
+        adapters: await fakeAdapters(repo.dir),
+      });
+      expect(refused).toEqual({ refused: expect.stringContaining(why) });
+      expect(runIds(repo.dir)).toEqual([]);
+    });
+  },
+);
+
+test('a tick start on a workflow whose intake accepts no tick is refused, and leaves no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    writeStub(repo.dir);
+    const run = await openRun({
+      cwd: repo.dir,
+      workflow: 'ticket-to-pr',
+      tick: {},
+      clock: () => NOW,
+      adapters: await fakeAdapters(repo.dir),
+    });
+    expect(run).toEqual({
+      refused: expect.stringContaining("its intake 'ticket' accepts ticket, and a tick is no ticket"),
+    });
+    expect(runIds(repo.dir)).toEqual([]);
+  });
+});
+
+test('a start with both a ticket and a tick, or neither, throws: a caller bug', async () => {
+  await withTempRepo(async (repo) => {
+    writeStub(repo.dir);
+    const adapters = await fakeAdapters(repo.dir);
+    const base = { cwd: repo.dir, workflow: 'ticket-to-pr', adapters };
+    await expect(openRun({ ...base, ticket: 'FAKE-1', tick: {} })).rejects.toThrow('exactly one of ticket and tick');
+    await expect(openRun(base)).rejects.toThrow('exactly one of ticket and tick');
+  });
+});
+
+/** The stub with a scheduled `sweep` of cap 1 and one run of it alive in the clone. */
+async function sweepWithLive(repo: TempRepo) {
+  const sail = writeStub(repo.dir);
+  writeScheduled(sail, 'sweep', { cap: 1 });
+  const adapters = await fakeAdapters(repo.dir);
+  return writeLiveRun(repo.dir, { workflow: 'sweep', ticketKey: 'FAKE-2', runId: LIVE_A, adapters });
+}
+
+test('a tick start whose workflow fills its maxConcurrentRuns is refused, and leaves no run directory beside the live one', async () => {
+  await withTempRepo(async (repo) => {
+    const live = await sweepWithLive(repo);
+    try {
+      const run = await openRun({
+        cwd: repo.dir,
+        workflow: 'sweep',
+        tick: {},
+        clock: () => NOW,
+        adapters: await fakeAdapters(repo.dir),
+      });
+      expect(run).toEqual({
+        refused: `workflow 'sweep' has 1 live run, its maxConcurrentRuns of 1: ${LIVE_A}; --force starts it anyway`,
+      });
+      expect(runIds(repo.dir)).toEqual([LIVE_A]);
+    } finally {
+      await live.release();
+    }
+  });
+});
+
+test('a forced tick start at a full cap opens and records cap', async () => {
+  await withTempRepo(async (repo) => {
+    const live = await sweepWithLive(repo);
+    try {
+      const run = await openRun({
+        cwd: repo.dir,
+        workflow: 'sweep',
+        tick: { dueAt: '2026-09-27T08:45:00.000Z' },
+        force: true,
+        clock: () => NOW,
+        adapters: await fakeAdapters(repo.dir),
+      });
+      if ('refused' in run) throw new Error(run.refused);
+      expect(run.header.source).toEqual({
+        kind: 'tick',
+        workflow: 'sweep',
+        dueAt: '2026-09-27T08:45:00.000Z',
+        via: 'cli',
+        forced: ['cap'],
+      });
+    } finally {
+      await live.release();
+    }
   });
 });

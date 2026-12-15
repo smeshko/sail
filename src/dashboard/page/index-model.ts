@@ -15,6 +15,8 @@ export interface ListRun {
   ticketKey?: string;
   /** The pull request's number, for a run started from a pull request. */
   pr?: number;
+  /** When the tick fell due, for a run of a scheduled workflow: an ISO time. */
+  dueAt?: string;
   title?: string;
   status: string;
   stalled?: string;
@@ -123,6 +125,9 @@ function listRun(run: RunItem, now: number, queued: ReadonlyMap<string, string>)
   const prOf = (source: { kind: string; number?: number } | undefined) =>
     source?.kind === 'pr' ? source.number : undefined;
   const pr = prOf(summary?.source) ?? prOf(run.source);
+  const dueAtOf = (source: { kind: string; dueAt?: string } | undefined) =>
+    source?.kind === 'tick' ? source.dueAt : undefined;
+  const dueAt = dueAtOf(summary?.source) ?? dueAtOf(run.source);
   const startedAt = run.startedAt ?? summary?.startedAt;
   const stopReason = stopReasonOf(run);
   const started = startedAt === undefined ? Number.NaN : Date.parse(startedAt);
@@ -132,6 +137,7 @@ function listRun(run: RunItem, now: number, queued: ReadonlyMap<string, string>)
     workflow: run.workflow ?? summary?.workflow,
     ticketKey,
     pr,
+    dueAt,
     title: firstTitle(summary?.ticket?.title, run.title, queued.get(run.runId)),
     stopReason,
     startedAt,
@@ -268,7 +274,7 @@ export function queuePanels(index: readonly IndexRepo[]): QueuePanel[] {
 }
 
 /** What the workflow polls, from the last `queue:polled` event of its queue's events. */
-export function pollKind(events: readonly { type: string }[]): 'ticket' | 'pr' | undefined {
+export function pollKind(events: readonly { type: string }[]): 'ticket' | 'pr' | 'tick' | undefined {
   const kind = (events.findLast((event) => event.type === 'queue:polled') as { kind?: unknown } | undefined)?.kind;
-  return kind === 'ticket' || kind === 'pr' ? kind : undefined;
+  return kind === 'ticket' || kind === 'pr' || kind === 'tick' ? kind : undefined;
 }

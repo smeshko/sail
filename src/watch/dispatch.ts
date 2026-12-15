@@ -67,11 +67,11 @@
 //   settled leaves that item as it was, says so once, and settles the rest. Anything else thrown is a bug, for the
 //   caller.
 import { join } from 'node:path';
-import { branchFor } from '../engine/branch';
+import { branchFor, tickBranch } from '../engine/branch';
 import { dropHandOff, handOffStops } from '../engine/control';
 import { getPullRequestDetails } from '../engine/pr-source';
 import { readStatus } from '../engine/run-dir';
-import { newRunId } from '../engine/run-id';
+import { newRunId, tickRunKey } from '../engine/run-id';
 import { slotRuns } from '../engine/runs';
 import { sdkFingerprint } from '../engine/sdk-version';
 import { claimedBy } from '../engine/source';
@@ -94,6 +94,8 @@ export interface Settled {
   ticketKey?: string;
   /** The item's pull request at its head sha, for a pull-request item. */
   pr?: { number: number; headSha: string };
+  /** The item's tick, for a scheduled workflow's item. */
+  tick?: { workflow: string; dueAt: string };
   runId: string;
   /** `done`, or a failed attempt: retried at `retryAt`, or parked. */
   outcome: 'done' | 'retry' | 'parked';
@@ -178,11 +180,13 @@ export interface Dispatcher {
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** What a settled item names: its ticket, or its pull request at its head sha. */
-const sourceOf = (item: QueueItem): Pick<Settled, 'ticketKey' | 'pr'> =>
-  item.source.kind === 'ticket'
-    ? { ticketKey: item.source.ticketKey }
-    : { pr: { number: item.source.number, headSha: item.source.headSha } };
+/** What a settled item names: its ticket, its pull request at its head sha, or its tick. */
+const sourceOf = (item: QueueItem): Pick<Settled, 'ticketKey' | 'pr' | 'tick'> => {
+  const { source } = item;
+  if (source.kind === 'ticket') return { ticketKey: source.ticketKey };
+  if (source.kind === 'tick') return { tick: { workflow: source.workflow, dueAt: source.dueAt } };
+  return { pr: { number: source.number, headSha: source.headSha } };
+};
 
 export function createDispatcher(options: DispatcherOptions): Dispatcher {
   const { workflow, store, ticketSource, codeHost, workspace, isAlive, now } = options;
@@ -531,6 +535,11 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
    */
   const eligible = async (item: QueueItem, remote: string): Promise<false | { force: boolean }> => {
     if (item.source.kind === 'pr') return (await eligiblePullRequest(item, item.source, remote)) && { force: false };
+    // A tick has no ticket to re-check: only its branch, which a retry of the same tick leases again.
+    if (item.source.kind === 'tick') {
+      const { workflow: name, dueAt } = item.source;
+      return !(await leased(item, remote, tickBranch(options.branchPrefix, name, dueAt))) && { force: false };
+    }
     const { ticketKey } = item.source;
     const branch = branchFor(options.branchPrefix, ticketKey, item.title);
     if (await leased(item, remote, branch)) return false;
@@ -563,7 +572,13 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
 
   const start = (item: QueueItem, force: boolean) => {
     const { source } = item;
-    const runId = newRunId(source.kind === 'pr' ? `pr-${source.number}` : source.ticketKey, now().getTime());
+    const key =
+      source.kind === 'pr'
+        ? `pr-${source.number}`
+        : source.kind === 'tick'
+          ? tickRunKey(source.workflow)
+          : source.ticketKey;
+    const runId = newRunId(key, now().getTime());
     store.dispatched(item.dedupKey, runId, sail());
     let spawned: SpawnedRun;
     try {
@@ -573,7 +588,9 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
         workflow,
         ...(source.kind === 'pr'
           ? { pr: { number: source.number, headSha: source.headSha } }
-          : { ticketKey: source.ticketKey }),
+          : source.kind === 'tick'
+            ? { tick: { dueAt: source.dueAt } }
+            : { ticketKey: source.ticketKey }),
         runId,
         env: options.env,
         ...(item.forced === true || force ? { force: true } : {}),

@@ -10,7 +10,7 @@ import { EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import type { Io } from '../../src/cli/index';
 import { writeStatus } from '../../src/engine/run-dir';
 import { commandsDir } from '../../src/watch/inbox';
-import { queueDir } from '../../src/watch/queue-store';
+import { openQueue, queueDir } from '../../src/watch/queue-store';
 import { readEntry } from '../../src/watch/registry';
 import { fakeAdapters } from '../helpers/adapters';
 import { fakeTimers } from '../helpers/fake-timers';
@@ -656,5 +656,23 @@ test('sail queue ls a adds nothing for a suspended run with no hold, a held run 
     } finally {
       for (const run of [unheld, other, failed]) await run.release();
     }
+  });
+});
+
+test("sail queue ls lists a scheduled workflow's queue as scheduled, with its tick item by its dedup key", async () => {
+  await withTempRepo(async (repo) => {
+    const { env } = repository(repo, []);
+    const runs = join(repo.dir, '.sail-runs');
+    const dueAt = '2026-10-15T09:00:00.000Z';
+    const store = openQueue({ runsDir: runs, workflow: 'sweep', label: '', now: () => new Date(dueAt) });
+    if ('refused' in store) throw new Error(store.refused);
+    store.addTick(dueAt);
+    store.polled({ kind: 'tick', found: 1, added: 1, durationMs: 0 });
+    const listed = await runCaptured(['queue', 'ls', 'sweep'], repo.dir, { env });
+    expect(listed).toEqual({
+      code: EXIT_OK,
+      stdout: `sweep: scheduled, last polled ${dueAt}\nqueued tick:sweep@${dueAt} sweep tick ${dueAt}\n`,
+      stderr: '',
+    });
   });
 });

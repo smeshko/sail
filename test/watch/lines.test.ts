@@ -304,3 +304,29 @@ test('queue:waiting prints the item and the prerequisites it waits on', () => {
     '08:09:10 a  FAKE-2 waits on FAKE-1, FAKE-99 (unreadable): its prerequisites are not Done or Canceled\n',
   );
 });
+
+test('a scheduled workflow prints no label: its watch line, its tick item, its due poll and its settled item name the tick', () => {
+  const dueAt = '2026-10-15T08:00:00.000Z';
+  const lines = [
+    { ...envelope, type: 'watch:added' as const, pid: 4242, label: '', everyMs: 3_600_000, maxConcurrentRuns: 1 },
+    { ...envelope, type: 'queue:polled' as const, kind: 'tick' as const, label: '', found: 1, added: 1, durationMs: 0 },
+    {
+      ...envelope,
+      type: 'queue:item_added' as const,
+      dedupKey: `tick:sweep@${dueAt}`,
+      source: { kind: 'tick' as const, workflow: 'sweep', dueAt },
+      title: `sweep tick ${dueAt}`,
+    },
+    { ...envelope, type: 'queue:parked' as const, dedupKey: `tick:sweep@${dueAt}`, attempts: 2, reason: 'boom' },
+  ].map((event) => queueLine(event)?.text);
+  expect(lines).toEqual([
+    'watching: every 1h 0m, at most 1 at once',
+    'tick due: 1 queued',
+    `tick ${dueAt} queued: sweep tick ${dueAt}`,
+    `tick ${dueAt} parked after 2 attempts: boom`,
+  ]);
+  const settled = { dedupKey: `tick:sweep@${dueAt}`, runId: 'tick-sweep-1', tick: { workflow: 'sweep', dueAt } };
+  expect(settledLine('sweep', { ...settled, outcome: 'done' }, AT)?.text).toBe(
+    `tick ${dueAt} done: run tick-sweep-1 completed`,
+  );
+});

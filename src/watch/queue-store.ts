@@ -73,6 +73,8 @@ export const QueueSource = z.discriminatedUnion('kind', [
     headSha: z.string().regex(/^[0-9a-f]{40}$/),
     branch: z.string().min(1),
   }),
+  /** A scheduled workflow fell due at `dueAt`, an ISO time. */
+  z.strictObject({ kind: z.literal('tick'), workflow: z.string().min(1), dueAt: z.string().min(1) }),
 ]);
 export type QueueSource = z.infer<typeof QueueSource>;
 
@@ -123,6 +125,8 @@ export const QueueFile = z.strictObject({
     /** Failed polls since the last one that succeeded. */
     failures: z.number().int().min(0),
     lastPolledAt: z.string().optional(),
+    /** When a scheduled workflow last queued a tick: the next is due `every` later. Absent before the first. */
+    lastTickAt: z.string().optional(),
     /** Set when the provider refused the credentials: timed polls stop until a poll succeeds. */
     paused: z
       .strictObject({
@@ -178,8 +182,9 @@ export const DEFAULT_QUEUE_POLICY: QueuePolicy = {
   portUnavailableBackoffMs: [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 30 * 60_000],
 };
 
-/** The key a queue item is known by: `ticket:<ticket key>`, or `pr:<number>@<the head sha's first 7>`. */
+/** The key a queue item is known by: `ticket:<ticket key>`, `pr:<number>@<the head sha's first 7>` or `tick:<workflow>@<dueAt>`. */
 export function dedupKey(source: QueueSource): string {
+  if (source.kind === 'tick') return `tick:${source.workflow}@${source.dueAt}`;
   return source.kind === 'ticket' ? `ticket:${source.ticketKey}` : `pr:${source.number}@${source.headSha.slice(0, 7)}`;
 }
 
@@ -216,6 +221,13 @@ export interface QueueStore {
    * is done stays taken: the same sha is never queued twice.
    */
   addPullRequests(pullRequests: readonly PullRequest[]): number;
+  /**
+   * Queues one tick of the workflow, due `dueAt`, and gives 1; or gives 0 and changes nothing while a tick item is
+   * queued, dispatched, failed or parked. It sets `polling.lastTickAt` and emits `queue:item_added`.
+   */
+  addTick(dueAt: string): number;
+  /** Whether a tick is due: no tick item is pending, and `lastTickAt` is absent or `everyMs` or more ago. */
+  tickDue(everyMs: number): boolean;
   /** The items a dispatch may start: queued ones, and failed ones past their `retryAt`, in the order `items` holds. */
   due(): QueueItem[];
   /** Records a dispatch of the item, which counts an attempt. */
@@ -288,7 +300,7 @@ export interface QueueStore {
   /** Records a failed attempt: the item retries later, or is parked once it has had `maxAttempts`. */
   failed(key: string, reason: string): 'retry' | 'parked';
   /** Records a poll that succeeded, which clears the failures and the pause. */
-  polled(poll: { kind: 'ticket' | 'pr'; found: number; added: number; durationMs: number }): void;
+  polled(poll: { kind: 'ticket' | 'pr' | 'tick'; found: number; added: number; durationMs: number }): void;
   /** Records a failed poll: a refusal of the credentials pauses the workflow, and any other failure clears the pause. */
   pollFailed(failure: PollFailure): void;
 }
@@ -518,6 +530,34 @@ export function openQueue(options: OpenQueueOptions): QueueStore | { refused: st
       });
       emitAdded(added);
       return added.length;
+    },
+    addTick(dueAt) {
+      const added = change((next) => {
+        if (next.items.some((item) => item.source.kind === 'tick' && item.state !== 'done')) return [];
+        const source = { kind: 'tick' as const, workflow, dueAt };
+        const key = dedupKey(source);
+        const stale = next.items.findIndex((item) => item.dedupKey === key);
+        if (stale >= 0) next.items.splice(stale, 1);
+        const item: QueueItem = {
+          dedupKey: key,
+          source,
+          title: `${workflow} tick ${dueAt}`,
+          url: '',
+          state: 'queued',
+          attempts: 0,
+          addedAt: now().toISOString(),
+        };
+        place(next, item);
+        next.polling.lastTickAt = dueAt;
+        return [item];
+      });
+      emitAdded(added);
+      return added.length;
+    },
+    tickDue(everyMs) {
+      if (queue.items.some((item) => item.source.kind === 'tick' && item.state !== 'done')) return false;
+      const last = queue.polling.lastTickAt;
+      return last === undefined || Date.parse(last) + everyMs <= now().getTime();
     },
     due() {
       const at = now().getTime();

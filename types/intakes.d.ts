@@ -98,3 +98,16 @@ export declare const pr: import("./intake").Intake<z.ZodObject<{
     'diff.patch': "file";
     'brief.md': "file";
 }, import("./steps").StepList>;
+/** A tick as the `scheduled` intake hands it to the workflow: the scheduled workflow and the time it fell due. */
+export declare const TickInput: z.ZodObject<{
+    workflow: z.ZodString;
+    dueAt: z.ZodString;
+}, z.core.$strip>;
+export type TickInput = z.infer<typeof TickInput>;
+/** The built-in intake for tick sources. The engine runs its body, which leaves `tick.json`; it claims nothing. */
+export declare const scheduled: import("./intake").Intake<z.ZodObject<{
+    workflow: z.ZodString;
+    dueAt: z.ZodString;
+}, z.core.$strip>, {
+    'tick.json': "file";
+}, import("./steps").StepList>;

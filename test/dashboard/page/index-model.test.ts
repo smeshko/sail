@@ -377,3 +377,21 @@ test("a queue whose queue.json can't be read has a problem and no waiting count 
   expect(broken?.offers).toBeDefined();
   expect(queueOf('fresh')).toEqual({ waiting: 0, offers: expect.any(Object) });
 });
+
+test('a tick run, from its header or its summary, carries its due time and no ticket key or pull request, and a poll of kind tick is a tick queue', () => {
+  const tick = { kind: 'tick', workflow: 'sweep', dueAt: '2026-10-01T08:30:00.000Z', via: 'watch', forced: [] };
+  const [alpha] = index(m.registryDir);
+  if (alpha === undefined) throw new Error('no alpha');
+  const run = (runId: string, extra: Record<string, unknown>) =>
+    ({ runId, status: { status: 'completed' }, summary: null, ...extra }) as unknown as (typeof alpha.runs)[number];
+  const summary = { ...alpha.runs[0]?.summary, source: tick } as unknown as NonNullable<
+    (typeof alpha.runs)[number]['summary']
+  >;
+  const repo = { ...alpha, queues: [], runs: [run('tick-1', { source: tick }), run('tick-2', { summary })] };
+  const runs = listRepos([repo], NOW)[0]?.runs ?? [];
+  expect(runs.map((each) => [each.runId, each.dueAt, each.ticketKey, each.pr]).sort()).toEqual([
+    ['tick-1', tick.dueAt, undefined, undefined],
+    ['tick-2', tick.dueAt, undefined, undefined],
+  ]);
+  expect(pollKind([{ type: 'queue:polled', kind: 'tick' } as never])).toBe('tick');
+});

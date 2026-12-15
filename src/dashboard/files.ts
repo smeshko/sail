@@ -129,11 +129,12 @@ export function readSummary(dir: string): { summary?: Summary; problem?: string 
 const intakeTitles = new Map<string, string>();
 
 /**
- * The title the run's built-in intake wrote: the `title` of its `pr.json`, or of its `ticket.json`, which a seeded run
+ * The title the run's built-in intake wrote: the `title` of its `pr.json`, its `tick.json`, or its `ticket.json`, which a seeded run
  * holds as a copy. Undefined while the file isn't written, isn't a regular file of the run, or names no title.
  */
 export function intakeTitle(dir: string, kind: Source['kind']): string | undefined {
-  const file = join(callPaths(dir, INTAKE_INDEX, INTAKE_STAGE, 1).out, kind === 'pr' ? 'pr.json' : 'ticket.json');
+  const name = kind === 'pr' ? 'pr.json' : kind === 'tick' ? 'tick.json' : 'ticket.json';
+  const file = join(callPaths(dir, INTAKE_INDEX, INTAKE_STAGE, 1).out, name);
   const known = intakeTitles.get(file);
   if (known !== undefined) return known;
   const real = containedFile(dir, file);

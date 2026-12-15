@@ -86,6 +86,7 @@ export {
   type ProducedFiles,
   type Result,
   type Run,
+  type Schedule,
   type ScriptResult,
   type StoppedResult,
   type Watch,

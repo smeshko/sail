@@ -685,14 +685,36 @@
             "additionalProperties": false
           },
           "else": {
-            "properties": {
-              "kind": { "const": "ticket" },
-              "ticketKey": { "type": "string" },
-              "via": { "enum": ["cli", "watch"] },
-              "forced": { "type": "array", "items": { "enum": ["designation", "state", "cap"] }, "uniqueItems": true }
+            "if": { "properties": { "kind": { "const": "tick" } }, "required": ["kind"] },
+            "then": {
+              "properties": {
+                "kind": { "const": "tick" },
+                "workflow": { "type": "string", "minLength": 1 },
+                "dueAt": { "type": "string" },
+                "via": { "enum": ["cli", "watch"] },
+                "forced": {
+                  "type": "array",
+                  "items": { "enum": ["designation", "state", "cap"] },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["kind", "workflow", "dueAt", "via", "forced"],
+              "additionalProperties": false
             },
-            "required": ["kind", "ticketKey", "via", "forced"],
-            "additionalProperties": false
+            "else": {
+              "properties": {
+                "kind": { "const": "ticket" },
+                "ticketKey": { "type": "string" },
+                "via": { "enum": ["cli", "watch"] },
+                "forced": {
+                  "type": "array",
+                  "items": { "enum": ["designation", "state", "cap"] },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["kind", "ticketKey", "via", "forced"],
+              "additionalProperties": false
+            }
           }
         },
         "workflow": {
@@ -1765,9 +1787,9 @@
       "required": ["workflow"]
     },
     "dedupKey": {
-      "description": "ticket:<ticket key>, or pr:<number>@<the head sha's first 7>",
+      "description": "ticket:<ticket key>, pr:<number>@<the head sha's first 7>, or tick:<workflow>@<due time>",
       "type": "string",
-      "pattern": "^(ticket:.+|pr:[1-9][0-9]*@[0-9a-f]{7})$"
+      "pattern": "^(ticket:.+|pr:[1-9][0-9]*@[0-9a-f]{7}|tick:.+@.+)$"
     },
     "watchAdded": {
       "description": "the watcher with this pid added the workflow to its watch set: the label it polls, how often, and how many of its runs may run at once",
@@ -1775,7 +1797,7 @@
       "$ref": "#/$defs/queueEnvelope",
       "properties": {
         "pid": { "type": "integer", "minimum": 1 },
-        "label": { "type": "string", "minLength": 1 },
+        "label": { "description": "empty for a scheduled workflow, which polls no provider", "type": "string" },
         "everyMs": { "type": "integer", "minimum": 30000 },
         "maxConcurrentRuns": { "type": "integer", "minimum": 1 }
       },
@@ -1795,8 +1817,8 @@
       "type": "object",
       "$ref": "#/$defs/queueEnvelope",
       "properties": {
-        "kind": { "enum": ["ticket", "pr"] },
-        "label": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["ticket", "pr", "tick"] },
+        "label": { "description": "empty for a scheduled workflow, which polls no provider", "type": "string" },
         "found": { "type": "integer", "minimum": 0 },
         "added": { "type": "integer", "minimum": 0 },
         "durationMs": { "type": "integer", "minimum": 0 }
@@ -1825,9 +1847,21 @@
             "additionalProperties": false
           },
           "else": {
-            "properties": { "kind": { "const": "ticket" }, "ticketKey": { "type": "string", "minLength": 1 } },
-            "required": ["kind", "ticketKey"],
-            "additionalProperties": false
+            "if": { "properties": { "kind": { "const": "tick" } }, "required": ["kind"] },
+            "then": {
+              "properties": {
+                "kind": { "const": "tick" },
+                "workflow": { "type": "string", "minLength": 1 },
+                "dueAt": { "type": "string", "minLength": 1 }
+              },
+              "required": ["kind", "workflow", "dueAt"],
+              "additionalProperties": false
+            },
+            "else": {
+              "properties": { "kind": { "const": "ticket" }, "ticketKey": { "type": "string", "minLength": 1 } },
+              "required": ["kind", "ticketKey"],
+              "additionalProperties": false
+            }
           }
         },
         "title": { "type": "string" }

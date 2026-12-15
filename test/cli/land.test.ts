@@ -13,6 +13,7 @@ import { readEvents } from '../../src/events/consumers/ndjson';
 import type { SailEvent } from '../../src/events/types';
 import { journaled } from '../helpers/agent-fixture';
 import { addLand, copyFixture } from '../helpers/fixture';
+import { dropSweep } from '../helpers/review-fixture';
 import { runCaptured } from '../helpers/run-captured';
 import { withTempRepo } from '../helpers/temp-repo';
 
@@ -142,7 +143,9 @@ test('a failed check fails the run with the reason checks failed, and merge neve
 
 test('sail check type-checks the fixture with land added, and lists its five private script stages', async () => {
   await withTempRepo(async (repo) => {
-    addLand(copyFixture(repo.dir));
+    const sail = copyFixture(repo.dir);
+    dropSweep(sail);
+    addLand(sail);
     const { code, stdout, stderr } = await runCaptured(['check', '--list'], repo.dir, { env: repo.env });
     expect({ code, stderr, head: stdout.split('\n').slice(0, 10) }).toEqual({
       code: EXIT_OK,

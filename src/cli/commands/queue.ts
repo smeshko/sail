@@ -68,7 +68,9 @@ function list(io: Io, runs: string, workflow: string): ExitCode {
     heldRunIds.length === 0
       ? ''
       : `, ${heldRunIds.length} ${heldRunIds.length === 1 ? 'slot filled by held run' : 'slots filled by held runs'} ${heldRunIds.join(', ')}`;
-  io.stdout(`${workflow}: label ${label}, last polled ${lastPolledAt ?? 'never'}${pause}${held}${slots}\n`);
+  io.stdout(
+    `${workflow}: ${label === '' ? 'scheduled' : `label ${label}`}, last polled ${lastPolledAt ?? 'never'}${pause}${held}${slots}\n`,
+  );
   for (const item of queue.items) io.stdout(`${itemLine(item)}\n`);
   return EXIT_OK;
 }

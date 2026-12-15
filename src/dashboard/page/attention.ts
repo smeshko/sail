@@ -36,12 +36,17 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 function runAbout(run: IndexRepo['runs'][number]): string {
   const source = run.summary?.source ?? run.source;
   if (source?.kind === 'pr') return `PR #${source.number}`;
+  if (source?.kind === 'tick') return `tick ${source.dueAt.slice(11, 16)}`;
   return run.summary?.ticket?.ticketKey ?? (source?.kind === 'ticket' ? source.ticketKey : undefined) ?? run.runId;
 }
 
-/** A queue item's key as a person reads it: `ticket:FAKE-6` is `FAKE-6`, `pr:12` is `PR #12`. */
+/** A queue item's key as a person reads it: `ticket:FAKE-6` is `FAKE-6`, `pr:12` is `PR #12`, `tick:sweep@<dueAt>` is `tick <HH:MM>`. */
 export const itemAbout = (dedupKey: string): string =>
-  dedupKey.startsWith('pr:') ? `PR #${dedupKey.slice(3)}` : dedupKey.replace(/^ticket:/, '');
+  dedupKey.startsWith('pr:')
+    ? `PR #${dedupKey.slice(3)}`
+    : dedupKey.startsWith('tick:')
+      ? `tick ${dedupKey.replace(/^tick:[^@]*@\d{4}-\d\d-\d\dT/, '').slice(0, 5)}`
+      : dedupKey.replace(/^ticket:/, '');
 
 function repoItems(repo: IndexRepo): AttentionItem[] {
   const items: AttentionItem[] = [];

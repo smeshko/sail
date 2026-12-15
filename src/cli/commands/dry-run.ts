@@ -80,7 +80,12 @@ export function rosterText(
   branch: string,
 ) {
   const { workflow, source, adapters, budget } = header;
-  const on = source.kind === 'ticket' ? source.ticketKey : `#${source.number}`;
+  const on =
+    source.kind === 'ticket'
+      ? source.ticketKey
+      : source.kind === 'pr'
+        ? `#${source.number}`
+        : `tick of ${source.workflow}`;
   const state = typeof from.state === 'string' ? from.state : from.state.name;
   const lines = [`${workflow.name}@${workflow.version} on ${on}: ${from.title} (${state})`];
   lines.push(field('  ', 'branch', branch));
