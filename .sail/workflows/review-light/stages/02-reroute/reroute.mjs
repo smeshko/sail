@@ -1,5 +1,7 @@
 // Comments on the pull request in $INPUT_PR which files are not prose, takes the label in $INPUT_FROM off and puts the
-// one in $INPUT_TO on. A port call that fails is said on stderr, and the rest still runs: each is worth doing alone.
+// one in $INPUT_TO on. A port call that fails is said on stderr, and the rest still runs: each is worth doing alone. The
+// step then exits 1, so the run does not end completed with the pull request under no review: an unreachable host
+// suspends it to try again, and any other failure fails it.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,4 +34,6 @@ writeFileSync(
 const commented = port(['comment', String(pr.number), '--body-file', body]);
 const unlabelled = port(['remove-label', String(pr.number), from]);
 const labelled = port(['add-label', String(pr.number), to]);
-console.log(JSON.stringify({ rerouted: commented && unlabelled && labelled }));
+const rerouted = commented && unlabelled && labelled;
+console.log(JSON.stringify({ rerouted }));
+if (!rerouted) process.exit(1);

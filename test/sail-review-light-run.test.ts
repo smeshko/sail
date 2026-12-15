@@ -6,6 +6,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readStatus } from '../src/engine/run-dir';
 import { readEvents } from '../src/events/consumers/ndjson';
 import { editPullRequest, judgeSeed, oneRound, pullRequest, review, seedValidate, setUp } from './helpers/own-review';
 import type { TempRepo } from './helpers/temp-repo';
@@ -86,6 +87,20 @@ test('a pull request that changes a file that is not prose is rerouted before va
     expect((events.find((event) => event.type === 'run:end') as { status?: string } | undefined)?.status).toBe(
       'completed',
     );
+  });
+}, 120_000);
+
+test('a reroute whose label swap fails does not end the run completed', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    seedProse(repo, [FAILING]);
+    const prs = join(repo.dir, '.sail', 'fake', 'prs.json');
+    const world = JSON.parse(readFileSync(prs, 'utf8'));
+    writeFileSync(prs, JSON.stringify({ ...world, unavailable: { addLabel: 1 } }));
+    const { code, keys, dir } = await review(repo, LIGHT);
+    expect(code).not.toBe(0);
+    expect(keys).not.toContain('reroute#1');
+    expect(readStatus(dir)).toMatchObject({ status: 'suspended', stopReason: 'port_unavailable' });
   });
 }, 120_000);
 

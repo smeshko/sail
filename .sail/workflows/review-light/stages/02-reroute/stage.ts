@@ -1,5 +1,5 @@
-// reroute: sends a pull request to another review without failing: it comments why, takes the label `from` off and
-// puts `to` on, so the watcher of the other review takes it on its next poll. review-light uses it for a pull request
+// reroute: sends a pull request to another review: it comments why, takes the label `from` off and puts `to` on, so the
+// watcher of the other review takes it on its next poll. A port call that fails makes the step an error, never a pass. review-light uses it for a pull request
 // that changes files that are not prose, which the full review takes.
 import { script, value, z } from 'sail';
 import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';

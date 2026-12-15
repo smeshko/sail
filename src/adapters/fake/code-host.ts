@@ -77,7 +77,9 @@ const World = z.object({
   /** The scripts a pull request `openPullRequest` opens starts with. Left out, it has no checks and merges at once. */
   opened: z.object({ checks: CheckScripts.optional(), merges: MergeScripts.optional() }).optional(),
   /** How many of the next calls of an operation fail as `unavailable`, as a host outage does. */
-  unavailable: z.object({ push: z.number().int().nonnegative().optional() }).optional(),
+  unavailable: z
+    .object({ push: z.number().int().nonnegative().optional(), addLabel: z.number().int().nonnegative().optional() })
+    .optional(),
 });
 type World = z.infer<typeof World>;
 
@@ -138,8 +140,18 @@ export function createFakeCodeHost(options: FakeCodeHostOptions): CodeHost {
     pr.labels = change === 'added' ? [...pr.labels, name] : pr.labels.filter((each) => !sameLabel(each, name));
     return true;
   };
+  /** Whether this call of `op` is one of the next calls the seed says fail as `unavailable`, counting it off. */
+  const outage = (op: 'push' | 'addLabel'): boolean =>
+    store.change((world) => {
+      const left = world.unavailable?.[op] ?? 0;
+      if (left > 0 && world.unavailable !== undefined) world.unavailable[op] = left - 1;
+      return left > 0;
+    });
   const label = (op: 'addLabel' | 'removeLabel', number: number, name: string): Labelled => {
     const change = op === 'addLabel' ? 'added' : 'removed';
+    if (op === 'addLabel' && outage(op)) {
+      throw new PortError('codeHost', op, 'unavailable', 'the fake code host is unreachable');
+    }
     const { labelled, changed } = store.change((world) => {
       const pr = find(world, op, number);
       const changed = relabel(pr, change, name);
@@ -169,12 +181,7 @@ export function createFakeCodeHost(options: FakeCodeHostOptions): CodeHost {
       if (branch === store.read().defaultBranch) {
         throw new PortError('codeHost', 'push', 'invalid', `${branch} is the default branch`);
       }
-      const outage = store.change((world) => {
-        const left = world.unavailable?.push ?? 0;
-        if (left > 0 && world.unavailable !== undefined) world.unavailable.push = left - 1;
-        return left > 0;
-      });
-      if (outage) throw new PortError('codeHost', 'push', 'unavailable', 'the fake code host is unreachable');
+      if (outage('push')) throw new PortError('codeHost', 'push', 'unavailable', 'the fake code host is unreachable');
       const git = gitSync(cwd, ['rev-parse', 'HEAD'], options.env);
       if (git.code !== 0) {
         throw new PortError('codeHost', 'push', 'invalid', `${cwd} is not a git checkout: ${git.stderr}`);
