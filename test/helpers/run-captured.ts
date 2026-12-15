@@ -24,6 +24,8 @@ export interface CaptureOptions {
   stdin?: string;
   /** Handed to the command as `io.tsc`: the `tsc` its type-check runs. */
   tsc?: string;
+  /** Handed to the command as `io.confirm`: answers its yes/no question. */
+  confirm?: Io['confirm'];
   /** Handed to the command as `io.now`: the clock it counts a window back from. */
   now?: Io['now'];
 }
@@ -52,6 +54,7 @@ export async function runCaptured(
     ...(options.tty === undefined ? {} : { tty: options.tty }),
     ...(options.env === undefined ? {} : { env: options.env }),
     ...(options.tsc === undefined ? {} : { tsc: options.tsc }),
+    ...(options.confirm === undefined ? {} : { confirm: options.confirm }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.keepAwake === undefined ? {} : { keepAwake: options.keepAwake }),
     ...(options.stdin === undefined ? {} : { stdin: () => Promise.resolve(options.stdin as string) }),

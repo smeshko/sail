@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Ajv2020, { type AnySchemaObject, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020';
+import comparison from '../../schemas/sail.comparison.v1.json' with { type: 'json' };
 import event from '../../schemas/sail.event.v1.json' with { type: 'json' };
 import journal from '../../schemas/sail.journal.v1.json' with { type: 'json' };
 import project from '../../schemas/sail.project.v1.json' with { type: 'json' };
@@ -20,6 +21,7 @@ export const SCHEMA_NAMES = [
   'sail.result.v1',
   'sail.project.v1',
   'sail.registry.v1',
+  'sail.comparison.v1',
 ] as const;
 export type SchemaName = (typeof SCHEMA_NAMES)[number];
 
@@ -31,6 +33,7 @@ const SCHEMAS: Record<SchemaName, AnySchemaObject> = {
   'sail.result.v1': result,
   'sail.project.v1': project,
   'sail.registry.v1': registry,
+  'sail.comparison.v1': comparison,
 };
 
 /** One way a document breaks its schema. `path` is a JSON pointer into the document, `/` for the whole of it. */

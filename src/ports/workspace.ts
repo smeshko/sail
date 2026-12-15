@@ -98,6 +98,16 @@ export interface WorkspacePort {
    * merge-base of `<rev>` and `HEAD`. Any other range, and a rev that names nothing, is `invalid`.
    */
   diff(path: string, range: string): Promise<Diff>;
+  /**
+   * The commits the run made past `baseSha`, oldest first, each with its sha and its committer time (`committedAt`,
+   * ISO 8601): from the run's workspace `HEAD` while that workspace exists, else from its run ref. Empty when there is
+   * neither, or the head is the base; a head that does not descend from `baseSha` is `invalid`. A read: it emits
+   * nothing. Optional: an adapter that can't say leaves it out.
+   */
+  commits?(
+    run: RunRef,
+    from: { readonly baseSha: string },
+  ): Promise<readonly { readonly sha: string; readonly committedAt: string }[]>;
   /** Removes the run's workspace unless `keep`. Emits `workspace:released`. */
   release(run: RunRef, keep: boolean): Promise<WorkspaceReleased>;
   /**

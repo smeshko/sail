@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/smeshko/sail/main/schemas/sail.comparison.v1.json",
+  "title": "sail comparison: a stage's recorded calls run again under two configurations",
+  "description": "comparisons/<id>/comparison.json in the source run's directory: written by `sail ab`, rewritten after every trial. Side A is the recorded configuration, side B is A with the variant.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "sail.comparison.v1" },
+    "id": { "type": "string", "minLength": 1 },
+    "runId": { "description": "the source run", "type": "string", "minLength": 1 },
+    "stage": { "type": "string", "minLength": 1 },
+    "calls": {
+      "description": "the call numbers compared",
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "minItems": 1
+    },
+    "trials": { "description": "trials per call and side", "type": "integer", "minimum": 1 },
+    "variant": {
+      "type": "object",
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "effort": { "type": "string", "minLength": 1 },
+        "tools": {
+          "type": "object",
+          "properties": {
+            "add": { "type": "array", "items": { "type": "string" } },
+            "remove": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["add", "remove"],
+          "additionalProperties": false
+        },
+        "prompt": { "description": "the path given", "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "sides": {
+      "type": "object",
+      "properties": { "a": { "$ref": "#/$defs/side" }, "b": { "$ref": "#/$defs/side" } },
+      "required": ["a", "b"],
+      "additionalProperties": false
+    },
+    "status": { "enum": ["running", "completed", "interrupted", "failed"] },
+    "startedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "finishedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "estimate": {
+      "type": "object",
+      "properties": { "a": { "type": "number", "minimum": 0 }, "b": { "type": ["number", "null"], "minimum": 0 } },
+      "required": ["a", "b"],
+      "additionalProperties": false
+    },
+    "fields": { "description": "the paths the agreement compared", "type": "array", "items": { "type": "string" } },
+    "recorded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "call": { "type": "integer", "minimum": 1 },
+          "outcome": { "type": "string" },
+          "costUsd": { "type": "number", "minimum": 0 }
+        },
+        "required": ["call", "outcome", "costUsd"],
+        "additionalProperties": false
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "call": { "type": "integer", "minimum": 1 },
+          "side": { "enum": ["a", "b"] },
+          "index": { "type": "integer", "minimum": 1 },
+          "outcome": { "type": "string" },
+          "costUsd": { "type": "number", "minimum": 0 },
+          "turns": { "type": "integer", "minimum": 0 },
+          "durationMs": { "type": "number", "minimum": 0 },
+          "agrees": { "type": "boolean" },
+          "dir": {
+            "description": "the trial's run directory, relative to the source run's",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["call", "side", "index", "outcome", "costUsd", "dir"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "runId",
+    "stage",
+    "calls",
+    "trials",
+    "variant",
+    "sides",
+    "status",
+    "startedAt",
+    "estimate",
+    "fields",
+    "recorded",
+    "results"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "side": {
+      "type": "object",
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "harness": { "type": "string" },
+        "effort": { "type": "string" },
+        "tools": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["model"],
+      "additionalProperties": false
+    }
+  }
+}

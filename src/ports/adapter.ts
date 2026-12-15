@@ -117,8 +117,9 @@ export const PORT_OPERATIONS = {
     'capabilities',
   ]),
   harness: operations<Harness>()(['run', 'capabilities']),
-  // `fastForward` is optional: an adapter without a clone of its own leaves it out.
-  workspace: operations<Omit<WorkspacePort, 'fastForward'>>()([
+  // `fastForward` and `commits` are optional: an adapter without a clone of its own, or that can't say what a run
+  // committed, leaves them out.
+  workspace: operations<Omit<WorkspacePort, 'fastForward' | 'commits'>>()([
     'repository',
     'lease',
     'releaseLease',

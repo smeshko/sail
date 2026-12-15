@@ -564,6 +564,43 @@ export function workspaceSuite(label: string, make: MakeWorkspace, makeStanding?
     ).toEqual([false, false, false]);
   });
 
+  test(`${label}: commits lists what the run's workspace holds past the base, oldest first, with each committer time`, async () => {
+    const { adapter, world } = await start();
+    const run = await world.run('r1');
+    const made = await adapter.create(run, { base: world.base, branch: BRANCH });
+    for (const subject of ['first', 'second']) {
+      expect(world.git(made.path, 'commit', '-q', '--allow-empty', '-m', subject).code).toBe(0);
+    }
+    const shas = world.git(made.path, 'log', '--reverse', '--format=%H', `${world.baseSha}..HEAD`).stdout.split('\n');
+    const listed = (await adapter.commits?.(run, { baseSha: world.baseSha })) ?? [];
+    expect(listed.map((commit) => commit.sha)).toEqual(shas);
+    expect(listed).toHaveLength(2);
+    for (const commit of listed) expect(new Date(commit.committedAt).toISOString().slice(0, 4)).toMatch(/^20/);
+    const times = world.git(made.path, 'log', '--reverse', '--format=%cI', `${world.baseSha}..HEAD`).stdout.split('\n');
+    expect(listed.map((commit) => commit.committedAt)).toEqual(times);
+  });
+
+  test(`${label}: commits lists none for a run with no commit, and the ref's commits for a released run`, async () => {
+    const { adapter, world } = await start();
+    const clean = await world.run('clean');
+    await adapter.create(clean, { base: world.base, branch: BRANCH });
+    expect(await adapter.commits?.(clean, { baseSha: world.baseSha })).toEqual([]);
+    const released = await world.run('released');
+    const made = await adapter.create(released, { base: world.base, branch: BRANCH });
+    const header = { repository: { url: world.remote, defaultBranch: world.defaultBranch, baseSha: world.baseSha } };
+    writeFileSync(join(world.runsDir, 'released', 'run.json'), JSON.stringify(header));
+    world.git(made.path, 'commit', '-q', '--allow-empty', '-m', 'kept');
+    const head = world.git(made.path, 'rev-parse', 'HEAD').stdout;
+    await adapter.release(released, false);
+    const listed = await adapter.commits?.(released, { baseSha: world.baseSha });
+    expect(listed?.map((commit) => commit.sha)).toEqual([head]);
+  });
+
+  test(`${label}: commits lists none for a run with neither a workspace nor a run ref`, async () => {
+    const { adapter, world } = await start();
+    expect(await adapter.commits?.(await world.run('nothing'), { baseSha: world.baseSha })).toEqual([]);
+  });
+
   test(`${label}: create with carry refuses as invalid a run ref that does not descend from the base`, async () => {
     const { adapter, world } = await start();
     const tree = world.git(world.repoDir, 'rev-parse', `${world.baseSha}^{tree}`).stdout;
