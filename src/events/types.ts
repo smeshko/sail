@@ -13,7 +13,7 @@ import type { StopReason } from '../engine/run-dir';
 import type { RunHeader } from '../engine/run-header';
 import type { PortErrorCode } from '../ports/errors';
 import type { CheckStatus, MergeMethod, TicketMove, TicketRelation, TicketState, Usage } from '../ports/types';
-import type { Budget, Effort, Permissions } from '../sdk/steps';
+import type { Budget, Effort, Permissions, SystemMode } from '../sdk/steps';
 
 /** Every type a run's event stream carries, in `sail.event.v1`'s order. A queue's follow in the schema's enum. */
 export const EVENT_TYPES = [
@@ -222,6 +222,8 @@ interface Payloads {
     fragments: { name: string; origin: string }[];
     /** The convention files appended, each relative to the workspace. */
     conventions: string[];
+    /** The step's system file, relative to the workspace, and its mode. */
+    system?: { path: string; mode: SystemMode };
   };
   'script:exec': {
     key: string;

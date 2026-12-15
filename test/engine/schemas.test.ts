@@ -281,6 +281,29 @@ test('a roster entry, a step and the intake take a system file, in run.json and 
   ).toEqual(['/roster/stages/spec/system/path']);
 });
 
+test('prompt:rendered and a result prompt record the system file as a path and a mode, and refuse a mode outside the two or no path', () => {
+  const rendered = {
+    ...envelope,
+    type: 'prompt:rendered',
+    key: SPEC,
+    try: 1,
+    path: '01-spec/call-1/prompt.md',
+    untrusted: 0,
+    fragments,
+    conventions: [],
+  };
+  const system = { path: '.sail/workflows/ticket-to-pr/stages/spec/system.md', mode: 'replace' };
+  expect(paths('sail.event.v1', { ...rendered, system })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, system: { ...system, mode: 'prepend' } })).toEqual(['/system/mode']);
+  expect(paths('sail.event.v1', { ...rendered, system: { mode: 'append' } })).toEqual(['/system/path']);
+  const prompt = { path: '01-spec/call-1/prompt.md', untrusted: 0, fragments, conventions: [] };
+  const recorded = { ...agentResult, prompt: { ...prompt, system } };
+  expect(paths('sail.result.v1', recorded)).toEqual([]);
+  expect(paths('sail.result.v1', { ...recorded, prompt: { ...prompt, system: { ...system, mode: 'x' } } })).toEqual([
+    '/prompt/system/mode',
+  ]);
+});
+
 test('the roster entry of sail.event.v1 names every property sail.run.v1 names, for a stage, a step and the intake', () => {
   const read = (name: string) => JSON.parse(readFileSync(join(root, 'schemas', `${name}.json`), 'utf8'));
   const runSchema = read('sail.run.v1');

@@ -40,7 +40,7 @@ interface Scratch {
   /** Prepares the `spec` stage's prompt, holding `template`, with what is supplied for `consumes`. */
   prepare(
     template: string,
-    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback'>,
+    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback' | 'system'>,
     consumes?: Consumes,
     supplied?: Record<string, Supplied>,
   ): ReturnType<typeof prepareAgentPrompt>;
@@ -421,5 +421,76 @@ test('a step with no convention has no conventions text, and its message is its 
     expect(none.conventionsText).toBeUndefined();
     expect('conventionsText' in none).toBe(false);
     expect(none.message).toBe(none.text);
+  });
+});
+
+/** A system file at `.sail/stages/spec/system.md` holding `text`, as `prepare` is given it. */
+const systemFile = (s: Scratch, text: string, mode: 'append' | 'replace') => ({
+  file: write(join(s.sailDir, 'stages', 'spec', 'system.md'), text),
+  mode,
+});
+
+test('a system file is returned with its text, mode and repository-relative path, and the record holds it where its mode puts it', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    write(join(repo.dir, 'AGENTS.md'), 'Indent with tabs.\n');
+    const conventions = '## Repository conventions: AGENTS.md\n\nIndent with tabs.';
+    const replaced = s.prepare('Write the spec.\n', { system: systemFile(s, 'You are the spec writer.\n', 'replace') });
+    if (!replaced.ok) throw new Error(replaced.message);
+    expect(replaced.system).toEqual({
+      path: '.sail/stages/spec/system.md',
+      mode: 'replace',
+      text: 'You are the spec writer.\n',
+    });
+    expect(replaced.text).toBe(
+      `## System prompt (replace)\n\nYou are the spec writer.\n\n${conventions}\n\n${TASK_HEADING}\n\n${replaced.message}`,
+    );
+    const appended = s.prepare('Write the spec.\n', { system: systemFile(s, 'You are the spec writer.\n', 'append') });
+    if (!appended.ok) throw new Error(appended.message);
+    expect(appended.system?.mode).toBe('append');
+    expect(appended.text).toBe(
+      `${conventions}\n\n## System prompt (append)\n\nYou are the spec writer.\n\n${TASK_HEADING}\n\n${appended.message}`,
+    );
+    // The conventions and the message are the same with or without the file.
+    const plain = s.prepare('Write the spec.\n');
+    if (!plain.ok) throw new Error(plain.message);
+    expect([appended.message, appended.conventionsText]).toEqual([plain.message, plain.conventionsText]);
+  });
+});
+
+test('a system file with no convention puts its section before the task heading, and a step with none has no system and the record it had', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    const only = s.prepare('Write the spec.\n', {
+      conventions: [],
+      system: systemFile(s, 'Be brief.', 'append'),
+    });
+    if (!only.ok) throw new Error(only.message);
+    expect(only.text).toBe(`## System prompt (append)\n\nBe brief.\n\n${TASK_HEADING}\n\n${only.message}`);
+    const none = s.prepare('Write the spec.\n', { conventions: [] });
+    if (!none.ok) throw new Error(none.message);
+    expect('system' in none).toBe(false);
+    expect(none.text).toBe(none.message);
+    expect(promptRecord('C', 'M')).toBe(`C\n\n${TASK_HEADING}\n\nM`);
+  });
+});
+
+test('a system file that is missing, a directory, a symlink out of .sail/ or empty fails the prompt, naming the file', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    const stage = join(s.sailDir, 'stages', 'spec');
+    mkdirSync(join(stage, 'dir.md'), { recursive: true });
+    const outside = write(join(repo.dir, 'outside.md'), 'Not in .sail.\n');
+    symlinkSync(outside, join(stage, 'linked.md'));
+    write(join(stage, 'empty.md'), '  \n\n');
+    const failures = ['missing.md', 'dir.md', 'linked.md', 'empty.md'].map((name) =>
+      s.prepare('Write the spec.\n', { system: { file: join(stage, name), mode: 'replace' } }),
+    );
+    expect(failures).toEqual(
+      ['missing.md', 'dir.md', 'linked.md', 'empty.md'].map((name) => ({
+        ok: false,
+        message: expect.stringContaining(`system file .sail/stages/spec/${name}`),
+      })),
+    );
   });
 });

@@ -6,6 +6,7 @@
 // feedback goes inside an untrusted-input block.
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import type { SystemMode } from '../sdk/steps';
 import { inputVar, type PreparedBindings } from './bindings';
 import { type FragmentName, renderPrompt } from './prompt';
 import { type RenderValues, wrapUntrusted } from './render';
@@ -30,6 +31,8 @@ export interface AgentPromptOptions {
   inputs: Readonly<Record<string, string>>;
   /** `project.yaml`'s `conventions`, each relative to the workspace. Left out, the defaults are used. */
   conventions?: readonly string[];
+  /** The step's system file: `file` absolute, `mode` as the step declares it, `append` by default. */
+  system?: { file: string; mode: SystemMode };
   /** The messages of the validation failure this try corrects, appended last inside one untrusted-input block. */
   feedback?: readonly string[];
 }
@@ -48,13 +51,30 @@ export type AgentPrompt =
       fragments: { name: FragmentName; origin: string }[];
       /** The convention files the prompt starts with, each relative to the workspace, in order. */
       conventions: string[];
+      /** The step's system file, read: its path relative to the workspace, its mode and its text. */
+      system?: { path: string; mode: SystemMode; text: string };
     }
   /** Why there is no prompt: a file that can't be read, a template that can't be rendered. */
   | { ok: false; message: string };
 
-/** The record of a prompt: `message` alone, or the conventions, `## Your task` and `message`. */
-export const promptRecord = (conventionsText: string | undefined, message: string): string =>
-  conventionsText === undefined ? message : `${conventionsText}\n\n${TASK_HEADING}\n\n${message}`;
+/**
+ * The record of a prompt: `message` alone, or what the session is told before it, in the order it is told it, then
+ * `## Your task` and `message`. A system file in `replace` mode comes first, the conventions next, and one in `append`
+ * mode after them.
+ */
+export const promptRecord = (
+  conventionsText: string | undefined,
+  message: string,
+  system?: { text: string; mode: SystemMode },
+): string => {
+  const section = `## System prompt (${system?.mode})\n\n${system?.text.trimEnd()}`;
+  const before = [
+    ...(system?.mode === 'replace' ? [section] : []),
+    ...(conventionsText === undefined ? [] : [conventionsText]),
+    ...(system?.mode === 'append' ? [section] : []),
+  ];
+  return before.length === 0 ? message : `${before.join('\n\n')}\n\n${TASK_HEADING}\n\n${message}`;
+};
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -116,10 +136,37 @@ function readConventions(
   return { files };
 }
 
+/**
+ * Reads the system file: a regular file whose real path is inside `sailDir`, with some text in it. `path` is relative to
+ * the workspace, the directory that holds `.sail/`, as a convention's is.
+ */
+function readSystem(
+  sailDir: string,
+  { file, mode }: { file: string; mode: SystemMode },
+): { path: string; mode: SystemMode; text: string } | { message: string } {
+  const path = relative(dirname(sailDir), file).split(sep).join('/');
+  const refused = (why: string) => ({ message: `system file ${path} ${why}` });
+  try {
+    const stat = statSync(file, { throwIfNoEntry: false });
+    if (stat === undefined || !stat.isFile()) {
+      return refused(stat === undefined ? "doesn't exist" : 'is not a regular file');
+    }
+    const real = realpathSync(file);
+    if (!isWithin(realpathSync(sailDir), real)) return refused('is outside .sail/');
+    const text = readFileSync(real, 'utf8');
+    if (text.trim() === '') return refused('is empty');
+    return { path, mode, text };
+  } catch (error) {
+    return refused(`can't be read: ${messageOf(error)}`);
+  }
+}
+
 export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   const { sailDir, file, bindings, inputs, feedback = [] } = options;
   const conventions = readConventions(dirname(sailDir), options.conventions);
   if ('message' in conventions) return { ok: false, message: conventions.message };
+  const system = options.system === undefined ? undefined : readSystem(sailDir, options.system);
+  if (system !== undefined && 'message' in system) return { ok: false, message: system.message };
   let rendered: ReturnType<typeof renderPrompt>;
   try {
     rendered = renderPrompt({ sailDir, file, values: bindingValues(bindings, inputs) });
@@ -137,11 +184,12 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   const conventionsText = sections.length > 0 ? sections.join('\n\n') : undefined;
   return {
     ok: true,
-    text: promptRecord(conventionsText, message),
+    text: promptRecord(conventionsText, message, system),
     message,
     ...(conventionsText === undefined ? {} : { conventionsText }),
     untrusted: rendered.untrusted + (feedback.length > 0 ? 1 : 0),
     fragments: rendered.fragments,
     conventions: conventions.files.map(({ path }) => path),
+    ...(system === undefined ? {} : { system }),
   };
 }

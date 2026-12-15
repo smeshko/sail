@@ -581,6 +581,25 @@ describe('masking machine paths', () => {
   });
 });
 
+describe('the prompt hash and the system file', () => {
+  test('a request with no system hashes as it did, and one with a system file differs by its mode and its text', () => {
+    const base = request();
+    const hash = promptSha256(base);
+    // The record of a prompt with no system is the prompt alone, so the hash is sha256 of it.
+    expect(promptSha256({ ...base, prompt: 'Write the spec.\n' })).toBe(
+      new Bun.CryptoHasher('sha256').update('Write the spec.\n').digest('hex'),
+    );
+    const replaced = { ...base, system: { text: 'You are the spec writer.\n', mode: 'replace' as const } };
+    expect(promptSha256(replaced)).not.toBe(hash);
+    expect(promptSha256({ ...replaced, system: { ...replaced.system, mode: 'append' } })).not.toBe(
+      promptSha256(replaced),
+    );
+    expect(promptSha256({ ...replaced, system: { ...replaced.system, text: 'Other.\n' } })).not.toBe(
+      promptSha256(replaced),
+    );
+  });
+});
+
 describe('the prompt hash and the conventions', () => {
   test('a request with conventions hashes as the old whole prompt, and changes with the conventions', () => {
     const base = request();

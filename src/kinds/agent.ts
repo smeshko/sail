@@ -286,6 +286,9 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       file: resolve(context.stageDir, step.prompt),
       bindings: agent.bindings,
       inputs: context.inputs,
+      ...(step.system === undefined
+        ? {}
+        : { system: { file: resolve(context.stageDir, step.system), mode: step.systemMode ?? 'append' } }),
       ...(conventions === undefined ? {} : { conventions }),
       ...(agent.feedback === undefined ? {} : { feedback: agent.feedback }),
     });
@@ -317,6 +320,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       untrusted: prompt.untrusted,
       fragments: prompt.fragments,
       conventions: prompt.conventions,
+      ...(prompt.system === undefined ? {} : { system: { path: prompt.system.path, mode: prompt.system.mode } }),
     };
     emit({ type: 'prompt:rendered', try: context.try, ...rendered });
 
@@ -326,6 +330,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       try: context.try,
       prompt: prompt.message,
       ...(prompt.conventionsText === undefined ? {} : { conventions: prompt.conventionsText }),
+      ...(prompt.system === undefined ? {} : { system: { text: prompt.system.text, mode: prompt.system.mode } }),
       cwd: context.workspace,
       // The preamble alone: what sail's own process inherited, credentials included, is not the session's to read.
       env: Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),

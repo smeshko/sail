@@ -1616,7 +1616,8 @@
             "additionalProperties": false
           }
         },
-        "conventions": { "type": "array", "items": { "type": "string" } }
+        "conventions": { "type": "array", "items": { "type": "string" } },
+        "system": { "$ref": "#/$defs/system" }
       },
       "required": ["try", "path", "untrusted", "fragments", "conventions"],
       "unevaluatedProperties": false
