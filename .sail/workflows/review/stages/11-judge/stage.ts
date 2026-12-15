@@ -1,4 +1,4 @@
-// judge: reads the findings of validation, the leak check, the banned-words check and the five
+// judge: reads the findings of validation, the leak check and the five
 // reviewers alongside Jev's triage, deciding what it leaves open or overruling a clear decision. It names the reviews
 // too thin to trust, which stop the merge. It reads the demonstration as evidence and may raise a criterion it didn't show. The workflow routes on its verdicts.
 import { agent, file, value } from 'sail';

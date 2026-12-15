@@ -20,21 +20,13 @@ export const Finding = z.object({
 export const Lens = z.enum(['requirements', 'architecture', 'bugs', 'tests', 'conventions']);
 
 /**
- * What found it: validation, the leak check, the banned-words check (`B<n>`), a criterion the judge raised from the demonstration (`D<n>`), one reviewer, check-fix reviewing the fixes, or the
+ * What found it: validation, the leak check, a criterion the judge raised from the demonstration (`D<n>`), one reviewer, check-fix reviewing the fixes, or the
  * checks, failing at merge.
  */
-export const Source = z.enum([
-  'validate',
-  'leak-check',
-  'banned-words',
-  'demonstrate',
-  ...Lens.options,
-  'check-fix',
-  'checks',
-]);
+export const Source = z.enum(['validate', 'leak-check', 'demonstrate', ...Lens.options, 'check-fix', 'checks']);
 
 /**
- * A finding the workflow numbered: `V1` from validation, `L<n>` from the leak check (one per tracker-key prefix, denylist term or Jev line it found), `B<n>` from the banned-words check,
+ * A finding the workflow numbered: `V1` from validation, `L<n>` from the leak check (one per tracker-key prefix, denylist term or Jev line it found),
  * `D<n>` a criterion the demonstration didn't show, raised by the judge,
  * `R<n>` from a reviewer, `F<round>-<n>` from check-fix, and `C<pass>-<n>` from a check that failed at merge.
  */
@@ -166,8 +158,6 @@ export const FixFeedback = z.object({
 
 /** Everything the review did, for its pull request comment. */
 export const ReviewRecord = z.object({
-  /** Limitations of the banned-words check, shown even when it flagged nothing. */
-  bannedWordsNote: z.string().optional(),
   /** The Jev checks whose port call failed, each with the port's reason: the report names them. */
   jevIncomplete: z.array(z.object({ stage: z.string(), note: z.string() })).optional(),
   findings: z.array(NumberedFinding),

@@ -134,3 +134,9 @@ test('askNouls answers nothing when sail prints no JSON, or does not start', () 
     missing: { asked: false, failed: true, note: 'sail port jev ask did not start' },
   });
 });
+
+test('the library exports the helpers the other Jev checks share, and none of the removed banned-words ones', () => {
+  const names = Object.keys(lib);
+  expect(names).toEqual(expect.arrayContaining(['commitLines', 'askNouls', 'leakRequests', 'triageRequest']));
+  expect(names.filter((name) => /banned|glossary|JS_KEYWORDS|messageContext/i.test(name))).toEqual([]);
+});

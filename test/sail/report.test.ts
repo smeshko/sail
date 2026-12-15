@@ -27,7 +27,6 @@ interface Record {
   thin: { lens: string; why: string }[];
   open: { finding: string; detail: string }[];
   nits: Nit[];
-  bannedWordsNote?: string;
   jevIncomplete?: { stage: string; note: string }[];
 }
 
@@ -245,7 +244,9 @@ test('a record with no findings and one nit says no reviewer found anything at m
 
 test('a record with no findings claims nothing about the demonstration, whose unshown criteria are no findings', async () => {
   const result = await report(record([], () => 'drop'));
-  expect(result.full).toContain('No findings: validation passed');
+  expect(result.full).toContain(
+    'No findings: validation passed, the leak check found nothing, the judge raised nothing, and no reviewer found anything at medium or above.',
+  );
   expect(result.full).not.toContain('demonstration');
 });
 
@@ -275,11 +276,11 @@ test('two jevIncomplete entries sharing a note print one line naming both stages
     ...record([], () => 'drop'),
     jevIncomplete: [
       { stage: 'leak-check', note: CREDITS },
-      { stage: 'banned-words', note: CREDITS },
+      { stage: 'jev-triage', note: CREDITS },
     ],
   });
   expect(result.comment.split('\n').filter((line) => line.startsWith('Jev check incomplete'))).toEqual([
-    `Jev check incomplete (leak-check, banned-words): ${CREDITS}.`,
+    `Jev check incomplete (leak-check, jev-triage): ${CREDITS}.`,
   ]);
 });
 
@@ -288,20 +289,12 @@ test('jevIncomplete entries with two notes print two lines, and none prints no l
     ...record([], () => 'drop'),
     jevIncomplete: [
       { stage: 'leak-check', note: 'one' },
-      { stage: 'banned-words', note: 'two' },
+      { stage: 'jev-triage', note: 'two' },
     ],
   });
   expect(two.comment.split('\n').filter((line) => line.startsWith('Jev check incomplete'))).toEqual([
     'Jev check incomplete (leak-check): one.',
-    'Jev check incomplete (banned-words): two.',
+    'Jev check incomplete (jev-triage): two.',
   ]);
   expect((await report(record([], () => 'drop'))).comment).not.toContain('Jev check incomplete');
-});
-
-test('a banned-words omission still prints its own line', async () => {
-  const result = await report({
-    ...record([], () => 'drop'),
-    bannedWordsNote: '1 candidates omitted (request limits)',
-  });
-  expect(result.comment).toContain('Banned-words check incomplete: 1 candidates omitted (request limits).');
 });

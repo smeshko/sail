@@ -37,17 +37,11 @@ const seed = (overrides: Record<string, number> = {}) =>
 function setUp(
   repo: TempRepo,
   jev?: object,
-  glossary?: string,
   gateFile?: string,
   extra: Record<string, string> = {},
   conventions?: Record<string, string>,
 ): void {
   writeOwnSail(repo, { ...(jev === undefined ? {} : { jev }), ...(conventions === undefined ? {} : { conventions }) });
-  if (glossary !== undefined) {
-    writeFileSync(join(repo.dir, 'CONTEXT.md'), glossary);
-    repo.git('add', 'CONTEXT.md');
-    repo.git('commit', '-m', 'define vocabulary');
-  }
   const base = repo.git('rev-parse', 'HEAD').trim();
   writeFileSync(join(repo.dir, 'notes.txt'), 'a change\n');
   repo.git('add', 'notes.txt');
@@ -150,91 +144,18 @@ function jevHint(dir: string, stage: string, call: number): { asked: boolean; an
 const asked = (dir: string, key: string) =>
   readEvents(dir).filter((event) => event.type === 'jev:asked' && (event as { key?: string }).key === key);
 
-test('a banned-words Jev hit reaches the judge as B1', async () => {
+test('a review run whose Jev answers 402 names the leak check as incomplete in its comment, and lists the port errors in its summary', async () => {
   await withTempRepo(async (repo) => {
-    const answers = seed() as { answers: Record<string, unknown> };
-    answers.answers['word-1'] = { type: 'noul', noul: 0.97 };
-    setUp(repo, answers, '**Edit**:\nAn alteration.\n_Avoid_: change\n');
-    const sail = join(repo.dir, '.sail');
-    const [answer] = JSON.parse(readFileSync(join(sail, 'fake', 'harness.json'), 'utf8')).judge;
-    answer.output.decisions.push({
-      finding: 'B1',
-      verdict: 'drop',
-      rationale: 'The planted word is harmless.',
-      ticket: null,
+    setUp(repo, { error: { status: 402, detail: 'billing_error' } }, undefined, {
+      'doc.md': 'A doc line\n',
     });
-    seedHarness(sail, 'judge', [answer]);
-    const { code, dir } = await review(repo);
-    expect(code).toBe(0);
-    const folder = readdirSync(dir).find((name) => name.endsWith('-judge'));
-    const input = JSON.parse(readFileSync(join(dir, folder ?? '', 'call-1', 'in', 'findings.json'), 'utf8'));
-    expect(input.findings).toContainEqual({
-      id: 'B1',
-      source: 'banned-words',
-      severity: 'medium',
-      file: 'notes.txt:1',
-      title: 'Avoided word "change": use Edit',
-      detail:
-        'notes.txt:1 uses "change", which CONTEXT.md\'s Edit entry lists under _Avoid_. Jev answers yes at 0.97 (hit from 0.8). Use Edit.',
-    });
-    expect(asked(dir, 'banned-words#1')).toHaveLength(1);
-  });
-}, 120_000);
-
-test('the review asks all 65 banned-words candidates in five requests and posts no incomplete line', async () => {
-  await withTempRepo(async (repo) => {
-    const answers = seed() as { answers: Record<string, unknown> };
-    for (let i = 1; i <= 65; i++) answers.answers[`word-${i}`] = { type: 'noul', noul: 0.05 };
-    setUp(
-      repo,
-      answers,
-      Array.from({ length: 65 }, (_, i) => `**Edit ${i}**:\nAn alteration.\n_Avoid_: change\n`).join(''),
-    );
-    const { code, dir } = await review(repo);
-    expect(code).toBe(0);
-    const pr = await pullRequest(repo);
-    expect(pr.comments.find((body) => body.includes('## sail review'))).not.toContain('Banned-words check incomplete');
-    expect(asked(dir, 'banned-words#1')).toHaveLength(5);
-  });
-}, 120_000);
-
-test.each([['oversized candidate', `**Edit**:\n${'x'.repeat(70_000)}\n_Avoid_: change\n`, '1 candidates omitted']])(
-  'the review comment discloses banned-words omissions from %s',
-  async (_name, glossary, note) => {
-    await withTempRepo(async (repo) => {
-      const answers = seed() as { answers: Record<string, unknown> };
-      for (let i = 1; i <= 64; i++) answers.answers[`word-${i}`] = { type: 'noul', noul: 0.05 };
-      setUp(repo, answers, glossary);
-      const { code } = await review(repo);
-      expect(code).toBe(0);
-      const pr = await pullRequest(repo);
-      expect(pr.comments.find((body) => body.includes('## sail review'))).toContain(
-        `Banned-words check incomplete: ${note} (request limits)`,
-      );
-    });
-  },
-  120_000,
-);
-
-test('a review run whose Jev answers 402 names both Jev checks as incomplete in its comment, and lists the port errors in its summary', async () => {
-  await withTempRepo(async (repo) => {
-    setUp(
-      repo,
-      { error: { status: 402, detail: 'billing_error' } },
-      '**Edit**:\nAn alteration.\n_Avoid_: change\n',
-      undefined,
-      {
-        'doc.md': 'A doc line\n',
-      },
-    );
     const { dir } = await review(repo);
     const comment = (await pullRequest(repo)).comments.find((body) => body.includes('## sail review')) ?? '';
-    expect(comment).toContain('Jev check incomplete (leak-check, banned-words):');
+    expect(comment).toContain('Jev check incomplete (leak-check):');
     expect(comment).toContain('the TypeSafe account has no credits');
-    expect(comment).not.toContain('Banned-words check incomplete');
     const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')) as Summary;
     const codes = (key: string) => summary.calls.find((call) => call.key === key)?.portErrors?.map((e) => e.code);
-    expect([codes('leak-check#1'), codes('banned-words#1')]).toEqual([['payment_required'], ['payment_required']]);
+    expect(codes('leak-check#1')).toEqual(['payment_required']);
   });
 }, 120_000);
 
@@ -349,14 +270,13 @@ test('a leak-check Jev hit reaches the judge as L1', async () => {
     expect(leak.detail).toContain('0.97');
     expect(leak.detail).toContain('0.65');
     expect(asked(dir, 'leak-check#1')).toHaveLength(1);
-    expect(asked(dir, 'banned-words#1')).toEqual([]);
   });
 }, 120_000);
 
 test('several thousand tracker keys of one prefix reach the judge as one finding', async () => {
   await withTempRepo(async (repo) => {
     const keys = Array.from({ length: 3000 }, (_, i) => `export const k${i} = 'CIR-${i + 1}';\n`).join('');
-    setUp(repo, seed(), undefined, undefined, { 'keys.ts': keys });
+    setUp(repo, seed(), undefined, { 'keys.ts': keys });
     const sail = join(repo.dir, '.sail');
     const [answer] = JSON.parse(readFileSync(join(sail, 'fake', 'harness.json'), 'utf8')).judge;
     answer.output.decisions.push({ finding: 'L1', verdict: 'drop', rationale: 'A fixture.', ticket: null });
@@ -653,7 +573,7 @@ test('a pull request that changes a gate file is handed to a human before any me
   await withTempRepo(async (repo) => {
     const answers = seed() as { answers: Record<string, unknown> };
     answers.answers['leak-3'] = { type: 'noul', noul: 0 };
-    setUp(repo, answers, undefined, 'bunfig.toml');
+    setUp(repo, answers, 'bunfig.toml');
     const { code, keys } = await review(repo);
     expect(code).toBe(1);
     expect(keys.filter((key) => key.startsWith('merge#'))).toEqual([]);
@@ -672,7 +592,7 @@ test('a pull request that changes the gate-file guard is handed to a human befor
     const guard = '.sail/workflows/review/stages/22-gate-files/gate-files.mjs';
     const answers = seed() as { answers: Record<string, unknown> };
     answers.answers['leak-3'] = { type: 'noul', noul: 0 };
-    setUp(repo, answers, undefined, guard);
+    setUp(repo, answers, guard);
     const { code, keys } = await review(repo);
     expect(code).toBe(1);
     expect(keys.filter((key) => key.startsWith('merge#'))).toEqual([]);
@@ -688,7 +608,7 @@ test("a pull request that changes the review's schemas is handed to a human befo
     const schemas = '.sail/workflows/review/schemas.ts';
     const answers = seed() as { answers: Record<string, unknown> };
     answers.answers['leak-3'] = { type: 'noul', noul: 0 };
-    setUp(repo, answers, undefined, schemas);
+    setUp(repo, answers, schemas);
     const { code, keys } = await review(repo);
     expect(code).toBe(1);
     expect(keys.filter((key) => key.startsWith('merge#'))).toEqual([]);
@@ -1315,7 +1235,7 @@ function conventionsOf(dir: string, key: string): unknown {
 test("only the stages that write get CONTEXT.md, and a read-only reviewer's prompt with the real AGENTS.md is under 20 KB", async () => {
   await withTempRepo(async (repo) => {
     const agents = readFileSync(join(OWN_SAIL, '..', 'AGENTS.md'), 'utf8');
-    setUp(repo, seed(), undefined, undefined, {}, { 'AGENTS.md': agents });
+    setUp(repo, seed(), undefined, {}, { 'AGENTS.md': agents });
     const { keys, dir } = await review(repo);
     const readOnly = [
       'review-requirements#1',
@@ -1392,12 +1312,19 @@ const UNSHOWN = 'A run with no agent calls prints `total $0.00`';
 test("a criterion the demonstration didn't show reaches the judge as evidence, not as a finding", async () => {
   await withTempRepo(async (repo) => {
     setUp(repo);
-    const { dir } = await review(repo);
-    // A run under this rule records review@14, apart from the runs that made a D finding of each unshown criterion.
-    expect(JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')).workflow).toMatchObject({
+    const { dir, keys } = await review(repo);
+    // A run under this rule records review@15, apart from the runs that made a D finding of each unshown criterion.
+    const header = readFileSync(join(dir, 'run.json'), 'utf8');
+    expect(JSON.parse(header).workflow).toMatchObject({
       name: 'review',
-      version: 14,
+      version: 15,
     });
+    expect(keys).toContain('leak-check#1');
+    expect(keys.filter((key) => key.startsWith('banned-words#'))).toEqual([]);
+    expect(header).not.toContain('banned-words');
+    const comment = (await pullRequest(repo)).comments.find((body) => body.includes('## sail review')) ?? '';
+    expect(comment).toContain('## sail review');
+    expect(comment).not.toMatch(/banned/i);
     const { findings } = callInput(dir, 'judge', 'findings');
     expect(findings.filter((each: { source: string }) => each.source === 'demonstrate')).toEqual([]);
     const { criteria } = callInput(dir, 'judge', 'evidence').demonstration;

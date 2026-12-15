@@ -1,5 +1,5 @@
 // review: a factory-labelled pull request in, merged out. Validation, the leak check (including its Jev pass), the
-// banned-words check, the demonstration and five reviewers look at it at once (no demonstrate agent starts when the body's
+// demonstration and five reviewers look at it at once (no demonstrate agent starts when the body's
 // Demonstration section says `Surface: none`: the judge and the ticket read why nothing was shown); Jev triages clear findings, then a judge
 // decides what each finding becomes (fixed here, filed as a ticket, or dropped)
 // and which reviews are too thin to trust. Up to three fix passes follow, each checked by the agent, with Jev's answers as its hint, beside fresh
@@ -24,7 +24,6 @@ import { NO_SURFACE, noSurface } from './demonstration';
 import type { Demonstrated, Judgement, Lens, NumberedFinding, Reviewed, ReviewRecord, Triaged } from './schemas';
 import { FixFeedback } from './schemas';
 import { requirements } from './stages/01-requirements/stage';
-import { bannedWords } from './stages/02-banned-words/stage';
 import { leakCheck } from './stages/03-leak-check/stage';
 import { demonstrate } from './stages/04-demonstrate/stage';
 import { reviewRequirements } from './stages/05-review-requirements/stage';
@@ -70,12 +69,11 @@ export default workflow(
   'review',
   {
     intake: pr,
-    version: 14,
+    version: 15,
     watch: { every: '5m' },
     // Two pull requests at a time, though each merge moves the base the other is being reviewed against.
     maxConcurrentRuns: 2,
-    description:
-      'validate, leak-check, banned-words, demonstrate and review five ways at once, judge, fix in rounds, merge',
+    description: 'validate, leak-check, demonstrate and review five ways at once, judge, fix in rounds, merge',
   },
   async (run) => {
     const brief = run.intake.files['brief.md'];
@@ -93,11 +91,7 @@ export default workflow(
     // Everything that looks at the pull request, at once. The reviewers come last, in LENSES' order. The demonstrate agent
     // joins them unless the body's Demonstration section says there is no surface: that is decided here, once.
     const skipped = noSurface(run.input.body);
-    const checks = [
-      [validate],
-      [leakCheck, { diff: run.intake.files['diff.patch'], base }],
-      [bannedWords, { diff: run.intake.files['diff.patch'], base }],
-    ] as const;
+    const checks = [[validate], [leakCheck, { diff: run.intake.files['diff.patch'], base }]] as const;
     const reviewers = [
       [reviewRequirements, reading],
       [reviewArchitecture, reading],
@@ -108,15 +102,14 @@ export default workflow(
     let demonstration: z.infer<typeof Demonstrated>;
     let validated: Awaited<ReturnType<typeof run.all<typeof checks>>>[0];
     let leaks: Awaited<ReturnType<typeof run.all<typeof checks>>>[1];
-    let banned: Awaited<ReturnType<typeof run.all<typeof checks>>>[2];
     let reviews: Awaited<ReturnType<typeof run.all<typeof reviewers>>>;
     if (skipped !== null) {
-      [validated, leaks, banned, ...reviews] = await run.all([...checks, ...reviewers]);
+      [validated, leaks, ...reviews] = await run.all([...checks, ...reviewers]);
       demonstration = { criteria: [], skipped, transcript: '' };
     } else {
-      const [first, second, third, shown, ...rest] = await run.all([...checks, [demonstrate, reading], ...reviewers]);
+      const [first, second, shown, ...rest] = await run.all([...checks, [demonstrate, reading], ...reviewers]);
       if (shown.outcome === 'blocked') return handOff(`demonstrate blocked: ${shown.reason}`);
-      [validated, leaks, banned, reviews] = [first, second, third, rest];
+      [validated, leaks, reviews] = [first, second, rest];
       demonstration = shown.output;
     }
     if (validated.outcome === 'failed' && validated.output.baseRed) {
@@ -162,16 +155,6 @@ export default workflow(
             : group.kind === 'jev'
               ? `${first?.file}:${first?.line}: the leak check's Jev pass answers yes at ${group.yes} (hit from ${leaks.output.jev.threshold}). ${rule}`
               : `The change adds a term on the leak denylist ${group.count} ${plural(group.count, 'time')} in ${files}, such as ${where.join(', ')}. These are examples: read them to see the term, then find every added line that holds it in ${search}. ${rule}`,
-      });
-    }
-    for (const [index, hit] of banned.output.hits.entries()) {
-      findings.push({
-        id: `B${index + 1}`,
-        source: 'banned-words',
-        severity: 'medium',
-        file: `${hit.file}:${hit.line}`,
-        title: `Avoided word "${hit.word}": use ${hit.term}`,
-        detail: `${hit.file}:${hit.line} uses "${hit.word}", which CONTEXT.md's ${hit.term} entry lists under _Avoid_. Jev answers yes at ${hit.yes} (hit from ${banned.output.jev.threshold}). Use ${hit.term}.`,
       });
     }
     const summaries: ({ lens: (typeof LENSES)[number] } & Pick<z.infer<typeof Reviewed>, 'summary' | 'coverage'>)[] =
@@ -371,11 +354,9 @@ export default workflow(
         open,
         nits,
         thin,
-        bannedWordsNote: banned.output.jev.candidates > 0 && !banned.output.jev.failed ? banned.output.jev.note : '',
-        jevIncomplete: [
-          { stage: 'leak-check', jev: leaks.output.jev },
-          { stage: 'banned-words', jev: banned.output.jev },
-        ].flatMap(({ stage, jev }) => (jev.failed ? [{ stage, note: jev.note }] : [])),
+        jevIncomplete: [{ stage: 'leak-check', jev: leaks.output.jev }].flatMap(({ stage, jev }) =>
+          jev.failed ? [{ stage, note: jev.note }] : [],
+        ),
       },
       pr: pullRequest,
       label: LABEL,
