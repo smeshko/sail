@@ -396,3 +396,97 @@ test('with no Jev to ask, the follow-ups are filed unchecked, and the pull reque
     expect(prComment(repo.dir)).toContain('Filed without the duplicate check, which failed:');
   });
 }, 120_000);
+
+/** Runs `file.mjs` directly with a stub `sail` that records each call, as `inputs` set: the calls and the Filed. */
+async function runDirect(inputs: Record<string, unknown>, vars: Record<string, string> = {}) {
+  return withTempRepo(async (repo) => {
+    const sailDir = writeOwnSail(repo);
+    const bin = join(repo.home, 'bin');
+    const callsFile = join(repo.home, 'calls.jsonl');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'sail'),
+      `#!${process.execPath}
+import { appendFileSync, readFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const bodyAt = args.indexOf('--body-file');
+appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({ args, body: bodyAt < 0 ? null : readFileSync(args[bodyAt + 1], 'utf8') }) + '\\n');
+if (args[2] === 'list') console.log('[]');
+else console.log(JSON.stringify({ ticketKey: 'FAKE-3', url: 'fake://tickets/FAKE-3' }));
+`,
+      { mode: 0o755 },
+    );
+    const env: Record<string, string | undefined> = {
+      ...repo.env,
+      PATH: `${bin}:${repo.env.PATH}`,
+      SAIL_BUN: process.execPath,
+      SAIL_CONFIG: join(sailDir, 'project.yaml'),
+      ...vars,
+    };
+    for (const [name, value] of Object.entries(inputs)) {
+      const path = join(repo.home, name);
+      writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value));
+      env[name] = path;
+    }
+    const child = Bun.spawnSync([process.execPath, join(OWN_SAIL, 'stages', 'file-follow-ups', 'file.mjs')], {
+      cwd: repo.dir,
+      env,
+    });
+    expect(child.exitCode).toBe(0);
+    const calls: { args: string[]; body: string | null }[] = readFileSync(callsFile, 'utf8')
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    return { calls, filed: JSON.parse(child.stdout.toString()) };
+  });
+}
+
+const oneBug = {
+  followUps: [{ title: 'A crash', description: 'It crashes.', type: 'bug', trigger: '`sail x`', fromReview: false }],
+};
+
+test('with no pull request and extra labels, the ticket gets them and ends with the run, and no pull request comment is made', async () => {
+  const { calls, filed } = await runDirect(
+    { INPUT_FOLLOWUPS: oneBug, INPUT_ORIGIN: 'the bug finder', INPUT_LABELS: ['bug-finder'] },
+    { RUN_ID: 'tick-bug-finder-1' },
+  );
+  const create = calls.find((call) => call.args[2] === 'create');
+  expect(create?.args.filter((arg) => arg !== '--body-file').slice(0, 9)).toEqual([
+    'port',
+    'ticket-source',
+    'create',
+    '--title',
+    'A crash',
+    '--label',
+    'bug',
+    '--label',
+    'bug-finder',
+  ]);
+  expect(create?.args.slice(9, 11)).toEqual(['--label', 'groom']);
+  expect(create?.body).toEndWith('From the bug finder: sail run tick-bug-finder-1');
+  expect(calls.filter((call) => call.args[1] === 'codehost')).toEqual([]);
+  expect(filed.filed).toEqual([{ title: 'A crash', ticketKey: 'FAKE-3', url: 'fake://tickets/FAKE-3' }]);
+});
+
+test('with a pull request and no extra labels, the ticket and the pull request comment are as before', async () => {
+  const { calls } = await runDirect({
+    INPUT_FOLLOWUPS: oneBug,
+    INPUT_ORIGIN: 'review',
+    INPUT_PR: { number: 7, url: 'fake://prs/7' },
+  });
+  const create = calls.find((call) => call.args[2] === 'create');
+  expect(create?.args.slice(0, 9)).toEqual([
+    'port',
+    'ticket-source',
+    'create',
+    '--title',
+    'A crash',
+    '--label',
+    'bug',
+    '--label',
+    'groom',
+  ]);
+  expect(create?.body).toEndWith('From review: fake://prs/7');
+  const comment = calls.find((call) => call.args[1] === 'codehost');
+  expect(comment?.args.slice(0, 4)).toEqual(['port', 'codehost', 'comment', '7']);
+});
