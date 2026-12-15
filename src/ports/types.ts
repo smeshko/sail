@@ -344,6 +344,8 @@ export const HarnessCapabilities = z.object({
   usage: z.boolean(),
   abort: z.boolean(),
   budgets: z.array(z.enum(['turns', 'usd', 'minutes'])),
+  /** Whether a later request may resume a session an earlier one left resumable. Absent means false. */
+  resume: z.boolean().optional(),
 });
 export type HarnessCapabilities = z.infer<typeof HarnessCapabilities>;
 

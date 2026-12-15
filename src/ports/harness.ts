@@ -4,7 +4,7 @@
 
 import type { CallEvent } from '../events/types';
 import type { Effort, SystemMode } from '../sdk/steps';
-import type { Budget, HarnessCapabilities, HarnessResult, Permissions } from './types';
+import type { Budget, HarnessCapabilities, HarnessResult, Permissions, Usage } from './types';
 
 type HarnessEventType =
   | 'harness:session_start'
@@ -54,6 +54,10 @@ export interface HarnessRequest {
    * is ignored.
    */
   readonly onRaw?: (raw: unknown) => void;
+  /** The session may be resumed by a later request, so the harness keeps what that needs. */
+  readonly resumable?: true;
+  /** Continue this session: `spent` is what it had spent before this request. */
+  readonly resume?: { readonly sessionId: string; readonly spent: Usage };
 }
 
 export interface Harness {
@@ -61,4 +65,6 @@ export interface Harness {
   /** Never rejects. */
   run(request: HarnessRequest): Promise<HarnessResult>;
   capabilities(): HarnessCapabilities;
+  /** Discards what a resumable session kept. Never rejects. */
+  forget?(session: { readonly sessionId: string; readonly cwd: string }): Promise<void>;
 }

@@ -250,3 +250,9 @@ test('a blocked reason of only whitespace fails, and an error reason is harness,
   ];
   expect(results.map((result) => paths(HarnessResult, result))).toEqual([['reason'], [], ['reason'], [], [], [], []]);
 });
+
+test('HarnessCapabilities accepts a harness with no resume capability, and one with it', () => {
+  const base = { structuredOutput: true, permissions: true, usage: true, abort: true, budgets: [] };
+  expect(HarnessCapabilities.parse(base)).toEqual(base);
+  expect(HarnessCapabilities.parse({ ...base, resume: true }).resume).toBe(true);
+});

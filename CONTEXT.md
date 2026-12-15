@@ -313,7 +313,13 @@ _Avoid_: finish, return, report, done tool
 
 **Session**:
 What the harness starts for one try of an agent step: the agent works in turns until it submits, is blocked or fails, and the session ends once, with its usage. The harness names it with a session id. A try that fails before the harness is called has no session.
+A later call's try may resume it, as a resumed session.
 _Avoid_: conversation, thread, chat, run (the workflow's word)
+
+**Resumed session**:
+A session a loop's later pass continues, in the same process, sent the step's resume prompt in place of its prompt.
+It reads its prefix from the prompt cache, and the harness reports only what the resumed pass spent.
+_Avoid_: continued session, warm session, thread
 
 **Transcript**:
 What was said in a session, as the harness returns it. The engine keeps it as `session.log` beside the try's result.
@@ -748,6 +754,7 @@ _Avoid_: base sha, review sha
 **Harness**:
 The port that runs an agent step: a session with tools, permissions enforced on every tool call, a way to submit output, and mandatory usage reporting.
 A step runs on the config's default harness, or on the named harness its model alias names, and the harness composes the session's system prompt from its own text, sail's text, the conventions and the step's system file. v1 adapters: Claude Code, and pi, whose providers include non-Anthropic and local models.
+It may declare the optional `resume` capability, which lets a request resume a session an earlier one left resumable, and `forget`, which discards what such a session kept.
 _Avoid_: agent provider, runner, executor, model
 
 **Jev port**:

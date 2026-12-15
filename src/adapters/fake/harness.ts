@@ -27,10 +27,19 @@ const ScriptedAnswer = z.discriminatedUnion('outcome', [
     messages,
     turns,
     usage: Usage.optional(),
+    /** What the session spends when the request resumes one, in place of `usage`. */
+    resumedUsage: Usage.optional(),
     delayMs: z.number().int().min(0).optional(),
     after: z.array(z.string().min(1)).optional(),
   }),
-  z.object({ outcome: z.literal('blocked'), reason: z.string().min(1), messages, turns, usage: Usage.optional() }),
+  z.object({
+    outcome: z.literal('blocked'),
+    reason: z.string().min(1),
+    messages,
+    turns,
+    usage: Usage.optional(),
+    resumedUsage: Usage.optional(),
+  }),
   z.object({
     outcome: z.literal('error'),
     message: z.string().min(1),
@@ -207,7 +216,9 @@ export function createFakeHarness(options: FakeHarnessOptions): Harness {
       emit({ type: 'agent:message', text });
       if (stopped()) return failed('aborted');
     }
-    const usage = answer.usage ?? { costUsd: 0 };
+    const usage = (request.resume === undefined ? answer.usage : (answer.resumedUsage ?? answer.usage)) ?? {
+      costUsd: 0,
+    };
     const wanted = answer.turns ?? 1;
     const { maxTurns, maxUsd, maxMinutes } = request.budget;
     /** Ends the session over one of its budgets. */
@@ -276,7 +287,7 @@ export function createFakeHarness(options: FakeHarnessOptions): Harness {
   return {
     name: 'fake',
     async run(request) {
-      const sessionId = sessionIdOf(request);
+      const sessionId = request.resume?.sessionId ?? sessionIdOf(request);
       const progress: Progress = { started: false, ended: false, spent: { costUsd: 0 }, turns: 0, said: [] };
       try {
         return await session(request, sessionId, progress);
@@ -303,6 +314,7 @@ export function createFakeHarness(options: FakeHarnessOptions): Harness {
       usage: true,
       abort: true,
       budgets: ['turns', 'usd', 'minutes'],
+      resume: true,
     }),
   };
 }
