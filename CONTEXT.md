@@ -140,6 +140,7 @@ _Avoid_: wrapper, stub, shim (for the editor declarations)
 **Workflow settings**:
 The `settings.json` in a workflow's folder, a JSON object checked against the schema the workflow declares as its `settings` option.
 Its values are the numbers a workflow routes on, such as a confidence cut-off, so a retune is an edit to the file, not to code.
+The run header records the checked values, the workflow hash covers the file, and the workflow body reads them as `run.settings` from the header, a resume included.
 A workflow that declares `settings` needs the file, and a file beside a workflow that declares none is refused, on every start path and by `sail check`.
 Always said in full, since a bare "settings" is the config.
 _Avoid_: thresholds file, tunables, config (the `project.yaml` one)
@@ -488,7 +489,7 @@ Everything a run wrote: the run header, the journal, the events, the summary, `d
 _Avoid_: run folder, output directory, artifacts
 
 **Run header**:
-What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, and the versions and adapters in use. A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
+What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, and the versions and adapters in use. A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
 _Avoid_: manifest, metadata, config snapshot
 
 **Journal**:

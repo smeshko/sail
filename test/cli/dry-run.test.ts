@@ -9,7 +9,7 @@ import { rosterSource, rosterText } from '../../src/cli/commands/dry-run';
 import { EXIT_OK, EXIT_REFUSED, EXIT_WAITING } from '../../src/cli/exit-codes';
 import type { RunHeader } from '../../src/engine/run-header';
 import { fakeAdapters } from '../helpers/adapters';
-import { copyFixture, edit, patchTicket } from '../helpers/fixture';
+import { copyFixture, edit, patchTicket, withSettings } from '../helpers/fixture';
 import { type Captured, runCaptured } from '../helpers/run-captured';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -386,3 +386,15 @@ test('rosterText prints one tools line for an agent stage with no commands, its 
   ]);
   expect(lines.filter((line) => line.includes('tools '))).toHaveLength(1);
 });
+
+test('--dry-run prints the settings the run would record, after the budget line, and prints none for a workflow without', async () => {
+  const withIt = await dryIn(['FAKE-1', '--dry-run'], (repo) => withSettings(join(repo.dir, '.sail')));
+  expect(withIt.code).toBe(EXIT_OK);
+  const lines = withIt.stdout.split('\n');
+  expect(lines.indexOf('  settings  {"threshold":0.7}')).toBe(
+    lines.findIndex((line) => line.startsWith('  budget')) + 1,
+  );
+  expect(withIt.after).toEqual(withIt.before);
+  const without = await dryIn(['FAKE-1', '--dry-run']);
+  expect(without.stdout).toBe(ROSTER);
+}, 60_000);

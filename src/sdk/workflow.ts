@@ -170,9 +170,14 @@ export interface LoopOptions {
   readonly max: number;
 }
 
-export interface Run<I extends z.ZodType = z.ZodType, P extends Produces = Produces> {
+export interface Run<I extends z.ZodType = z.ZodType, P extends Produces = Produces, S = undefined> {
   /** The typed value the intake built. It is frozen: every replay reads the same value, so changing it throws. */
   readonly input: z.infer<I>;
+  /**
+   * The workflow's settings: `settings.json` as the declared `settings` schema parsed it when the run started, read from
+   * the run header, so a resume gets the values the run began with. Frozen. `undefined` for a workflow that declares none.
+   */
+  readonly settings: S;
   /** What the intake left: its files, by name. */
   readonly intake: { readonly files: ProducedFiles<keyof P> };
   /** Calls a stage with its bindings, and resolves to its result. */
@@ -253,19 +258,24 @@ export type WatchRule<O> = O extends { readonly watch: object }
 /** Types each option `workflow()` doesn't know as `never`, so a misspelt `watch` is an error, not an unwatched workflow. */
 export type KnownOptions<O> = { readonly [K in Exclude<keyof O, keyof WorkflowOptions>]: never };
 
-export type WorkflowBody<In extends Intake, R> = (run: Run<In['output'], In['produces']>) => Promise<R>;
+/** What `run.settings` is for options `O`: the declared schema's output, or `undefined` when there is none. */
+export type SettingsOf<O> = O extends { readonly settings: infer S extends z.ZodType } ? z.infer<S> : undefined;
+
+export type WorkflowBody<In extends Intake, R, S = undefined> = (
+  run: Run<In['output'], In['produces'], S>,
+) => Promise<R>;
 
 export interface Workflow<In extends Intake = Intake, R = unknown> extends WorkflowOptions<In> {
   readonly kind: 'workflow';
   readonly name: string;
-  readonly fn: WorkflowBody<In, R>;
+  readonly fn: WorkflowBody<In, R, unknown>;
 }
 
 /** Declares a workflow: its intake, whether it is watched, and the body that composes stages. */
 export function workflow<O extends WorkflowOptions, R>(
   name: string,
   options: O & WatchRule<O> & KnownOptions<O>,
-  fn: WorkflowBody<O['intake'], R>,
+  fn: WorkflowBody<O['intake'], R, SettingsOf<O>>,
 ): Workflow<O['intake'], R> {
-  return { kind: 'workflow', name, ...options, fn };
+  return { kind: 'workflow', name, ...options, fn: fn as WorkflowBody<O['intake'], R, unknown> };
 }

@@ -2161,3 +2161,9 @@ test('queue:waiting validates closed in a queue stream with a dedup key and a no
     runId: ['/runId'],
   });
 });
+
+test('run: a header with settings is valid, and one whose settings is no object is not', () => {
+  expect(validateDocument('sail.run.v1', { ...run, settings: { threshold: 0.7 } })).toEqual([]);
+  expect(validateDocument('sail.run.v1', { ...run, settings: 0.7 })).not.toEqual([]);
+  expect(validateDocument('sail.run.v1', { ...run, settings: [0.7] })).not.toEqual([]);
+});

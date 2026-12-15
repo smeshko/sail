@@ -797,3 +797,12 @@ test('a seeded run refuses a bad settings.json of the clone, naming it, and leav
     expect(runIds(repo.dir)).toEqual([from.runId]);
   });
 }, 60_000);
+
+test("a seeded run records the settings of the clone's settings.json at its start", async () => {
+  await withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    withSettings(join(repo.dir, '.sail'), '{"threshold":0.4}');
+    const opened = openedFrom(await seed(repo, { fromRun: from.runId }));
+    expect(readRunHeader(opened.dir).settings).toEqual({ threshold: 0.4 });
+  });
+}, 60_000);
