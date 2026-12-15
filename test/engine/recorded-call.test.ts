@@ -149,3 +149,21 @@ test('a call whose recorded gitDiff patch is not empty is refused, and an empty 
     expect('refused' in found && found.refused).toContain('its workspace had changed before the call');
   });
 }, 120_000);
+
+test('a commit in the same second as the call started, and a call whose start time cannot be read, are each refused', async () => {
+  await inRepo(async ({ repo, runDir, workspace }) => {
+    const resultFile = join(runDir, '01-spec', 'call-1', 'result.json');
+    const result = JSON.parse(readFileSync(resultFile, 'utf8')) as Record<string, unknown>;
+    chmodSync(resultFile, 0o644);
+    // The commit at 10:00:00 (git's whole second), the call at 10:00:00.800.
+    writeFileSync(resultFile, JSON.stringify({ ...result, startedAt: '2030-01-01T10:00:00.800Z' }));
+    commitAt(repo, runDir, '2030-01-01T10:00:00Z');
+    const same = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    expect('refused' in same && same.refused).toContain('had committed to its workspace before this call');
+    // No commit before it, but no start time to say so.
+    commitAt(repo, runDir, '2090-01-01T00:00:00Z');
+    writeFileSync(resultFile, JSON.stringify({ ...result, startedAt: 'not a time' }));
+    const unread = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    expect('refused' in unread && unread.refused).toContain('start time');
+  });
+}, 120_000);

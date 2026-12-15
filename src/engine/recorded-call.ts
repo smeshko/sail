@@ -131,8 +131,14 @@ export async function recordedCalls(options: {
       refusals.push(`${line.key}: the workspace adapter can't say what the run committed`);
       continue;
     }
-    const startSecond = Math.floor(Date.parse(startedAt) / 1000) * 1000;
-    const before = made.find((commit) => Date.parse(commit.committedAt) < startSecond);
+    const startMs = Date.parse(startedAt);
+    if (Number.isNaN(startMs)) {
+      refusals.push(`${line.key}: its start time can't be read, so what the run had committed before it is unknown`);
+      continue;
+    }
+    // A commit's time is whole seconds: one in the call's own second may have come before it, so it counts.
+    const startSecond = Math.floor(startMs / 1000) * 1000;
+    const before = made.find((commit) => Date.parse(commit.committedAt) <= startSecond);
     if (before !== undefined) {
       refusals.push(
         `${line.key}: run ${header.runId} had committed to its workspace before this call (${short(before.sha)}, ${before.committedAt}), and a trial starts at the run's base, ${short(baseSha)}, which the call did not see`,
