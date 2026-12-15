@@ -1471,8 +1471,19 @@ test('polled takes the kind tick, and a queue.json without lastTickAt, holding t
     ['queue:polled', 'tick'],
   ]);
   expect(queueEventIssues(queueDir(runs, 'sweep'))).toEqual([]);
-  const older = open(runsDir(), manualClock(START));
-  older.add([ticket('FAKE-1')]);
-  const reopened = open(runs, manualClock(START), 'ticket-to-pr');
+  const written = open(runs, manualClock(START));
+  written.add([ticket('FAKE-1')]);
+  written.addPullRequests([pullRequest(12, 'a'.repeat(40))]);
+  written.polled({ kind: 'ticket', found: 1, added: 1, durationMs: 3 });
+  const path = join(queueDir(runs, 'ticket-to-pr'), 'queue.json');
+  const older = JSON.parse(readFileSync(path, 'utf8'));
+  delete older.polling.lastTickAt;
+  writeFileSync(path, JSON.stringify(older));
+  const reopened = open(runs, manualClock(START));
+  expect(reopened.snapshot().items.map((item) => [item.dedupKey, item.source.kind, item.state])).toEqual([
+    ['ticket:FAKE-1', 'ticket', 'queued'],
+    [`pr:12@${'a'.repeat(7)}`, 'pr', 'queued'],
+  ]);
+  expect(reopened.snapshot().polling).toEqual(older.polling);
   expect(reopened.snapshot().polling).not.toHaveProperty('lastTickAt');
 });
