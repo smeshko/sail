@@ -18,8 +18,8 @@
 // it, Tab stays in it, and no other key does anything. Otherwise `Escape` shuts, in order, the folded sidebar, the run
 // menu, the item menu, the drawer and the timeline, then the card selection, then, with no run or queue open, the
 // History selection, then the newest toast and, last, the open run or queue, which leaves the centre's empty state and
-// no row selected. `/` focuses the list's filter field, `1` to `4` and `g` then `i`, `a`, `q` or `h` open Inbox, Active,
-// Queues and History, and `i` pins the inspector open or unpins it. `o` opens the open run's pull request, else its
+// no row selected. `/` focuses the list's filter field, `1` to `5` and `g` then `i`, `a`, `q`, `h` or `c` open Inbox,
+// Active, Queues, History and Cost, and `i` pins the inspector open or unpins it. `o` opens the open run's pull request, else its
 // ticket, `l` and `f` its call's log and files, and `z` undoes what the newest toast with an Undo did. A key that can't
 // be done here says what it needs in a hint. A key typed in an input does nothing but, for Escape, take the focus off.
 

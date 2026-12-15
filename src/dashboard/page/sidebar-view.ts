@@ -1,4 +1,4 @@
-// The sidebar: navigation and nothing that grows with activity. Inbox, Active, Queues and History
+// The sidebar: navigation and nothing that grows with activity. Inbox, Active, Queues, History and Cost
 // each change the list's view, with the count of the rows they list; then every repository as a filter, with a dot for
 // its watcher: watching, watcher not running or broken, under a heading drawn only while there is one. It holds no run row, no
 // run menu and no watch button.
