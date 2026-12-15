@@ -1,7 +1,8 @@
 // The machine's gate lock, shared by the validate stage and scripts/test.ts. One broad test run goes at a time on the
 // machine: its test files already take a worker per core, and two runs' gates side by side slow each other.
 // The lock is a directory, which only one process can make, holding the holder's pid and workspace. A holder that died
-// without removing it, killed at the stage's timeout, leaves it to the next taker to remove. Validate carries its pid in
+// without removing it, killed at the stage's timeout, leaves it to the next taker to remove. A validate of a broad selection
+// takes it (a narrow one of short files runs without) and carries its pid in
 // SAIL_GATE_LOCK_HOLDER to the gate it spawns, so the launcher knows the lock it finds is its own parent's.
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
