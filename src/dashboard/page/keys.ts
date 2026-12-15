@@ -41,7 +41,10 @@ export { inboxRow } from './cursor';
 /** Moves the cursor of the pane the keys drive `by` places, clamped to its cards or entries. */
 function move(store: Store, by: number) {
   if (drivenPane(store) === 'list') return moveList(store, by);
-  const last = (store.run?.model.cards.length ?? 0) - 1;
+  // Only the run the centre shows: the ticket view, opened over a run, leaves that run's cards alone (review R3).
+  const run = centreRun(store);
+  if (run === undefined) return;
+  const last = run.model.cards.length - 1;
   store.ui.cursor = Math.max(0, Math.min(last, store.ui.cursor + by));
   store.mark('main');
 }
@@ -111,8 +114,8 @@ export const does: Record<NavId, (store: Store) => void> = {
       delete ui.itemMenu;
       store.mark('main');
     } else if (ui.file !== undefined) closeFile(store);
-    else if (ui.timeline) actions['close-timeline']?.(store, {});
-    else if (ui.key !== undefined) selectCard(store, undefined);
+    else if (ui.timeline && centreRun(store) !== undefined) actions['close-timeline']?.(store, {});
+    else if (ui.key !== undefined && centreRun(store) !== undefined) selectCard(store, undefined);
     else if (!detailOpen(store) && ui.listSelected.length > 0) actions['clear-selection']?.(store, {});
     else if (!dismissNewest(store)) actions['close-detail']?.(store, {});
   },
@@ -120,7 +123,7 @@ export const does: Record<NavId, (store: Store) => void> = {
   up: (store) => move(store, -1),
   open: (store) => {
     if (drivenPane(store) === 'list') return openCursor(store);
-    const card = store.run?.model.cards[store.ui.cursor];
+    const card = centreRun(store)?.model.cards[store.ui.cursor];
     if (card !== undefined) selectCard(store, card.key, undefined, true);
   },
   // Marks the History run row under the list's cursor, with the keys in the list.

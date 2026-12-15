@@ -6561,6 +6561,27 @@ describe('the ticket view (ADW-623)', () => {
     expect(host.regions.main).not.toContain('class="tk-run"');
   });
 
+  test("the centre's keys leave the run under the ticket view alone, and one Escape closes the view (review R3)", () => {
+    open();
+    host.click({ action: 'select-run', repo: 'alpha', run: FAKE_1 });
+    replay(host.open('run=').at(-1), GOLDEN());
+    host.advance(100);
+    host.press('Enter');
+    host.advance(100);
+    const key = page?.ui.key;
+    expect(key).toBeDefined();
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    host.advance(100);
+    const cursor = page?.ui.cursor;
+    host.press('j');
+    host.press('Enter');
+    host.advance(100);
+    expect([page?.ui.cursor, page?.ui.key]).toEqual([cursor, key]);
+    host.press('Escape');
+    host.advance(100);
+    expect(page?.ui.ticket).toBeUndefined();
+  });
+
   test('Escape closes the ticket view and leaves the empty state', () => {
     open();
     host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
