@@ -235,6 +235,29 @@ test('a model alias whose harness cannot run its model is refused last, naming t
   });
 });
 
+/** `sail check` in a copy of the fixture whose `deep` alias is `alias`. */
+async function checkedWithDeep(alias: string) {
+  return await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    const config = join(sail, 'project.yaml');
+    writeFileSync(config, readFileSync(config, 'utf8').replace('deep: claude-opus-5-5', `deep: ${alias}`));
+    return await runCaptured(['check'], repo.dir);
+  });
+}
+
+test('check refuses an alias whose effort is outside the levels, naming its path', async () => {
+  const { code, stderr } = await checkedWithDeep('{ model: claude-opus-5-5, effort: huge }');
+  expect(code).toBe(EXIT_REFUSED);
+  expect(stderr).toContain('/models/deep');
+});
+
+test('check accepts an alias that sets effort, rank, note and a full price', async () => {
+  const alias =
+    '{ model: claude-opus-5-5, effort: high, rank: 2, note: planning, price: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } }';
+  const { code, stderr } = await checkedWithDeep(alias);
+  expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+});
+
 test('a tsc that cannot run exits 4 and says so', async () => {
   await withTempRepo(async (repo) => {
     copyFixture(repo.dir);

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
-import { aliasOf, readConfig, targetsOf } from '../../src/engine/config';
+import { aliasOf, readConfig, settingsOf, targetsOf } from '../../src/engine/config';
 
 const FIXTURE_SAIL = join(import.meta.dir, '..', 'fixtures', 'repo', '.sail');
 
@@ -273,5 +273,49 @@ test('the schema refuses an empty backups, a backup with no model and a backup w
   for (const models of bad) {
     const config = readConfig(withModels(models));
     expect('issues' in config).toBe(true);
+  }
+});
+
+const ALL_FOUR =
+  'models:\n  deep: { model: m1, effort: high, rank: 2, note: planning, price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 } }\n';
+
+test('an alias that sets effort, price, rank and note reads them back, and settingsOf gives them', () => {
+  const config = readConfig(withModels(ALL_FOUR));
+  if ('issues' in config) throw new Error(JSON.stringify(config.issues));
+  const expected = {
+    effort: 'high' as const,
+    rank: 2,
+    note: 'planning',
+    price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
+  };
+  expect(config.models.deep).toEqual({ model: 'm1', ...expected });
+  expect(settingsOf(config, 'deep')).toEqual(expected);
+});
+
+test('settingsOf is empty for a string alias, an object alias that sets none and a missing alias', () => {
+  const config = readConfig(withModels('models:\n  a: m1\n  b: { model: m2, backups: [m3] }\n'));
+  if ('issues' in config) throw new Error(JSON.stringify(config.issues));
+  expect(settingsOf(config, 'a')).toEqual({});
+  expect(settingsOf(config, 'b')).toEqual({});
+  expect(settingsOf(config, 'nope')).toEqual({});
+});
+
+test('each bad alias setting is an issue under /models/<alias>', () => {
+  const price = (body: string) => `{ model: m1, price: { ${body} } }`;
+  const all = 'input: 1, output: 1, cacheRead: 1, cacheWrite: 1';
+  const bad: Record<string, string> = {
+    'effort outside the levels': '{ model: m1, effort: huge }',
+    'price missing a rate': price('input: 1, output: 1, cacheRead: 1'),
+    'a negative rate': price('input: -1, output: 1, cacheRead: 1, cacheWrite: 1'),
+    'an extra price key': price(`${all}, extra: 1`),
+    'rank 0': '{ model: m1, rank: 0 }',
+    'rank 1.5': '{ model: m1, rank: 1.5 }',
+    'an empty note': '{ model: m1, note: "" }',
+    'an unknown key': '{ model: m1, speed: 3 }',
+  };
+  for (const [what, alias] of Object.entries(bad)) {
+    const config = readConfig(withModels(`models:\n  deep: ${alias}\n`));
+    if (!('issues' in config)) throw new Error(`${what} was accepted`);
+    expect(config.issues.some((i) => i.path.startsWith('/models/deep'))).toBe(true);
   }
 });

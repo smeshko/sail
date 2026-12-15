@@ -344,6 +344,10 @@ An alias may also be `{ model, harness?, backups }`, listing backups in order, e
 A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
 While a key is held, every call whose alias reaches it starts on its backup.
 A backup names no backups of its own, and `sail check` and `sail watch` check it as they check an alias.
+The object form also takes `effort`, `price`, `rank` and `note`, all optional.
+Its `effort` is the default effort of an agent step on the alias.
+Its `price` is dollars per million tokens (`input`, `output`, `cacheRead`, `cacheWrite`) and applies to a call on the alias's first model.
+Its `rank` is an integer, 1 the most capable, and orders the listing; its `note` is free text saying what the alias is for.
 `sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on one it can't.
 _Avoid_: model name, model preset, model profile
 
