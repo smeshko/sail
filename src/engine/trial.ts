@@ -95,6 +95,8 @@ export async function runTrial(request: TrialRequest): Promise<TrialResult> {
 export interface SideInput {
   /** The model id, named harness, effort and price the run's roster froze for the stage. */
   entry: { model?: string; harness?: string; effort?: AgentStep['effort']; price?: ModelPrice };
+  /** The step's own effort, which wins over side B's variant alias's. */
+  stepEffort?: AgentStep['effort'];
   config: ProjectConfig;
   /** The config's default harness, and the named ones the sides reach. */
   harness: Harness;
@@ -103,8 +105,9 @@ export interface SideInput {
 
 /**
  * What a side runs on: side A the roster's frozen model, harness and price, side B the variant's alias and its price
- * when it names a model, else A's. A priced side counts its tokens at the price, as the run's own calls were. No
- * backups: a trial that hits the usage limit ends `error`.
+ * when it names a model, else A's. A side runs at the roster's frozen effort, and side B at its variant's, else on a
+ * variant alias at the step's own or that alias's, as a run of the step on it would. A priced side counts its tokens
+ * at the price, as the run's own calls were. No backups: a trial that hits the usage limit ends `error`.
  */
 export function sideExecution(
   side: 'a' | 'b',
@@ -115,13 +118,17 @@ export function sideExecution(
   let model = entry.model;
   let harnessName = entry.harness;
   let price = entry.price;
+  let effort = entry.effort;
   if (side === 'b' && variant.model !== undefined) {
     const target = aliasOf(config, variant.model);
     if (target === undefined) return { refused: `the model alias '${variant.model}' is not defined` };
     model = target.model;
     harnessName = target.harness;
-    price = settingsOf(config, variant.model).price;
+    const settings = settingsOf(config, variant.model);
+    price = settings.price;
+    effort = input.stepEffort ?? settings.effort;
   }
+  if (side === 'b' && variant.effort !== undefined) effort = variant.effort;
   if (model === undefined) return { refused: 'the run recorded no model for the stage' };
   const raw = harnessName === undefined ? input.harness : input.named[harnessName];
   if (raw === undefined) {
@@ -129,7 +136,6 @@ export function sideExecution(
   }
   const harness = price === undefined ? raw : pricedHarness(raw, price);
   const { conventions } = config;
-  const effort = side === 'b' && variant.effort !== undefined ? variant.effort : entry.effort;
   return {
     harness,
     model,

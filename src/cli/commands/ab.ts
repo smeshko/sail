@@ -187,6 +187,7 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
   }
   const input = {
     entry,
+    ...(step.effort === undefined ? {} : { stepEffort: step.effort }),
     config,
     harness: adapters.ports.harness,
     named: named.ports as Readonly<Record<string, Harness>>,
@@ -212,7 +213,7 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
     `${COMMAND}: ${stage} of ${header.runId}, ${calls.length} call${calls.length === 1 ? '' : 's'}, ${trials} trials a side\n`,
   );
   io.stdout(
-    `A  ${agentA.model}${step.effort === undefined ? '' : ` ${step.effort}`}  ${each} × ${formatUsd(perA)} = ${formatUsd(spend.a)}\n`,
+    `A  ${agentA.model}${agentA.effort === undefined ? '' : ` ${agentA.effort}`}  ${each} × ${formatUsd(perA)} = ${formatUsd(spend.a)}\n`,
   );
   io.stdout(
     spend.b === null
@@ -258,13 +259,13 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
       a: {
         model: agentA.model,
         ...(agentA.harnessName === undefined ? {} : { harness: agentA.harnessName }),
-        ...(step.effort === undefined ? {} : { effort: step.effort }),
+        ...(agentA.effort === undefined ? {} : { effort: agentA.effort }),
         ...(step.permissions.tools === undefined ? {} : { tools: [...step.permissions.tools] }),
       },
       b: {
         model: agentB.model,
         ...(agentB.harnessName === undefined ? {} : { harness: agentB.harnessName }),
-        ...(stepB.effort === undefined ? {} : { effort: stepB.effort }),
+        ...(agentB.effort === undefined ? {} : { effort: agentB.effort }),
         ...(stepB.permissions.tools === undefined ? {} : { tools: [...stepB.permissions.tools] }),
       },
     },
