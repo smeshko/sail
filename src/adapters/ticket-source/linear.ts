@@ -779,15 +779,27 @@ function buildLinearTicketSource(options: LinearTicketSourceOptions): {
         }
         if (kind === 'related' && block !== undefined) {
           // A relation is one per pair, so a related would replace the block: the block stands and is the answer.
-          const blocker = block === 'blocks' ? node : other;
-          const blockerKey = block === 'blocks' ? ticketKey : to;
+          const prerequisite = block === 'blocks' ? node : other;
+          const prerequisiteKey = block === 'blocks' ? ticketKey : to;
           const blocked = block === 'blocks' ? to : ticketKey;
-          const blockerState = portState(
-            (blocker as unknown as { state: { name: string; type: string } }).state,
+          const prerequisiteState = portState(
+            (prerequisite as unknown as { state: { name: string; type: string } }).state,
             'relate',
           );
-          emit({ type: 'ticket:related', ticketKey: blockerKey, kind: 'blocks', to: blocked, state: blockerState });
-          return { ticketKey: blockerKey, kind: 'blocks', to: blocked, state: blockerState, raw: blocker };
+          emit({
+            type: 'ticket:related',
+            ticketKey: prerequisiteKey,
+            kind: 'blocks',
+            to: blocked,
+            state: prerequisiteState,
+          });
+          return {
+            ticketKey: prerequisiteKey,
+            kind: 'blocks',
+            to: blocked,
+            state: prerequisiteState,
+            raw: prerequisite,
+          };
         }
       }
       // The state a duplicate closes in is chosen before the relation is made, so a team without one changes nothing.

@@ -294,7 +294,7 @@ export function ticketSourceSuite(label: string, make: MakeTicketSource): void {
     ]);
   });
 
-  test(`${label}: relate related on a pair that has blocks, from either side, keeps the block and answers it from the blocker`, async () => {
+  test(`${label}: relate related on a pair that has blocks, from either side, keeps the block and answers it from its prerequisite`, async () => {
     const { adapter, world, capture } = await start();
     await adapter.relate(world.undesignated, { kind: 'blocks', to: world.started });
     const answers = [
@@ -324,10 +324,10 @@ export function ticketSourceSuite(label: string, make: MakeTicketSource): void {
     expect([made.ticketKey, made.kind, made.to]).toEqual([world.designated, 'blocks', world.started]);
     const read = await adapter.get(world.started);
     expect((read.prerequisites ?? []).map((p) => p.ticketKey)).toContain(world.designated);
-    const blocker = await adapter.get(world.designated);
-    expect(read.links.filter((link) => link.url === blocker.url && (link.title ?? '').startsWith('related '))).toEqual(
-      [],
-    );
+    const prerequisite = await adapter.get(world.designated);
+    expect(
+      read.links.filter((link) => link.url === prerequisite.url && (link.title ?? '').startsWith('related ')),
+    ).toEqual([]);
   });
 
   test(`${label}: relate blocks the other way round from an existing block rejects as invalid, naming both tickets, and the block stands`, async () => {

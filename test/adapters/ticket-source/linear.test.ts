@@ -959,7 +959,7 @@ const BLOCKS_PAIR = [
   { number: 2, title: 'Two', state: 'Todo', labels: [] },
 ];
 
-test('relate related on a pair that has blocks, asked from either side, sends no SailRelate and answers the block from the blocker', async () => {
+test('relate related on a pair that has blocks, asked from either side, sends no SailRelate and answers the block from its prerequisite', async () => {
   for (const [from, to] of [
     ['ADW-1', 'ADW-2'],
     ['ADW-2', 'ADW-1'],

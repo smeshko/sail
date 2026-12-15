@@ -381,13 +381,13 @@ export function createFakeTicketSource(options: FakeTicketSourceOptions): Ticket
         }
         if (kind === 'related' && (blocksOther || blockedByOther)) {
           // A pair has one relation, so a related would replace the block: the block stands and is the answer.
-          const [blocker, blocked] = blocksOther ? [ticket, other] : [other, ticket];
+          const [prerequisite, blocked] = blocksOther ? [ticket, other] : [other, ticket];
           return {
-            ticketKey: blocker.ticketKey,
+            ticketKey: prerequisite.ticketKey,
             kind: 'blocks' as const,
             to: blocked.ticketKey,
-            state: { ...blocker.state },
-            raw: bare(blocker),
+            state: { ...prerequisite.state },
+            raw: bare(prerequisite),
           };
         }
         if (kind === 'blocks') {

@@ -90,7 +90,7 @@ export type TicketRelation = z.infer<typeof TicketRelation>;
 
 /**
  * What `relate` leaves: the relation that stands, and the state the ticket is in then. A `related` kept as `blocks`
- * reads from the blocking ticket, whichever one the call named.
+ * reads from the prerequisite, whichever ticket the call named.
  */
 export const Related = z.object({
   ticketKey: z.string(),
