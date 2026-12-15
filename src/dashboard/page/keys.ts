@@ -95,6 +95,7 @@ export const does: Record<NavId, (store: Store) => void> = {
   active: (store) => actions['select-view']?.(store, { view: VIEWS[1] }),
   queues: (store) => actions['select-view']?.(store, { view: VIEWS[2] }),
   history: (store) => actions['select-view']?.(store, { view: VIEWS[3] }),
+  cost: (store) => actions['select-view']?.(store, { view: VIEWS[4] }),
   pane: switchPane,
   inspector: (store) => actions['toggle-inspector']?.(store, {}),
   // The folded sidebar, the run menu, the item menu and the drawer shut first, in that order; then back to the cards

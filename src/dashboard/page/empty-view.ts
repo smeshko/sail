@@ -33,7 +33,8 @@ function countsOf(view: ViewName, groups: readonly ListGroup[]): string {
   else if (view === 'queues') {
     const waiting = rows.reduce((sum, row) => sum + (row.kind === 'queue' ? row.waiting : 0), 0);
     parts.push([rows.length, 'queue'], [waiting, 'waiting']);
-  } else {
+  } else if (view === 'cost') parts.push([rows.length, 'repositor']);
+  else {
     const failed = rows.filter((row) => row.kind === 'run' && row.run.status === 'failed').length;
     parts.push([failed, 'failed'], [rows.length - failed, 'done']);
   }
@@ -42,6 +43,7 @@ function countsOf(view: ViewName, groups: readonly ListGroup[]): string {
     .map(([n, word]) => {
       if (view === 'inbox' && word !== 'parked') return plural(n, word);
       if (view === 'queues' && word === 'queue') return plural(n, word);
+      if (view === 'cost') return plural(n, 'repository', 'repositories');
       return `${n} ${word}`;
     })
     .join(' · ');
@@ -93,7 +95,8 @@ export function renderEmpty(
   repos?: number,
 ): SafeHtml {
   if (repos === 0) return firstRun(ui?.copied);
-  const headline = view === 'queues' ? 'No queue selected' : 'No run selected';
+  const headline =
+    view === 'queues' ? 'No queue selected' : view === 'cost' ? 'No repository selected' : 'No run selected';
   const rows = groups?.some((group) => group.rows.length > 0) === true;
   const holds = viewLine(view, groups, ui);
   return html`<div class="empty"><div class="empty-t">${headline}</div>${

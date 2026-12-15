@@ -9,6 +9,10 @@ import type { DialogView } from './dialog-view';
 import type { ViewName } from './list-model';
 import type { Toast } from './toasts';
 
+/** The Cost view's windows. */
+export const COST_WINDOWS = ['7d', '30d', 'all'] as const;
+export type CostWindow = (typeof COST_WINDOWS)[number];
+
 export const TABS = ['overview', 'files', 'permissions', 'log'] as const;
 export type InspectorTab = (typeof TABS)[number];
 
@@ -74,6 +78,10 @@ export interface UiState {
   key?: string;
   /** The queue the centre shows in place of the run, as `<repo>/<workflow>`. */
   queue?: string;
+  /** The repository whose cost report the centre shows, in place of a run or queue. */
+  cost?: string;
+  /** The Cost view's window. */
+  costSince: CostWindow;
   /** Whether the centre shows the selected card's timeline, rather than the run's cards. */
   timeline: boolean;
   /** The timeline's tool calls opened to show their input and result, by call id. */
@@ -153,6 +161,7 @@ export function initialUi(tz: number): UiState {
     listSelected: [],
     folded: [],
     queueEvents: false,
+    costSince: '30d',
     theme: 'dark',
     pinned: false,
     sidebar: false,

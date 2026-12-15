@@ -14,7 +14,7 @@ import { FILTER_KEY, LIST_KEY, THEME_KEY } from './saved';
 import { cursorToOpen, keepSelection, selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
-import { dismissToast, toast, undoToast } from './toast';
+import { dismissToast, endMissing, toast, undoToast } from './toast';
 import { FILTERS, type InspectorTab, TABS, THEMES, type TimelineFilter } from './ui-state';
 
 /** How long a copy button says whether its copy took. */
@@ -29,7 +29,7 @@ function dropSelectionRead(store: Store) {
 export type Action = (store: Store, data: Record<string, string>) => void;
 
 /** The clicks that open a run or queue in the centre, and so give it the keys: a list row's, or a link to a run. */
-const OPENS = new Set(['select-run', 'select-queue', 'open']);
+const OPENS = new Set(['select-run', 'select-queue', 'select-cost', 'open']);
 
 /**
  * Applies a change to what the list shows, selecting the first row left when it dropped the open row. It writes no URL:
@@ -52,8 +52,9 @@ export function step(store: Store, by: number) {
 
 export function leaveQueue(store: Store) {
   const { ui } = store;
-  if (ui.queue === undefined) return;
+  if (ui.queue === undefined && ui.cost === undefined) return;
   delete ui.queue;
+  delete ui.cost;
   store.mark('list', 'main', 'inspector', 'status');
 }
 
@@ -73,7 +74,17 @@ export const actions: Record<string, Action> = {
   'select-queue': (store, data) => {
     if (data.queue === undefined) return;
     reopenQueue(store, data.queue);
+    delete store.ui.cost;
     store.ui.queue = data.queue;
+    store.deselected = false;
+    store.revealOpen = true;
+    store.mark('list', 'main', 'inspector', 'status');
+  },
+  'select-cost': (store, data) => {
+    if (data.repo === undefined) return;
+    endMissing(store);
+    delete store.ui.queue;
+    store.ui.cost = data.repo;
     store.deselected = false;
     store.revealOpen = true;
     store.mark('list', 'main', 'inspector', 'status');

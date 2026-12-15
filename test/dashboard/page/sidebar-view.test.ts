@@ -13,7 +13,7 @@ const repo = (name: string, extra: Partial<ListRepo> = {}): ListRepo => ({
   ...extra,
 });
 const repos = [repo('alpha', { watching: ['w'] }), repo('beta'), repo('<i>gamma</i>', { problem: 'broken clone' })];
-const counts = { inbox: 5, active: 8, queues: 2, history: 36 };
+const counts = { inbox: 5, active: 8, queues: 2, history: 36, cost: 3 };
 const draw = (fields = {}) => renderSidebar(repos, counts, { ...initialUi(0), ...fields }).value;
 
 describe('audit 2: rows say what they are (ADW-543)', () => {
@@ -23,14 +23,14 @@ describe('audit 2: rows say what they are (ADW-543)', () => {
   });
 });
 
-test('the sidebar draws Inbox, Active, Queues and History with their counts', () => {
+test('the sidebar draws Inbox, Active, Queues, History and Cost with their counts', () => {
   const entries = [...draw().matchAll(/<span class="nm">(\w+)<\/span><span class="c">(\d+)<\/span><\/button>/g)].map(
     ([, name, n]) => `${name} ${n}`,
   );
-  expect(entries.slice(0, 4)).toEqual(['Inbox 5', 'Active 8', 'Queues 2', 'History 36']);
+  expect(entries.slice(0, 5)).toEqual(['Inbox 5', 'Active 8', 'Queues 2', 'History 36', 'Cost 3']);
   expect(draw()).not.toContain('toggle-attention');
   const views = [...draw().matchAll(/data-action="select-view" data-view="(\w+)"/g)].map(([, view]) => view);
-  expect(views).toEqual(['inbox', 'active', 'queues', 'history']);
+  expect(views).toEqual(['inbox', 'active', 'queues', 'history', 'cost']);
   expect(draw()).toMatch(/data-view="inbox"[^>]*><span class="nm">Inbox<\/span><span class="c">5<\/span>/);
 });
 

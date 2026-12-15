@@ -236,6 +236,7 @@ const VIEW_ROWS: Record<ViewName, { label: string; key: string; words: string[] 
   active: { label: 'Active', key: '2', words: ['active', 'live'] },
   queues: { label: 'Queues', key: '3', words: ['queues', 'queue'] },
   history: { label: 'History', key: '4', words: ['history', 'finished'] },
+  cost: { label: 'Cost', key: '5', words: ['cost', 'spend'] },
 };
 
 /** Where a kind of go-to row stands among rows that match as well: a view first, a queue item last. */

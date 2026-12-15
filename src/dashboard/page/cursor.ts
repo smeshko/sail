@@ -28,7 +28,9 @@ const rowSubject = (row: ListRow | undefined): Subject | undefined =>
       ? { kind: 'run', repo: row.repo, runId: row.run.runId }
       : row.kind === 'attention'
         ? attentionSubject(row)
-        : { kind: 'workflow', repo: row.repo, workflow: row.workflow };
+        : row.kind === 'cost'
+          ? { kind: 'repo', repo: row.repo }
+          : { kind: 'workflow', repo: row.repo, workflow: row.workflow };
 
 /** Moves the list's cursor `by` entries, clamped, to the first entry when its own is gone. */
 export function moveList(store: Store, by: number) {
@@ -100,7 +102,8 @@ export function openCursor(store: Store) {
         ...(opens.key === undefined ? {} : { key: opens.key }),
       });
     else if (workflow !== undefined) actions['select-queue']?.(store, { queue: `${row.repo}/${workflow}` });
-  } else if (row.kind === 'run') actions['select-run']?.(store, { repo: row.repo, run: row.run.runId });
+  } else if (row.kind === 'cost') actions['select-cost']?.(store, { repo: row.repo });
+  else if (row.kind === 'run') actions['select-run']?.(store, { repo: row.repo, run: row.run.runId });
   else actions['select-queue']?.(store, { queue: `${row.repo}/${row.workflow}` });
 }
 
@@ -108,7 +111,8 @@ export function openCursor(store: Store) {
 export function inboxRow(store: Store): AttentionRow | undefined {
   const row = rowOf(store, store.ui.listCursor);
   if (row?.kind === 'attention') return row;
-  const open = store.run === undefined || store.ui.queue !== undefined ? undefined : store.run;
+  const open =
+    store.run === undefined || store.ui.queue !== undefined || store.ui.cost !== undefined ? undefined : store.run;
   if (open === undefined) return undefined;
   return shown(store)
     .flatMap((group) => group.rows)

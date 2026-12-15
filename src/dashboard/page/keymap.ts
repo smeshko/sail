@@ -29,6 +29,7 @@ export const NAV = [
   { id: 'active', keys: ['g a', '2'], group: 'Global', text: 'go to Active' },
   { id: 'queues', keys: ['g q', '3'], group: 'Global', text: 'go to Queues' },
   { id: 'history', keys: ['g h', '4'], group: 'Global', text: 'go to History' },
+  { id: 'cost', keys: ['g c', '5'], group: 'Global', text: 'go to Cost' },
   { id: 'pane', keys: ['w'], group: 'Global', text: 'give the keys to the other pane' },
   { id: 'inspector', keys: ['i'], group: 'Global', text: 'pin inspector' },
   { id: 'back', keys: ['Escape'], group: 'Global', text: 'back one level' },

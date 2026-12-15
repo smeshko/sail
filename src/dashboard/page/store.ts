@@ -211,6 +211,10 @@ export const openQueue = (store: Store) =>
     ? undefined
     : queuePanels(store.index ?? []).find((panel) => queueId(panel.repo, panel.workflow) === store.ui.queue);
 
+/** The repository whose cost report the centre shows, while the index lists it. */
+export const openCost = (store: Store) =>
+  store.ui.cost === undefined ? undefined : store.index?.find((repo) => repo.name === store.ui.cost)?.name;
+
 /** The card whose timeline the centre shows, when it shows one: a card selected before it exists shows the run. */
 export const opened = (store: Store) => (store.ui.timeline ? selected(store) : undefined);
 
@@ -218,10 +222,12 @@ export const listed = (store: Store) =>
   store.index === undefined ? [] : attention(store.index).filter((item) => !store.cleared.has(identity(item)));
 
 /** The run the centre shows: the open run, unless a queue is open in its place. */
-export const centreRun = (store: Store) => (openQueue(store) === undefined ? store.run : undefined);
+export const centreRun = (store: Store) =>
+  openQueue(store) === undefined && openCost(store) === undefined ? store.run : undefined;
 
 /** Whether a run or queue is open beside the list. */
-export const detailOpen = (store: Store) => store.run !== undefined || store.ui.queue !== undefined;
+export const detailOpen = (store: Store) =>
+  store.run !== undefined || store.ui.queue !== undefined || store.ui.cost !== undefined;
 
 /**
  * The keyed pane, while the list and an open run or queue are both on screen: from 800px up, with one open. Undefined

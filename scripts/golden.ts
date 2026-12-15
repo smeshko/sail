@@ -314,6 +314,7 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
       VIEWS_NOW,
     );
     views['list-queues.html'] = renderList('queues', listed, selected, VIEWS_NOW);
+    views['list-cost.html'] = renderList('cost', listed, selected, VIEWS_NOW);
     for (const view of LIST_VIEWS)
       views[`empty-${view}.html`] = renderEmpty(
         view,

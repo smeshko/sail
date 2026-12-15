@@ -44,6 +44,17 @@ test('a queue is named alone, whatever the run beneath it', () => {
   );
 });
 
+test('a cost report is named by its repository, and a query naming one reads back', () => {
+  expect(toQuery(ui({ cost: 'beta', view: 'cost' }))).toBe('cost=beta&view=cost');
+  expect(toQuery(ui({ repo: 'a', runId: 'r', queue: 'b/t', cost: 'beta', view: 'cost' }))).toBe('cost=beta&view=cost');
+  expect(fromQuery(asked('cost=beta&view=cost'))).toEqual({
+    cost: 'beta',
+    tab: 'overview',
+    timeline: false,
+    view: 'cost',
+  });
+});
+
 const asked = (query: string) => Object.fromEntries(new URLSearchParams(query));
 
 test('fromQuery reads each parameter, decoded', () => {

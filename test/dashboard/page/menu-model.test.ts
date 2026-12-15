@@ -135,12 +135,13 @@ test('with no subject there is no head and no subject row, and the general rows 
     'Active',
     'Queues',
     'History',
+    'Cost',
     'add a ticket…',
     'poll every queue',
     'switch theme',
     'pin inspector',
   ]);
-  expect(model.rows.map((row) => row.group)).toEqual([...Array(4).fill('goto'), ...Array(4).fill('general')]);
+  expect(model.rows.map((row) => row.group)).toEqual([...Array(5).fill('goto'), ...Array(4).fill('general')]);
 });
 
 test('the head names the subject as the list does, with no word for its kind', () => {
@@ -800,12 +801,13 @@ test('clean all failed is a general row while a repository offers it, and is lef
   expect(labels(generalRows({ index: [] }))).not.toContain('clean all failed');
 });
 
-test('an empty query lists the four views with their keys, and a view opens by its own word', () => {
+test('an empty query lists the five views with their keys, and a view opens by its own word', () => {
   expect(gotoRows('', index, NOW).map((row) => [row.label, row.hint, row.key, row.run])).toEqual([
     ['Inbox', 'view', '1', { show: 'inbox' }],
     ['Active', 'view', '2', { show: 'active' }],
     ['Queues', 'view', '3', { show: 'queues' }],
     ['History', 'view', '4', { show: 'history' }],
+    ['Cost', 'view', '5', { show: 'cost' }],
   ]);
   expect(gotoRows('hist', index, NOW).map((row) => row.label)).toEqual(['History']);
   expect(gotoRows('inbox', index, NOW)[0]?.run).toEqual({ show: 'inbox' });

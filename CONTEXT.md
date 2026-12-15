@@ -882,6 +882,7 @@ _Avoid_: pickup, schedule, spawn
 **Dashboard**:
 The live view `sail dashboard` serves on localhost for the whole machine: every watcher in the registry, with its runs, stage cards from the roster, the inspector, what needs attention, its queues and a command menu on Cmd+K.
 It reads the run directories and queue files in each registered clone.
+Its centre shows a run, a queue or a repository's cost report, and its URL names which.
 It controls what its offers allow, and each posts to the local server, which answers in `sail`'s own words.
 Watch, poll, add a ticket, requeue and move run at once (watch, unwatch and poll are also on a queue's row in the Queues view): the Queues view's repository row watches the repository's workflows, all at once, and a queue view's header one workflow; a watch runs `sail watch` in the clone and starts a watcher, detached, when none is live, which outlives the dashboard, and the queue's commands are checked as `sail queue` checks them, dropped as a command file for the watcher, and wait for the watcher to take it, changing no queue themselves.
 While the workflow is not watched, or its watcher is not running, the queue's controls are disabled with the server's reason beside them, and the Queues view and the queue view name that one watch state.
@@ -907,7 +908,7 @@ Under 1210px, where the sidebar, the list, the centre's 320px floor and the insp
 _Avoid_: UI, console, monitor, board
 
 **Sidebar**:
-The dashboard's navigation column, 180px wide and never growing with activity: Inbox, Active, Queues and History, each with a count, then every repository as a filter, with a dot for its watcher (watching, watcher not running or broken).
+The dashboard's navigation column, 180px wide and never growing with activity: Inbox, Active, Queues, History and Cost, each with a count, then every repository as a filter, with a dot for its watcher (watching, watcher not running or broken).
 It holds no run row, run menu or watch button.
 Under 900px it folds behind a button in the top bar.
 _Avoid_: rail, nav, menu
@@ -952,6 +953,12 @@ The top line of the dashboard's run view or queue view, naming what it shows and
 It is drawn on the page and is not the run header, the `run.json` a run writes at start.
 _Avoid_: run header (the `run.json` one), title bar, toolbar
 
+**Cost view**:
+The list of repositories, one row each, whose open row shows that repository's cost report in the centre in place of a run or queue.
+The centre holds the report's totals, the merged count, and its workflow, stage and model tables, over a window of `7d`, `30d` (the default) or `all`.
+Its URL names it as `cost=<repo>` and `since` unless `30d`, and `g c` or `5` goes to it.
+_Avoid_: spend view, billing view
+
 **Queues view**:
 The list of every workflow's queue: one group per repository, its header carrying the repository's watch buttons, and one row per queue under it.
 A queue's row names its watch state, what waits, runs, failed and is parked (a zero count left out), when it was last polled, a paused poll and a held dispatch, and carries poll, watch and unwatch beside its open button, which opens its queue view beside the list.
@@ -974,7 +981,7 @@ The focused subject is the one last hovered, put under the cursor (by the keys, 
 _Avoid_: target, selection, context
 
 **Command menu**:
-The menu Cmd+K or Ctrl+K opens, or a right-click on a row opens at the pointer: the focused subject's actions, "go to" (the four views, each with its key, then queues, repositories, runs and queue items, ranked by match: exact, prefix, whole title words, then fuzzy within one word from its first letter; a kind's own word, such as `queue`, lists the kind, a repository's name lists its queues and live runs after it, and a run that ended comes last and never on a fuzzy match), and the actions that need no subject, less those the subject's group has.
+The menu Cmd+K or Ctrl+K opens, or a right-click on a row opens at the pointer: the focused subject's actions, "go to" (the five views, each with its key, then queues, repositories, runs and queue items, ranked by match: exact, prefix, whole title words, then fuzzy within one word from its first letter; a kind's own word, such as `queue`, lists the kind, a repository's name lists its queues and live runs after it, and a run that ended comes last and never on a fuzzy match), and the actions that need no subject, less those the subject's group has.
 A typed query puts a group of actions whose label it starts, or starts a word of, before "go to", unless "go to" leads with a view it names.
 An action's parameters are its steps, asked in the menu; a confirmed action then opens the confirmation dialog.
 A disabled action is drawn with its reason, said once under the chip for the actions of the subject that share it, two or more.

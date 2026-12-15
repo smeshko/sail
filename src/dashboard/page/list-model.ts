@@ -9,7 +9,7 @@ import { type AttentionItem, identity } from './attention';
 import { dayOf, dayOfMs } from './format';
 import { type ListRepo, type ListRun, type ListWorkflow, newestFirst, workflowOf } from './index-model';
 
-export const VIEWS = ['inbox', 'active', 'queues', 'history'] as const;
+export const VIEWS = ['inbox', 'active', 'queues', 'history', 'cost'] as const;
 export type ViewName = (typeof VIEWS)[number];
 
 export interface RunRow {
@@ -51,7 +51,14 @@ export interface AttentionRow {
   item: AttentionItem;
 }
 
-export type ListRow = RunRow | QueueRow | AttentionRow;
+export interface CostRow {
+  kind: 'cost';
+  /** `cost:<repo>` */
+  id: string;
+  repo: string;
+}
+
+export type ListRow = RunRow | QueueRow | AttentionRow | CostRow;
 
 /** An Inbox row's subject: the run it opens, else its queue's workflow, else its repository. */
 export function attentionSubject(row: AttentionRow): Subject {
@@ -132,6 +139,16 @@ export function historyGroups(repos: readonly ListRepo[], clock: DayClock): List
   ];
 }
 
+/** The Cost view's one group: a row per repository. */
+export function costGroups(repos: readonly ListRepo[]): ListGroup[] {
+  return groupOf(
+    'cost',
+    'repositories',
+    'repositories',
+    repos.map((repo): CostRow => ({ kind: 'cost', id: `cost:${repo.name}`, repo: repo.name })),
+  );
+}
+
 /** One group per repository, with or without a queue, holding a row per workflow that has one. */
 export function queueGroups(repos: readonly ListRepo[]): ListGroup[] {
   return repos.map((repo) => ({
@@ -191,6 +208,7 @@ export function groupsOf(
   const kept = repoFilter === undefined ? repos : repos.filter((repo) => repo.name === repoFilter);
   if (view === 'active') return activeGroups(kept);
   if (view === 'history') return historyGroups(kept, clock);
+  if (view === 'cost') return costGroups(kept);
   return queueGroups(kept);
 }
 
@@ -199,20 +217,22 @@ const rowText = (row: ListRow): string =>
     ? [row.item.about, row.item.title, row.repo, row.item.workflow, row.item.runId, row.item.key, row.item.detail]
         .filter((part) => part !== undefined)
         .join(' ')
-    : row.kind === 'queue'
-      ? [row.repo, row.workflow].join(' ')
-      : [
-          row.run.runId,
-          row.run.ticketKey,
-          row.run.pr === undefined ? undefined : `PR #${row.run.pr}`,
-          row.run.title,
-          row.repo,
-          workflowOf(row.run),
-          row.run.status,
-          row.run.stopReason,
-        ]
-          .filter((part) => part !== undefined)
-          .join(' ');
+    : row.kind === 'cost'
+      ? row.repo
+      : row.kind === 'queue'
+        ? [row.repo, row.workflow].join(' ')
+        : [
+            row.run.runId,
+            row.run.ticketKey,
+            row.run.pr === undefined ? undefined : `PR #${row.run.pr}`,
+            row.run.title,
+            row.repo,
+            workflowOf(row.run),
+            row.run.status,
+            row.run.stopReason,
+          ]
+            .filter((part) => part !== undefined)
+            .join(' ');
 
 /** The rows whose id, ticket key, title, repository, workflow, status or stop reason holds `text`, in any case. A group left empty goes. */
 export function filterRows(groups: readonly ListGroup[], text: string): ListGroup[] {
@@ -290,7 +310,13 @@ export function viewCounts(
 ): Record<ViewName, number> {
   const count = (view: ViewName) =>
     groupsOf(view, repos, repoFilter, { now: 0, tz: 0 }, inbox).reduce((sum, group) => sum + group.rows.length, 0);
-  return { inbox: count('inbox'), active: count('active'), queues: count('queues'), history: count('history') };
+  return {
+    inbox: count('inbox'),
+    active: count('active'),
+    queues: count('queues'),
+    history: count('history'),
+    cost: count('cost'),
+  };
 }
 
 /** A repository's dot: broken with a problem, watching while its watcher watches a workflow, else idle. */
