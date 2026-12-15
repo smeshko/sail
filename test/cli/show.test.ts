@@ -98,6 +98,27 @@ test('a failed run shows its stop reason in the title and a stop row, and sail s
   });
 }, 20_000);
 
+test('a run recorded with a banned-words#1 call, a stage review no longer has, still lists it, and sail show exits 0', async () => {
+  await withTempRepo(async (repo) => {
+    emptySailDir(repo.dir);
+    runWith(
+      repo.dir,
+      ndjson(
+        stamp(
+          [0, runStart()],
+          [50, start('banned-words#1')],
+          [1450, end('banned-words#1', 'passed', 1400)],
+          [1460, journal('banned-words#1', 1, 'passed')],
+          [1500, runEnd('completed', 2)],
+        ),
+      ),
+    );
+    const { code, stdout } = await runCaptured(['show', GOLDEN_RUN_ID], repo.dir);
+    expect(code).toBe(EXIT_OK);
+    expect(stdout).toContain('banned-words#1  script  passed   1.4s');
+  });
+});
+
 test('a run with no budget shows its cost alone, and no loops row when no loop ran', async () => {
   await withTempRepo(async (repo) => {
     emptySailDir(repo.dir);

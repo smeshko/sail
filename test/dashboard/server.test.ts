@@ -23,6 +23,7 @@ import { type Dashboard, guard, startDashboard } from '../../src/dashboard/serve
 import { isRunIdOf } from '../../src/engine/run-id';
 import { PortError } from '../../src/ports/errors';
 import {
+  appendEvent,
   appendStageEnd,
   betaWatcher,
   entryOf,
@@ -125,6 +126,18 @@ test("the repositories, each one's runs, and a run's summary and events, byte fo
   const events = await get(server, `/api/repos/beta/runs/${GOLDEN_RUN_ID}/events`);
   expect([events.status, events.type, events.body]).toEqual([200, 'application/x-ndjson', golden('events.ndjson')]);
   expect(treeHash(m.root)).toBe(before);
+});
+
+test('a run whose events hold a banned-words#1 call, a stage review no longer has, is still listed and its events served', async () => {
+  appendEvent(m.alpha.runDir, 'stage:start', { key: 'banned-words#1', stage: 'banned-words', call: 1, try: 1 });
+  appendStageEnd(m.alpha.runDir, 'banned-words#1', join(m.alpha.runDir, 'banned-words/call-1/result.json'));
+  const server = start();
+  const events = await get(server, `${RUN}/events`);
+  expect(events.status).toBe(200);
+  expect(events.body).toContain('"key":"banned-words#1"');
+  const runs = await get(server, '/api/repos/alpha/runs');
+  expect(runs.status).toBe(200);
+  expect(JSON.parse(runs.body).map((run: { runId: string }) => run.runId)).toEqual([GOLDEN_RUN_ID]);
 });
 
 test("a call's result and logs: the stream asked for, else the session for an agent call and stdout for a script call", async () => {
