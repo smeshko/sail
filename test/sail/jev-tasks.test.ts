@@ -13,7 +13,6 @@ interface Task {
   paths: string[];
 }
 interface Lib {
-  CLEAR_YES: number;
   MAX_DIFF: number;
   MAX_REQUEST_BYTES: number;
   TASKS_MAX_REQUEST_BYTES: number;
@@ -45,7 +44,7 @@ interface Lib {
     tasks: Record<string, { text: string; files: string[] }>;
   };
   taskQuestions(tasks: Task[]): Record<string, { instructions: string }>;
-  clearYes(answers: Record<string, unknown>, ids: string[], threshold?: number): boolean;
+  clearYes(answers: Record<string, unknown>, ids: string[], threshold: number): boolean;
 }
 const ROOT = join(import.meta.dir, '..', '..');
 const lib = (await import(join(ROOT, '.sail', 'lib', 'jev-check.mjs'))) as Lib;
@@ -222,12 +221,12 @@ test('a git that fails gives an empty diff', () => {
 
 test('clearYes needs every id answered at or above the threshold', () => {
   const answer = (noul: number) => ({ type: 'noul', noul });
-  expect(lib.clearYes({ a: answer(0.8), b: answer(1) }, ['a', 'b'])).toBe(true);
-  expect(lib.clearYes({ a: answer(0.799), b: answer(1) }, ['a', 'b'])).toBe(false);
-  expect(lib.clearYes({ a: answer(1) }, ['a', 'b'])).toBe(false);
+  expect(lib.clearYes({ a: answer(0.8), b: answer(1) }, ['a', 'b'], 0.8)).toBe(true);
+  expect(lib.clearYes({ a: answer(0.799), b: answer(1) }, ['a', 'b'], 0.8)).toBe(false);
+  expect(lib.clearYes({ a: answer(1) }, ['a', 'b'], 0.8)).toBe(false);
   expect(lib.clearYes({ a: answer(0.9) }, ['a'], 0.95)).toBe(false);
-  expect(lib.clearYes({}, [])).toBe(false);
-  expect(lib.clearYes({ a: { type: 'score', score: 3 } }, ['a'])).toBe(false);
+  expect(lib.clearYes({}, [], 0.8)).toBe(false);
+  expect(lib.clearYes({ a: { type: 'score', score: 3 } }, ['a'], 0.8)).toBe(false);
 });
 
 interface Asked {
@@ -244,6 +243,7 @@ function runStage(
   plan: string,
   port?: string,
   verified: string[] = [],
+  thresholds: object = { clearYes: 0.8 },
 ): { code: number; stderr: string; output: Asked; out: string } {
   if (port) writeFileSync(join(repo.home, 'sail'), port, { mode: 0o755 });
   const stageDir = join(repo.dir, '.sail', 'workflows', 'factory', 'stages', '03-jev-tasks');
@@ -253,6 +253,8 @@ function runStage(
   writeFileSync(planFile, plan);
   const verifiedFile = join(repo.home, 'verified.json');
   writeFileSync(verifiedFile, JSON.stringify(verified));
+  const thresholdsFile = join(repo.home, 'thresholds.json');
+  writeFileSync(thresholdsFile, JSON.stringify(thresholds));
   const child = Bun.spawnSync([join(stageDir, 'run.sh')], {
     cwd: repo.dir,
     env: {
@@ -262,6 +264,7 @@ function runStage(
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
       INPUT_PLAN: planFile,
       INPUT_VERIFIED: verifiedFile,
+      INPUT_THRESHOLDS: thresholdsFile,
       STAGE_OUT: out,
     },
   });
@@ -503,9 +506,25 @@ test('unchangedTests reports a test file with an empty diff, and nothing for an 
   expect(lib.unchangedTests(state)).toEqual([{ id: 'TASK-001', paths: ['src/x.test.ts'] }]);
 });
 
-test('CLEAR_YES is 0.8', () => {
-  expect(lib.CLEAR_YES).toBe(0.8);
-});
+test('a clearYes of 0.9 in INPUT_THRESHOLDS makes a 0.85 answer unclear, and 0.8 clear', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: seed({ 'TASK-002': 0.85 }) });
+    changeFiles(repo, 'test/a.test.ts');
+    const strict = runStage(repo, PLAN, undefined, [], { clearYes: 0.9 });
+    expect(strict.output.threshold).toBe(0.9);
+    expect(strict.output.checked).toBeNull();
+    expect(strict.output.note).toContain('not every task is a clear yes (from 0.9)');
+  });
+}, 60_000);
+
+test('a clearYes of 0.8 in INPUT_THRESHOLDS keeps a 0.85 answer clear', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: seed({ 'TASK-002': 0.85 }) });
+    changeFiles(repo, 'test/a.test.ts');
+    const lax = runStage(repo, PLAN, undefined, [], { clearYes: 0.8 });
+    expect(lax.output.checked).not.toBeNull();
+  });
+}, 60_000);
 
 test('the stage, with TASK-003 reported with no commit, asks about the other two and lists all three as implemented', async () => {
   await withTempRepo(async (repo) => {

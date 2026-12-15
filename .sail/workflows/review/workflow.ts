@@ -23,7 +23,7 @@ import { fileFollowUps } from '../../stages/file-follow-ups/stage';
 import { redTests, validate } from '../../stages/validate/stage';
 import { NO_SURFACE, noSurface } from './demonstration';
 import type { Demonstrated, Judgement, Lens, NumberedFinding, Reviewed, ReviewRecord, Triaged } from './schemas';
-import { FixFeedback } from './schemas';
+import { FixFeedback, Settings } from './schemas';
 import { commits } from './stages/01-commits/stage';
 import { requirements } from './stages/01-requirements/stage';
 import { leakCheck } from './stages/03-leak-check/stage';
@@ -71,7 +71,8 @@ export default workflow(
   'review',
   {
     intake: pr,
-    version: 16,
+    version: 17,
+    settings: Settings,
     watch: { every: '5m' },
     // Two pull requests at a time, though each merge moves the base the other is being reviewed against.
     maxConcurrentRuns: 2,
@@ -101,7 +102,10 @@ export default workflow(
     // Everything that looks at the pull request, at once. The reviewers come last, in LENSES' order. The demonstrate agent
     // joins them unless the body's Demonstration section says there is no surface: that is decided here, once.
     const skipped = noSurface(run.input.body);
-    const checks = [[validate], [leakCheck, { diff: run.intake.files['diff.patch'], base }]] as const;
+    const checks = [
+      [validate],
+      [leakCheck, { diff: run.intake.files['diff.patch'], base, thresholds: { leakYes: run.settings.leakYes } }],
+    ] as const;
     const reviewers = [
       [reviewRequirements, reviewing],
       [reviewArchitecture, reviewing],
@@ -193,7 +197,15 @@ export default workflow(
     // A skip reaches it as NO_SURFACE: the body's words are untrusted, and the brief holds them wrapped.
     // The judge decides what each finding becomes, and which reviews it can't trust. It runs with no findings too: a
     // clean review is only as good as what its coverage says it checked.
-    const triaged = await run.stage(jevTriage, { findings: { findings }, diff: run.intake.files['diff.patch'] });
+    const triaged = await run.stage(jevTriage, {
+      findings: { findings },
+      diff: run.intake.files['diff.patch'],
+      thresholds: {
+        triageYes: run.settings.triageYes,
+        triageNo: run.settings.triageNo,
+        triageChoice: run.settings.triageChoice,
+      },
+    });
     const triage: z.infer<typeof Triaged> = triaged.output;
     const judged = await run.stage(judge, {
       triage,
@@ -289,7 +301,12 @@ export default workflow(
         // check-fix judges a finding about the description against the body the host holds, rewritten this pass or not.
         const described = targets.some((target) => target.about === 'description') ? description : undefined;
         // Jev's answers are a hint for check-fix, which runs on every pass: a clear yes never stands in for it.
-        const asked = await run.stage(jevFix, { findings: { findings: targets }, fixed: fixed.output, since });
+        const asked = await run.stage(jevFix, {
+          findings: { findings: targets },
+          fixed: fixed.output,
+          since,
+          thresholds: { clearYes: run.settings.clearYes },
+        });
         const [agent, again] = await run.all([
           [
             checkFix,

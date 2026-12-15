@@ -39,7 +39,11 @@ export const Leaks = z.object({
 export const leakCheck = script('leak-check', {
   run: './run.sh',
   ports: ['jev'],
-  consumes: { diff: file('diff.patch'), base: value(z.string()) },
+  consumes: {
+    diff: file('diff.patch'),
+    base: value(z.string()),
+    thresholds: value(z.object({ leakYes: z.number() })),
+  },
   output: Leaks,
   exitCodes: { passed: [0], failed: [] },
 });

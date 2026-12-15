@@ -10,7 +10,11 @@ export const jevTasks = script('jev-tasks', {
   ports: ['jev'],
   // verified: the ids of the tasks implement reported with no commit, which Jev can't judge: it isn't asked about them, and
   // the workflow accepts them on implement's evidence.
-  consumes: { plan: file('plan.md'), verified: value(z.array(z.string())) },
+  consumes: {
+    plan: file('plan.md'),
+    verified: value(z.array(z.string())),
+    thresholds: value(z.object({ clearYes: z.number() })),
+  },
   output: TasksAsked,
   exitCodes: { passed: [0], failed: [] },
 });

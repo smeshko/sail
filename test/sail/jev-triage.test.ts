@@ -50,6 +50,31 @@ test('triageQuestions asks a noul and a choice per finding', () => {
   expect(Object.keys(q['R1:verdict'].criteria)).toEqual(['fix', 'ticket', 'drop']);
 });
 
+/** review's settings.json values for the triage. */
+const THRESHOLDS = { triageYes: 0.9, triageNo: 0.1, triageChoice: 0.9 };
+
+test('a triageChoice of 0.95 in the thresholds leaves a 0.92 verdict to the judge, and 0.9 takes it', () => {
+  const answer = { supported: 0.97, verdict: 'drop', confidence: 0.92 };
+  expect(lib.triageVerdict(finding(), answer, { ...THRESHOLDS, triageChoice: 0.95 })).toBeNull();
+  expect(lib.triageVerdict(finding(), answer, THRESHOLDS)).toBe('drop');
+});
+
+test('triageYes and triageNo move where a supported answer is clear', () => {
+  const fix = { supported: 0.85, verdict: 'fix', confidence: 0.95 };
+  expect(lib.triageVerdict(finding(), fix, { ...THRESHOLDS, triageYes: 0.8 })).toBe('fix');
+  expect(lib.triageVerdict(finding(), fix, THRESHOLDS)).toBeNull();
+  const drop = { supported: 0.2, verdict: 'drop', confidence: 0.95 };
+  expect(lib.triageVerdict(finding(), drop, { ...THRESHOLDS, triageNo: 0.25 })).toBe('drop');
+  expect(lib.triageVerdict(finding(), drop, THRESHOLDS)).toBeNull();
+});
+
+test('the stage with a triageChoice of 0.99 sends a 0.95 verdict to the judge and records the thresholds', async () => {
+  const { output } = await stageCase([finding()], 0.97, 'drop', true, DIFF, { ...THRESHOLDS, triageChoice: 0.99 });
+  expect(output.decided).toEqual([]);
+  expect(output.judge).toEqual(['R1']);
+  expect(output.thresholds).toEqual({ supported: 0.9, unsupported: 0.1, verdict: 0.99 });
+});
+
 test.each([
   [0.9, 'fix', 0.9, 'fix'],
   [0.9, 'drop', 0.9, 'drop'],
@@ -60,11 +85,11 @@ test.each([
   [0.05, 'fix', 0.95, null],
   [0.97, 'ticket', 0.95, null],
 ])('triageVerdict at supported %s verdict %s confidence %s returns %s', (supported, verdict, confidence, expected) => {
-  expect(lib.triageVerdict(finding(), { supported, verdict, confidence })).toBe(expected);
+  expect(lib.triageVerdict(finding(), { supported, verdict, confidence }, THRESHOLDS)).toBe(expected);
 });
 
 test('missing answers stay with the judge and record probabilities supply confidence', () => {
-  expect(lib.triageVerdict(finding(), undefined)).toBeNull();
+  expect(lib.triageVerdict(finding(), undefined, THRESHOLDS)).toBeNull();
   expect(
     lib.triageAnswers(
       {
@@ -82,7 +107,7 @@ test('missing answers stay with the judge and record probabilities supply confid
 
 test.each(['validate', 'leak-check', 'demonstrate', 'checks'])('%s always stops merge', (source) => {
   expect(
-    lib.triageVerdict(finding('R1', 'low', source), { supported: 0.97, verdict: 'drop', confidence: 0.95 }),
+    lib.triageVerdict(finding('R1', 'low', source), { supported: 0.97, verdict: 'drop', confidence: 0.95 }, THRESHOLDS),
   ).toBeNull();
 });
 
@@ -92,6 +117,7 @@ async function stageCase(
   verdict = 'drop',
   jev = true,
   diffText = DIFF,
+  thresholds: object = THRESHOLDS,
 ) {
   return withTempRepo(async (repo) => {
     const answers = Object.fromEntries(
@@ -107,6 +133,8 @@ async function stageCase(
     const diff = join(repo.home, 'diff.patch');
     writeFileSync(input, JSON.stringify({ findings }));
     writeFileSync(diff, diffText);
+    const thresholdsFile = join(repo.home, 'thresholds.json');
+    writeFileSync(thresholdsFile, JSON.stringify(thresholds));
     const child = Bun.spawnSync(['bash', join(repo.dir, '.sail/workflows/review/stages/11-jev-triage/run.sh')], {
       cwd: repo.dir,
       env: {
@@ -116,6 +144,7 @@ async function stageCase(
         SAIL_CONFIG: join(repo.dir, '.sail/project.yaml'),
         INPUT_FINDINGS: input,
         INPUT_DIFF: diff,
+        INPUT_THRESHOLDS: thresholdsFile,
         STAGE_OUT: out,
       },
     });
