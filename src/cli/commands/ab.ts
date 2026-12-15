@@ -29,7 +29,7 @@ import { newRunId } from '../../engine/run-id';
 import { resolveRun } from '../../engine/runs';
 import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
-import { runTrial, sideExecution, trialDir } from '../../engine/trial';
+import { runTrial, type SideInput, sideExecution, trialDir } from '../../engine/trial';
 import { applyVariant, formatVariant, parseVariant, variantProblems } from '../../engine/variant';
 import type { Harness } from '../../ports/harness';
 import { estimate } from '../estimate';
@@ -173,7 +173,7 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
   if (problems.length > 0) return refuse(problems.join('\n'));
 
   // The harnesses both sides reach: the roster's named one for A, the variant alias's for B.
-  const entry: { model?: string; harness?: string } = header.stages[stage] ?? {};
+  const entry: SideInput['entry'] = header.stages[stage] ?? {};
   const names = new Set<string>();
   if (entry.harness !== undefined) names.add(entry.harness);
   const target = variant.model === undefined ? undefined : config.models[variant.model];

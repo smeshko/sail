@@ -2,7 +2,7 @@
 import { afterAll, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readConfig } from '../../src/engine/config';
+import { type ProjectConfig, readConfig } from '../../src/engine/config';
 import { type RecordedStage, recordedCalls } from '../../src/engine/recorded-call';
 import { redactor } from '../../src/engine/redact';
 import { readRunHeader } from '../../src/engine/run-header';
@@ -26,6 +26,7 @@ interface World {
   recorded: RecordedStage;
   workspace: WorkspacePort;
   harness: Harness;
+  config: ProjectConfig;
   /** The efforts the harness was asked to run at. */
   efforts: (string | undefined)[];
   request(side: 'a' | 'b', variant?: Variant, promptFile?: string, side_?: Partial<SideInput>): TrialRequest;
@@ -83,7 +84,7 @@ async function inWorld<T>(body: (world: World) => Promise<T>): Promise<T> {
         env: repo.env,
       };
     };
-    return body({ repo, runDir: from.dir, recorded: found, workspace, harness, efforts, request });
+    return body({ repo, runDir: from.dir, recorded: found, workspace, harness, config, efforts, request });
   });
 }
 
@@ -133,6 +134,23 @@ test("a side runs at the effort the run's roster froze for the stage, and a vari
     await runTrial(world.request('b', {}, undefined, { entry }));
     await runTrial(world.request('b', { effort: 'low' }, undefined, { entry }));
     expect(world.efforts).toEqual(['high', 'high', 'low']);
+  });
+}, 120_000);
+
+test("a side is priced at its alias's price: A at the roster's frozen price, B at its variant alias's", async () => {
+  await inWorld(async (world) => {
+    const at = (n: number) => ({ input: n, output: n, cacheRead: n, cacheWrite: n });
+    const entry = { model: 'claude-opus-5-5', price: at(1) };
+    const config = {
+      ...world.config,
+      models: { ...world.config.models, default: { model: 'claude-sonnet-5', price: at(2) } },
+    };
+    const costOf = (t: { result: Record<string, unknown> }) => (t.result.usage as { costUsd: number }).costUsd;
+    const a = await runTrial(world.request('a', {}, undefined, { entry }));
+    const b = await runTrial(world.request('b', { model: 'default' }, undefined, { entry, config }));
+    const unpriced = await runTrial(world.request('a'));
+    // spec#1's 28,150 tokens at $1 and $2 per million; the fake's own figure is $0.3125.
+    expect([costOf(a), costOf(b), costOf(unpriced)]).toEqual([0.02815, 0.0563, 0.3125]);
   });
 }, 120_000);
 
