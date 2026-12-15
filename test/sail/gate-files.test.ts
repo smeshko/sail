@@ -213,6 +213,7 @@ test('the guard and the merge path are gate files', async () => {
       '.sail/stages/gate-files/gate-files.mjs',
       '.sail/stages/hand-over/hand-over.mjs',
       `${MERGE}/merge.mjs`,
+      '.sail/workflows/review-light/workflow.ts',
       '.sail/workflows/review/workflow.ts',
     ];
     for (const path of paths) appendFileSync(join(repo.dir, path), '\n// a harmless change\n');
@@ -260,6 +261,11 @@ test("the review's modules, scripts and shared stages are gate files", () => {
     '.sail/lib/jev-check.mjs',
     '.sail/workflows/review/workflow.ts.bak',
     '.sail/workflows/review/stages/23-new/stage.ts',
+    '.sail/lib/prose.mjs',
+    '.sail/workflows/review-light/workflow.ts',
+    '.sail/workflows/review-light/stages/01-prose-changes/prose-changes.mjs',
+    '.sail/workflows/review-light/stages/02-reroute/reroute.mjs',
+    '.sail/workflows/review-light/stages/02-reroute/stage.ts',
   ];
   expect(paths.filter((path) => !lib.isGateFile(path))).toEqual([]);
 });
@@ -302,7 +308,12 @@ function adapterModules(config: unknown): string[] {
 
 // The modules the review workflow, the guard and the config's adapters reach that are not gate files.
 function ungatedGraph(config: unknown): { reached: string[]; ungated: string[] } {
-  const reached = reach(['.sail/workflows/review/workflow.ts', '.sail/lib/gate-files.mjs', ...adapterModules(config)]);
+  const reached = reach([
+    '.sail/workflows/review/workflow.ts',
+    '.sail/workflows/review-light/workflow.ts',
+    '.sail/lib/gate-files.mjs',
+    ...adapterModules(config),
+  ]);
   return { reached, ungated: reached.filter((path) => !lib.isGateFile(path)) };
 }
 
@@ -339,6 +350,9 @@ test('every module the review workflow and the guard reach is a gate file', () =
       '.sail/stages/file-follow-ups/stage.ts',
       '.sail/stages/validate/validate.mjs',
       '.sail/stages/sync-base/sync.mjs',
+      '.sail/workflows/review-light/workflow.ts',
+      '.sail/workflows/review-light/stages/01-prose-changes/stage.ts',
+      '.sail/workflows/review-light/stages/02-reroute/stage.ts',
     ]),
   );
   expect(ungated).toEqual([]);

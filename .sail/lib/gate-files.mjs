@@ -33,6 +33,7 @@ export const GUARD_FILES = [
   '.sail/lib/test-failures.mjs',
   '.sail/lib/play.sh',
   '.sail/lib/play.mjs',
+  '.sail/lib/prose.mjs',
   '.sail/workflows/review/workflow.ts',
 ];
 // Every file in these folders but a `.md` prompt or template.
@@ -57,7 +58,12 @@ export const GUARD_CODE_DIRS = [
   '.sail/stages/resolve-conflicts/',
 ];
 // Every file in these folders.
-export const GUARD_DIRS = ['.sail/stages/merge/', '.sail/stages/hand-over/', '.sail/stages/gate-files/'];
+export const GUARD_DIRS = [
+  '.sail/workflows/review-light/',
+  '.sail/stages/merge/',
+  '.sail/stages/hand-over/',
+  '.sail/stages/gate-files/',
+];
 
 export function isGateFile(path) {
   return (

@@ -63,6 +63,7 @@ _Avoid_: ready state, eligible state
 The path groom picks for a ticket it would plan, named by the first entry of its routing criteria whose criterion holds, the last entry being the catch-all.
 Jev is asked first, and groom's judge names it when Jev's answer isn't clear.
 Its labels start the workflow that watches them: `chore` takes a ticket that is prose only, with no plan, and `factory` the plan-driven path.
+A chore's pull request is labelled `review-light`, which the light review takes; it sends one that changes a file that is not prose to the full review.
 Always said in full, since a bare "route" is a workflow's move after a call.
 _Avoid_: route (alone), lane, track, path
 
@@ -77,6 +78,11 @@ An open, non-draft pull request carrying the designation label, in any case, who
 A workflow that opens a pull request adds the label to hand it to a workflow that watches pull requests, and a human adds it to consent to the same.
 The watcher polls these, and the built-in `pr` intake accepts them.
 _Avoid_: tagged PR, labelled PR, bot PR
+
+**Light review**:
+The `review-light` workflow: a designated pull request labelled `review-light` whose changed files are all prose is reviewed by validation, the leak check, the conventions reviewer and the judge alone, then fixed and merged by the same loops as the full review.
+Its `prose-changes` stage checks the files before any reviewer and again on the head about to merge; a pull request that changes any other file goes to the full review, `review-light` taken off and `factory` put on, and the run completes.
+_Avoid_: quick review, chore review
 
 **Ticket marker**:
 The hidden `<!-- sail:ticket KEY -->` line in a pull request's body. It names the ticket only when the head branch is that ticket's branch; a mismatch is refused, and `--force` does not override it.
@@ -625,7 +631,7 @@ _Avoid_: consumption, spend, billing, metering
 **Gate file**:
 A file `bun run verify` reads: the toolchain configs, the test launcher and preload, the coverage census, the lint config and `.github/`.
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
-So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder and in `.sail/lib/review/`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` among them.
+So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` among them.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
 _Avoid_: protected file, CI file
 

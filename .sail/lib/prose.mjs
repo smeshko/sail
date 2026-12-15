@@ -1,5 +1,5 @@
 // What the chore workflow counts as prose: a Markdown file outside the folders whose Markdown changes behaviour (a
-// prompt or a template under `.sail/`) or is read by a tool. The `prose-only` stage imports it. The `write` stage's
+// prompt or a template under `.sail/`) or is read by a tool. The chore's `prose-only` stage and review-light's `prose-changes` stage import it. The `write` stage's
 // `!` write globs and its prompt name the same folders by hand, and test/sail/prose-only.test.ts fails when they differ
 // from PROSE_EXCLUDED: change all three together.
 export const PROSE_EXCLUDED = ['.sail/', 'src/', 'test/', 'types/', 'schemas/', '.github/'];

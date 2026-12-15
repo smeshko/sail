@@ -104,9 +104,12 @@ export function oneRound(repo: TempRepo, extra: string[] = []): void {
   seedHarness(sail, 'check-fix#1', [answer]);
 }
 
-/** `sail '#7' --workflow review` in `repo`: its exit code and stderr, the keys its journal holds and its run directory. */
-export async function review(repo: TempRepo): Promise<{ code: number; stderr: string; keys: string[]; dir: string }> {
-  const { code, stderr } = await runCaptured(RUN, repo.dir, { env: repo.env });
+/** `sail '#7' --workflow review` (or `workflow`) in `repo`: its exit code and stderr, the keys its journal holds and its run directory. */
+export async function review(
+  repo: TempRepo,
+  workflow = 'review',
+): Promise<{ code: number; stderr: string; keys: string[]; dir: string }> {
+  const { code, stderr } = await runCaptured(['#7', '--workflow', workflow], repo.dir, { env: repo.env });
   let dir: string;
   try {
     dir = onlyRun(repo.dir);

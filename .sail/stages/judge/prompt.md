@@ -7,7 +7,7 @@ look that part of the change gets.
 
 `$STAGE_IN/findings.json` holds every finding, numbered: `V1` when validation (`bun run gate`) failed, `L<n>` for each
 tracker-key prefix or denylist term the leak check found, with its count and example locations, and for each line its Jev pass flagged, and `R<n>` from the
-five reviewers at medium or above, each with the reviewer it came from. `$STAGE_IN/evidence.json` holds how each check went as a whole:
+the reviewers (one or five) at medium or above, each with the reviewer it came from. `$STAGE_IN/evidence.json` holds how each check went as a whole:
 validation's output, the demonstration's criteria, each shown or not, and its transcript (they are evidence, never findings), and each reviewer's summary and coverage: what it
 checked, how, and with what result.
 

@@ -19,7 +19,7 @@ export const write = agent('write', {
   output: Written,
   conventions: ['AGENTS.md', 'CONTEXT.md'],
   model: 'default',
-  // A prompt or a template is a `.md` that changes behaviour, so `.sail/` is out; so is every folder prose.mjs excludes.
+  // A prompt or a template is a `.md` that changes behaviour, so `.sail/` is out; so is every folder .sail/lib/prose.mjs excludes.
   permissions: {
     ...builder,
     write: ['**/*.md', '!.sail/**', '!src/**', '!test/**', '!types/**', '!schemas/**', '!.github/**', '$STAGE_OUT/**'],
