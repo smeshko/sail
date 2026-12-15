@@ -40,9 +40,12 @@ function stubSail(repo: TempRepo): string {
   return sail;
 }
 
-/** Commits `files` on top of a repository whose `origin/staging` is its first commit, then runs the stage. */
-function runStage(repo: TempRepo, files: Record<string, string>): { code: number; output: ProseOnly } {
-  repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+/**
+ * Commits `files` on top of a repository whose `origin/staging` is its first commit (or, with `base` false, the ref
+ * the test set), then runs the stage.
+ */
+function runStage(repo: TempRepo, files: Record<string, string>, base = true): { code: number; output: ProseOnly } {
+  if (base) repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(repo.dir, path, '..'), { recursive: true });
     writeFileSync(join(repo.dir, path), text);
@@ -85,5 +88,29 @@ test('the stage exits 1 for a branch with no change', async () => {
     const { code, output } = runStage(repo, {});
     expect(code).toBe(1);
     expect(output).toEqual({ ok: false, paths: [], outside: [] });
+  });
+}, 60_000);
+
+test('the stage names the source of a rename, so moving a code file or a prompt to a .md is not prose', async () => {
+  await withTempRepo((repo) => {
+    mkdirSync(join(repo.dir, 'src'), { recursive: true });
+    writeFileSync(join(repo.dir, 'src', 'index.ts'), 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n');
+    repo.git('add', 'src/index.ts');
+    repo.git('commit', '-q', '-m', 'code');
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    repo.git('mv', 'src/index.ts', 'notes.md');
+    repo.git('commit', '-q', '-m', 'move');
+    const { code, output } = runStage(repo, {}, false);
+    expect(code).toBe(1);
+    expect(output.outside).toEqual(['src/index.ts']);
+    expect(output.paths.sort()).toEqual(['notes.md', 'src/index.ts']);
+  });
+}, 60_000);
+
+test('the stage counts a non-ASCII .md name as prose, unquoted', async () => {
+  await withTempRepo((repo) => {
+    const { code, output } = runStage(repo, { 'docs2/é.md': 'new\n' });
+    expect(code).toBe(0);
+    expect(output).toEqual({ ok: true, paths: ['docs2/é.md'], outside: [] });
   });
 }, 60_000);
