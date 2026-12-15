@@ -187,3 +187,134 @@ test('the jev-worth stage on a 100,000-character description exits 0 and leaves 
     expect(readFileSync(join(out, 'jev-request.json'), 'utf8')).toContain('more characters');
   });
 }, 60_000);
+
+interface Jev {
+  asked: boolean;
+  note: string;
+  thresholds: Record<string, number>;
+  answers: Answer[];
+  settles: boolean;
+}
+interface Recorded {
+  settle: boolean;
+  wouldSettle: number;
+  settled: number;
+  confirmed: number;
+  worth: Jev & { settled: boolean; agent: object | null; agreed: boolean | null };
+  questions: (Jev & { settled: boolean; agent: object | null; agreed: boolean | null }) | null;
+}
+type RecordLib = {
+  record(input: {
+    settle: boolean;
+    worth: { jev: Jev; agent: { verdict: string; confidence: number; stale: boolean } | null };
+    questions: { jev: Jev; agent: { questions: number } | null } | null;
+    confirmed: number;
+  }): Recorded;
+};
+const recorder = lib as unknown as RecordLib;
+
+const jevWorth = (settles: boolean, asked = true): Jev => ({
+  asked,
+  note: asked ? '' : 'down',
+  thresholds: worthT,
+  answers: asked ? worthAnswers(settles ? 0.9 : 0.5, 0.05) : [],
+  settles,
+});
+const jevQuestions = (settles: boolean, asked = true): Jev => ({
+  asked,
+  note: '',
+  thresholds: questionsT,
+  answers: [{ id: 'questions-none', yes: settles ? 0.9 : 0.3 }],
+  settles,
+});
+const keep = { verdict: 'keep', confidence: 0.7, stale: false };
+
+function worthAgreed(jev: Jev, agent: { verdict: string; confidence: number; stale: boolean } | null) {
+  return recorder.record({ settle: false, worth: { jev, agent }, questions: null, confirmed: 0 }).worth.agreed;
+}
+
+test('record gives worth.agreed true for a settling Jev and a keep that is not stale, false for a cancel or a stale keep, null otherwise', () => {
+  expect(worthAgreed(jevWorth(true), keep)).toBe(true);
+  expect(worthAgreed(jevWorth(true), { ...keep, verdict: 'cancel' })).toBe(false);
+  expect(worthAgreed(jevWorth(true), { ...keep, stale: true })).toBe(false);
+  expect(worthAgreed(jevWorth(false), keep)).toBeNull();
+  expect(worthAgreed({ ...jevWorth(true, false), settles: true }, keep)).toBeNull();
+  expect(worthAgreed(jevWorth(true), null)).toBeNull();
+});
+
+test('record gives questions.agreed true for a settling Jev and no question, false for one, and questions null for null', () => {
+  const asked = (questions: number | null) =>
+    recorder.record({
+      settle: false,
+      worth: { jev: jevWorth(true), agent: keep },
+      questions: questions === null ? null : { jev: jevQuestions(true), agent: { questions } },
+      confirmed: 0,
+    }).questions;
+  expect(asked(0)?.agreed).toBe(true);
+  expect(asked(1)?.agreed).toBe(false);
+  expect(asked(null)).toBeNull();
+});
+
+test('record counts settled 0 with the setting off and wouldSettle for the checks Jev would settle, and settled 1 per check with it on', () => {
+  const both = recorder.record({
+    settle: false,
+    worth: { jev: jevWorth(true), agent: null },
+    questions: { jev: jevQuestions(true), agent: null },
+    confirmed: 0,
+  });
+  expect(both).toMatchObject({ settle: false, wouldSettle: 2, settled: 0 });
+  expect(both.worth.settled).toBe(false);
+  const one = recorder.record({
+    settle: true,
+    worth: { jev: jevWorth(true), agent: null },
+    questions: { jev: jevQuestions(false), agent: { questions: 1 } },
+    confirmed: 1,
+  });
+  expect(one).toMatchObject({ settle: true, wouldSettle: 1, settled: 1, confirmed: 1 });
+  expect(one.worth.settled).toBe(true);
+  expect(one.questions?.settled).toBe(false);
+  const ran = recorder.record({
+    settle: true,
+    worth: { jev: jevWorth(true), agent: keep },
+    questions: null,
+    confirmed: 0,
+  });
+  expect(ran).toMatchObject({ wouldSettle: 1, settled: 0 });
+});
+
+test('the jev-settled stage exits 0 and prints a record that keeps answers and thresholds as given and carries confirmed', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const dir = join(repo.dir, '.sail', 'workflows', 'groom', 'stages', '05-jev-settled');
+    const inputs = {
+      SETTLE: false,
+      WORTH: { jev: jevWorth(true), agent: keep },
+      QUESTIONS: { jev: jevQuestions(true), agent: { questions: 1 } },
+      CONFIRMED: 1,
+    };
+    const env: Record<string, string> = {};
+    for (const [name, content] of Object.entries(inputs)) {
+      const path = join(repo.home, `${name}.json`);
+      writeFileSync(path, JSON.stringify(content));
+      env[`INPUT_${name}`] = path;
+    }
+    const child = Bun.spawnSync([join(dir, 'run.sh')], {
+      cwd: repo.dir,
+      env: {
+        ...repo.env,
+        SAIL_BUN: process.execPath,
+        SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+        ...env,
+      },
+    });
+    expect(child.exitCode).toBe(0);
+    const output = JSON.parse(child.stdout.toString().trim().split('\n').at(-1) ?? 'null') as Recorded;
+    expect(output.confirmed).toBe(1);
+    expect(output.worth.answers).toEqual(worthAnswers(0.9, 0.05));
+    expect(output.worth.thresholds).toEqual(worthT);
+    expect(output.worth.agreed).toBe(true);
+    expect(output.questions?.answers).toEqual([{ id: 'questions-none', yes: 0.9 }]);
+    expect(output.questions?.thresholds).toEqual(questionsT);
+    expect(output.questions?.agreed).toBe(false);
+  });
+}, 60_000);

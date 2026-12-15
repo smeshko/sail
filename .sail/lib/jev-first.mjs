@@ -101,3 +101,39 @@ export function askFirst(check, { ticket, thresholds, out }) {
     };
   }
 }
+
+/**
+ * One check's entry in the record: Jev's `jev` value as it was, whether the check was `settled` by it (the setting on,
+ * Jev would have settled it, and no agent ran), the `agent`'s verdict, and whether the agent `agreed` with a Jev that
+ * would have settled it: null when Jev would not have, was not asked, or the agent did not run.
+ */
+function entry(settle, jev, agent, agrees) {
+  const would = jev.asked && jev.settles;
+  return {
+    ...jev,
+    settled: settle && would && agent === null,
+    agent,
+    agreed: would && agent !== null ? agrees(agent) : null,
+  };
+}
+
+/**
+ * The run's record of the Jev-first checks, the `Settled` value: for the worth check and the questions check (null when
+ * it did not run) what Jev answered and what its agent said, how many checks Jev would have settled and how many it
+ * settled, and how many questions the judge `confirmed`.
+ */
+export function record({ settle, worth, questions, confirmed }) {
+  const checks = {
+    worth: entry(settle, worth.jev, worth.agent, (agent) => agent.verdict === 'keep' && !agent.stale),
+    questions:
+      questions === null ? null : entry(settle, questions.jev, questions.agent, (agent) => agent.questions === 0),
+  };
+  const all = [checks.worth, checks.questions].filter((each) => each !== null);
+  return {
+    settle,
+    wouldSettle: all.filter((each) => each.asked && each.settles).length,
+    settled: all.filter((each) => each.settled).length,
+    confirmed,
+    ...checks,
+  };
+}
