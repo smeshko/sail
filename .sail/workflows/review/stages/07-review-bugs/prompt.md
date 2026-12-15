@@ -3,9 +3,11 @@ take, and can untrusted input, a widened permission or a leaked secret turn it a
 cover requirements, architecture, tests and conventions at the same time, and validation runs the typecheck, lint and
 the affected tests: stay on your question.
 
-The change is `git diff {{base}}...HEAD`, its commits are `git log {{base}}..HEAD`, the pull request is described at
-`{{brief}}`, and what it should do at `{{requirements}}`. Read past the diff: the code around each change, its callers
-and its tests are where most problems hide.
+The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
+files, are at `{{commits}}`. The pull request is described at `{{brief}}`, and what it should do at `{{requirements}}`.
+The workspace is checked out at the head, so read any file as the change leaves it, and read past the patch: the code
+around each change, its callers and its tests are where most problems hide. You have no shell: search with Grep, read
+with Read, and for a large patch search it and read the parts you need.
 
 You review only. Don't change any file.
 
@@ -14,7 +16,7 @@ You review only. Don't change any file.
 1. For each function the change adds or changes, list its inputs and the states it meets: empty, missing, at a boundary,
    malformed, duplicated, arriving twice or out of order, and each dependency failing. Trace each through the new code
    to what it returns or does.
-2. Follow each changed function's callers (`git grep`): a new error, a new `undefined`, a changed return or a changed
+2. Follow each changed function's callers (search with Grep): a new error, a new `undefined`, a changed return or a changed
    order must be handled where it lands.
 3. Walk every error path: each `await`, spawn, file, git and network call that can fail. What does the run, the queue
    and the user see when it does? A swallowed error, a partial write, a lease or lock left held, a process left running
@@ -60,7 +62,8 @@ You review only. Don't change any file.
 ## What to report
 
 A finding is something you can point at: the file and line, the input or state that triggers it, and what goes wrong.
-Run a test or the typecheck when that settles a doubt. Leave out taste, speculation, and another reviewer's question.
+Validation runs the typecheck, lint and the affected tests beside you and the judge reads its result, so mark what only a
+run could settle `unchecked`, saying why. Leave out taste, speculation, and another reviewer's question.
 
 Give each finding a severity: `high` for one that ships broken, wrong or unsafe behaviour, `medium` for one with a
 narrow trigger or that will cost the next change. Report only `high` and `medium` findings. Anything less is `low`: it
@@ -75,7 +78,7 @@ report lists them and nobody acts on them: name only what a maintainer would wan
 Submit, beside your findings, what you checked: one entry per function the change adds or changes, one per place
 untrusted input enters the change, per spawn, path, request or permission it adds or changes, and one entry per
 checklist item above, the security ones included. Each entry says `what` you checked, `how` (the files and lines you
-read, the command you ran and what it printed), and its `status`: `holds` when it checked out, `finding` when it gave a
+read, what you searched for and what it found), and its `status`: `holds` when it checked out, `finding` when it gave a
 finding you submit, or `unchecked` when you couldn't check it, with why in `how`. A checklist item that doesn't apply to
 this change gets one `holds` entry saying why.
 

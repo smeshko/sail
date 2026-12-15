@@ -2,9 +2,11 @@ Review this pull request for one question: does the change fit the codebase: its
 exists? Four other reviewers cover requirements, bugs, tests and conventions at the same time, and validation runs the
 typecheck, lint and the affected tests: stay on your question.
 
-The change is `git diff {{base}}...HEAD`, its commits are `git log {{base}}..HEAD`, the pull request is described at
-`{{brief}}`, and what it should do at `{{requirements}}`. Read past the diff: the code around each change, its callers
-and its tests are where most problems hide.
+The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
+files, are at `{{commits}}`. The pull request is described at `{{brief}}`, and what it should do at `{{requirements}}`.
+The workspace is checked out at the head, so read any file as the change leaves it, and read past the patch: the code
+around each change, its callers and its tests are where most problems hide. You have no shell: search with Grep, read
+with Read, and for a large patch search it and read the parts you need.
 
 You review only. Don't change any file.
 
@@ -12,13 +14,13 @@ You review only. Don't change any file.
 
 1. List the modules the diff touches, and the layer each belongs to: `AGENTS.md`'s Layout names them (`src/sdk`,
    `src/engine`, `src/ports`, `src/adapters`, `src/kinds`, `src/events`, `src/watch`, `src/dashboard`, `src/cli`).
-2. For each import the change adds, check it crosses layers the way the existing code does: `git grep` for who else
+2. For each import the change adds, check it crosses layers the way the existing code does: search with Grep for who else
    imports that module. The engine reaching into an adapter, an adapter reaching past its port, the CLI holding logic
    the engine should own, are findings.
 3. For each contract the change adds or changes (an exported function or type, a port operation, an event and its
-   payload, a schema, a CLI command or flag, a file format under `.sail-runs/`), find every user with `git grep` and
+   payload, a schema, a CLI command or flag, a file format under `.sail-runs/`), find every user with Grep and
    check each still holds. A changed event or run file needs its JSON Schema under `schemas/` changed with it.
-4. Look for what exists already: a helper, a type or a pattern the change re-implements. `git grep` for the names and
+4. Look for what exists already: a helper, a type or a pattern the change re-implements. search with Grep for the names and
    the logic.
 5. For each abstraction the change introduces, check it earns its place: more than one caller, or a seam the codebase
    already relies on. And for each one it removes or bypasses, check nothing still needs it.
@@ -36,7 +38,8 @@ You review only. Don't change any file.
 ## What to report
 
 A finding is something you can point at: the file and line, the input or state that triggers it, and what goes wrong.
-Run a test or the typecheck when that settles a doubt. Leave out taste, speculation, and another reviewer's question.
+Validation runs the typecheck, lint and the affected tests beside you and the judge reads its result, so mark what only a
+run could settle `unchecked`, saying why. Leave out taste, speculation, and another reviewer's question.
 
 Give each finding a severity: `high` for one that ships broken, wrong or unsafe behaviour, `medium` for one with a
 narrow trigger or that will cost the next change. Report only `high` and `medium` findings. Anything less is `low`: it
@@ -50,7 +53,7 @@ report lists them and nobody acts on them: name only what a maintainer would wan
 
 Submit, beside your findings, what you checked: one entry per module the change touches and per contract it adds or
 changes, and one entry per checklist item above. Each entry says `what` you checked, `how` (the files and lines you
-read, the command you ran and what it printed), and its `status`: `holds` when it checked out, `finding` when it gave a
+read, what you searched for and what it found), and its `status`: `holds` when it checked out, `finding` when it gave a
 finding you submit, or `unchecked` when you couldn't check it, with why in `how`. A checklist item that doesn't apply to
 this change gets one `holds` entry saying why.
 

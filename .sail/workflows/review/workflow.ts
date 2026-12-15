@@ -1,4 +1,5 @@
-// review: a factory-labelled pull request in, merged out. Validation, the leak check (including its Jev pass), the
+// review: a factory-labelled pull request in, merged out. The commit log is written before the reviewers start, which read it
+// and the patch as files. Validation, the leak check (including its Jev pass), the
 // demonstration and five reviewers look at it at once (no demonstrate agent starts when the body's
 // Demonstration section says `Surface: none`: the judge and the ticket read why nothing was shown); Jev triages clear findings, then a judge
 // decides what each finding becomes (fixed here, filed as a ticket, or dropped)
@@ -23,6 +24,7 @@ import { redTests, validate } from '../../stages/validate/stage';
 import { NO_SURFACE, noSurface } from './demonstration';
 import type { Demonstrated, Judgement, Lens, NumberedFinding, Reviewed, ReviewRecord, Triaged } from './schemas';
 import { FixFeedback } from './schemas';
+import { commits } from './stages/01-commits/stage';
 import { requirements } from './stages/01-requirements/stage';
 import { leakCheck } from './stages/03-leak-check/stage';
 import { demonstrate } from './stages/04-demonstrate/stage';
@@ -69,7 +71,7 @@ export default workflow(
   'review',
   {
     intake: pr,
-    version: 15,
+    version: 16,
     watch: { every: '5m' },
     // Two pull requests at a time, though each merge moves the base the other is being reviewed against.
     maxConcurrentRuns: 2,
@@ -87,17 +89,25 @@ export default workflow(
 
     const req = await run.stage(requirements, { ticketKey: ticketKey ?? '' });
     const reading = { brief, requirements: req.files['requirements.md'], base };
+    // The reviewers have no shell: the commit log is written for them here, and the patch is the intake's.
+    const log = await run.stage(commits, { base });
+    const reviewing = {
+      brief,
+      requirements: req.files['requirements.md'],
+      diff: run.intake.files['diff.patch'],
+      commits: log.files['commits.txt'],
+    };
 
     // Everything that looks at the pull request, at once. The reviewers come last, in LENSES' order. The demonstrate agent
     // joins them unless the body's Demonstration section says there is no surface: that is decided here, once.
     const skipped = noSurface(run.input.body);
     const checks = [[validate], [leakCheck, { diff: run.intake.files['diff.patch'], base }]] as const;
     const reviewers = [
-      [reviewRequirements, reading],
-      [reviewArchitecture, reading],
-      [reviewBugs, reading],
-      [reviewTests, reading],
-      [reviewConventions, reading],
+      [reviewRequirements, reviewing],
+      [reviewArchitecture, reviewing],
+      [reviewBugs, reviewing],
+      [reviewTests, reviewing],
+      [reviewConventions, reviewing],
     ] as const;
     let demonstration: z.infer<typeof Demonstrated>;
     let validated: Awaited<ReturnType<typeof run.all<typeof checks>>>[0];
