@@ -328,6 +328,7 @@ test('every module the review workflow and the guard reach is a gate file', () =
   expect(lib.isGateFile('.sail/project.yaml')).toBe(true);
   expect(reached).toEqual(
     expect.arrayContaining([
+      '.sail/lib/review/review.ts',
       '.sail/lib/review/schemas.ts',
       '.sail/lib/review/reviewer.ts',
       '.sail/lib/permissions.ts',
