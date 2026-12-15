@@ -35,7 +35,7 @@ if (verdict.outcome === 'planned' && (planDoc === null || verdict.plan === null)
 const GROUPS = {
   type: ['feature', 'bug', 'refactoring'],
   platform: ['core', 'cli', 'dashboard'],
-  source: ['dogfooding', 'code-review', 'field-report'],
+  source: ['dogfooding', 'code-review', 'field-report', 'bug-finder'],
 };
 
 /** Runs `sail port …`, failing the step when it fails: its one line of JSON. */

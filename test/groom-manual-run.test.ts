@@ -163,3 +163,19 @@ test('groom never cancels an epic', async () => {
     expect(lastComment(repo.dir)).toContain('- reported, not marked: cancel (started or an epic)');
   });
 }, 120_000);
+
+test("groom keeps bug-finder as a source label: a labels action naming it takes off the ticket's other source", async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = writeGroomRepo(repo);
+    edit(sailDir, 'fake/tickets.json', '"labels": ["groom"]', '"labels": ["groom", "bug", "core", "dogfooding"]');
+    repo.git('commit', '-am', 'FAKE-2 carries labels');
+    reseed(sailDir, 'decide', (output) => {
+      output.actions = [{ kind: 'labels', set: { type: 'bug', platform: 'core', source: 'bug-finder' } }];
+    });
+    const { code, stderr } = await runCaptured(GROOM_RUN, repo.dir, { env: repo.env });
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels.sort()).toEqual(['bug', 'bug-finder', 'core', 'open-questions']);
+    expect(labelEvents(repo.dir, 'ticket:unlabelled').sort()).toEqual(['dogfooding', 'groom']);
+  });
+}, 120_000);

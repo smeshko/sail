@@ -58,7 +58,7 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
 
 - Type: `feature`, `bug`, `refactoring`
 - Platform: `core`, `cli`, `dashboard`
-- Source: `dogfooding`, `code-review`, `field-report`
+- Source: `dogfooding`, `code-review`, `field-report`, `bug-finder` (the bug finder workflow puts it on the tickets it files and counts its open ones)
 - `groom` goes on every ticket filed into the backlog, as sail's follow-up filing does. The groom workflow judges the
   ticket, then plans one worth doing: it attaches `plan.md` and puts `planned` and `factory` on, or puts
   `open-questions` on. Groom names a ticket route first (`.sail/workflows/groom/ticket-routes.json`): a ticket that is
