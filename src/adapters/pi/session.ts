@@ -23,8 +23,10 @@ export interface PiSessionParams {
   readonly model: string;
   /** The reasoning effort, as pi's thinking level. Left out, `medium`. */
   readonly effort?: Effort;
-  /** Appended to pi's own system prompt. */
+  /** Appended to pi's own system prompt, or after `ownSystemPrompt` when that is set. */
   readonly systemPrompt: string;
+  /** In place of pi's own system prompt (its preamble, tool list, rules and docs): a step's `replace` system file. */
+  readonly ownSystemPrompt?: string;
   /** The built-in tools the session is offered; `submit` is always added. */
   readonly tools: readonly string[];
   /** Puts the gate on the session's tool calls. */
@@ -136,8 +138,8 @@ export const createPiSession: PiSessionFactory = async (params) => {
       noThemes: true,
       noContextFiles: true,
       extensionFactories: [(pi) => params.gate(pi as unknown as ExtensionHost)],
-      // pi's own prompt, never a SYSTEM.md the workspace or an agent dir holds.
-      systemPromptOverride: () => undefined,
+      // pi's own prompt unless the step replaces it, and never a SYSTEM.md the workspace or an agent dir holds.
+      systemPromptOverride: () => params.ownSystemPrompt,
       appendSystemPrompt: [params.systemPrompt],
     });
     await resourceLoader.reload();

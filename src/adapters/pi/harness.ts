@@ -8,7 +8,7 @@ import type { Env } from '../../ports/adapter';
 import type { Harness, HarnessEvent, HarnessRequest } from '../../ports/harness';
 import type { HarnessCapabilities, HarnessResult } from '../../ports/types';
 import { type BudgetTimers, createBudgetWatch } from '../claude-code/budget';
-import { sessionPrompt, stepGuide, systemText } from '../claude-code/harness';
+import { sessionPrompt, stepGuide, systemParts, systemText } from '../claude-code/harness';
 import { renderTranscript } from '../claude-code/transcript';
 import { createGate, gateExtension } from './gate';
 import { createPiSessionReader, type PiEvent, type PiSessionReader } from './messages';
@@ -48,6 +48,15 @@ interface Progress {
   /** The session was created, so it ends with a `harness:session_end`. */
   started: boolean;
   ended: boolean;
+}
+
+/** The session's two system texts: sail's, appended to pi's, and the step's `replace` file, which stands in for pi's own. */
+function systemPrompts(
+  sailText: string,
+  system: HarnessRequest['system'],
+): { systemPrompt: string; ownSystemPrompt?: string } {
+  const { own, appended } = systemParts(sailText, system);
+  return own === undefined ? { systemPrompt: appended } : { systemPrompt: appended, ownSystemPrompt: own };
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -266,10 +275,9 @@ export function createPiHarness(options: PiHarnessOptions): Harness {
           model: request.model,
           ...(request.effort === undefined ? {} : { effort: request.effort }),
           // The same text for every call with the same tools and conventions: the call's own values end the prompt it is sent.
-          systemPrompt: systemText(
-            stepGuide(hasShell, (request.env.TMPDIR ?? '') !== ''),
-            SUBMIT_CONTRACT,
-            request.conventions,
+          ...systemPrompts(
+            systemText(stepGuide(hasShell, (request.env.TMPDIR ?? '') !== ''), SUBMIT_CONTRACT, request.conventions),
+            request.system,
           ),
           tools,
           gate: gateExtension(gate),
