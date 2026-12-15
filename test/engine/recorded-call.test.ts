@@ -56,7 +56,7 @@ test("spec#1's brief is supplied as the recorded file, with its recorded outcome
     });
     expect(call?.outcome).toBe('done');
     expect(call?.costUsd).toBeGreaterThan(0);
-    expect((call?.output as { tasks: unknown[] }).tasks.length).toBeGreaterThan(0);
+    expect((call?.output as { tasks: unknown[] } | undefined)?.tasks.length).toBeGreaterThan(0);
     expect(found.step.name).toBe('spec');
   });
 }, 120_000);

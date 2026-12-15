@@ -1,0 +1,168 @@
+// runTrial(): one recorded call run again under a side, on the fixture repository's source run and its fakes.
+import { afterAll, expect, test } from 'bun:test';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readConfig } from '../../src/engine/config';
+import { type RecordedStage, recordedCalls } from '../../src/engine/recorded-call';
+import { readRunHeader } from '../../src/engine/run-header';
+import { newRunId } from '../../src/engine/run-id';
+import { validateDocument } from '../../src/engine/schemas';
+import { runTrial, sideExecution, type TrialRequest } from '../../src/engine/trial';
+import { applyVariant, type Variant } from '../../src/engine/variant';
+import { PortError } from '../../src/ports/errors';
+import type { Harness } from '../../src/ports/harness';
+import type { WorkspacePort } from '../../src/ports/workspace';
+import { fakeAdapters } from '../helpers/adapters';
+import { sharedSource } from '../helpers/seeded';
+import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
+
+const source = sharedSource();
+afterAll(() => source.release());
+
+interface World {
+  repo: TempRepo;
+  runDir: string;
+  recorded: RecordedStage;
+  workspace: WorkspacePort;
+  harness: Harness;
+  /** The efforts the harness was asked to run at. */
+  efforts: (string | undefined)[];
+  request(side: 'a' | 'b', variant?: Variant, promptFile?: string): TrialRequest;
+}
+
+async function inWorld<T>(body: (world: World) => Promise<T>): Promise<T> {
+  return withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    Bun.spawnSync(['git', '-C', repo.dir, 'update-ref', '-d', `refs/sail/runs/${from.runId}`], { env: repo.env });
+    const adapters = await fakeAdapters(repo.dir, repo.env);
+    const efforts: (string | undefined)[] = [];
+    const inner = adapters.ports.harness;
+    const harness: Harness = {
+      ...inner,
+      run: (request) => {
+        efforts.push(request.effort);
+        return inner.run(request);
+      },
+    };
+    const workspace = adapters.ports.workspace;
+    const found = await recordedCalls({ runDir: from.dir, stage: 'spec', last: 1, workspace });
+    if ('refused' in found) throw new Error(found.refused);
+    const sailDir = join(repo.dir, '.sail');
+    const config = readConfig(sailDir);
+    if ('issues' in config) throw new Error('config');
+    const header = readRunHeader(from.dir);
+    const request = (side: 'a' | 'b', variant: Variant = {}, promptFile?: string): TrialRequest => {
+      const call = found.calls[0];
+      if (call === undefined) throw new Error('no call');
+      const agent = sideExecution(
+        'b' === side ? 'b' : 'a',
+        { entry: header.stages.spec ?? {}, config, harness, named: {} },
+        variant,
+      );
+      if ('refused' in agent) throw new Error(agent.refused);
+      const runId = newRunId('ab');
+      return {
+        dir: join(from.dir, 'comparisons', 'x', 'trials', runId),
+        runId,
+        header,
+        stageFile: found.stageFile,
+        step: side === 'b' ? applyVariant(found.step, variant, promptFile) : found.step,
+        call: call.call,
+        stageIndex: call.stageIndex,
+        supplied: call.supplied,
+        agent,
+        workspace,
+        root: repo.dir,
+        config: join(sailDir, 'project.yaml'),
+        env: repo.env,
+      };
+    };
+    return body({ repo, runDir: from.dir, recorded: found, workspace, harness, efforts, request });
+  });
+}
+
+const refs = (repo: TempRepo) =>
+  Bun.spawnSync(['git', '-C', repo.dir, 'for-each-ref', 'refs/sail/runs'], { env: repo.env }).stdout.toString();
+const worktrees = (repo: TempRepo) =>
+  Bun.spawnSync(['git', '-C', repo.dir, 'worktree', 'list'], { env: repo.env }).stdout.toString();
+
+test("a trial of spec#1 ends done, its result.json validates and names the side's model, and its in/ matches the recorded one", async () => {
+  await inWorld(async (world) => {
+    const a = await runTrial(world.request('a'));
+    const b = await runTrial(world.request('b', { model: 'default' }));
+    expect(a.result.outcome).toBe('done');
+    expect(b.result.outcome).toBe('done');
+    const models = [a, b].map((t) => (t.result.harness as { model: string }).model);
+    expect(models).toEqual(['claude-opus-5-5', 'claude-sonnet-5']);
+    for (const t of [a, b]) {
+      expect(
+        validateDocument('sail.result.v1', JSON.parse(readFileSync(join(t.callDir ?? '', 'result.json'), 'utf8'))),
+      ).toEqual([]);
+      const mine = join(t.callDir ?? '', 'in');
+      const theirs = world.recorded.calls[0]?.inDir ?? '';
+      expect(readdirSync(mine).sort()).toEqual(readdirSync(theirs).sort());
+      for (const name of readdirSync(theirs)) {
+        expect(readFileSync(join(mine, name), 'utf8')).toBe(readFileSync(join(theirs, name), 'utf8'));
+      }
+    }
+  });
+}, 120_000);
+
+test("side B's effort reaches the harness, and a variant prompt is the prompt the session was given", async () => {
+  await inWorld(async (world) => {
+    const promptFile = join(world.repo.dir, 'variant.md');
+    writeFileSync(promptFile, 'A VARIANT PROMPT WORDING\n');
+    await runTrial(world.request('a'));
+    const b = await runTrial(world.request('b', { effort: 'low', prompt: promptFile }, promptFile));
+    expect(world.efforts.at(-1)).toBe('low');
+    expect(world.efforts[0]).not.toBe('low');
+    expect(readFileSync(join(b.callDir ?? '', 'prompt.md'), 'utf8')).toContain('A VARIANT PROMPT WORDING');
+  });
+}, 120_000);
+
+test('after a trial no workspace, worktree or run ref is left, and the source run is untouched', async () => {
+  await inWorld(async (world) => {
+    const files = ['journal.ndjson', 'events.ndjson', 'summary.json'].map((f) => join(world.runDir, f));
+    const before = files.map((f) => readFileSync(f, 'utf8'));
+    const request = world.request('a');
+    await runTrial(request);
+    expect(existsSync(join(request.dir, 'workspace'))).toBe(false);
+    expect(worktrees(world.repo)).not.toContain('comparisons');
+    expect(refs(world.repo)).not.toContain(request.runId);
+    expect(files.map((f) => readFileSync(f, 'utf8'))).toEqual(before);
+  });
+}, 120_000);
+
+test('a trial whose session committed leaves no run ref and no worktree', async () => {
+  await inWorld(async (world) => {
+    const inner = world.harness;
+    const committing: Harness = {
+      ...inner,
+      run: (request) => {
+        Bun.spawnSync(['git', '-C', request.cwd, 'commit', '-q', '--allow-empty', '-m', 'from the session'], {
+          env: world.repo.env,
+        });
+        return inner.run(request);
+      },
+    };
+    const request = world.request('a');
+    await runTrial({ ...request, agent: { ...request.agent, harness: committing } });
+    expect(refs(world.repo)).not.toContain(request.runId);
+    expect(worktrees(world.repo)).not.toContain('comparisons');
+  });
+}, 120_000);
+
+test("a workspace that can't be made gives an error result with the port's message", async () => {
+  await inWorld(async (world) => {
+    const broken: WorkspacePort = {
+      ...world.workspace,
+      create: async () => {
+        throw new PortError('workspace', 'create', 'unavailable', 'setup failed: no network');
+      },
+    };
+    const trial = await runTrial({ ...world.request('a'), workspace: broken });
+    expect(trial.result.outcome).toBe('error');
+    expect(JSON.stringify(trial.result.errors)).toContain('setup failed: no network');
+    expect(worktrees(world.repo)).not.toContain('comparisons');
+  });
+}, 120_000);
