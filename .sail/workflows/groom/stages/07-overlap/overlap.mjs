@@ -5,7 +5,7 @@
 // other would hold both for good. Each candidate's files are downloaded into $TMPDIR/<ticket key>/. Prints the Overlap;
 // a `sail port` call that fails fails the step.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,7 +15,10 @@ const lib = await library('overlap.mjs');
 const { parseTasks } = await library('jev-check.mjs');
 
 const ticketKey = readFileSync(process.env.INPUT_TICKETKEY, 'utf8').trim();
-const mine = lib.planPaths(readFileSync(process.env.INPUT_PLAN, 'utf8'), parseTasks);
+
+/** Whether the path can be a file of the repository: a bare name, such as `run.json`, is one only at the root. */
+const inRepository = (path) => path.includes('/') || existsSync(join(process.env.WORKSPACE, path));
+const mine = lib.planPaths(readFileSync(process.env.INPUT_PLAN, 'utf8'), parseTasks).filter(inRepository);
 
 /** The most tickets read while following one candidate's prerequisites. */
 const MAX_WALK = 50;
