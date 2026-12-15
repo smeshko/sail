@@ -45,6 +45,7 @@ const goldenItem = () => ({
   startedAt: golden('run.json').startedAt,
   status: { status: 'completed' as const },
   source: { kind: 'ticket' as const, ticketKey: 'FAKE-1', via: 'cli' as const, forced: [] },
+  ofTicket: 'FAKE-1',
   summary: golden('summary.json'),
 });
 
@@ -460,4 +461,82 @@ test('readSummary gives the summary of a valid file, the problem of an unparsabl
   expect(readSummary(dir).problem).toStartWith('summary.json is not a sail.summary.v1');
   rmSync(file);
   expect(readSummary(dir)).toEqual({});
+});
+
+describe("a run's ticket and whether it merged (ADW-623)", () => {
+  const out = () => join(m.alpha.runDir, '00-intake', 'call-1', 'out');
+  const item = () => runItems(entryOf(m.alpha))[0];
+  /** Makes alpha's run one started from pull request 12, with `pr` as its intake's pr.json. */
+  const asPullRequest = (pr: string) => {
+    const source = { kind: 'pr', number: 12, headSha: 'ab78cf54098a7c45d1b70f4240cf1013784d4036', via: 'watch' };
+    writeFileSync(
+      join(m.alpha.runDir, 'run.json'),
+      JSON.stringify({ ...golden('run.json'), source: { ...source, forced: [] } }),
+    );
+    const { ticket: _, ...summary } = golden('summary.json');
+    writeFileSync(join(m.alpha.runDir, 'summary.json'), JSON.stringify({ ...summary, source }));
+    rmSync(join(out(), 'ticket.json'));
+    writeFileSync(join(out(), 'pr.json'), pr);
+  };
+  const merge = () =>
+    appendEvent(m.alpha.runDir, 'codehost:merged', { number: 12, method: 'squash', sha: 'a'.repeat(40) });
+
+  test("a ticket run's ofTicket is its source's ticket key", () => {
+    expect(item()?.ofTicket).toBe('FAKE-1');
+  });
+
+  test("a pull-request run's ofTicket is the ticketKey of its pr.json", () => {
+    asPullRequest('{"number": 12, "title": "t", "ticketKey": "FAKE-3"}');
+    expect(item()?.ofTicket).toBe('FAKE-3');
+  });
+
+  test.each([
+    ['has no ticketKey', '{"number": 12}'],
+    ['is not JSON', '{"ticketKey": "FAKE'],
+    ['has a ticketKey that is not text', '{"ticketKey": 3}'],
+  ])('a pull-request run whose pr.json %s has no ofTicket', (_, text) => {
+    asPullRequest(text);
+    expect(item() && 'ofTicket' in (item() ?? {})).toBe(false);
+  });
+
+  test('a pull-request run with no pr.json, or one that links out of the run, has no ofTicket', () => {
+    asPullRequest('{"ticketKey": "FAKE-3"}');
+    rmSync(join(out(), 'pr.json'));
+    expect(item()?.ofTicket).toBeUndefined();
+    const outside = join(m.root, 'outside-pr.json');
+    writeFileSync(outside, '{"ticketKey": "FAKE-3"}');
+    symlinkSync(outside, join(out(), 'pr.json'));
+    expect(item()?.ofTicket).toBeUndefined();
+  });
+
+  test('an ended run whose events hold codehost:merged is merged, and one without is not', () => {
+    expect(item()?.merged).toBeUndefined();
+    merge();
+    expect(item()?.merged).toBe(true);
+  });
+
+  test('a running run whose events hold codehost:merged is not merged yet', () => {
+    merge();
+    writeFileSync(join(m.alpha.runDir, 'STATUS'), 'running\n');
+    expect(item()?.merged).toBeUndefined();
+  });
+
+  test('a run whose message only quotes codehost:merged is not merged', () => {
+    appendEvent(m.alpha.runDir, 'run:note', { message: 'the type codehost:merged is not here' });
+    expect(item()?.merged).toBeUndefined();
+  });
+
+  test("a second index of the machine does not read an ended run's events again", () => {
+    merge();
+    expect(item()?.merged).toBe(true);
+    const events = join(m.alpha.runDir, 'events.ndjson');
+    writeFileSync(
+      events,
+      readFileSync(events, 'utf8')
+        .split('\n')
+        .filter((line) => !line.includes('codehost:merged'))
+        .join('\n'),
+    );
+    expect(item()?.merged).toBe(true);
+  });
 });
