@@ -193,3 +193,15 @@ test('syncUrl keeps the last query written when the host refuses a write, so the
   expect(store.url).toBe('q=a');
   expect(writes).toEqual(['q=a', 'q=a']);
 });
+
+test('a ticket view is named by its repository and ticket key, a queue beside it wins, and a query naming one reads back (ADW-623)', () => {
+  expect(toQuery(ui({ ticket: 'ticket/FAKE-7001', view: 'history' }))).toBe('ticket=ticket%2FFAKE-7001&view=history');
+  expect(toQuery(ui({ repo: 'a', runId: 'r', ticket: 'ticket/FAKE-7001' }))).toBe('ticket=ticket%2FFAKE-7001');
+  expect(toQuery(ui({ queue: 'b/t', ticket: 'ticket/FAKE-7001' }))).toBe('queue=b%2Ft');
+  expect(fromQuery(asked('ticket=ticket%2FFAKE-7001&view=history'))).toEqual({
+    ticket: 'ticket/FAKE-7001',
+    tab: 'overview',
+    timeline: false,
+    view: 'history',
+  });
+});

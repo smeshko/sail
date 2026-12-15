@@ -2,9 +2,10 @@
 // runs, and a call's files. Every path comes from a registry entry, never from a request, and every file is checked by
 // realpath to lie inside its run directory, so a name with `..`, an encoded separator, a symlink a step left, or an
 // edited `events.ndjson` can't lead out. Nothing here writes.
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { callPaths, isPlainName } from '../engine/call-dir';
+import { foldRunCost } from '../engine/cost';
 import { INTAKE_INDEX, INTAKE_STAGE } from '../engine/intake';
 import { runsDir, type Source } from '../engine/run-dir';
 import { RUN_HEADER_FILE, readRunHeader } from '../engine/run-header';
@@ -26,7 +27,15 @@ export type Repo = RegistryEntry & { problem?: string };
  * One run as the dashboard lists it: `sail runs`' listing, its source, and its summary or null. `title` is the title
  * its intake wrote, read only when the summary names no ticket: a pull-request run's summary never does.
  */
-export type RunItem = Omit<RunListing, 'dir'> & { source?: Source; summary: Summary | null; title?: string };
+export type RunItem = Omit<RunListing, 'dir'> & {
+  source?: Source;
+  summary: Summary | null;
+  title?: string;
+  /** The ticket key the run's work belongs to: its ticket source's, or the `ticketKey` its `pr` intake recorded. */
+  ofTicket?: string;
+  /** Set once the run has ended and its events hold a `codehost:merged`. */
+  merged?: true;
+};
 
 /** A queue view with its workflow's watch state, from the live watcher, and the reason when it isn't watched. */
 export type IndexQueue = OfferedQueue & { watch: QueueWatch };
@@ -150,6 +159,46 @@ export function intakeTitle(dir: string, kind: Source['kind']): string | undefin
   }
 }
 
+/** The ticket keys read so far, by file, as the titles are. */
+const intakeTicketKeys = new Map<string, string>();
+
+/** The `ticketKey` the run's `pr` intake recorded in its `pr.json`, or undefined while there is none or the file isn't the run's own. */
+export function intakeTicketKey(dir: string): string | undefined {
+  const file = join(callPaths(dir, INTAKE_INDEX, INTAKE_STAGE, 1).out, 'pr.json');
+  const known = intakeTicketKeys.get(file);
+  if (known !== undefined) return known;
+  const real = containedFile(dir, file);
+  if (real === undefined) return undefined;
+  try {
+    const key = (JSON.parse(readFileSync(real, 'utf8')) as { ticketKey?: unknown } | null)?.ticketKey;
+    if (typeof key !== 'string' || key === '') return undefined;
+    intakeTicketKeys.set(file, key);
+    return key;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What an ended run's events held, by file: a merge stays known, and an answer of none holds while the file keeps its size and time. */
+const mergedRuns = new Map<string, { merged: boolean; size: number; mtimeMs: number }>();
+
+/** Whether the run's `events.ndjson`, its own regular file, holds a `codehost:merged` event. */
+export function mergedRun(dir: string): boolean {
+  if (eventsProblem(dir) !== undefined) return false;
+  const file = join(dir, EVENTS_FILE);
+  try {
+    const { size, mtimeMs } = statSync(file);
+    const known = mergedRuns.get(file);
+    if (known !== undefined && (known.merged || (known.size === size && known.mtimeMs === mtimeMs)))
+      return known.merged;
+    const merged = foldRunCost(readFileSync(file, 'utf8')).merged.length > 0;
+    mergedRuns.set(file, { merged, size, mtimeMs });
+    return merged;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The repository's runs in `listRuns()` order, each with its header's source and its parsed `summary.json`. A run whose
  * `run.json`, `STATUS` or `summary.json` links out of it, or isn't a regular file, is listed by id and problem alone.
@@ -179,6 +228,15 @@ export function runItems(entry: RegistryEntry): RunItem[] {
       const title = intakeTitle(dir, item.source.kind);
       if (title !== undefined) item.title = title;
     }
+    const ofTicket =
+      item.source?.kind === 'ticket'
+        ? item.source.ticketKey
+        : item.source?.kind === 'pr'
+          ? intakeTicketKey(dir)
+          : undefined;
+    if (ofTicket !== undefined) item.ofTicket = ofTicket;
+    const ended = item.status?.status;
+    if ((ended === 'completed' || ended === 'failed') && mergedRun(dir)) item.merged = true;
     return item;
   });
 }

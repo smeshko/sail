@@ -395,3 +395,30 @@ test('a tick run, from its header or its summary, carries its due time and no ti
   ]);
   expect(pollKind([{ type: 'queue:polled', kind: 'tick' } as never])).toBe('tick');
 });
+
+test('listRun carries ofTicket, merged and the summary message, and a pull-request run still has no ticketKey (ADW-623)', () => {
+  const [repo] = index(m.registryDir);
+  const run = repo?.runs[0];
+  if (repo === undefined || run === undefined) throw new Error('no run');
+  const pr = {
+    ...run,
+    runId: 'pr-1',
+    source: { kind: 'pr' as const, number: 12, headSha: 'a'.repeat(40), via: 'cli' as const, forced: [] },
+  };
+  const message = 'handed back: tests failed';
+  const { ticket: _t, ...summary } = run.summary ?? ({} as NonNullable<typeof run.summary>);
+  const item = {
+    ...pr,
+    ofTicket: 'FAKE-9',
+    merged: true as const,
+    summary: { ...summary, message, source: pr.source },
+  };
+  const listed = listRepos([{ ...repo, runs: [item] }], NOW)[0]?.runs[0];
+  expect([listed?.ofTicket, listed?.merged, listed?.message, listed?.ticketKey, listed?.pr]).toEqual([
+    'FAKE-9',
+    true,
+    message,
+    undefined,
+    12,
+  ]);
+});

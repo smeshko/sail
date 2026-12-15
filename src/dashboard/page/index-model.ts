@@ -18,6 +18,12 @@ export interface ListRun {
   /** When the tick fell due, for a run of a scheduled workflow: an ISO time. */
   dueAt?: string;
   title?: string;
+  /** The ticket the run's work belongs to: its ticket source's, or the key its pull request's intake recorded. */
+  ofTicket?: string;
+  /** Set once the run has ended and a pull request was merged in it. */
+  merged?: true;
+  /** The summary's message: why the run ended as it did. */
+  message?: string;
   status: string;
   stalled?: string;
   stopReason?: string;
@@ -140,6 +146,9 @@ function listRun(run: RunItem, now: number, queued: ReadonlyMap<string, string>)
     dueAt,
     title: firstTitle(summary?.ticket?.title, run.title, queued.get(run.runId)),
     stopReason,
+    ofTicket: run.ofTicket,
+    merged: run.merged,
+    message: summary?.message,
     startedAt,
     durationMs,
     costUsd: summary?.totals.usage.costUsd,

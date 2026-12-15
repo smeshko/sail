@@ -40,6 +40,7 @@ export function openSubject(store: Store): Subject | undefined {
   if (panel !== undefined) return { kind: 'workflow', repo: panel.repo, workflow: panel.workflow };
   const cost = openCost(store);
   if (cost !== undefined) return { kind: 'repo', repo: cost };
+  if (store.ui.ticket !== undefined) return undefined;
   if (store.run !== undefined) return { kind: 'run', repo: store.run.repo, runId: store.run.runId };
   return undefined;
 }

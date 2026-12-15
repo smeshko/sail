@@ -1210,6 +1210,17 @@
         font-size: 15px;
         font-weight: 650;
       }
+      button.d-title {
+        padding: 0;
+        border: 0;
+        background: none;
+        font-family: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button.d-title:hover {
+        text-decoration: underline;
+      }
       .d-agent {
         font-family: var(--mono);
         font-size: 11.5px;
@@ -1976,6 +1987,64 @@
       }
       .qbox .qrow2:first-child {
         border-top: 0;
+      }
+      .tk-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--fg-2);
+      }
+      .tk-standing {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .tk-msg {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--fg-3);
+      }
+      .tk-runs {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--panel);
+      }
+      .tk-run {
+        display: grid;
+        grid-template-columns: 22px minmax(80px, 110px) minmax(0, 1fr) 96px 84px minmax(0, 140px) 72px 64px;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 14px;
+        border-top: 1px solid var(--line);
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .tk-run:first-child {
+        border-top: 0;
+      }
+      .tk-run:hover,
+      .tk-run:focus-visible {
+        background: var(--panel-2);
+      }
+      .tk-run .tk-id,
+      .tk-run .tk-at,
+      .tk-run .tk-d,
+      .tk-run .tk-c {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-3);
+      }
+      .tk-run .tk-n {
+        color: var(--fg-4);
+      }
+      .tk-run .tk-c,
+      .tk-run .tk-d {
+        text-align: right;
       }
       .run-link {
         flex: 0 0 auto;

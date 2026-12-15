@@ -214,6 +214,7 @@ export function renderRun(
   now: number,
   offers?: RunActions,
   problem?: string,
+  ofTicket?: string,
 ): SafeHtml {
   const runId = model.runId ?? summary?.runId ?? ui.runId ?? '';
   const status = model.end?.status ?? (model.runId === undefined ? summary?.status : 'running');
@@ -221,9 +222,15 @@ export function renderRun(
   const ticket = model.ticket ?? summary?.ticket;
   // A summary's result is the workflow's own, free-form: its PR is read only when it is an object (review R2-1).
   const pr = model.pr ?? fieldsOf(fieldsOf(summary?.result)?.pr);
+  const key = ticket?.ticketKey ?? ofTicket;
+  // Only the index's ticket links: the ticket view lists runs by it alone, so another key would open no view (review R2).
+  const keyLink = (name: string) =>
+    ui.repo === undefined || name !== ofTicket
+      ? html`<span class="d-title">${name}</span>`
+      : html`<button class="d-title lnk" type="button" data-action="select-ticket" data-repo="${ui.repo}" data-ticket="${name}" title="every run of ${name}">${name}</button>`;
   return html`<div class="d-h run-h"><div class="h-row">${
-    ticket === undefined ? '' : html`<span class="d-title">${ticket.ticketKey}</span> ${link(ticket.url, ticket.title)}`
-  }<span class="pill ${pillOf(status)}">${status ?? 'unknown'}</span>${
+    key === undefined ? '' : keyLink(key)
+  }${ticket === undefined ? '' : html` ${link(ticket.url, ticket.title)}`}<span class="pill ${pillOf(status)}">${status ?? 'unknown'}</span>${
     stopReason === undefined
       ? ''
       : html`<span class="${status === 'failed' ? 'pill p-fail' : 'warnchip'}">${stopReason}</span>`
