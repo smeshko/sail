@@ -166,3 +166,50 @@ test('costReport reads an unchanged events file once, and a grown one again', as
     expect(costReport(sail, { cache }).totalUsd).toBeCloseTo(2.35, 9);
   });
 });
+
+/** A copy of the golden run as a run of `workflow`, started on day `day` of September, whose events are `events`. */
+function runOf(repoDir: string, index: number, workflow: string, day: number, events: string): void {
+  const runId = `FAKE-${index + 10}-01M3C0Q5ZJ3K8T1V9XRJ5KWDA${index}`;
+  const dir = copyGoldenRun(repoDir, { runId, startedAt: `2026-09-${String(day).padStart(2, '0')}T10:00:00.000Z` });
+  const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+  writeFileSync(join(dir, 'run.json'), JSON.stringify({ ...header, workflow: { ...header.workflow, name: workflow } }));
+  writeFileSync(join(dir, 'events.ndjson'), events);
+}
+
+test('costReport splits runs by workflow, with their percentiles, shares and order counted by hand', async () => {
+  await withTempRepo((repo) => {
+    const sail = emptySailDir(repo.dir);
+    // beta starts first, so only the tie-break on the name puts alpha, of the same cost, before it.
+    runOf(repo.dir, 0, 'beta', 1, start('review#1', 'm-b') + end('review#1', 10, 2));
+    runOf(repo.dir, 1, 'beta', 2, start('review#1', 'm-b') + end('review#1', 10, 4));
+    for (const [i, usd] of [4, 1, 10, 3, 2].entries()) {
+      runOf(repo.dir, i + 2, 'alpha', i + 3, start('implement#1', 'm-a') + end('implement#1', usd, 1));
+    }
+    runOf(
+      repo.dir,
+      7,
+      'gamma',
+      9,
+      start('plan#1', 'm-a') + end('plan#1', 4, 1) + start('plan#2', 'm-c') + end('plan#2', 6, 5),
+    );
+    const report = costReport(sail, { top: 100 });
+    expect(report).toMatchObject({ runs: 8, skipped: 0, totalUsd: 50 });
+    expect(report.workflows).toEqual([
+      { workflow: 'alpha', runs: 5, usd: 20, share: 0.4, p10: 1, p50: 3, p90: 10 },
+      { workflow: 'beta', runs: 2, usd: 20, share: 0.4, p10: 10, p50: 10, p90: 10 },
+      { workflow: 'gamma', runs: 1, usd: 10, share: 0.2, p10: 10, p50: 10, p90: 10 },
+    ]);
+    expect(report.stages).toEqual([
+      { workflow: 'alpha', stage: 'implement', calls: 5, usd: 20, usdPerCall: 4, turnsPerCall: 1 },
+      { workflow: 'beta', stage: 'review', calls: 2, usd: 20, usdPerCall: 10, turnsPerCall: 3 },
+      { workflow: 'gamma', stage: 'plan', calls: 2, usd: 10, usdPerCall: 5, turnsPerCall: 3 },
+    ]);
+    expect(report.models).toEqual([
+      { model: 'm-a', sessions: 6, usd: 24, share: 0.48 },
+      { model: 'm-b', sessions: 2, usd: 20, share: 0.4 },
+      { model: 'm-c', sessions: 1, usd: 6, share: 0.12 },
+    ]);
+    expect(report.from).toBe('2026-09-01T10:00:00.000Z');
+    expect(report.to).toBe('2026-09-09T10:00:00.000Z');
+  });
+});
