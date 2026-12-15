@@ -233,6 +233,11 @@ export interface WorkflowOptions<In extends Intake = Intake> {
   readonly ignorePrerequisites?: boolean;
   /** The most one run may use, field by field over `project.yaml`'s `budgets.run`. */
   readonly budget?: { readonly maxUsd?: number; readonly maxMinutes?: number };
+  /**
+   * The schema of the workflow's settings: `settings.json` in its folder, checked against it when a run starts and
+   * recorded in the run header. A workflow that declares it needs the file, and one that doesn't can't have it.
+   */
+  readonly settings?: z.ZodType;
 }
 
 /**

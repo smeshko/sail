@@ -9,6 +9,7 @@ import { workflowBudgetProblem } from './budget';
 import { byFile, type Definitions, isStageDefinition, loadDefinitions } from './definitions';
 import { type ImportGraph, importGraph } from './imports';
 import { layoutProblems, reach } from './layout';
+import { readSettings } from './settings';
 
 export interface ReachedStage {
   definition: StageDefinition;
@@ -41,6 +42,10 @@ export interface LoadedWorkflow {
   /** Sorted by name. */
   stages: ReachedStage[];
   intake: LoadedIntake;
+  /** The checked `settings.json`, defaults applied. Absent when the workflow declares no settings. */
+  settings?: Record<string, unknown>;
+  /** The absolute `settings.json`, when the workflow has one. */
+  settingsFile?: string;
 }
 
 /** A workflow's name, as `project.yaml`'s `defaultWorkflow` takes it. It can't climb out of `workflows/`. */
@@ -118,6 +123,8 @@ export async function loadWorkflow(sailDir: string, name: string): Promise<Loade
   }
   const budget = workflowBudgetProblem(workflow.budget);
   if (budget !== undefined) return { refused: `${at(file)}: its budget ${budget}` };
+  const read = readSettings(dir, workflow);
+  if ('refused' in read) return { refused: `${at(read.file)}: ${read.refused}` };
   const intake = await findIntake(workflow.intake, definitions, inGraph);
   if (intake === undefined) {
     const why = 'is neither built in nor exported by an intake.ts it imports';
@@ -131,5 +138,15 @@ export async function loadWorkflow(sailDir: string, name: string): Promise<Loade
       // A file the workflow imports values from has imported already. This one only lends types, and never runs.
     }
   }
-  return { name, workflow, dir, files, modules, stages, intake };
+  return {
+    name,
+    workflow,
+    dir,
+    files,
+    modules,
+    stages,
+    intake,
+    ...(read.settings === undefined ? {} : { settings: read.settings }),
+    ...(read.file === undefined ? {} : { settingsFile: read.file }),
+  };
 }

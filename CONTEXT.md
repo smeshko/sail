@@ -137,6 +137,13 @@ A shim passes over another copy of itself on the `PATH`.
 It is never one of the editor declarations.
 _Avoid_: wrapper, stub, shim (for the editor declarations)
 
+**Workflow settings**:
+The `settings.json` in a workflow's folder, a JSON object checked against the schema the workflow declares as its `settings` option.
+Its values are the numbers a workflow routes on, such as a confidence cut-off, so a retune is an edit to the file, not to code.
+A workflow that declares `settings` needs the file, and a file beside a workflow that declares none is refused, on every start path and by `sail check`.
+Always said in full, since a bare "settings" is the config.
+_Avoid_: thresholds file, tunables, config (the `project.yaml` one)
+
 **Kind**:
 What a step is. v1 ships two kinds: `agent` and `script`. Kinds belong to steps; a stage has steps, not a kind. Kinds are an extension point: a new kind implements one interface. A built-in intake's call records the kind `builtin`, though no step runs: the engine runs its body in process.
 _Avoid_: type, mode, flavour

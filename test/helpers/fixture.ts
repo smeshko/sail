@@ -257,3 +257,17 @@ export function patchTicket(sail: string, ticketKey: string, patch: Record<strin
   Object.assign(ticket, patch);
   writeFileSync(file, `${JSON.stringify(world, null, 2)}\n`);
 }
+
+/** The schema `withSettings()` gives ticket-to-pr. */
+export const THRESHOLD_SCHEMA = 'z.object({ threshold: z.number().min(0).max(1) }).strict()';
+
+/**
+ * Makes the copy's ticket-to-pr declare `settings` as `THRESHOLD_SCHEMA`, and writes `file` as its `settings.json`
+ * unless it is `null`, which leaves the file missing.
+ */
+export function withSettings(sail: string, file: string | null = '{"threshold":0.7}'): void {
+  const workflow = 'workflows/ticket-to-pr/workflow.ts';
+  edit(sail, workflow, "import { workflow } from 'sail';", "import { workflow, z } from 'sail';");
+  edit(sail, workflow, '{ intake: ticket, version: 1,', `{ intake: ticket, version: 1, settings: ${THRESHOLD_SCHEMA},`);
+  if (file !== null) write(sail, 'workflows/ticket-to-pr/settings.json', file);
+}
