@@ -1,6 +1,6 @@
 // The helpers of scripts/test.ts's silence watchdog: whether it runs and after how long, and a process's tree out of a
 // `ps` listing. A `bun test` worker blocked in a synchronous call never reaches its own timeout, so the launcher watches
-// the output of the whole run instead. It also holds the start markers: one file per worker, naming the test file it is in.
+// the output of the whole run instead. It also holds the start markers: one file per worker, naming the test file it is in, and the scanner that says whether a test has failed.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 
@@ -96,4 +96,25 @@ export function workerFiles(tree: readonly string[], files: ReadonlyMap<number, 
     lines.push(`  ${pid}  ${rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : file}`);
   }
   return lines;
+}
+
+/** Whether the output pushed so far holds a failed test's line: one that starts `(fail) ` once colour codes are removed. A chunk may end mid-line. */
+export function failureScanner(): { push(chunk: Uint8Array): void; readonly failed: boolean } {
+  const decoder = new TextDecoder();
+  let tail = '';
+  let failed = false;
+  const check = (line: string) => {
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: strips ANSI colour codes
+    if (line.replace(/\x1b\[[0-9;]*m/g, '').startsWith('(fail) ')) failed = true;
+  };
+  return {
+    push(chunk: Uint8Array): void {
+      const lines = (tail + decoder.decode(chunk, { stream: true })).split('\n');
+      tail = lines.pop() ?? '';
+      for (const line of lines) check(line);
+    },
+    get failed() {
+      return failed;
+    },
+  };
 }
