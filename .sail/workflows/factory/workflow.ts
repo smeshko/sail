@@ -30,8 +30,9 @@ export default workflow(
     intake: ticket,
     version: 12,
     watch: { every: '5m' },
-    // One at a time: two factory runs beside the reviews load the machine until every gate turns flaky (ADW-444).
-    maxConcurrentRuns: 1,
+    // Two at a time: their broad test runs take turns on the machine's gate lock (ADW-443). Without it, two factory runs
+    // beside the reviews loaded the machine until every gate turned flaky (ADW-444).
+    maxConcurrentRuns: 2,
     description: "load groom's plan, implement test first, validate, check the tasks, pull request, follow-ups",
   },
   async (run) => {
