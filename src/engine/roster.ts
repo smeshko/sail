@@ -2,7 +2,7 @@
 // it. It records what the engine will use, not what was typed: a model alias is the model id it resolves to, exit codes
 // carry their defaults, and a schema is the name its module exports it under. A header recording aliases and defaults
 // as written would change meaning whenever `project.yaml` or sail's defaults change.
-import { relative, sep } from 'node:path';
+import { isAbsolute, relative, sep } from 'node:path';
 import { exitCodeMap } from '../kinds/script';
 import type { Intake } from '../sdk/intake';
 import {
@@ -13,6 +13,7 @@ import {
   type ScriptStep,
   type StageDefinition,
   type Step,
+  SYSTEM_MODES,
 } from '../sdk/steps';
 import { aliasOf, type ProjectConfig, targetsOf } from './config';
 import type { LoadedWorkflow } from './load-workflow';
@@ -141,6 +142,39 @@ export function effortProblems(loaded: LoadedWorkflow): string[] {
   return [
     ...effortProblemsOf(`intake '${definition.name}'`, definition),
     ...stages.flatMap((stage) => effortProblemsOf(`stage '${stage.definition.name}'`, stage.definition)),
+  ];
+}
+
+/** The agent steps of `definition` whose `system` or `systemMode` is malformed, as one line each. */
+export function systemProblemsOf(where: string, definition: StageDefinition | Intake): string[] {
+  const steps: readonly Step[] =
+    definition.kind === 'agent' || definition.kind === 'script' ? [definition] : (definition.steps ?? []);
+  return steps.flatMap((step) => {
+    if (step.kind !== 'agent') return [];
+    const at = steps.length > 1 ? `${where} step '${step.name}'` : where;
+    const { system, systemMode } = step;
+    const found: string[] = [];
+    if (system !== undefined && (typeof system !== 'string' || system === '')) {
+      found.push(`${at} sets system '${String(system)}', which is not a non-empty path`);
+    } else if (system !== undefined && isAbsolute(system)) {
+      found.push(`${at} sets system '${system}', which is absolute: name a path relative to the stage`);
+    }
+    if (systemMode !== undefined && !SYSTEM_MODES.includes(systemMode)) {
+      found.push(`${at} sets systemMode '${String(systemMode)}', which is not one of ${SYSTEM_MODES.join(', ')}`);
+    } else if (systemMode !== undefined && system === undefined) {
+      found.push(`${at} sets systemMode '${systemMode}' with no system`);
+    }
+    return found;
+  });
+}
+
+/** The agent steps of `loaded` whose system option is malformed: the intake first, then the stages by name. */
+export function systemProblems(loaded: LoadedWorkflow): string[] {
+  const { definition } = loaded.intake;
+  const stages = [...loaded.stages].sort((a, b) => (a.definition.name < b.definition.name ? -1 : 1));
+  return [
+    ...systemProblemsOf(`intake '${definition.name}'`, definition),
+    ...stages.flatMap((stage) => systemProblemsOf(`stage '${stage.definition.name}'`, stage.definition)),
   ];
 }
 

@@ -17,7 +17,7 @@ import { preamble } from '../engine/preamble';
 import type { CallEmit } from '../events/types';
 import type { Harness, HarnessEvent, HarnessRequest } from '../ports/harness';
 import { HarnessResult, Usage } from '../ports/types';
-import { type AgentStep, EFFORTS } from '../sdk/steps';
+import { type AgentStep, EFFORTS, SYSTEM_MODES } from '../sdk/steps';
 import type { StepContext, StepKind, StepRun } from './index';
 
 const POLICIES = ['retry-once', 'fail'];
@@ -54,6 +54,18 @@ function problems(step: AgentStep): string[] {
   }
   if (step.effort !== undefined && !EFFORTS.includes(step.effort)) {
     found.push(`effort must be one of ${EFFORTS.join(', ')}: ${String(step.effort)}`);
+  }
+  if (step.system !== undefined) {
+    if (typeof step.system !== 'string' || step.system === '') {
+      found.push(`system must be a non-empty path: '${String(step.system)}'`);
+    } else if (isAbsolute(step.system)) {
+      found.push(`system must be relative to the stage directory: '${step.system}'`);
+    }
+  }
+  if (step.systemMode !== undefined && !SYSTEM_MODES.includes(step.systemMode)) {
+    found.push(`systemMode must be one of ${SYSTEM_MODES.join(', ')}: ${String(step.systemMode)}`);
+  } else if (step.systemMode !== undefined && step.system === undefined) {
+    found.push(`systemMode '${step.systemMode}' needs a system file`);
   }
   found.push(...conventionProblems(step.conventions));
   const submission = submissionSchema(step);

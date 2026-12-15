@@ -67,6 +67,11 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export type Effort = (typeof EFFORTS)[number];
 
+/** Where an agent step's system file goes: after sail's text and the conventions, or in place of the harness's own prompt. */
+export const SYSTEM_MODES = ['append', 'replace'] as const;
+
+export type SystemMode = (typeof SYSTEM_MODES)[number];
+
 export interface AgentOptions<C extends Consumes, P extends AgentProduces, O extends z.ZodType> {
   /** The step's instructions, relative to its stage directory. */
   readonly prompt: string;
@@ -78,6 +83,17 @@ export interface AgentOptions<C extends Consumes, P extends AgentProduces, O ext
   readonly model?: string;
   /** The reasoning effort the harness runs the session at. Left out, the harness's own default (pi's `medium`). */
   readonly effort?: Effort;
+  /**
+   * A file of static text for the session's system prompt, relative to the stage directory and inside `.sail/`. It is
+   * not rendered with the call's bindings, so every call of the stage shares it in the prompt cache.
+   */
+  readonly system?: string;
+  /**
+   * Where `system` goes. `append` (the default) puts it after sail's text and the conventions, behind the harness's own
+   * prompt. `replace` puts it in place of the harness's own prompt, which drops its tone, tool and safety guidance:
+   * sail's step guide, the submit contract and the conventions stay. It needs `system`.
+   */
+  readonly systemMode?: SystemMode;
   readonly permissions: Permissions;
   readonly budget: Budget;
   /**

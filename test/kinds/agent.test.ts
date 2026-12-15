@@ -58,7 +58,18 @@ const permissions = { read: ['**'], write: ['$STAGE_OUT/**'], commands: ['git lo
 const budget = { maxTurns: 40, maxUsd: 2, maxMinutes: 10 };
 
 type Options = Partial<
-  Pick<AgentStep, 'consumes' | 'produces' | 'output' | 'budget' | 'onInvalidOutput' | 'conventions' | 'effort'>
+  Pick<
+    AgentStep,
+    | 'consumes'
+    | 'produces'
+    | 'output'
+    | 'budget'
+    | 'onInvalidOutput'
+    | 'conventions'
+    | 'effort'
+    | 'system'
+    | 'systemMode'
+  >
 >;
 
 /** The `spec` step: it reads a brief, writes `spec.md` and submits a `Spec`, unless `options` say otherwise. */
@@ -307,6 +318,21 @@ test('problems() accepts each of the five efforts and refuses any other, naming 
   expect(agentKind.problems(spec({ effort: 5 as never }))).toEqual([
     'effort must be one of low, medium, high, xhigh, max: 5',
   ]);
+});
+
+test('problems() refuses each malformed system option, and accepts system alone or with either mode', () => {
+  expect(agentKind.problems(spec({ system: '' }))).toEqual(["system must be a non-empty path: ''"]);
+  expect(agentKind.problems(spec({ system: '/etc/role.md' }))).toEqual([
+    "system must be relative to the stage directory: '/etc/role.md'",
+  ]);
+  expect(agentKind.problems(spec({ system: './s.md', systemMode: 'prepend' as never }))).toEqual([
+    'systemMode must be one of append, replace: prepend',
+  ]);
+  expect(agentKind.problems(spec({ systemMode: 'replace' }))).toEqual(["systemMode 'replace' needs a system file"]);
+  expect(agentKind.problems(spec({ system: './s.md' }))).toEqual([]);
+  for (const systemMode of ['append', 'replace'] as const) {
+    expect(agentKind.problems(spec({ system: './s.md', systemMode }))).toEqual([]);
+  }
 });
 
 test('problems() refuses two produced names that differ only by case', () => {

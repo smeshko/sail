@@ -63,6 +63,7 @@ export {
   type Step,
   type StepList,
   type StepNeeds,
+  type SystemMode,
   script,
   stage,
 } from './steps';

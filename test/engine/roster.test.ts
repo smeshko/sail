@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test';
 import { type ProjectConfig, readConfig } from '../../src/engine/config';
 import { type LoadedWorkflow, loadWorkflow } from '../../src/engine/load-workflow';
-import { buildRoster, effortProblems, harnessesReached, modelProblems, origin } from '../../src/engine/roster';
+import {
+  buildRoster,
+  effortProblems,
+  harnessesReached,
+  modelProblems,
+  origin,
+  systemProblems,
+} from '../../src/engine/roster';
 import { validateDocument } from '../../src/engine/schemas';
 import { agent, intake, type StageDefinition, script, stage, type Workflow, z } from '../../src/sdk/index';
 import * as intakes from '../../src/sdk/intakes';
@@ -422,6 +429,37 @@ test('a bad effort on a step of a multi-step stage names the stage and the step,
   expect(effortProblems(loadedOf([two], { Out }, own))).toEqual([
     `intake 'brief' sets effort 'ultra', which is not one of ${LEVELS}`,
     `stage 'two' step 'first' sets effort 'huge', which is not one of ${LEVELS}`,
+  ]);
+});
+
+const systemAgent = (name: string, options: { system?: unknown; systemMode?: unknown }) =>
+  agent(name, { prompt: './p.md', output: Out, permissions, budget, ...(options as { system?: string }) });
+
+test('systemProblems names the stage for each malformed system option, and is empty for system alone or with either mode', () => {
+  const found = (options: Record<string, unknown>) => systemProblems(loadedOf([systemAgent('plan', options)]));
+  expect(found({ system: '' })).toEqual(["stage 'plan' sets system '', which is not a non-empty path"]);
+  expect(found({ system: 3 })).toEqual(["stage 'plan' sets system '3', which is not a non-empty path"]);
+  expect(found({ system: '/etc/role.md' })).toEqual([
+    "stage 'plan' sets system '/etc/role.md', which is absolute: name a path relative to the stage",
+  ]);
+  expect(found({ system: './s.md', systemMode: 'prepend' })).toEqual([
+    "stage 'plan' sets systemMode 'prepend', which is not one of append, replace",
+  ]);
+  expect(found({ systemMode: 'replace' })).toEqual(["stage 'plan' sets systemMode 'replace' with no system"]);
+  expect(found({ system: './s.md' })).toEqual([]);
+  expect(found({ system: './s.md', systemMode: 'append' })).toEqual([]);
+  expect(found({ system: './s.md', systemMode: 'replace' })).toEqual([]);
+  expect(found({})).toEqual([]);
+});
+
+test('a bad system option on a step of a multi-step stage names the stage and the step, and on an intake step the intake', () => {
+  const lint = script('lint', { run: './r.sh', output: Out });
+  const two = stage('two', { output: Out, steps: [lint, systemAgent('first', { systemMode: 'replace' })] });
+  const brief = intake('brief', { accepts: ['ticket'], output: Out, steps: [systemAgent('write', { system: '' })] });
+  const own = { definition: brief, path: '/r/.sail/workflows/unit/intake.ts', module: { Out, brief } };
+  expect(systemProblems(loadedOf([two], { Out }, own))).toEqual([
+    "intake 'brief' sets system '', which is not a non-empty path",
+    "stage 'two' step 'first' sets systemMode 'replace' with no system",
   ]);
 });
 

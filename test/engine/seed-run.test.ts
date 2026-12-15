@@ -443,6 +443,24 @@ test('a seeded run whose spec stage sets an effort outside the five levels is re
   });
 }, 60_000);
 
+test('a seeded run whose spec stage sets a systemMode with no system is refused, naming the stage, leaving no new run', async () => {
+  await withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    edit(
+      join(repo.dir, '.sail'),
+      'workflows/ticket-to-pr/stages/spec/stage.ts',
+      "model: 'deep',",
+      "model: 'deep', systemMode: 'replace',",
+    );
+    const before = runIds(repo.dir);
+    expect(await seed(repo, { fromRun: from.runId })).toEqual({
+      refused:
+        ".sail/workflows/ticket-to-pr/stages/spec/stage.ts: stage 'spec' sets systemMode 'replace' with no system",
+    });
+    expect(runIds(repo.dir)).toEqual(before);
+  });
+}, 60_000);
+
 /** Rewrites the first journal line of the run in `dir` so its intake failed. */
 function failIntake(dir: string): void {
   const path = join(dir, 'journal.ndjson');
