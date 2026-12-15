@@ -368,12 +368,16 @@ function executionOf(
           : [[step.step, { key: keyOf(step.harness, step.model), backups: backupsOf(step.backups) }] as const],
       ),
     );
+    const efforts = Object.fromEntries(
+      entry.steps.flatMap((step) => (step.effort === undefined ? [] : [[step.step, step.effort] as const])),
+    );
     const [first] = Object.values(models);
     if (first === undefined) throw new Error(`run.json's roster holds no model for an agent step of '${stage}'`);
     return {
       ...on,
       model: first,
       models,
+      ...(Object.keys(efforts).length === 0 ? {} : { efforts }),
       ...(Object.keys(steps).length === 0 ? {} : { steps }),
       ...(Object.keys(stepBackups).length === 0 ? {} : { stepBackups, limits }),
     };
@@ -383,6 +387,7 @@ function executionOf(
   return {
     ...(entry?.harness === undefined ? on : { ...on, harness: named(entry.harness), harnessName: entry.harness }),
     model,
+    ...(entry?.effort === undefined ? {} : { effort: entry.effort }),
     ...(entry?.backups === undefined
       ? {}
       : { key: keyOf(entry.harness, model), backups: backupsOf(entry.backups), limits }),

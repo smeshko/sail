@@ -17,7 +17,7 @@ import { BUILTINS } from '../../adapters/index';
 import { portVariableResolver, resolveAdapters } from '../../engine/adapters';
 import type { Supplied } from '../../engine/bindings';
 import { type AgentExecution, callProblems, runCall } from '../../engine/call';
-import { aliasOf, type ProjectConfig, readConfig } from '../../engine/config';
+import { aliasOf, type ProjectConfig, readConfig, settingsOf } from '../../engine/config';
 import { loadStageFile, stageFileProblem, stageFolder } from '../../engine/definitions';
 import { systemKeepAwake } from '../../engine/keep-awake';
 import { effortProblemsOf, modelProblemsOf, systemProblemsOf } from '../../engine/roster';
@@ -28,7 +28,7 @@ import { formatIssue, type SchemaIssue } from '../../engine/schemas';
 import { stepProblems } from '../../engine/stage-call';
 import { typecheck } from '../../engine/typecheck';
 import type { Harness } from '../../ports/harness';
-import type { AgentStep, StageDefinition, Step } from '../../sdk/steps';
+import type { AgentStep, Effort, StageDefinition, Step } from '../../sdk/steps';
 import { EXIT_FAILED, EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
 import { count, formatDiagnostic } from '../format';
 import type { Io, Parsed } from '../index';
@@ -113,9 +113,19 @@ async function executionOf(
   const named = await adapters.harnesses([...new Set(Object.values(onNamed))].sort());
   if ('issues' in named) return named;
   const { conventions } = config;
+  const effortOf = (step: AgentStep) => step.effort ?? settingsOf(config, step.model ?? 'default').effort;
+  const efforts = Object.fromEntries(
+    agents.flatMap((step) => {
+      const effort = effortOf(step);
+      return effort === undefined ? [] : [[step.name, effort] as const];
+    }),
+  );
   const base = {
     harness: adapters.ports.harness,
     model: Object.values(models)[0] as string,
+    ...(agents.length === 1 && effortOf(agents[0] as AgentStep) !== undefined
+      ? { effort: effortOf(agents[0] as AgentStep) as Effort }
+      : {}),
     ...(conventions === undefined ? {} : { conventions }),
   };
   const [only] = Object.values(onNamed);
@@ -125,7 +135,12 @@ async function executionOf(
   const own = Object.fromEntries(
     Object.entries(onNamed).map(([step, name]) => [step, { harness: named.ports[name] as Harness, name }]),
   );
-  return { ...base, models, ...(Object.keys(own).length === 0 ? {} : { steps: own }) };
+  return {
+    ...base,
+    models,
+    ...(Object.keys(efforts).length === 0 ? {} : { efforts }),
+    ...(Object.keys(own).length === 0 ? {} : { steps: own }),
+  };
 }
 
 export async function stageRun(args: Parsed, io: Io): Promise<ExitCode> {

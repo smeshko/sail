@@ -16,7 +16,7 @@ import {
   SYSTEM_MODES,
   type SystemMode,
 } from '../sdk/steps';
-import { aliasOf, type ProjectConfig, targetsOf } from './config';
+import { aliasOf, type ProjectConfig, settingsOf, targetsOf } from './config';
 import type { LoadedWorkflow } from './load-workflow';
 
 /** One step of a multi-step stage or intake. */
@@ -28,7 +28,7 @@ export interface StepRosterEntry {
   harness?: string;
   /** The targets tried in order after a usage limit, left out when the alias has none. */
   backups?: { model: string; harness?: string }[];
-  /** An agent step's reasoning effort, when it sets one. */
+  /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
   /** An agent step's system file, as declared, and the mode it runs in. */
   system?: { path: string; mode: SystemMode };
@@ -50,7 +50,7 @@ export interface RosterEntry {
   harness?: string;
   /** The targets tried in order after a usage limit, left out when the alias has none. */
   backups?: { model: string; harness?: string }[];
-  /** An agent step's reasoning effort, when it sets one. */
+  /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
   /** An agent step's system file, as declared, and the mode it runs in. */
   system?: { path: string; mode: SystemMode };
@@ -217,7 +217,7 @@ function stepFields(
       ...field('model', model),
       ...field('harness', harness),
       ...field('backups', backups),
-      ...field('effort', step.effort),
+      ...field('effort', step.effort ?? settingsOf(config, step.model ?? 'default').effort),
       ...(step.system === undefined ? {} : { system: { path: step.system, mode: step.systemMode ?? 'append' } }),
       ...own,
       permissions: step.permissions,

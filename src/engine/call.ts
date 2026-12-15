@@ -16,7 +16,7 @@ import type { CallEmit, CallEvent, Emit, NewEvent, SailEvent } from '../events/t
 import { KINDS, type StepContext, type StepRun } from '../kinds/index';
 import type { Harness } from '../ports/harness';
 import type { Usage } from '../ports/types';
-import type { AgentStep, ScriptStep, Stage, StageDefinition } from '../sdk/steps';
+import type { AgentStep, Effort, ScriptStep, Stage, StageDefinition } from '../sdk/steps';
 import { bindingProblems, materialise, materialisePrepared, prepareBindings, type Supplied } from './bindings';
 import {
   type CallPaths,
@@ -45,6 +45,10 @@ export interface AgentExecution {
    * name runs on `model`.
    */
   models?: Readonly<Record<string, string>>;
+  /** The effort the step runs at: its own, else its alias's, as its roster froze it. Left out, the harness's default. */
+  effort?: Effort;
+  /** A multi-step stage's: the effort of each agent step that has one, by step name. */
+  efforts?: Readonly<Record<string, Effort>>;
   /** The name of `harness` in `adapters.harnesses`. Left out, it is the default harness. */
   harnessName?: string;
   /** A multi-step stage's: the harness of each agent step that runs on a named one other than `harness`, by step name. */
@@ -352,7 +356,9 @@ function callSite(request: CallRequest, definition: AgentStep): TrySite {
           ? {}
           : { harness: on.harness }),
       ...(on === undefined ? {} : { backup: true as const }),
-      ...(definition.effort === undefined ? {} : { effort: definition.effort }),
+      ...((request.agent as AgentExecution).effort === undefined
+        ? {}
+        : { effort: (request.agent as AgentExecution).effort }),
       consumed: suppliedFrom(definition, request.supplied),
       permissions: definition.permissions,
       budget: definition.budget,
@@ -593,6 +599,7 @@ export async function runAgentTries(
         agent: {
           harness: target?.harness ?? agent.harness,
           model: target?.model ?? agent.model,
+          ...(agent.effort === undefined ? {} : { effort: agent.effort }),
           ...(place === undefined ? {} : { backup: true as const }),
           bindings,
           ...(agent.conventions === undefined ? {} : { conventions: agent.conventions }),

@@ -153,7 +153,9 @@ A step a harness runs. It has a prompt, an optional system file, the workspace, 
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
-How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`. The roster records it, and the harness runs the session at it; left out, the harness's default.
+How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`.
+A step's `effort` is its own, else its model alias's, else the harness's default.
+The roster records the one it runs at, and the harness runs the session at it.
 _Avoid_: thinking level, reasoning budget
 
 **System file**:

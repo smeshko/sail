@@ -295,6 +295,20 @@ test('--dry-run prints an effort field under the model of the agent step that se
   expect(stdout).toBe(ROSTER.replace(specModel, `${specModel}  effort    medium\n`));
 }, 60_000);
 
+test("--dry-run prints the effort of a step's alias when the step sets none", async () => {
+  const { code, stdout } = await dryIn(['FAKE-1', '--dry-run'], (repo) => {
+    edit(
+      join(repo.dir, '.sail'),
+      'project.yaml',
+      'deep: claude-opus-5-5',
+      'deep: { model: claude-opus-5-5, effort: high }',
+    );
+  });
+  expect(code).toBe(EXIT_OK);
+  const specModel = 'stage spec  agent  repo:.sail/workflows/ticket-to-pr/stages/spec\n  model     claude-opus-5-5\n';
+  expect(stdout).toContain(`${specModel}  effort    high\n`);
+}, 60_000);
+
 const waitOnFake2 = (repo: TempRepo) => patchTicket(join(repo.dir, '.sail'), 'FAKE-1', { prerequisites: ['FAKE-2'] });
 
 test('--dry-run on a ticket with an open prerequisite exits 5 naming it, and writes nothing', async () => {

@@ -9,7 +9,7 @@ import type { Redactor } from '../engine/redact';
 import type { CallEmit } from '../events/types';
 import type { Env } from '../ports/adapter';
 import type { Harness } from '../ports/harness';
-import type { Step } from '../sdk/steps';
+import type { Effort, Step } from '../sdk/steps';
 import { agentKind } from './agent';
 import { scriptKind } from './script';
 
@@ -20,6 +20,8 @@ export interface AgentTry {
   model: string;
   /** The try runs on a backup of the step's model alias, which its result records. */
   backup?: true;
+  /** The effort the step runs at, sent to the harness. Left out, the harness's default. */
+  effort?: Effort;
   /** The call's bindings, parsed once: the prompt's values come from them. */
   bindings: PreparedBindings;
   /** `project.yaml`'s `conventions`. Left out, the defaults are appended. */
