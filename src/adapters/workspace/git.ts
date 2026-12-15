@@ -454,13 +454,15 @@ export function diffWorkingTree(path: string, range: string, env?: Readonly<Reco
     }
     from = base.stdout.trim();
   }
-  const tracked = gitSync(path, ['diff', '--binary', from, '--'], env);
+  // The prefixes are pinned so a clone's diff.noprefix or diff.mnemonicPrefix can't change the headers a reader parses.
+  const PREFIXES = ['--src-prefix=a/', '--dst-prefix=b/'];
+  const tracked = gitSync(path, ['diff', '--binary', ...PREFIXES, from, '--'], env);
   if (tracked.code !== 0) throw new PortError('workspace', 'diff', 'unavailable', `${path}: ${tracked.stderr}`);
   const listed = gitSync(path, ['ls-files', '--others', '--exclude-standard', '-z'], env);
   const created = listed.stdout
     .split('\0')
     .filter((file) => file !== '')
-    .map((file) => gitSync(path, ['diff', '--no-index', '--binary', '--', '/dev/null', file], env));
+    .map((file) => gitSync(path, ['diff', '--no-index', '--binary', ...PREFIXES, '--', '/dev/null', file], env));
   const failed = created.find((result) => result.code !== 1);
   if (listed.code !== 0 || failed !== undefined) {
     throw new PortError('workspace', 'diff', 'unavailable', `${path}: ${(failed ?? listed).stderr}`);

@@ -77,22 +77,54 @@ export function readMemory(
   }
 }
 
+/**
+ * A path after `prefix` as a header writes it, as two groups: C-quoted, as git quotes a name holding a non-ASCII byte,
+ * a tab or a quote, then bare.
+ */
+const name = (prefix: string, bare = '(.+)'): string => String.raw`(?:"${prefix}((?:[^"\\]|\\.)*)"|${prefix}${bare})`;
+
 const PATCH_LINES: readonly RegExp[] = [
-  /^diff --git a\/(.+) b\/(.+)$/,
-  /^--- a\/(.+?)\t?$/,
-  /^\+\+\+ b\/(.+?)\t?$/,
-  /^rename from (.+)$/,
-  /^rename to (.+)$/,
+  new RegExp(`^diff --git ${name('a/')} ${name('b/')}$`),
+  new RegExp(`^--- ${name('a/', '(.+?)')}\t?$`),
+  new RegExp(String.raw`^\+\+\+ ${name('b/', '(.+?)')}\t?$`),
+  new RegExp(`^rename from ${name('')}$`),
+  new RegExp(`^rename to ${name('')}$`),
 ];
 
-/** The unique paths a patch changes, in the order it names them: `/dev/null` is no path. */
+const ESCAPES: Readonly<Record<string, number>> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+
+/** A C-quoted name's text, its octal escapes read as UTF-8 bytes; a name with no quotes is as it is. */
+function unquote(name: string, quoted: boolean): string {
+  if (!quoted) return name;
+  const bytes: number[] = [];
+  for (let at = 0; at < name.length; at += 1) {
+    const char = name[at] ?? '';
+    if (char !== '\\') {
+      bytes.push(...Buffer.from(char, 'utf8'));
+      continue;
+    }
+    const octal = /^[0-7]{3}/.exec(name.slice(at + 1));
+    if (octal !== null) {
+      bytes.push(Number.parseInt(octal[0], 8));
+      at += 3;
+    } else {
+      const next = name[at + 1] ?? '';
+      bytes.push(...(ESCAPES[next] === undefined ? Buffer.from(next, 'utf8') : [ESCAPES[next]]));
+      at += 1;
+    }
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/** The unique paths a patch changes, in the order it names them: `/dev/null` is no path, and a C-quoted one is unquoted. */
 export function changedPaths(patch: string): string[] {
   const found = new Set<string>();
   for (const line of patch.split('\n')) {
     for (const pattern of PATCH_LINES) {
       const match = pattern.exec(line);
       if (match === null) continue;
-      for (const path of match.slice(1)) if (path !== undefined && path !== '/dev/null') found.add(path);
+      const paths = match.slice(1).flatMap((path, at) => (path === undefined ? [] : [unquote(path, at % 2 === 0)]));
+      for (const path of paths) if (path !== '/dev/null') found.add(path);
       break;
     }
   }

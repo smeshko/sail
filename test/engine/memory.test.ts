@@ -142,6 +142,24 @@ test('changedPaths gives the paths of several files in order', () => {
   expect(changedPaths(`${MODIFIED}diff --git a/z.md b/z.md\n--- a/z.md\n+++ b/z.md\n`)).toEqual(['src/a.ts', 'z.md']);
 });
 
+test('changedPaths unquotes a C-quoted name, a non-ASCII one, a tab and a quote included, in every header (review R1)', () => {
+  const modified =
+    'diff --git "a/docs/caf\\303\\251.md" "b/docs/caf\\303\\251.md"\nindex 111..222 100644\n' +
+    '--- "a/docs/caf\\303\\251.md"\n+++ "b/docs/caf\\303\\251.md"\n@@ -1 +1 @@\n-x\n+y\n';
+  const renamed =
+    'diff --git "a/x\\ty.md" "b/say \\"hi\\".md"\nsimilarity index 100%\n' +
+    'rename from "x\\ty.md"\nrename to "say \\"hi\\".md"\n';
+  const binary =
+    'diff --git "a/img/\\303\\251.png" "b/img/\\303\\251.png"\nindex 111..222 100644\nGIT binary patch\nliteral 1\n';
+  expect(changedPaths(modified + renamed + binary)).toEqual(['docs/café.md', 'x\ty.md', 'say "hi".md', 'img/é.png']);
+  expect(
+    matchEntries([{ id: 'docs', memory: 'm', source: 's', when: { paths: ['docs/**'] } }], {
+      paths: changedPaths(modified),
+      texts: [],
+    }).map(({ id }) => id),
+  ).toEqual(['docs']);
+});
+
 const ENTRIES: MemoryEntry[] = [
   { id: 'by-path', memory: 'm1', source: 's', when: { paths: ['src/**'] } },
   { id: 'by-word', memory: 'm2', source: 's', when: { keywords: ['SHOUT'] } },
