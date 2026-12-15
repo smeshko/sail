@@ -8,7 +8,7 @@ import { MAX_REQUEST_BYTES } from './jev-check.mjs';
 
 /** Confidence at which a filer treats two pieces of work as the same. */
 export const SAME_WORK = 0.8;
-/** Bound requests by count and serialized UTF-8 bytes, as ADW-387 bounds banned-word questions. */
+/** Bound requests by count and serialized UTF-8 bytes, so a Jev ask stays inside its limits (ADW-387). */
 export const MAX_QUESTIONS = 64;
 export { MAX_REQUEST_BYTES };
 /** Maximum passage length in the request; full text is retained when filing. */
