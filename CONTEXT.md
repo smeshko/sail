@@ -20,7 +20,9 @@ _Avoid_: pipeline, bot, the agent (for the whole)
 ### Input
 
 **Source**:
-What a run was started from: a ticket key such as `ADW-23`, a pull request, which the run header records as its number and head sha, or a tick, which it records as the workflow and its due time. It comes from the CLI or from the watcher's queue, and intake resolves it into the input. The run header records it, with the checks `--force` overrode.
+What a run was started from: a ticket key such as `ADW-23`, a pull request, which the run header records as its number and head sha, or a tick, which it records as the workflow and its due time.
+It comes from the CLI or from the watcher's queue, and intake resolves it into the input.
+The run header records it, with the checks `--force` overrode.
 _Avoid_: trigger, argument, request
 
 **Input**:
