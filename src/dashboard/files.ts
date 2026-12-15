@@ -200,53 +200,111 @@ export function mergedRun(dir: string): boolean {
 }
 
 /**
+ * What an index pass keeps of the runs that ended, by repository (`sailDir`) and run directory: the listing and the
+ * item a pass built, with the print of the run's `STATUS` and `summary.json` it was read under. One caller owns it, and
+ * nobody changes an entry or the item in it.
+ */
+export type RunCache = Map<string, Map<string, { print: string; listing: RunListing; item: RunItem }>>;
+
+/** `size:mtimeMs:ino` of the run's `STATUS` and `summary.json` by `lstat`, `absent` for one that isn't there. */
+function runPrint(dir: string): string {
+  return ['STATUS', 'summary.json']
+    .map((name) => {
+      try {
+        const { size, mtimeMs, ino } = lstatSync(join(dir, name));
+        return `${size}:${mtimeMs}:${ino}`;
+      } catch {
+        return 'absent';
+      }
+    })
+    .join(' ');
+}
+
+/**
  * The repository's runs in `listRuns()` order, each with its header's source and its parsed `summary.json`. A run whose
  * `run.json`, `STATUS` or `summary.json` links out of it, or isn't a regular file, is listed by id and problem alone.
+ * With a `cache`, a run that ended (`completed` or `failed`) is read once and kept until the print of its `STATUS` or
+ * `summary.json` moves, and leaves the cache with its run directory.
  */
-export function runItems(entry: RegistryEntry): RunItem[] {
-  if (!existsSync(entry.sailDir)) return [];
+export function runItems(entry: RegistryEntry, cache?: RunCache): RunItem[] {
+  if (!existsSync(entry.sailDir)) {
+    cache?.delete(entry.sailDir);
+    return [];
+  }
   const refused = new Set<string>();
   const refuse = (dir: string) => {
     const problem = strayFiles(dir);
     if (problem !== undefined) refused.add(dir);
     return problem;
   };
-  return listRuns(entry.sailDir, refuse).map(({ dir, ...listed }) => {
-    const item: RunItem = { ...listed, summary: null };
-    if (refused.has(dir)) return item;
-    const problems = listed.problem === undefined ? [] : [listed.problem];
-    try {
-      item.source = readRunHeader(dir).source;
-    } catch {
-      // listRuns() has already said why the header can't be read.
+  const kept = cache?.get(entry.sailDir);
+  const next: NonNullable<ReturnType<NonNullable<typeof cache>['get']>> = new Map();
+  const prints = new Map<string, string>();
+  const known = (dir: string): RunListing | undefined => {
+    const print = runPrint(dir);
+    prints.set(dir, print);
+    const hit = kept?.get(dir);
+    if (hit === undefined || hit.print !== print) return undefined;
+    next.set(dir, hit);
+    return hit.listing;
+  };
+  const listed = listRuns(entry.sailDir, refuse, cache === undefined ? undefined : known);
+  const items = listed.map((each) => {
+    const hit = next.get(each.dir);
+    if (hit !== undefined) return hit.item;
+    const item = buildItem(each, refused.has(each.dir));
+    const ended = each.status?.status;
+    const print = prints.get(each.dir);
+    if (cache !== undefined && print !== undefined && (ended === 'completed' || ended === 'failed')) {
+      next.set(each.dir, { print, listing: each, item });
     }
-    const read = readSummary(dir);
-    if (read.summary !== undefined) item.summary = read.summary;
-    if (read.problem !== undefined) problems.push(read.problem);
-    if (problems.length > 0) item.problem = problems.join('; ');
-    if (item.source !== undefined && item.summary?.ticket === undefined) {
-      const title = intakeTitle(dir, item.source.kind);
-      if (title !== undefined) item.title = title;
-    }
-    const ofTicket =
-      item.source?.kind === 'ticket'
-        ? item.source.ticketKey
-        : item.source?.kind === 'pr'
-          ? intakeTicketKey(dir)
-          : undefined;
-    if (ofTicket !== undefined) item.ofTicket = ofTicket;
-    const ended = item.status?.status;
-    if ((ended === 'completed' || ended === 'failed') && mergedRun(dir)) item.merged = true;
     return item;
   });
+  cache?.set(entry.sailDir, next);
+  return items;
+}
+
+/** One run as the dashboard lists it, read from its files unless `stray` says they aren't its own. */
+function buildItem({ dir, ...listed }: RunListing, stray: boolean): RunItem {
+  const item: RunItem = { ...listed, summary: null };
+  if (stray) return item;
+  const problems = listed.problem === undefined ? [] : [listed.problem];
+  try {
+    item.source = readRunHeader(dir).source;
+  } catch {
+    // listRuns() has already said why the header can't be read.
+  }
+  const read = readSummary(dir);
+  if (read.summary !== undefined) item.summary = read.summary;
+  if (read.problem !== undefined) problems.push(read.problem);
+  if (problems.length > 0) item.problem = problems.join('; ');
+  if (item.source !== undefined && item.summary?.ticket === undefined) {
+    const title = intakeTitle(dir, item.source.kind);
+    if (title !== undefined) item.title = title;
+  }
+  const ofTicket =
+    item.source?.kind === 'ticket'
+      ? item.source.ticketKey
+      : item.source?.kind === 'pr'
+        ? intakeTicketKey(dir)
+        : undefined;
+  if (ofTicket !== undefined) item.ofTicket = ofTicket;
+  const ended = item.status?.status;
+  if ((ended === 'completed' || ended === 'failed') && mergedRun(dir)) item.merged = true;
+  return item;
 }
 
 /**
  * Every repository with its runs and its queues, each queue with its watch state (src/dashboard/watch-state.ts). A repository whose runs can't be listed has none, nor any queue, and
  * a problem that says why.
  */
-export function index(registryDir: string): IndexRepo[] {
-  return repos(registryDir).repos.map((repo) => {
+export function index(registryDir: string, cache?: RunCache): IndexRepo[] {
+  const listed = repos(registryDir).repos;
+  if (cache !== undefined) {
+    const names = new Set(listed.map((repo) => repo.sailDir));
+    for (const key of [...cache.keys()]) if (!names.has(key)) cache.delete(key);
+  }
+  return listed.map((repo) => {
     try {
       const read = repoWatcher(repo);
       const { watcher } = read;
@@ -254,7 +312,7 @@ export function index(registryDir: string): IndexRepo[] {
         watcher?.sailDir === repo.sailDir
           ? { watching: { pid: watcher.pid, workflows: read.set.map((each) => each.workflow) } }
           : {};
-      const runs = runItems(repo);
+      const runs = runItems(repo, cache);
       const queues = offeredQueues(repo, runs, read).map((view) => ({
         ...view,
         watch: queueWatch(workflowWatch(repo, view.workflow, read)),
@@ -267,6 +325,7 @@ export function index(registryDir: string): IndexRepo[] {
         ...watching,
       };
     } catch (error) {
+      cache?.delete(repo.sailDir);
       return {
         ...repo,
         runs: [],

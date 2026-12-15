@@ -71,12 +71,19 @@ function byStart(a: RunListing, b: RunListing): number {
 
 /**
  * Every run beside `sailDir`, oldest first, then by id. A run with no start goes last. A run `refuse` gives a reason
- * for is listed with that reason as its problem, and none of its files is read.
+ * for is listed with that reason as its problem, and none of its files is read. A run `known` answers for is listed with
+ * that listing as it is: `refuse` is not asked for it and none of its files is read.
  */
-export function listRuns(sailDir: string, refuse?: (dir: string) => string | undefined): RunListing[] {
+export function listRuns(
+  sailDir: string,
+  refuse?: (dir: string) => string | undefined,
+  known?: (dir: string) => RunListing | undefined,
+): RunListing[] {
   const runs = runsDir(sailDir);
   const listed = (runId: string): RunListing => {
     const dir = join(runs, runId);
+    const kept = known?.(dir);
+    if (kept !== undefined) return kept;
     const problem = refuse?.(dir);
     return problem === undefined ? listing(runs, runId) : { runId, dir, problem };
   };

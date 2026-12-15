@@ -269,3 +269,26 @@ test('slotRuns puts a run that is held and still live in live alone, and a held 
     }
   });
 });
+
+test('listRuns uses the listing `known` gives for a run without reading it or asking refuse, and reads the rest', () => {
+  return withTempRepo((repo) => {
+    const sail = emptySailDir(repo.dir);
+    const kept = copyGoldenRun(repo.dir, { status: 'completed\n' });
+    const other = copyGoldenRun(repo.dir, { runId: FAKE_2, status: 'completed\n' });
+    writeFileSync(join(kept, 'run.json'), '{');
+    const listing = { runId: GOLDEN_RUN_ID, dir: kept, workflow: 'kept@1', startedAt: GOLDEN_START };
+    const refused: string[] = [];
+    const listed = listRuns(
+      sail,
+      (dir) => {
+        refused.push(dir);
+        return undefined;
+      },
+      (dir) => (dir === kept ? listing : undefined),
+    );
+    expect(listed.map((each) => each.runId)).toEqual([GOLDEN_RUN_ID, FAKE_2]);
+    expect(listed[0]).toEqual(listing);
+    expect(listed[1]?.workflow).toBe(WORKFLOW);
+    expect(refused).toEqual([other]);
+  });
+});
