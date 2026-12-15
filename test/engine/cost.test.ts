@@ -66,6 +66,7 @@ test.each<[string, string | undefined]>([
   ['7', undefined],
   ['2026-13-40', undefined],
   ['2026-02-30', undefined],
+  ['999999999d', undefined],
 ])('parseSince(%s)', (value, expected) => {
   const result = parseSince(value, new Date('2026-09-30T12:00:00Z'));
   if (expected === undefined) expect(result).toEqual({ refused: expect.stringContaining('--since') });

@@ -106,7 +106,9 @@ export function parseSince(value: string, now: Date): Date | { refused: string }
   const duration = /^([1-9][0-9]*)([hdw])$/.exec(value);
   if (duration?.[1] !== undefined && duration[2] !== undefined) {
     const hours = { h: 1, d: 24, w: 168 }[duration[2] as 'h' | 'd' | 'w'];
-    return new Date(now.getTime() - Number(duration[1]) * hours * 3_600_000);
+    const cutoff = new Date(now.getTime() - Number(duration[1]) * hours * 3_600_000);
+    // A duration past what a Date can hold makes an invalid one: refused like any other.
+    if (!Number.isNaN(cutoff.getTime())) return cutoff;
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const date = new Date(`${value}T00:00:00Z`);
