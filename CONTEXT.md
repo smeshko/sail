@@ -625,6 +625,7 @@ What a step may do, declared per step: paths it may read and write, commands it 
 Enforced for agents; declared and recorded for scripts.
 Tools and MCP servers are listed by name (`WebFetch`, `server:tool`, or `server:*` for every tool of a server), and anything not listed is denied.
 Reads and writes are confined to the run's workspace, the step's `$STAGE_OUT` and its scratch folder.
+The dry run prints each agent step's tools as its permissions derive them: read always, write and edit with a write glob, execute with a command, then the listed tools.
 A path glob starting with `!` excludes the paths it matches, after the globs without one, in `read` and `write` alike, as in `['**', '!secret/**']`.
 _Avoid_: policy, allowlist, sandbox, scope
 

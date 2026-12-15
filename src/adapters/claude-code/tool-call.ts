@@ -5,6 +5,7 @@
 // and as the CLI may normalise it first, so neither reading leads somewhere unchecked.
 import { resolve } from 'node:path';
 import type { DenialRule, ToolCall, ToolKind } from '../../engine/permissions';
+import { offersShell, offersWrites } from '../../engine/permissions';
 import type { Permissions } from '../../engine/permissions/types';
 import { refusedCommand } from './command-check';
 
@@ -211,8 +212,8 @@ export function toToolCall(name: string, input: unknown, cwd: string, mcpServer?
  */
 export function sessionTools(permissions: Permissions): { tools: string[]; disallowedTools: string[] } {
   const tools = ['Read', 'Glob', 'Grep'];
-  if (permissions.write.length > 0) tools.push('Write', 'Edit');
-  if (permissions.commands.length > 0) tools.push('Bash');
+  if (offersWrites(permissions)) tools.push('Write', 'Edit');
+  if (offersShell(permissions)) tools.push('Bash');
   for (const name of permissions.tools ?? []) {
     if (BUILTIN_TOOLS.includes(name) && REFUSED[name] === undefined && !tools.includes(name)) tools.push(name);
   }

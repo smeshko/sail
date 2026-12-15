@@ -1,7 +1,8 @@
-// The two permission profiles every agent stage of this .sail/ runs under, so a command the agents reach for is
+// The three permission profiles every agent stage of this .sail/ runs under, so a command the agents reach for is
 // allowed once, here, and not stage by stage. What guards a run is the worktree it works in, the write globs, the
 // engine's deny set, and the outward actions (push, pull request, merge, ticket moves) living in script stages: so a
-// stage may run any command, and `deny` names only what reaches out of the run or, for a reader, changes the branch.
+// stage may run any command, and `deny` names only what reaches out of the run or, for `readonly`, changes the branch.
+// `reader` runs no command at all: review's judge and reviewers read files and judge, and have no shell to deny.
 import type { Permissions } from 'sail';
 
 /** What no agent of this repository runs: anything that reaches outside the run, or another process on the machine. */
@@ -66,6 +67,13 @@ export const readonly: Permissions = {
     'mv *',
     'sed -i*',
   ],
+};
+
+/** A stage that reads and judges: it reads any file and writes only its own, with no shell, so there is nothing to deny. */
+export const reader: Permissions = {
+  read: ['**'],
+  write: ['$STAGE_OUT/**'],
+  commands: [],
 };
 
 /**

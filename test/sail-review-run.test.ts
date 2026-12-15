@@ -1313,11 +1313,11 @@ test("a criterion the demonstration didn't show reaches the judge as evidence, n
   await withTempRepo(async (repo) => {
     setUp(repo);
     const { dir, keys } = await review(repo);
-    // A run under this rule records review@15, apart from the runs that made a D finding of each unshown criterion.
+    // A run under this rule records review@16, apart from the runs that made a D finding of each unshown criterion.
     const header = readFileSync(join(dir, 'run.json'), 'utf8');
     expect(JSON.parse(header).workflow).toMatchObject({
       name: 'review',
-      version: 15,
+      version: 16,
     });
     expect(keys).toContain('leak-check#1');
     expect(keys.filter((key) => key.startsWith('banned-words#'))).toEqual([]);
@@ -1425,3 +1425,50 @@ test('a judge that raises nothing leaves the unshown criterion out of the findin
     expect(findings.filter((each: { id: string }) => each.id.startsWith('D'))).toEqual([]);
   });
 }, 120_000);
+
+test("the judge's roster entry records no commands, so it runs without a shell", async () => {
+  await withTempRepo(async (repo) => {
+    setUp(repo);
+    const { code, dir } = await review(repo);
+    expect(code).toBe(0);
+    const { stages } = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+    expect(stages.judge.permissions.commands).toEqual([]);
+  });
+}, 120_000);
+
+const LENSES = ['requirements', 'architecture', 'bugs', 'tests', 'conventions'];
+
+test('a review run calls commits#1 before any reviewer, and commits.txt holds the commit subject', async () => {
+  await withTempRepo(async (repo) => {
+    setUp(repo);
+    const { code, dir, keys } = await review(repo);
+    expect(code).toBe(0);
+    const entry = readJournal(dir).entries.find((each) => each.key === 'commits#1');
+    expect(entry?.outcome).toBe('passed');
+    const first = Math.min(...LENSES.map((lens) => keys.indexOf(`review-${lens}#1`)));
+    expect(keys.indexOf('commits#1')).toBeGreaterThanOrEqual(0);
+    expect(keys.indexOf('commits#1')).toBeLessThan(first);
+    const folder = readdirSync(dir).find((name) => name.endsWith('-commits')) ?? '';
+    expect(readFileSync(join(dir, folder, 'call-1', 'out', 'commits.txt'), 'utf8')).toContain('the pull request');
+  });
+}, 120_000);
+
+test.each(LENSES)(
+  'review-%s runs without a shell, reads diff.patch and commits.txt, and names no git or test command',
+  async (lens) => {
+    await withTempRepo(async (repo) => {
+      setUp(repo);
+      const { code, dir } = await review(repo);
+      expect(code).toBe(0);
+      const { stages } = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+      expect(stages[`review-${lens}`].permissions.commands).toEqual([]);
+      const folder = readdirSync(dir).find((name) => name.endsWith(`-review-${lens}`)) ?? '';
+      const prompt = readFileSync(join(dir, folder, 'call-1', 'prompt.md'), 'utf8');
+      expect(prompt).toMatch(/\/in\/diff\.patch|diff\.patch/);
+      expect(prompt).toMatch(/commits\.txt/);
+      for (const banned of ['git diff', 'git log', 'git grep', 'bun run test']) expect(prompt).not.toContain(banned);
+      expect(readdirSync(join(dir, folder, 'call-1', 'in'))).not.toContain('base.json');
+    });
+  },
+  120_000,
+);

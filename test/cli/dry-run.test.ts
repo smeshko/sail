@@ -33,6 +33,7 @@ const ROSTER = [
   '  read      **',
   '  write     src/**, test/**, $STAGE_OUT/**',
   '  commands  bun test*, git add *, git commit *, git diff *',
+  '  tools     read, write, edit, execute',
   'stage publish  steps  repo:.sail/workflows/ticket-to-pr/stages/publish',
   '  step describe  agent',
   '    model     claude-sonnet-5',
@@ -41,6 +42,7 @@ const ROSTER = [
   '    read      **',
   '    write     $STAGE_OUT/**',
   '    commands  git log *, git diff *',
+  '    tools     read, write, edit, execute',
   '  step open  script',
   'stage self-review  agent  repo:.sail/workflows/ticket-to-pr/stages/self-review',
   '  model     claude-opus-5-5',
@@ -49,6 +51,7 @@ const ROSTER = [
   '  read      **',
   '  write     $STAGE_OUT/**',
   '  commands  git log *, git diff *',
+  '  tools     read, write, edit, execute',
   'stage spec  agent  repo:.sail/workflows/ticket-to-pr/stages/spec',
   '  model     claude-opus-5-5',
   '  budget    40 turns, $2, 10 min',
@@ -56,6 +59,7 @@ const ROSTER = [
   '  read      **',
   '  write     $STAGE_OUT/**',
   '  commands  git log *, git diff *',
+  '  tools     read, write, edit, execute',
   'stage tests  script  repo:.sail/stages/tests',
   '  produces  junit.xml',
   '  exit      passed 0, failed 1',
@@ -246,6 +250,7 @@ test('--dry-run prints a stage of several steps as its steps, each with what it 
       '    read      **',
       '    write     $STAGE_OUT/**',
       '    commands  git log *, git diff *',
+      '    tools     read, write, edit, execute',
       '  step open  script',
     ],
   ]);
@@ -353,4 +358,31 @@ test("rosterSource reads the ticket key or the pull request's number from the fi
     'FAKE-1',
     undefined,
   ]);
+});
+
+test('rosterText prints one tools line for an agent stage with no commands, its listed tools last, and none for a script', () => {
+  const header = {
+    workflow: { name: 'review', version: '1' },
+    source: { kind: 'ticket', ticketKey: 'ADW-7', via: 'cli', forced: [] },
+    adapters: {},
+    intake: { name: 'ticket', origin: 'builtin' },
+    stages: {
+      read: {
+        kind: 'agent',
+        origin: 'builtin',
+        permissions: { read: ['**'], write: ['$STAGE_OUT/**'], commands: [], tools: ['WebFetch'] },
+      },
+      run: { kind: 'script', origin: 'builtin', permissions: { read: ['**'], write: [], commands: ['bun *'] } },
+    },
+  } as unknown as RunHeader;
+  const lines = rosterText(header, { title: 'Fix it', state: { name: 'Todo' } }, 'b').split('\n');
+  const read = lines.slice(lines.indexOf('stage read  agent  builtin'));
+  expect(read.slice(0, 5)).toEqual([
+    'stage read  agent  builtin',
+    '  read      **',
+    '  write     $STAGE_OUT/**',
+    '  tools     read, write, edit, WebFetch',
+    'stage run  script  builtin',
+  ]);
+  expect(lines.filter((line) => line.includes('tools '))).toHaveLength(1);
 });

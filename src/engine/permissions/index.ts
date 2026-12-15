@@ -71,3 +71,5 @@ export function decide(call: ToolCall, permissions: Permissions, ctx: DecideCont
     return deny(ruleOf(call.kind), `${call.tool}: can't be decided: ${(error as Error).message}`);
   }
 }
+
+export { offeredTools, offersShell, offersWrites } from './tools';

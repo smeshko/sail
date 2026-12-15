@@ -6,9 +6,10 @@
 //
 // The lines are the dry run's own, built here from the header a start would freeze, never derived again: the run's
 // ticket, branch, adapters, run budget and forced checks, then the intake and each stage in the roster's order. A field
-// that is absent or empty is left out.
+// that is absent or empty is left out. The `tools` line of an agent step is the one derived line: `offeredTools()` from its permissions.
 import type { ResolvedAdapters } from '../../engine/adapters';
 import { dryRun } from '../../engine/dry-run';
+import { offeredTools } from '../../engine/permissions';
 import type { IntakeEntry, RosterEntry, StepRosterEntry } from '../../engine/roster';
 import type { RunHeader } from '../../engine/run-header';
 import { EXIT_OK, EXIT_REFUSED, EXIT_WAITING, type ExitCode } from '../exit-codes';
@@ -47,7 +48,7 @@ function entryLines(entry: RosterEntry | StepRosterEntry, indent: string): strin
   const network = entry.network ?? permissions?.network;
   if (network !== undefined)
     lines.push(field(indent, 'network', typeof network === 'string' ? network : network.join(', ')));
-  list('tools', permissions?.tools);
+  if (entry.kind === 'agent' && permissions !== undefined) list('tools', offeredTools(permissions));
   if ('exitCodes' in entry && entry.exitCodes !== undefined) {
     const codes = Object.entries(entry.exitCodes)
       .filter(([, values]) => values !== undefined && values.length > 0)
