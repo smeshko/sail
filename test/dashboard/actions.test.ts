@@ -266,6 +266,20 @@ test('a pull-request run offers Restart disabled, in the seeded run refusal word
   });
 });
 
+test('a tick run offers Restart disabled, saying it started from a tick', async () => {
+  change(
+    join(runDir('alpha', FAKE_2_ID), 'run.json'),
+    '"kind": "ticket",\n    "ticketKey": "FAKE-2",\n    "via": "cli",',
+    '"kind": "tick",\n    "workflow": "sweep",\n    "dueAt": "2026-09-24T08:30:00.000Z",\n    "via": "cli",',
+  );
+  expect((await actions('alpha', FAKE_2_ID)).restart).toEqual({
+    enabled: false,
+    why: `a seeded run starts from a ticket run: run ${FAKE_2_ID} started from a tick of sweep`,
+    stages: [],
+    budget: { maxUsd: 25, maxMinutes: 90 },
+  });
+});
+
 test('a run with no branch offers Restart disabled, saying it started before workspaces', async () => {
   change(join(runDir('alpha', FAKE_2_ID), 'run.json'), '"branch": "sail/FAKE-2-print-the-version-with-version",', '');
   expect((await actions('alpha', FAKE_2_ID)).restart?.why).toBe(

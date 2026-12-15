@@ -60,8 +60,15 @@ export const isOpen = (repo: string, run: ListRun, ui: UiState) => isOpenRun(rep
 const isOpenRun = (repo: string, runId: string, ui: UiState) =>
   ui.queue === undefined && ui.repo === repo && ui.runId === runId;
 
-/** The ID a run is listed by: its pull request, else its ticket key, else its run id. */
-export const runLabel = (run: ListRun) => (run.pr === undefined ? (run.ticketKey ?? run.runId) : `PR #${run.pr}`);
+/** The ID a run is listed by: its pull request, else its ticket key, else its tick's due time (UTC), else its run id. */
+export const runLabel = (run: ListRun) =>
+  run.pr !== undefined
+    ? `PR #${run.pr}`
+    : run.ticketKey !== undefined
+      ? run.ticketKey
+      : run.dueAt !== undefined
+        ? `tick ${run.dueAt.slice(11, 16)}`
+        : run.runId;
 
 /** The full title, led by the run id for a pull-request run. */
 export const tooltipOf = (run: ListRun): string | undefined =>

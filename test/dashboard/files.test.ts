@@ -95,6 +95,25 @@ describe("a run's title from its intake (ADW-550)", () => {
     expect(item?.title).toBe(ticket.title);
   });
 
+  test("a tick run, whose summary names no ticket, is listed with the title of its intake's tick.json", () => {
+    const tick = { kind: 'tick', workflow: 'sweep', dueAt: '2026-10-01T08:30:00.000Z', via: 'cli' };
+    writeFileSync(
+      join(m.alpha.runDir, 'run.json'),
+      JSON.stringify({ ...golden('run.json'), source: { ...tick, forced: [] } }),
+    );
+    const { ticket: _, ...summary } = golden('summary.json');
+    writeFileSync(join(m.alpha.runDir, 'summary.json'), JSON.stringify({ ...summary, source: tick }));
+    rmSync(join(out(), 'ticket.json'));
+    writeFileSync(
+      join(out(), 'tick.json'),
+      JSON.stringify({ workflow: 'sweep', dueAt: tick.dueAt, title: `sweep tick ${tick.dueAt}` }),
+    );
+    const [item] = runItems(entryOf(m.alpha));
+    expect(item?.problem).toBeUndefined();
+    expect(item?.source).toMatchObject({ kind: 'tick', workflow: 'sweep' });
+    expect(item?.title).toBe('sweep tick 2026-10-01T08:30:00.000Z');
+  });
+
   test.each([
     ['not JSON yet', '{"title": "half'],
     ['null', 'null'],

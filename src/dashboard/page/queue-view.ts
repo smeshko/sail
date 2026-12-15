@@ -59,7 +59,9 @@ export function queueEventLine(event: QueueEvent): string {
     case 'watch:removed':
       return 'removed from the watch set';
     case 'queue:polled':
-      return `found ${count(fields.found)}, added ${count(fields.added)}, label ${text(fields.label)}`;
+      return fields.label === ''
+        ? `due ${count(fields.found)}, added ${count(fields.added)}`
+        : `found ${count(fields.found)}, added ${count(fields.added)}, label ${text(fields.label)}`;
     case 'queue:item_added':
       return `${text(fields.dedupKey)} ${text(fields.title)}`;
     case 'queue:parked':
@@ -274,7 +276,7 @@ function panelView(panel: QueuePanel, stream: QueueStream | undefined, ui: UiSta
   }${
     polling === undefined
       ? ''
-      : html`<span class="dt">label ${polling.label} · polled ${ago(polling.lastPolledAt, now)} · ${polling.failures} failed polls</span>`
+      : html`<span class="dt">${polling.label === '' ? 'scheduled' : `label ${polling.label}`} · polled ${ago(polling.lastPolledAt, now)} · ${polling.failures} failed polls</span>`
   }${paused === undefined ? '' : html`<span class="warnchip">${pausedText(paused)}</span>`}${
     held === undefined
       ? ''

@@ -92,6 +92,7 @@ describe('audit 2: rows say what they are (ADW-543)', () => {
       ['parked', 'PR #7'],
     ]);
     expect(itemAbout('ticket:FAKE-6')).toBe('FAKE-6');
+    expect(itemAbout('tick:sweep@2026-10-01T08:30:00.000Z')).toBe('tick 08:30');
     expect(itemAbout('other')).toBe('other');
   });
 
