@@ -71,9 +71,9 @@ const KEYS = Object.keys(PRICES).sort((a, b) => b.length - a.length);
 
 /**
  * The entry for the longest table key `model` contains, where neither a digit nor a point release (`-5`, `-12`) follows
- * the key, a date (`-20251001`) being no point release, else the dearest rates.
+ * the key, a date (`-20251001`) being no point release; undefined when the table lists none.
  */
-export function priceOf(model: string): PriceEntry {
+export function listedPrice(model: string): PriceEntry | undefined {
   for (const key of KEYS) {
     let at = model.indexOf(key);
     while (at !== -1) {
@@ -82,7 +82,12 @@ export function priceOf(model: string): PriceEntry {
       at = model.indexOf(key, at + 1);
     }
   }
-  return DEAREST;
+  return undefined;
+}
+
+/** `listedPrice()`, else the dearest rates. */
+export function priceOf(model: string): PriceEntry {
+  return listedPrice(model) ?? DEAREST;
 }
 
 /** A turn's cost in dollars, rounded to the 1e-7 the SDK reports. */

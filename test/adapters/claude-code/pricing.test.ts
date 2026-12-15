@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test';
 import {
   DEAREST,
+  listedPrice,
   PRICES,
   type PriceEntry,
   priceOf,
@@ -128,4 +129,10 @@ test('claude-fable-5-2 and claude-mythos-5-2 are priced from their own rows, not
   expect(entry('claude-fable-5-2')).not.toEqual(entry('claude-fable-5-1'));
   expect(entry('claude-mythos-5-2')).not.toEqual(entry('claude-mythos-5-1'));
   expect(entry('claude-fable-5-2')).not.toEqual(DEAREST);
+});
+
+test('listedPrice answers the table entry of a listed model and nothing for an unknown one', () => {
+  expect(listedPrice('claude-sonnet-5-5')).toBe(PRICES['claude-sonnet-5-5'] as PriceEntry);
+  expect(listedPrice('gpt-9')).toBeUndefined();
+  expect(priceOf('gpt-9')).toBe(DEAREST);
 });
