@@ -14,7 +14,6 @@ import { agreementKey, agrees } from '../../engine/agreement';
 import {
   type Comparison,
   comparisonDir,
-  estimate,
   listComparisons,
   type TrialResult as StoredTrial,
   sideStats,
@@ -31,6 +30,7 @@ import { formatIssue } from '../../engine/schemas';
 import { runTrial, sideExecution, trialDir } from '../../engine/trial';
 import { applyVariant, formatVariant, parseVariant, variantProblems } from '../../engine/variant';
 import type { Harness } from '../../ports/harness';
+import { estimate } from '../estimate';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
 import { formatDuration, formatUsd, table } from '../format';
 import type { Io, Parsed } from '../index';
