@@ -154,7 +154,9 @@ export interface TicketSource {
   /**
    * Relates the ticket to another: `blocks` means the ticket blocks `to`, `duplicate` that it duplicates `to`, which also
    * moves the ticket to a canceled state. Both tickets must exist (`not_found`); relating a ticket to itself, or a kind
-   * that isn't a `TicketRelation`, rejects as `invalid`, and nothing changes. Emits `ticket:related`.
+   * that isn't a `TicketRelation`, rejects as `invalid`, and nothing changes. Two tickets have one relation: a `related`
+   * on a pair that has `blocks` keeps the block and answers it, and a `blocks` against a block the other way round
+   * rejects as `invalid`. Emits `ticket:related`.
    */
   relate(ticketKey: string, change: TicketRelationChange): Promise<Related>;
   /**

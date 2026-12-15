@@ -26,7 +26,7 @@ import {
   TicketStateType,
 } from '../../ports/types';
 import { createLinearClient, type Fetch, LINEAR_ENDPOINT } from './linear-client';
-import { COMMENT_FIELDS, stateTypeOf, TICKET_FIELDS, toTicket } from './linear-ticket';
+import { blockBetween, COMMENT_FIELDS, stateTypeOf, TICKET_FIELDS, toTicket } from './linear-ticket';
 
 export interface LinearTicketSourceOptions extends ProviderOptions {
   /** The team key, such as `ADW`. */
@@ -766,6 +766,30 @@ function buildLinearTicketSource(options: LinearTicketSourceOptions): {
       const { node } = await lookup('relate', ticketKey);
       const { node: other } = await lookup('relate', to);
       const current = (node as unknown as { state: { name: string; type: string } }).state;
+      if (kind === 'related' || kind === 'blocks') {
+        const otherKey = (other as unknown as { identifier: string }).identifier;
+        const block = blockBetween(node, otherKey);
+        if (kind === 'blocks' && block === 'blocked') {
+          throw new PortError(
+            'ticketSource',
+            'relate',
+            'invalid',
+            `${to} already blocks ${ticketKey}: two tickets can't wait on each other`,
+          );
+        }
+        if (kind === 'related' && block !== undefined) {
+          // A relation is one per pair, so a related would replace the block: the block stands and is the answer.
+          const blocker = block === 'blocks' ? node : other;
+          const blockerKey = block === 'blocks' ? ticketKey : to;
+          const blocked = block === 'blocks' ? to : ticketKey;
+          const blockerState = portState(
+            (blocker as unknown as { state: { name: string; type: string } }).state,
+            'relate',
+          );
+          emit({ type: 'ticket:related', ticketKey: blockerKey, kind: 'blocks', to: blocked, state: blockerState });
+          return { ticketKey: blockerKey, kind: 'blocks', to: blocked, state: blockerState, raw: blocker };
+        }
+      }
       // The state a duplicate closes in is chosen before the relation is made, so a team without one changes nothing.
       let closing: LinearState | undefined;
       if (kind === 'duplicate' && !['canceled', 'duplicate'].includes(current.type)) {
