@@ -104,7 +104,9 @@ const hasBash = (request: HarnessRequest) => sessionTools(request.permissions).t
 /**
  * The text appended to the preset system prompt: how a step handles files and commands, how it submits, then the
  * repository's conventions. It is the same for every call whose session has the same tools and conventions, whatever its run, stage, call or try, so sessions share it
- * in the prompt cache: the call's own values end the prompt the session is sent instead (sessionPrompt()).
+ * in the prompt cache: the call's own values end the prompt the session is sent instead (sessionPrompt()). It holds no
+ * system file: `append` puts that after this text in the preset's append, `replace` puts it before this text in a plain
+ * string (systemPromptOf()).
  */
 export function appendedSystemPrompt(request: HarnessRequest): string {
   return systemText(
@@ -112,6 +114,26 @@ export function appendedSystemPrompt(request: HarnessRequest): string {
     SUBMIT_CONTRACT,
     request.conventions,
   );
+}
+
+/**
+ * The session's system text split by where the step's system file puts it: `own` is what replaces the harness's own
+ * prompt, `appended` what follows it. In `replace` the file is `own` and sail's text is `appended`; in `append` the file
+ * goes after sail's text, which stays an unchanged prefix; with no file there is `appended` alone. Both harnesses use it.
+ */
+export function systemParts(sailText: string, system?: HarnessRequest['system']): { own?: string; appended: string } {
+  if (system === undefined) return { appended: sailText };
+  const text = system.text.trim();
+  return system.mode === 'replace' ? { own: text, appended: sailText } : { appended: `${sailText}\n\n${text}` };
+}
+
+/**
+ * The session's system prompt: the `claude_code` preset with sail's text appended, and the step's system file after it in
+ * `append` mode. In `replace` mode, a plain string with no preset: the file, then sail's text.
+ */
+function systemPromptOf(request: HarnessRequest): NonNullable<Options['systemPrompt']> {
+  const { own, appended } = systemParts(appendedSystemPrompt(request), request.system);
+  return own === undefined ? { type: 'preset', preset: 'claude_code', append: appended } : `${own}\n\n${appended}`;
 }
 
 /** The system text both harnesses build: `guide`, `contract`, then the conventions, when they hold anything. */
@@ -231,7 +253,7 @@ export function sessionOptions(
     hooks: { PreToolUse: [{ hooks: [gate.preToolUse] }] },
     canUseTool: gate.canUseTool,
     outputFormat: { type: 'json_schema', schema: submissionEnvelope(request.outputSchema) },
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: appendedSystemPrompt(request) },
+    systemPrompt: systemPromptOf(request),
     maxTurns: request.budget.maxTurns,
     maxBudgetUsd: request.budget.maxUsd,
   };

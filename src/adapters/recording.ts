@@ -179,7 +179,7 @@ export function maskPaths(
  */
 export const promptSha256 = (request: HarnessRequest): string =>
   createHash('sha256')
-    .update(maskPaths(requestRoots(request))(promptRecord(request.conventions, request.prompt)))
+    .update(maskPaths(requestRoots(request))(promptRecord(request.conventions, request.prompt, request.system)))
     .digest('hex');
 
 /** Each file under `out` that isn't under `skip`, by its path relative to `out` → the sha256 of its bytes. */

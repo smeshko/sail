@@ -3,7 +3,7 @@
 // included, is the `error` outcome (ADR-0008).
 
 import type { CallEvent } from '../events/types';
-import type { Effort } from '../sdk/steps';
+import type { Effort, SystemMode } from '../sdk/steps';
 import type { Budget, HarnessCapabilities, HarnessResult, Permissions } from './types';
 
 type HarnessEventType =
@@ -32,6 +32,11 @@ export interface HarnessRequest {
    * its session's system prompt, after its own static text, and never in the prompt it sends.
    */
   readonly conventions?: string;
+  /**
+   * The step's system file: static text for the session's system prompt, in place of the harness's own prompt
+   * (`replace`) or after sail's text and the conventions (`append`). Left out when the step names none.
+   */
+  readonly system?: { readonly text: string; readonly mode: SystemMode };
   readonly cwd: string;
   /** The call's preamble: `STAGE_IN`, `STAGE_OUT` and `INPUT_*`. */
   readonly env: Readonly<Record<string, string>>;

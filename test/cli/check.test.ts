@@ -440,6 +440,33 @@ test('check refuses a stage whose effort is none of the five levels, naming the 
   });
 });
 
+test('check refuses a stage that sets a systemMode with no system, naming the stage and the option', async () => {
+  await withTempRepo(async (repo) => {
+    const stage = join(copyFixture(repo.dir), ...SPEC_STAGE_FILE);
+    writeFileSync(
+      stage,
+      readFileSync(stage, 'utf8').replace("model: 'deep',", "model: 'deep', systemMode: 'replace',"),
+    );
+    const { code, stdout, stderr } = await runCaptured(['check'], repo.dir);
+    expect({ code, stdout }).toEqual({ code: EXIT_REFUSED, stdout: '' });
+    expect(stderr).toContain("stage 'spec' sets systemMode 'replace' with no system");
+  });
+});
+
+test('check accepts a stage that names a system file in either mode', async () => {
+  await withTempRepo(async (repo) => {
+    const stage = join(copyFixture(repo.dir), ...SPEC_STAGE_FILE);
+    writeFileSync(
+      stage,
+      readFileSync(stage, 'utf8').replace(
+        "model: 'deep',",
+        "model: 'deep', system: './system.md', systemMode: 'replace',",
+      ),
+    );
+    expect((await runCaptured(['check'], repo.dir)).code).toBe(EXIT_OK);
+  });
+});
+
 // The editor declarations (D15): `sail check` rewrites the ones that are missing or stale, where a `tsconfig.json` shows
 // the repository uses them.
 

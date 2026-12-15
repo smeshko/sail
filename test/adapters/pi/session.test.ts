@@ -138,6 +138,28 @@ test("the workspace's .pi/SYSTEM.md never becomes the session's system prompt", 
   }
 });
 
+test("a session made with ownSystemPrompt drops pi's own prompt and holds that text and the appended text, and one made without it keeps pi's", async () => {
+  const PI_OWN = 'You are an expert coding assistant operating inside pi';
+  const replaced = await createPiSession(params({ ownSystemPrompt: 'You are the spec writer.' }));
+  const kept = await createPiSession(params());
+  const [own, plain] = [replaced.systemPrompt, kept.systemPrompt];
+  await Promise.all([replaced.dispose(), kept.dispose()]);
+  expect({
+    ownDropsPi: own.includes(PI_OWN),
+    ownHasFile: own.includes('You are the spec writer.'),
+    ownHasAppended: own.includes('## Where you work'),
+    plainKeepsPi: plain.includes(PI_OWN),
+    plainHasAppended: plain.includes('## Where you work'),
+  }).toEqual({
+    ownDropsPi: false,
+    ownHasFile: true,
+    ownHasAppended: true,
+    plainKeepsPi: true,
+    plainHasAppended: true,
+  });
+  expect(own.indexOf('You are the spec writer.')).toBeLessThan(own.indexOf('## Where you work'));
+});
+
 /** A gate that keeps the host pi hands it, to read the session's tools back. */
 function keptHost() {
   const kept: { host?: ExtensionHost & { getAllTools(): { name: string; sourceInfo: { source: string } }[] } } = {};

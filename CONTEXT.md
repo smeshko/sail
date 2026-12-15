@@ -135,12 +135,18 @@ What a step is. v1 ships two kinds: `agent` and `script`. Kinds belong to steps;
 _Avoid_: type, mode, flavour
 
 **Agent step**:
-A step a harness runs. It has a prompt, the workspace, permissions, a budget, an optional `effort`, and a schema the agent submits its output against.
+A step a harness runs. It has a prompt, an optional system file, the workspace, permissions, a budget, an optional `effort`, and a schema the agent submits its output against.
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
 How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`. The roster records it, and the harness runs the session at it; left out, the harness's default.
 _Avoid_: thinking level, reasoning budget
+
+**System file**:
+The static text file an agent step's `system` names, relative to its stage directory and inside `.sail/`, for its session's system prompt. It is never rendered with the call's bindings, so every call of the stage shares it in the prompt cache.
+Its `systemMode` is `append`, the default, which puts it after sail's text and the conventions, behind the harness's own prompt, or `replace`, which puts it in place of the harness's own prompt, sail's text and the conventions staying.
+A file that is missing, outside `.sail/` or empty stops the call before it starts.
+_Avoid_: role prompt, system prompt (the harness's own session text)
 
 **Script step**:
 A step that runs a command: bindings in, files and an output out, exit code as outcome. No model is involved. Its script environment includes the variables its `env` names and the credentials of the ports its `ports` names.
@@ -248,6 +254,7 @@ _Avoid_: linter, assertion, gate, check
 An agent step's instructions, rendered with the step's bindings.
 The engine appends both shared fragments, about untrusted input and submitting, and hands the repository's conventions to the harness apart from the prompt.
 The harness puts them in the session's system prompt after its own static text, so sessions with the same conventions and tools share it.
+A step's system file goes there too, after them or in place of the harness's own text.
 `prompt.md` records the conventions and the prompt together.
 A harness ends the prompt it sends a session with the call's own values, under "Where you work".
 _Avoid_: instructions file; "system prompt" for the prompt (it names the harness's own session text, where the conventions go)
@@ -665,7 +672,7 @@ _Avoid_: base sha, review sha
 
 **Harness**:
 The port that runs an agent step: a session with tools, permissions enforced on every tool call, a way to submit output, and mandatory usage reporting.
-A step runs on the config's default harness, or on the named harness its model alias names. v1 adapters: Claude Code, and pi, whose providers include non-Anthropic and local models.
+A step runs on the config's default harness, or on the named harness its model alias names, and the harness composes the session's system prompt from its own text, sail's text, the conventions and the step's system file. v1 adapters: Claude Code, and pi, whose providers include non-Anthropic and local models.
 _Avoid_: agent provider, runner, executor, model
 
 **Jev port**:

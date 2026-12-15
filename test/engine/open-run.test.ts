@@ -1969,6 +1969,25 @@ test('openRun refuses an agent step whose effort is none of the five levels, nam
   });
 });
 
+test('openRun refuses an agent step that sets a systemMode with no system, naming the stage and the option, and makes no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    const adapters = await fakeAdapters(repo.dir);
+    edit(
+      sail,
+      'workflows/ticket-to-pr/stages/spec/stage.ts',
+      "model: 'deep',",
+      "model: 'deep', systemMode: 'replace',",
+    );
+    const run = await openRun({ cwd: repo.dir, workflow: 'ticket-to-pr', ticket: 'FAKE-1', adapters });
+    expect(run).toEqual({
+      refused:
+        ".sail/workflows/ticket-to-pr/stages/spec/stage.ts: stage 'spec' sets systemMode 'replace' with no system",
+    });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
 test('a pull-request start refuses an agent step whose effort is none of the five levels, and makes no run directory', async () => {
   await withTempRepo(async (repo) => {
     const sail = writeStub(repo.dir);

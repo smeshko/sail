@@ -17,7 +17,7 @@ import { preamble } from '../engine/preamble';
 import type { CallEmit } from '../events/types';
 import type { Harness, HarnessEvent, HarnessRequest } from '../ports/harness';
 import { HarnessResult, Usage } from '../ports/types';
-import { type AgentStep, EFFORTS } from '../sdk/steps';
+import { type AgentStep, EFFORTS, SYSTEM_MODES } from '../sdk/steps';
 import type { StepContext, StepKind, StepRun } from './index';
 
 const POLICIES = ['retry-once', 'fail'];
@@ -54,6 +54,18 @@ function problems(step: AgentStep): string[] {
   }
   if (step.effort !== undefined && !EFFORTS.includes(step.effort)) {
     found.push(`effort must be one of ${EFFORTS.join(', ')}: ${String(step.effort)}`);
+  }
+  if (step.system !== undefined) {
+    if (typeof step.system !== 'string' || step.system === '') {
+      found.push(`system must be a non-empty path: '${String(step.system)}'`);
+    } else if (isAbsolute(step.system)) {
+      found.push(`system must be relative to the stage directory: '${step.system}'`);
+    }
+  }
+  if (step.systemMode !== undefined && !SYSTEM_MODES.includes(step.systemMode)) {
+    found.push(`systemMode must be one of ${SYSTEM_MODES.join(', ')}: ${String(step.systemMode)}`);
+  } else if (step.systemMode !== undefined && step.system === undefined) {
+    found.push(`systemMode '${step.systemMode}' needs a system file`);
   }
   found.push(...conventionProblems(step.conventions));
   const submission = submissionSchema(step);
@@ -274,6 +286,9 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       file: resolve(context.stageDir, step.prompt),
       bindings: agent.bindings,
       inputs: context.inputs,
+      ...(step.system === undefined
+        ? {}
+        : { system: { file: resolve(context.stageDir, step.system), mode: step.systemMode ?? 'append' } }),
       ...(conventions === undefined ? {} : { conventions }),
       ...(agent.feedback === undefined ? {} : { feedback: agent.feedback }),
     });
@@ -305,6 +320,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       untrusted: prompt.untrusted,
       fragments: prompt.fragments,
       conventions: prompt.conventions,
+      ...(prompt.system === undefined ? {} : { system: { path: prompt.system.path, mode: prompt.system.mode } }),
     };
     emit({ type: 'prompt:rendered', try: context.try, ...rendered });
 
@@ -314,6 +330,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       try: context.try,
       prompt: prompt.message,
       ...(prompt.conventionsText === undefined ? {} : { conventions: prompt.conventionsText }),
+      ...(prompt.system === undefined ? {} : { system: { text: prompt.system.text, mode: prompt.system.mode } }),
       cwd: context.workspace,
       // The preamble alone: what sail's own process inherited, credentials included, is not the session's to read.
       env: Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),

@@ -197,6 +197,16 @@
       },
       "additionalProperties": false
     },
+    "system": {
+      "description": "an agent step's system file, as declared relative to its stage, and where it goes in the session's system prompt",
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "mode": { "enum": ["append", "replace"] }
+      },
+      "required": ["path", "mode"],
+      "additionalProperties": false
+    },
     "conventions": {
       "description": "an agent step's own convention files, in place of project.yaml's; none when empty",
       "type": "array",
@@ -251,6 +261,7 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "system": { "$ref": "#/$defs/system" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "network": { "type": "array", "items": { "type": "string" } },
@@ -280,6 +291,7 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "system": { "$ref": "#/$defs/system" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "network": { "type": "array", "items": { "type": "string" } },
@@ -309,6 +321,7 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "system": { "$ref": "#/$defs/system" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "permissions": { "$ref": "#/$defs/permissions" },

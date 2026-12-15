@@ -58,7 +58,18 @@ const permissions = { read: ['**'], write: ['$STAGE_OUT/**'], commands: ['git lo
 const budget = { maxTurns: 40, maxUsd: 2, maxMinutes: 10 };
 
 type Options = Partial<
-  Pick<AgentStep, 'consumes' | 'produces' | 'output' | 'budget' | 'onInvalidOutput' | 'conventions' | 'effort'>
+  Pick<
+    AgentStep,
+    | 'consumes'
+    | 'produces'
+    | 'output'
+    | 'budget'
+    | 'onInvalidOutput'
+    | 'conventions'
+    | 'effort'
+    | 'system'
+    | 'systemMode'
+  >
 >;
 
 /** The `spec` step: it reads a brief, writes `spec.md` and submits a `Spec`, unless `options` say otherwise. */
@@ -309,6 +320,21 @@ test('problems() accepts each of the five efforts and refuses any other, naming 
   ]);
 });
 
+test('problems() refuses each malformed system option, and accepts system alone or with either mode', () => {
+  expect(agentKind.problems(spec({ system: '' }))).toEqual(["system must be a non-empty path: ''"]);
+  expect(agentKind.problems(spec({ system: '/etc/role.md' }))).toEqual([
+    "system must be relative to the stage directory: '/etc/role.md'",
+  ]);
+  expect(agentKind.problems(spec({ system: './s.md', systemMode: 'prepend' as never }))).toEqual([
+    'systemMode must be one of append, replace: prepend',
+  ]);
+  expect(agentKind.problems(spec({ systemMode: 'replace' }))).toEqual(["systemMode 'replace' needs a system file"]);
+  expect(agentKind.problems(spec({ system: './s.md' }))).toEqual([]);
+  for (const systemMode of ['append', 'replace'] as const) {
+    expect(agentKind.problems(spec({ system: './s.md', systemMode }))).toEqual([]);
+  }
+});
+
 test('problems() refuses two produced names that differ only by case', () => {
   expect(agentKind.problems(spec({ produces: { 'Notes.md': 'file', 'notes.md': 'file' } }))).toEqual([
     "'notes.md' can't be produced: 'Notes.md' is produced too, and a file system that ignores case takes them for one",
@@ -423,6 +449,56 @@ test('the harness request carries the step effort, and has no effort key when th
   };
   expect((await sent(spec({ effort: 'xhigh' }))).effort).toBe('xhigh');
   expect(await sent(spec())).not.toHaveProperty('effort');
+});
+
+test('a step with a system file hands its text and mode to the harness, and records the file on prompt:rendered and in the prompt record, with its text in prompt.md', async () => {
+  for (const mode of ['append', 'replace'] as const) {
+    const step = spec({ system: './system.md', systemMode: mode });
+    const s = setup(step);
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'system.md'), 'You are the spec writer.\n');
+    const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+    const run = await agentKind.run(step, s.context(harness));
+    expect(run.outcome).toBe('done');
+    expect(harness.requests[0]?.system).toEqual({ text: 'You are the spec writer.\n', mode });
+    const system = { path: '.sail/stages/spec/system.md', mode };
+    const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+    expect(rendered && 'system' in rendered && rendered.system).toEqual(system);
+    expect(run.record.prompt).toMatchObject({ system });
+    expect(s.read('prompt.md')).toContain('You are the spec writer.');
+    expect(s.read('prompt.md')?.startsWith(`## System file (${mode})`) || mode === 'append').toBe(true);
+  }
+});
+
+test('the default mode of a system file is append, and a step with none sends no system and records none', async () => {
+  const withFile = spec({ system: './system.md' });
+  const s = setup(withFile);
+  write(join(s.workspace, '.sail', 'stages', 'spec', 'system.md'), 'Role.\n');
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  await agentKind.run(withFile, s.context(harness));
+  expect(harness.requests[0]?.system).toEqual({ text: 'Role.\n', mode: 'append' });
+
+  const plain = setup(spec());
+  const bare = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const run = await agentKind.run(spec(), plain.context(bare));
+  expect(bare.requests[0]).not.toHaveProperty('system');
+  expect(run.record.prompt).not.toHaveProperty('system');
+  expect(plain.events[0]).not.toHaveProperty('system');
+});
+
+test('a system file that is missing or outside .sail/ ends the try as not_started with no session, no prompt:rendered and no prompt.md', async () => {
+  const step = spec({ system: './system.md', systemMode: 'replace' });
+  const missing = setup(step);
+  const unread = scripted({ resolves: done(VALID) });
+  const first = await agentKind.run(step, missing.context(unread));
+  expect(first.errors).toEqual([{ reason: 'not_started', message: expect.stringContaining('system.md') }]);
+  expect([unread.requests, missing.events, missing.read('prompt.md')]).toEqual([[], [], null]);
+
+  const escaping = spec({ system: '../../../outside.md' });
+  const s = setup(escaping);
+  write(join(s.workspace, 'outside.md'), 'Outside .sail.\n');
+  const second = await agentKind.run(escaping, s.context(unread));
+  expect(second.errors).toEqual([{ reason: 'not_started', message: expect.stringContaining('outside.md') }]);
+  expect(unread.requests).toEqual([]);
 });
 
 test("problems() reports a step's conventions that aren't a list of distinct, non-empty paths relative to the repository", () => {

@@ -181,6 +181,20 @@ test('pi’s system prompt is identical for two calls that differ in run, stage,
   }
 });
 
+test('a system file in replace mode is the session’s own prompt apart from sail’s text, and in append mode it ends sail’s text; none leaves both as they were', async () => {
+  const conventions = '## Repository conventions: AGENTS.md\n\nIndent with tabs.';
+  const paramsOf = async (extra: Partial<HarnessRequest>) => (await play('done', extra)).scripted.calls[0]?.params;
+  const none = await paramsOf({ conventions });
+  const replaced = await paramsOf({ conventions, system: { text: 'You are the spec writer.\n', mode: 'replace' } });
+  const appended = await paramsOf({ conventions, system: { text: 'You are the spec writer.\n', mode: 'append' } });
+  expect(none).not.toHaveProperty('ownSystemPrompt');
+  expect(replaced?.ownSystemPrompt).toBe('You are the spec writer.');
+  expect(replaced?.systemPrompt).toBe(none?.systemPrompt as string);
+  expect(replaced?.systemPrompt.endsWith(conventions)).toBe(true);
+  expect(appended).not.toHaveProperty('ownSystemPrompt');
+  expect(appended?.systemPrompt).toBe(`${none?.systemPrompt}\n\nYou are the spec writer.`);
+});
+
 test('pi’s system prompt ends with the conventions, the same for two calls with them, and holds none without; the prompt sent holds none', async () => {
   const conventions = '## Repository conventions: AGENTS.md\n\nIndent with tabs.';
   const system = async (extra: Partial<HarnessRequest>) => {

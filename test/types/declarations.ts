@@ -27,6 +27,34 @@ agent('no-permissions', { prompt: './prompt.md', output: Output, budget });
 // @ts-expect-error TS2741: an agent step must declare its budget
 agent('no-budget', { prompt: './prompt.md', output: Output, permissions });
 
+agent('own-system', { prompt: './prompt.md', output: Output, permissions, budget, system: './system.md' });
+agent('replace-system', {
+  prompt: './prompt.md',
+  output: Output,
+  permissions,
+  budget,
+  system: './system.md',
+  systemMode: 'replace',
+});
+agent('append-system', {
+  prompt: './prompt.md',
+  output: Output,
+  permissions,
+  budget,
+  system: './system.md',
+  systemMode: 'append',
+});
+
+agent('bad-system-mode', {
+  prompt: './prompt.md',
+  output: Output,
+  permissions,
+  budget,
+  system: './system.md',
+  // @ts-expect-error TS2322: a system file's mode is append or replace
+  systemMode: 'prepend',
+});
+
 agent('with-tools', {
   prompt: './prompt.md',
   output: Output,
