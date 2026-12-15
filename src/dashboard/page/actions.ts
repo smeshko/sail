@@ -24,6 +24,7 @@ import { FILTER_KEY, LIST_KEY, THEME_KEY } from './saved';
 import { cursorToOpen, keepSelection, selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
+import { ticketId } from './ticket-model';
 import { dismissToast, endMissing, toast, undoToast } from './toast';
 import { COST_WINDOWS, FILTERS, type InspectorTab, TABS, THEMES, type TimelineFilter } from './ui-state';
 
@@ -39,7 +40,7 @@ function dropSelectionRead(store: Store) {
 export type Action = (store: Store, data: Record<string, string>) => void;
 
 /** The clicks that open a run or queue in the centre, and so give it the keys: a list row's, or a link to a run. */
-const OPENS = new Set(['select-run', 'select-queue', 'select-cost', 'open']);
+const OPENS = new Set(['select-run', 'select-queue', 'select-ticket', 'select-cost', 'open']);
 
 /**
  * Applies a change to what the list shows, selecting the first row left when it dropped the open row. It writes no URL:
@@ -62,9 +63,10 @@ export function step(store: Store, by: number) {
 
 export function leaveQueue(store: Store) {
   const { ui } = store;
-  if (ui.queue === undefined && ui.cost === undefined) return;
+  if (ui.queue === undefined && ui.cost === undefined && ui.ticket === undefined) return;
   delete ui.queue;
   delete ui.cost;
+  delete ui.ticket;
   store.mark('list', 'main', 'inspector', 'status');
 }
 
@@ -85,7 +87,18 @@ export const actions: Record<string, Action> = {
     if (data.queue === undefined) return;
     reopenQueue(store, data.queue);
     delete store.ui.cost;
+    delete store.ui.ticket;
     store.ui.queue = data.queue;
+    store.deselected = false;
+    store.revealOpen = true;
+    store.mark('list', 'main', 'inspector', 'status');
+  },
+  'select-ticket': (store, data) => {
+    if (data.repo === undefined || data.ticket === undefined) return;
+    endMissing(store);
+    delete store.ui.queue;
+    delete store.ui.cost;
+    store.ui.ticket = ticketId(data.repo, data.ticket);
     store.deselected = false;
     store.revealOpen = true;
     store.mark('list', 'main', 'inspector', 'status');

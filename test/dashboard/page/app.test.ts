@@ -6491,3 +6491,90 @@ describe('the Cost view (ADW-596)', () => {
     });
   });
 });
+
+describe('the ticket view (ADW-623)', () => {
+  const FAKE_1 = 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N';
+  const open = () => {
+    host.narrowed = false;
+    page = boot(host);
+    plainIndex();
+    host.advance(100);
+  };
+  const selectedRows = () => [...(host.regions.list ?? '').matchAll(/class="[^"]*\bsel\b[^"]*"/g)].length;
+
+  test('select-ticket draws the ticket view in main, pushes ticket= to the URL, closes the inspector and marks no list row open', () => {
+    open();
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    host.advance(100);
+    expect(page?.ui.ticket).toBe('alpha/FAKE-1');
+    expect(host.regions.main).toContain('class="tk-run"');
+    expect(host.regions.main).toContain(`data-run="${FAKE_1}"`);
+    expect(host.regions.status).toContain('alpha › FAKE-1');
+    expect(host.urls.at(-1)).toEqual({ query: 'ticket=alpha%2FFAKE-1', push: true });
+    expect(host.inspector?.[0]).toBe(false);
+    expect(selectedRows()).toBe(0);
+  });
+
+  test('a new index keeps the ticket view and selects no list row, and the view stays when the run under it leaves the index', () => {
+    open();
+    host.click({ action: 'select-run', repo: 'alpha', run: FAKE_2_ID });
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-2' });
+    host.advance(100);
+    plainIndex();
+    host.advance(100);
+    expect(page?.ui.ticket).toBe('alpha/FAKE-2');
+    expect(host.regions.main).toContain('class="tk-run"');
+    expect(selectedRows()).toBe(0);
+    rmSync(fake2Dir(m), { recursive: true });
+    plainIndex();
+    host.advance(100);
+    expect(page?.ui.ticket).toBeUndefined();
+  });
+
+  test('selecting a run from the ticket view opens that run, names run= and no ticket= in the URL, and Back to ticket= draws the view again', () => {
+    open();
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    host.advance(100);
+    host.click({ action: 'select-run', repo: 'alpha', run: FAKE_1 });
+    host.advance(100);
+    expect(page?.ui.ticket).toBeUndefined();
+    expect(page?.ui.runId).toBe(FAKE_1);
+    expect(host.urls.at(-1)?.query).toContain(`run=${FAKE_1}`);
+    expect(host.urls.at(-1)?.query).not.toContain('ticket=');
+    expect(host.regions.main).not.toContain('class="tk-run"');
+    host.go('ticket=alpha%2FFAKE-1');
+    host.advance(100);
+    expect(page?.ui.ticket).toBe('alpha/FAKE-1');
+    expect(host.regions.main).toContain('class="tk-run"');
+  });
+
+  test('Escape closes the ticket view and leaves the empty state', () => {
+    open();
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    host.advance(100);
+    host.press('Escape');
+    host.advance(100);
+    expect(page?.ui.ticket).toBeUndefined();
+    expect(host.regions.main).not.toContain('class="tk-run"');
+    expect(host.regions.main).toContain('No run selected');
+  });
+
+  test('a URL naming a listed ticket opens the view, and one that names none says so in a toast', () => {
+    host.narrowed = false;
+    host.startAt = { ticket: 'alpha/FAKE-1' };
+    page = boot(host);
+    plainIndex();
+    host.advance(100);
+    expect(page?.ui.ticket).toBe('alpha/FAKE-1');
+    expect(host.regions.main).toContain('class="tk-run"');
+    page?.stop();
+    host = new FakeHost(m);
+    host.narrowed = false;
+    host.startAt = { ticket: 'alpha/FAKE-999' };
+    page = boot(host);
+    plainIndex();
+    host.advance(100);
+    expect(page?.ui.ticket).toBeUndefined();
+    expect(toasts().join('\n')).toContain('ticket FAKE-999 of alpha is not listed');
+  });
+});

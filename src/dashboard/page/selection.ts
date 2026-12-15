@@ -6,7 +6,7 @@ import { listRepos } from './index-model';
 import { type ListRow, shownGroups } from './list-model';
 import { queueId } from './queue-view';
 import { openCostReport, selectCard } from './reads';
-import { listed, openCost, openQueue, type Store } from './store';
+import { listed, openCost, openQueue, openTicket, type Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
 
 /** What a row opens: a run, with the call an Inbox row names, a queue, or a repository's cost report. */
@@ -41,7 +41,11 @@ export function isOpenRow(store: Store, row: ListRow): boolean {
   if ('cost' in target) return ui.cost === target.cost;
   if ('queue' in target) return ui.queue === target.queue;
   return (
-    ui.queue === undefined && ui.cost === undefined && ui.repo === target.run.repo && ui.runId === target.run.runId
+    ui.queue === undefined &&
+    ui.cost === undefined &&
+    ui.ticket === undefined &&
+    ui.repo === target.run.repo &&
+    ui.runId === target.run.runId
   );
 }
 
@@ -69,10 +73,12 @@ export function openRow(store: Store, row: ListRow): void {
   } else if ('queue' in target) {
     reopenQueue(store, target.queue);
     delete ui.cost;
+    delete ui.ticket;
     ui.queue = target.queue;
   } else {
     delete ui.queue;
     delete ui.cost;
+    delete ui.ticket;
     selectRun(store, target.run.repo, target.run.runId);
     if (target.run.key !== undefined) selectCard(store, target.run.key, 'overview', false);
   }
@@ -82,9 +88,12 @@ export function openRow(store: Store, row: ListRow): void {
   store.mark('list', 'main', 'inspector', 'status');
 }
 
-/** Whether the centre shows a run, a queue or a cost report. */
+/** Whether the centre shows a run, a queue, a cost report or a ticket view. */
 const somethingOpen = (store: Store) =>
-  store.run !== undefined || openQueue(store) !== undefined || openCost(store) !== undefined;
+  store.run !== undefined ||
+  openQueue(store) !== undefined ||
+  openCost(store) !== undefined ||
+  openTicket(store) !== undefined;
 
 /**
  * Applies `change` to what the list shows, then selects the first row left when the change dropped the open row from

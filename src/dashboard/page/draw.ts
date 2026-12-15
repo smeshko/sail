@@ -23,14 +23,17 @@ import {
   inspectorOpen,
   keyedPane,
   listed,
+  ofTicketOf,
   openCost,
   opened,
   openQueue,
+  openTicket,
   problemOf,
   type Store,
   selected,
   summaryOf,
 } from './store';
+import { renderTicket, renderTicketStatus } from './ticket-view';
 import { renderTimeline } from './timeline-view';
 import { renderToasts } from './toast-view';
 import { topButton } from './top-bar';
@@ -93,6 +96,8 @@ export function regions(store: Store): Record<Region, () => string> {
         if (unwatched || menuItem === undefined || !hasItemActions(panel, menuItem)) delete ui.itemMenu;
         return renderQueue(panel, store.queues.get(ui.queue ?? '')?.stream, ui, host.now()).value;
       }
+      const trail = openTicket(store);
+      if (trail !== undefined) return renderTicket(trail, ui, host.now()).value;
       const costRepo = openCost(store);
       if (costRepo !== undefined)
         return renderCost(costRepo, store.cost?.repo === costRepo ? store.cost : undefined, ui).value;
@@ -101,7 +106,15 @@ export function regions(store: Store): Record<Region, () => string> {
       const card = opened(store);
       const view =
         card === undefined
-          ? renderRun(store.run.model, summaryOf(store, store.run), ui, host.now(), store.offers, problemOf(store))
+          ? renderRun(
+              store.run.model,
+              summaryOf(store, store.run),
+              ui,
+              host.now(),
+              store.offers,
+              problemOf(store),
+              ofTicketOf(store),
+            )
           : renderTimeline(card, ui, host.now(), store.outputs);
       return html`${error}${view}`.value;
     },
@@ -112,6 +125,8 @@ export function regions(store: Store): Record<Region, () => string> {
       if (run !== undefined) return renderStatus(run.model, summaryOf(store, run)).value;
       const panel = openQueue(store);
       if (panel !== undefined) return renderQueueStatus(panel).value;
+      const trail = openTicket(store);
+      if (trail !== undefined) return renderTicketStatus(trail).value;
       const costRepo = openCost(store);
       if (costRepo !== undefined)
         return renderCostStatus(costRepo, store.cost?.repo === costRepo ? store.cost : undefined).value;
@@ -142,7 +157,11 @@ export function flush(store: Store): void {
   const dirty = REGIONS.filter((region) => store.dirty.has(region));
   store.dirty.clear();
   // The run or queue beside the list, or the list alone: the host lays the centre out by it.
-  const detail = store.run !== undefined || openQueue(store) !== undefined || openCost(store) !== undefined;
+  const detail =
+    store.run !== undefined ||
+    openQueue(store) !== undefined ||
+    openCost(store) !== undefined ||
+    store.ui.ticket !== undefined;
   if (detail !== store.detail) {
     store.detail = detail;
     host.setDetail(detail);

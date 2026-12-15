@@ -58,7 +58,7 @@ export const VIEW_LABELS: Record<ViewName, string> = {
 export const isOpen = (repo: string, run: ListRun, ui: UiState) => isOpenRun(repo, run.runId, ui);
 
 const isOpenRun = (repo: string, runId: string, ui: UiState) =>
-  ui.queue === undefined && ui.repo === repo && ui.runId === runId;
+  ui.queue === undefined && ui.ticket === undefined && ui.repo === repo && ui.runId === runId;
 
 /** The ID a run is listed by: its pull request, else its ticket key, else its tick's due time (UTC), else its run id. */
 export const runLabel = (run: ListRun) =>

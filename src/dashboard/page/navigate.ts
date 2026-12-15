@@ -16,6 +16,7 @@ import { closeFile, openCostReport, openFile, readLog, selectCard } from './read
 import { selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
+import { parseTicketId, ticketTrail } from './ticket-model';
 import { sayMissing } from './toast';
 
 /** Closes the file a read found missing, and says so. */
@@ -80,15 +81,31 @@ export function navigate(store: Store, asked: Record<string, string>, moved: boo
     if (queuePanels(repos).some((panel) => queueId(panel.repo, panel.workflow) === id)) {
       reopenQueue(store, id);
       delete ui.cost;
+      delete ui.ticket;
       ui.queue = id;
       store.deselected = false;
       store.revealOpen = true;
     } else sayMissing(store, `queue ${id} is not listed`);
+  } else if (target.ticket !== undefined) {
+    const id = target.ticket;
+    const trail = ticketTrail(listRepos(repos, store.host.now()), id);
+    if (trail !== undefined) {
+      delete ui.queue;
+      delete ui.cost;
+      ui.ticket = id;
+      store.deselected = false;
+      store.revealOpen = true;
+    } else
+      sayMissing(
+        store,
+        `ticket ${parseTicketId(id)?.ticketKey ?? id} of ${parseTicketId(id)?.repo ?? ''} is not listed`,
+      );
   } else if (target.repo !== undefined && target.run !== undefined) {
     const { repo, run } = target;
     if (repos.some((each) => each.name === repo && each.runs.some((entry) => entry.runId === run))) {
       delete ui.queue;
       delete ui.cost;
+      delete ui.ticket;
       selectRun(store, repo, run);
       if (target.key === undefined) {
         if (ui.key !== undefined) selectCard(store, undefined);

@@ -3,7 +3,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { IndexRepo } from '../../../src/dashboard/files';
 import type { PageHost } from '../../../src/dashboard/page/host';
-import { cursorToOpen, keepSelection, selectFirst, shownRows } from '../../../src/dashboard/page/selection';
+import {
+  cursorToOpen,
+  isOpenRow,
+  keepSelection,
+  openRow,
+  selectFirst,
+  shownRows,
+} from '../../../src/dashboard/page/selection';
 import { createStore, type Store } from '../../../src/dashboard/page/store';
 
 const NOW = Date.parse('2026-10-01T12:00:00.000Z');
@@ -212,4 +219,32 @@ test("keepSelection keeps an open failed run when History's status becomes faile
   });
   expect(made.ui.runId).toBe('a-bad');
   expect(connects).toEqual([]);
+});
+
+describe('the ticket view (ADW-623)', () => {
+  const ticketed = [
+    repo('alpha', [
+      { ...runOf('a-new', 'running', '2026-10-01T10:00:00Z'), ofTicket: 'FAKE-1' },
+      { ...runOf('a-old', 'running', '2026-10-01T08:00:00Z'), ofTicket: 'FAKE-1' },
+    ]),
+  ];
+
+  test('an open ticket view is kept by a change to the list: no row opens over it, and no row reads as open', () => {
+    const { store: made, connects } = store(ticketed);
+    made.ui.view = 'active';
+    made.ui.ticket = 'alpha/FAKE-1';
+    keepSelection(made, filtered(made, 'a-old'));
+    expect([made.ui.ticket, made.ui.runId, connects]).toEqual(['alpha/FAKE-1', undefined, []]);
+    expect(shownRows(made, true).some((row) => isOpenRow(made, row))).toBe(false);
+  });
+
+  test('opening a row leaves the ticket view', () => {
+    const { store: made } = store(ticketed);
+    made.ui.view = 'active';
+    made.ui.ticket = 'alpha/FAKE-1';
+    const [row] = shownRows(made, true);
+    if (row === undefined) throw new Error('no row');
+    openRow(made, row);
+    expect([made.ui.ticket, made.ui.runId]).toEqual([undefined, 'a-new']);
+  });
 });

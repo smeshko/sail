@@ -247,6 +247,7 @@ export function openCostReport(store: Store, repo: string) {
   const { ui } = store;
   const was = ui.cost;
   delete ui.queue;
+  delete ui.ticket;
   ui.cost = repo;
   if (was === repo && store.cost?.repo === repo && store.cost.since === ui.costSince && store.cost.state !== 'failed')
     return;

@@ -9,12 +9,13 @@ import type { OfferSource, Subject } from './action-registry';
 import { attention, identity } from './attention';
 import type { CostState } from './cost-view';
 import type { PageHost, Region } from './host';
-import { queuePanels } from './index-model';
+import { listRepos, queuePanels } from './index-model';
 import type { Loaded } from './inspector-view';
 import { VIEWS, type ViewName } from './list-model';
 import { type QueueStream, queueId } from './queue-view';
 import type { RunModel } from './run-model';
 import { savedFolded, savedHidden, savedTheme, storedCleared } from './saved';
+import { type TicketTrail, ticketTrail } from './ticket-model';
 import type { CallOutput } from './timeline-view';
 import { initialUi, type Pane, type UiState } from './ui-state';
 
@@ -220,6 +221,17 @@ export const openQueue = (store: Store) =>
 export const openCost = (store: Store) =>
   store.ui.cost === undefined ? undefined : store.index?.find((repo) => repo.name === store.ui.cost)?.name;
 
+/** The ticket view the centre shows, while no queue is open and the index lists the ticket. */
+export const openTicket = (store: Store): TicketTrail | undefined =>
+  store.ui.ticket === undefined || store.ui.queue !== undefined
+    ? undefined
+    : ticketTrail(listRepos(store.index ?? [], store.host.now()), store.ui.ticket);
+
+/** The ticket the open run belongs to, as the index says: a pull-request run's comes from its intake. */
+export const ofTicketOf = (store: Store) =>
+  store.index?.find((repo) => repo.name === store.run?.repo)?.runs.find((item) => item.runId === store.run?.runId)
+    ?.ofTicket;
+
 /** The card whose timeline the centre shows, when it shows one: a card selected before it exists shows the run. */
 export const opened = (store: Store) => (store.ui.timeline ? selected(store) : undefined);
 
@@ -228,11 +240,16 @@ export const listed = (store: Store) =>
 
 /** The run the centre shows: the open run, unless a queue is open in its place. */
 export const centreRun = (store: Store) =>
-  openQueue(store) === undefined && openCost(store) === undefined ? store.run : undefined;
+  openQueue(store) === undefined && openCost(store) === undefined && openTicket(store) === undefined
+    ? store.run
+    : undefined;
 
 /** Whether a run or queue is open beside the list. */
 export const detailOpen = (store: Store) =>
-  store.run !== undefined || store.ui.queue !== undefined || store.ui.cost !== undefined;
+  store.run !== undefined ||
+  store.ui.queue !== undefined ||
+  store.ui.cost !== undefined ||
+  store.ui.ticket !== undefined;
 
 /**
  * The keyed pane, while the list and an open run or queue are both on screen: from 800px up, with one open. Undefined
