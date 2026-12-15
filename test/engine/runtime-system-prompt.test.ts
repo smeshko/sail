@@ -52,7 +52,7 @@ test('a fake run records each system file on prompt:rendered, result.json and ru
       mode: 'replace',
     });
     expect(readFileSync(join(specDir, 'prompt.md'), 'utf8')).toStartWith(
-      '## System prompt (replace)\n\nYou are the spec writer.\n',
+      '## System file (replace)\n\nYou are the spec writer.\n',
     );
     const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
     expect(header.stages.spec.system).toEqual({ path: './system.md', mode: 'replace' });

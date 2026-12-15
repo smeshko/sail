@@ -465,7 +465,7 @@ test('a step with a system file hands its text and mode to the harness, and reco
     expect(rendered && 'system' in rendered && rendered.system).toEqual(system);
     expect(run.record.prompt).toMatchObject({ system });
     expect(s.read('prompt.md')).toContain('You are the spec writer.');
-    expect(s.read('prompt.md')?.startsWith(`## System prompt (${mode})`) || mode === 'append').toBe(true);
+    expect(s.read('prompt.md')?.startsWith(`## System file (${mode})`) || mode === 'append').toBe(true);
   }
 });
 

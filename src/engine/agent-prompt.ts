@@ -67,7 +67,7 @@ export const promptRecord = (
   message: string,
   system?: { text: string; mode: SystemMode },
 ): string => {
-  const section = `## System prompt (${system?.mode})\n\n${system?.text.trimEnd()}`;
+  const section = `## System file (${system?.mode})\n\n${system?.text.trimEnd()}`;
   const before = [
     ...(system?.mode === 'replace' ? [section] : []),
     ...(conventionsText === undefined ? [] : [conventionsText]),

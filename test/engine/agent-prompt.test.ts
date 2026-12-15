@@ -443,13 +443,13 @@ test('a system file is returned with its text, mode and repository-relative path
       text: 'You are the spec writer.\n',
     });
     expect(replaced.text).toBe(
-      `## System prompt (replace)\n\nYou are the spec writer.\n\n${conventions}\n\n${TASK_HEADING}\n\n${replaced.message}`,
+      `## System file (replace)\n\nYou are the spec writer.\n\n${conventions}\n\n${TASK_HEADING}\n\n${replaced.message}`,
     );
     const appended = s.prepare('Write the spec.\n', { system: systemFile(s, 'You are the spec writer.\n', 'append') });
     if (!appended.ok) throw new Error(appended.message);
     expect(appended.system?.mode).toBe('append');
     expect(appended.text).toBe(
-      `${conventions}\n\n## System prompt (append)\n\nYou are the spec writer.\n\n${TASK_HEADING}\n\n${appended.message}`,
+      `${conventions}\n\n## System file (append)\n\nYou are the spec writer.\n\n${TASK_HEADING}\n\n${appended.message}`,
     );
     // The conventions and the message are the same with or without the file.
     const plain = s.prepare('Write the spec.\n');
@@ -466,7 +466,7 @@ test('a system file with no convention puts its section before the task heading,
       system: systemFile(s, 'Be brief.', 'append'),
     });
     if (!only.ok) throw new Error(only.message);
-    expect(only.text).toBe(`## System prompt (append)\n\nBe brief.\n\n${TASK_HEADING}\n\n${only.message}`);
+    expect(only.text).toBe(`## System file (append)\n\nBe brief.\n\n${TASK_HEADING}\n\n${only.message}`);
     const none = s.prepare('Write the spec.\n', { conventions: [] });
     if (!none.ok) throw new Error(none.message);
     expect('system' in none).toBe(false);
