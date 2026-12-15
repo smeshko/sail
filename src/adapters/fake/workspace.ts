@@ -22,6 +22,7 @@ import {
   releaseWorktree,
   reopenWorktree,
   resolveCommit,
+  runCommits,
   sweepEnded,
   workspaceOf,
 } from '../workspace/git';
@@ -149,6 +150,9 @@ export function createFakeWorkspace(options: FakeWorkspaceOptions): WorkspacePor
     },
     async removeBranch(branch, where) {
       return where === 'local' ? deleteLocalBranch(repo, branch, env) : { removed: false };
+    },
+    async commits(run, from) {
+      return runCommits(repo, run, from.baseSha, env);
     },
     async removeRunRef(runId) {
       return deleteRunRef(repo, runId, env);

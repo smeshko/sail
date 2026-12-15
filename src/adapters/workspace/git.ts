@@ -345,6 +345,36 @@ export function carriedHead(
 }
 
 /**
+ * The commits `run` made past `baseSha`, oldest first, from `carriedHead()`: none when it finds none. The `committedAt`
+ * is the committer time, ISO 8601.
+ */
+export function runCommits(
+  repo: string,
+  run: RunRef,
+  baseSha: string,
+  env?: Readonly<Record<string, string>>,
+): { sha: string; committedAt: string }[] {
+  const head = carriedHead(repo, run, baseSha, env);
+  if (head === undefined) return [];
+  const log = gitSync(repo, ['log', '--reverse', '--format=%H %cI', `${baseSha}..${head}`], env);
+  if (log.code !== 0) {
+    throw new PortError(
+      'workspace',
+      'commits',
+      'unavailable',
+      `run ${run.runId}'s commits were not read: ${log.stderr}`,
+    );
+  }
+  return log.stdout
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const [sha = '', committedAt = ''] = line.split(' ');
+      return { sha, committedAt };
+    });
+}
+
+/**
  * Points `runRef(runId)` in `repo` at the `HEAD` of the run's workspace, when that is a commit other than the base
  * `run.json` records, pushed or not: a run that never pushed its branch has nothing else reaching its commits once the
  * worktree goes, and git's gc deletes them, and a remote branch can be deleted or moved, while a seeded run carries from

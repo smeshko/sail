@@ -51,6 +51,7 @@ import {
   removeWorktree,
   reopenWorktree,
   resolveCommit,
+  runCommits,
   stripUserinfo,
   sweepEnded,
   workspaceOf,
@@ -289,6 +290,9 @@ export function createGitWorktreeWorkspace(options: GitWorktreeOptions): Workspa
       const tracking = `refs/remotes/${remote}/${branch}`;
       if (resolveCommit(repo, tracking, env) !== undefined) gitSync(repo, ['update-ref', '-d', tracking], env);
       return { removed: true };
+    },
+    async commits(run, from) {
+      return runCommits(repo, run, from.baseSha, env);
     },
     async removeRunRef(runId) {
       return deleteRunRef(repo, runId, env);
