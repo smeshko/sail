@@ -489,7 +489,8 @@ Everything a run wrote: the run header, the journal, the events, the summary, `d
 _Avoid_: run folder, output directory, artifacts
 
 **Run header**:
-What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, and the versions and adapters in use. A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
+What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, and the versions and adapters in use.
+A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
 _Avoid_: manifest, metadata, config snapshot
 
 **Journal**:
