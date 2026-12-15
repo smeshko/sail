@@ -443,7 +443,12 @@ export function createLinearWorld(seed: LinearWorldSeed): LinearWorld {
       if (ticket === undefined || other === undefined) {
         return graphqlError(400, 'INPUT_ERROR', `Entity not found: ${ticket === undefined ? 'Issue' : 'RelatedIssue'}`);
       }
-      ticket.relations = [...(ticket.relations ?? []), { type: String(type), number: other.number }];
+      // Linear keeps one relation between two tickets, in either direction: a new one replaces the old.
+      ticket.relations = [
+        ...(ticket.relations ?? []).filter((relation) => relation.number !== other.number),
+        { type: String(type), number: other.number },
+      ];
+      other.relations = (other.relations ?? []).filter((relation) => relation.number !== ticket.number);
       return ok({
         issueRelationCreate: { success: true, issueRelation: { id: `relation-${ticket.relations.length}` } },
       });

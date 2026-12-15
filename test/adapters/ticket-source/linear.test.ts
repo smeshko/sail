@@ -954,6 +954,73 @@ test('relate answering success: false is a conflict, and emits nothing', async (
   expect([portFailure(error), capture.events]).toEqual([{ port: 'ticketSource', op: 'relate', code: 'conflict' }, []]);
 });
 
+const BLOCKS_PAIR = [
+  { number: 1, title: 'One', state: 'Todo', labels: [], relations: [{ type: 'blocks', number: 2 }] },
+  { number: 2, title: 'Two', state: 'Todo', labels: [] },
+];
+
+test('relate related on a pair that has blocks, asked from either side, sends no SailRelate and answers the block from its prerequisite', async () => {
+  for (const [from, to] of [
+    ['ADW-1', 'ADW-2'],
+    ['ADW-2', 'ADW-1'],
+  ] as const) {
+    const { world, adapter, capture } = linear(seedOf(DEFAULT_STATES, BLOCKS_PAIR));
+    const kept = await adapter.relate(from, { kind: 'related', to });
+    expect(parseIssues(Related, kept)).toEqual([]);
+    expect([kept.ticketKey, kept.kind, kept.to, kept.state]).toEqual([
+      'ADW-1',
+      'blocks',
+      'ADW-2',
+      { type: 'unstarted', name: 'Todo' },
+    ]);
+    expect(world.operations()).toEqual(['SailTicket', 'SailTicket']);
+    expect(capture.events).toEqual([
+      { type: 'ticket:related', ticketKey: 'ADW-1', kind: 'blocks', to: 'ADW-2', state: kept.state },
+    ]);
+    expect((await adapter.get('ADW-2')).prerequisites?.map((p) => p.ticketKey)).toEqual(['ADW-1']);
+  }
+});
+
+test('relate blocks on a pair made related sends one SailRelate of type blocks, and the pair then has the prerequisite and no related link', async () => {
+  const { world, adapter } = linear(
+    seedOf(DEFAULT_STATES, [
+      { number: 1, title: 'One', state: 'Todo', labels: [], relations: [{ type: 'related', number: 2 }] },
+      { number: 2, title: 'Two', state: 'Todo', labels: [] },
+    ]),
+  );
+  const made = await adapter.relate('ADW-1', { kind: 'blocks', to: 'ADW-2' });
+  expect([made.ticketKey, made.kind, made.to]).toEqual(['ADW-1', 'blocks', 'ADW-2']);
+  expect(world.operations().filter((name) => name === 'SailRelate')).toEqual(['SailRelate']);
+  const read = await adapter.get('ADW-2');
+  expect((read.prerequisites ?? []).map((p) => p.ticketKey)).toEqual(['ADW-1']);
+  expect(read.links.filter((link) => (link.title ?? '').startsWith('related '))).toEqual([]);
+});
+
+test('relate blocks the other way round from an existing block is invalid, naming both tickets, and sends no SailRelate and emits nothing', async () => {
+  const { world, adapter, capture } = linear(seedOf(DEFAULT_STATES, BLOCKS_PAIR));
+  const error = await rejection(adapter.relate('ADW-2', { kind: 'blocks', to: 'ADW-1' }));
+  expect(failure(error)).toEqual([
+    { port: 'ticketSource', op: 'relate', code: 'invalid' },
+    "ticketSource.relate: ADW-1 already blocks ADW-2: two tickets can't wait on each other",
+  ]);
+  expect(world.operations()).toEqual(['SailTicket', 'SailTicket']);
+  expect(capture.events).toEqual([]);
+});
+
+test('relate duplicate on a pair that has blocks is still sent', async () => {
+  const { world, adapter } = linear(seedOf(DEFAULT_STATES, BLOCKS_PAIR));
+  const made = await adapter.relate('ADW-2', { kind: 'duplicate', to: 'ADW-1' });
+  expect(made.kind).toBe('duplicate');
+  expect(world.operations()).toContain('SailRelate');
+});
+
+test('the scripted world keeps one relation between two tickets: a related replaces a blocks', async () => {
+  const { world, adapter } = linear(seedOf(DEFAULT_STATES, BLOCKS_PAIR));
+  await adapter.relate('ADW-2', { kind: 'duplicate', to: 'ADW-1' });
+  expect(world.ticket(1).relations ?? []).toEqual([]);
+  expect(world.ticket(2).relations).toEqual([{ type: 'duplicate', number: 1 }]);
+});
+
 test('edit with a title alone looks the ticket up, then sends one SailEdit whose input holds the title and nothing else', async () => {
   const { world, adapter, capture } = linear(seedOf(DEFAULT_STATES, TWO_TICKETS));
   const edited = await adapter.edit('ADW-1', { title: 'Uno' });

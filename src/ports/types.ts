@@ -88,7 +88,10 @@ export type Relabelled = z.infer<typeof Relabelled>;
 export const TicketRelation = z.enum(['related', 'blocks', 'duplicate']);
 export type TicketRelation = z.infer<typeof TicketRelation>;
 
-/** What `relate` leaves: the relation made, and the state the ticket is in then. */
+/**
+ * What `relate` leaves: the relation that stands, and the state the ticket is in then. A `related` kept as `blocks`
+ * reads from the prerequisite, whichever ticket the call named.
+ */
 export const Related = z.object({
   ticketKey: z.string(),
   kind: TicketRelation,

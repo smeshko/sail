@@ -159,3 +159,17 @@ export function toTicket(node: unknown, comments: readonly unknown[], op: string
     raw: { ...raw, comments: { ...rawComments, nodes: [...comments] } },
   };
 }
+
+/**
+ * Whether the ticket `node` describes blocks `other` (`'blocks'`), is blocked by it (`'blocked'`) or has no `blocks`
+ * relation with it (`undefined`), read from the node's relations in both directions.
+ */
+export function blockBetween(node: unknown, other: string): 'blocks' | 'blocked' | undefined {
+  const lists = node as {
+    relations?: { nodes?: { type?: string; relatedIssue?: { identifier?: string } | null }[] };
+    inverseRelations?: { nodes?: { type?: string; issue?: { identifier?: string } | null }[] };
+  };
+  const blocks = lists.relations?.nodes?.some((r) => r.type === 'blocks' && r.relatedIssue?.identifier === other);
+  const blocked = lists.inverseRelations?.nodes?.some((r) => r.type === 'blocks' && r.issue?.identifier === other);
+  return blocks === true ? 'blocks' : blocked === true ? 'blocked' : undefined;
+}

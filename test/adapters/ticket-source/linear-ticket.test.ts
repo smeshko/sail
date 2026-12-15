@@ -1,7 +1,7 @@
 // A Linear issue node as the port's Ticket: recorded nodes, written by hand to the shape Linear's GraphQL API answers
 // with, normalised by pure functions. Each result is parsed with the port's Ticket schema before it is compared.
 import { expect, test } from 'bun:test';
-import { toTicket } from '../../../src/adapters/ticket-source/linear-ticket';
+import { blockBetween, toTicket } from '../../../src/adapters/ticket-source/linear-ticket';
 import { PortError } from '../../../src/ports/errors';
 import { Ticket } from '../../../src/ports/types';
 import { caught, parseIssues } from '../../helpers/ports';
@@ -224,4 +224,36 @@ test('a blocks inverse relation whose issue carries no state is an unreadable pr
   expect(ticketOf(nodeWith({ inverseRelations: { nodes: [blockedBy('OPS-4', undefined)] } })).prerequisites).toEqual([
     { ticketKey: 'OPS-4' },
   ]);
+});
+
+const rel = (identifier: string) => ({
+  identifier,
+  title: identifier,
+  url: `https://linear.app/x/issue/${identifier}`,
+});
+
+test('blockBetween says whether a node blocks another ticket, is blocked by it, or neither, in either list', () => {
+  const node = {
+    relations: {
+      nodes: [
+        { type: 'blocks', relatedIssue: rel('ADW-2') },
+        { type: 'related', relatedIssue: rel('ADW-3') },
+      ],
+    },
+    inverseRelations: {
+      nodes: [
+        { type: 'blocks', issue: rel('ADW-4') },
+        { type: 'blocks', issue: null },
+        { type: 'related', issue: rel('ADW-5') },
+      ],
+    },
+  };
+  expect(['ADW-2', 'ADW-4', 'ADW-3', 'ADW-5', 'ADW-9'].map((other) => blockBetween(node, other))).toEqual([
+    'blocks',
+    'blocked',
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(blockBetween({}, 'ADW-2')).toBeUndefined();
 });
