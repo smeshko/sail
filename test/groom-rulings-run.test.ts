@@ -66,7 +66,7 @@ test('a ruled ticket whose earlier question Jev finds answered skips the three c
     ruledRepo(repo);
     const dir = await groom(repo);
     const keys = keysOf(dir);
-    expect(keys.slice(0, 4)).toEqual(['intake#1', 'rulings#1', 'decide#1', 'act#1']);
+    expect(keys.slice(0, 5)).toEqual(['intake#1', 'rulings#1', 'ticket-route#1', 'decide#1', 'act#1']);
     for (const key of CHECKS) expect(keys).not.toContain(key);
     expect(readJournal(dir).entries.find((entry) => entry.key === 'rulings#1')?.output).toMatchObject({
       skip: true,

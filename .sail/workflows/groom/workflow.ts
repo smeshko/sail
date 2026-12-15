@@ -7,21 +7,26 @@
 // factory's plan stage did, and a plan that leaves no question open is attached to the ticket. Before it is, the overlap
 // stage reads the plans of the other open `planned` tickets, and the ticket is blocked by the one whose plan changes a
 // file its own plan changes (the plan attached last among several), so the factory implements the two in order rather
-// than into pull requests that conflict. The act step applies what
+// than into pull requests that conflict. Before the judge, the ticket-route stage asks Jev which ticket route the ticket
+// takes (`ticket-routes.json`, in order); the judge names it only when Jev's answer isn't clear, and the catch-all
+// takes it when neither does. A route with no plan (`chore`) ends the run at act with its labels, and a planned ticket's
+// comment names its route too. The act step applies what
 // the workflow lets through, attaches the plan, comments the report, takes the `groom` label off and puts `groomed` (an
-// action ended the ticket), `open-questions` (a person must answer, then put `groom` back) or `planned` and `factory` on,
+// action ended the ticket), `open-questions` (a person must answer, then put `groom` back), `chore` (a ticket route with no
+// plan) or `planned` and `factory` (the plan-driven route) on,
 // so the watcher grooms each ticket once and the factory implements the plan. A stage that ends blocked hands the ticket
 // to a person instead (the hand-over-ticket stage): the `groom` label comes off and `needs-human` goes on, with the
 // state left alone. Composition only: every contract lives on its stage.
 import { workflow, type z } from 'sail';
 import { handOverTicket } from '../../stages/hand-over-ticket/stage';
 import { readTicket } from './intake';
-import type { Decision, Findings, Verdict } from './schemas';
+import type { Decision, Findings, TicketRouted, Verdict } from './schemas';
 import { rulings } from './stages/00-rulings/stage';
 import { duplicates } from './stages/01-duplicates/stage';
 import { worth } from './stages/02-worth/stage';
 import { questions } from './stages/04-questions/stage';
 import { decide } from './stages/05-decide/stage';
+import { ticketRoute } from './stages/05-ticket-route/stage';
 import { plan } from './stages/06-plan/stage';
 import { overlap } from './stages/07-overlap/stage';
 import { act } from './stages/08-act/stage';
@@ -237,11 +242,38 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
   return { apply, reported, questions, outcome, plan: null };
 }
 
+/**
+ * The ticket route a ticket that would be planned takes: Jev's when the ticket-route stage named one, else the judge's
+ * when it names an entry of the criteria file, else the catch-all, the last entry.
+ */
+function routeOf(
+  routed: z.infer<typeof TicketRouted>,
+  decision: z.infer<typeof Decision>,
+): NonNullable<z.infer<typeof Verdict>['route']> & { plan: boolean } {
+  const plans = (name: string) => routed.routes.find((entry) => entry.route === name)?.plan ?? true;
+  if (routed.route !== null) {
+    const { route, reason, yes } = routed.route;
+    return { route, reason, by: 'jev', yes, plan: plans(route) };
+  }
+  const named = decision.route;
+  if (named !== undefined && routed.routes.some((entry) => entry.route === named.route)) {
+    return { route: named.route, reason: named.reason, by: 'decide', yes: null, plan: plans(named.route) };
+  }
+  const fallback = routed.routes.at(-1);
+  return {
+    route: fallback?.route ?? 'factory',
+    reason: 'neither Jev nor the judge named a ticket route',
+    by: 'default',
+    yes: null,
+    plan: fallback?.plan ?? true,
+  };
+}
+
 export default workflow(
   'groom',
   {
     intake: readTicket,
-    version: 5,
+    version: 6,
     watch: { every: '15m', label: LABEL },
     // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:
     // lower it to 1 if that happens.
@@ -249,7 +281,7 @@ export default workflow(
     // A judgment of a ticket needs nothing its prerequisites would deliver, so a blocked ticket is groomed all the same.
     ignorePrerequisites: true,
     description:
-      'judge a ticket for worth, staleness, merges, duplicates, labels and open questions, merge, cancel or label it, then plan it for the factory',
+      'judge a ticket for worth, staleness, merges, duplicates, labels and open questions, merge, cancel or label it, name its ticket route, then plan it for the factory unless its route needs no plan',
   },
   async (run) => {
     const brief = run.intake.files['brief.md'];
@@ -283,7 +315,8 @@ export default workflow(
         questions: open,
       };
     }
-    const decided = await run.stage(decide, { brief, others, findings });
+    const routed = await run.stage(ticketRoute, { ticket: run.intake.files['ticket.json'] });
+    const decided = await run.stage(decide, { brief, others, findings, routes: routed.output });
     if (decided.outcome === 'blocked') return handOff(`decide blocked: ${decided.reason}`);
     const report = decided.files['report.md'];
     const verdict = limit(decided.output, {
@@ -295,6 +328,19 @@ export default workflow(
     });
     if (verdict.outcome !== 'planned') {
       const acted = await run.stage(act, { ticketKey, report, actions: verdict, label: LABEL, plan: undefined });
+      return acted.output;
+    }
+
+    // The ticket route: a route with no plan ends the run here, labelled with its own labels.
+    const { plan: needsPlan, ...route } = routeOf(routed.output, decided.output);
+    if (!needsPlan) {
+      const acted = await run.stage(act, {
+        ticketKey,
+        report,
+        actions: { ...verdict, outcome: 'routed', route },
+        label: LABEL,
+        plan: undefined,
+      });
       return acted.output;
     }
 
@@ -327,7 +373,7 @@ export default workflow(
     const acted = await run.stage(act, {
       ticketKey,
       report,
-      actions: { ...verdict, apply, plan: written },
+      actions: { ...verdict, apply, plan: written, route },
       label: LABEL,
       plan: planned.files['plan.md'],
     });
