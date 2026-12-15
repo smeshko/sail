@@ -178,3 +178,27 @@ test('a chore ticket groom rules manual loses chore and ends labelled manual alo
     expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['manual']);
   });
 }, 120_000);
+
+test('a chore ticket groomed again to open questions or a cancel loses chore, so the chore watch never takes it', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = routedRepo(repo, 0.95, undefined, ['groom', 'chore']);
+    const committed = JSON.parse(readFileSync(join(import.meta.dir, '..', '.sail', 'fake', 'harness.json'), 'utf8'));
+    reseedDecide(repo, sailDir, (output) => {
+      output.questions = committed.decide[0].output.questions;
+    });
+    await groom(repo);
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['open-questions']);
+  });
+  await withTempRepo(async (repo) => {
+    const sailDir = routedRepo(repo, 0.95, undefined, ['groom', 'chore']);
+    const path = join(sailDir, 'fake', 'harness.json');
+    const seeds = JSON.parse(readFileSync(path, 'utf8'));
+    Object.assign(seeds.worth[0].output, { verdict: 'cancel', confidence: 0.6 });
+    writeFileSync(path, JSON.stringify(seeds));
+    reseedDecide(repo, sailDir, (output) => {
+      output.actions = [{ kind: 'cancel', reason: 'already done' }];
+    });
+    await groom(repo);
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['groomed']);
+  });
+}, 240_000);

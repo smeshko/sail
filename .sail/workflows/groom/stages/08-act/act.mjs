@@ -241,15 +241,18 @@ if (verdict.outcome === 'routed' || verdict.outcome === 'planned') {
     if (current.labels.includes(name)) tried(['ticket-source', 'remove-label', ticketKey, name]);
   }
 }
-// A regroomed ticket can carry `factory`; a manual ticket is not the factory's, nor a chore.
-if (verdict.outcome === 'manual') {
-  tried(['ticket-source', 'remove-label', ticketKey, 'factory']);
-  for (const name of routes.flatMap((entry) => entry.labels)) {
-    if (name !== 'factory' && current.labels.includes(name)) tried(['ticket-source', 'remove-label', ticketKey, name]);
+// A regroomed ticket can carry `factory`; a manual ticket is not the factory's. A ticket that ends with no ticket route
+// (manual, groomed or open-questions) drops every route's label it carries, so no route's watch dispatches it.
+if (verdict.outcome === 'manual') tried(['ticket-source', 'remove-label', ticketKey, 'factory']);
+if (verdict.outcome !== 'routed' && verdict.outcome !== 'planned') {
+  for (const name of new Set(routes.flatMap((entry) => entry.labels))) {
+    const done = verdict.outcome === 'manual' && name === 'factory';
+    if (!done && current.labels.includes(name)) tried(['ticket-source', 'remove-label', ticketKey, name]);
   }
 }
 // A ticket ruled manual before and groomed to another outcome now is no longer waiting on a person.
-else if (current.labels.includes('manual')) tried(['ticket-source', 'remove-label', ticketKey, 'manual']);
+if (verdict.outcome !== 'manual' && current.labels.includes('manual'))
+  tried(['ticket-source', 'remove-label', ticketKey, 'manual']);
 const relabelled = tried(['ticket-source', 'remove-label', ticketKey, label]);
 console.log(
   JSON.stringify({
