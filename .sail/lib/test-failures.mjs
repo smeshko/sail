@@ -63,3 +63,19 @@ export function failures(text) {
     counts,
   ].join('\n\n');
 }
+
+/** A regular expression for `bun test -t` that matches exactly these tests' names, a ` > ` between describes included. */
+export function namePattern(names) {
+  const safe = (segment) => segment.replace(/[^A-Za-z0-9 _]/g, '.');
+  return `^(?:${names.map((name) => name.split(' > ').map(safe).join('.+')).join('|')})$`;
+}
+
+/** The tests Bun reports it ran in `text`: the last ` N pass` plus the last ` N fail`, or undefined when it printed neither. */
+export function ranCount(text) {
+  const last = (word) => {
+    const found = lines(text).filter((line) => new RegExp(`^ \\d+ ${word}$`).test(line));
+    return found.length === 0 ? undefined : Number(found[found.length - 1].trim().split(' ')[0]);
+  };
+  const [pass, fail] = [last('pass'), last('fail')];
+  return pass === undefined && fail === undefined ? undefined : (pass ?? 0) + (fail ?? 0);
+}
