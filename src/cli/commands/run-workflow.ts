@@ -11,6 +11,11 @@
 // to resume. Earlier still, during the type-check, it ends sail the default way; a dispatched start's is the same
 // refusal.
 //
+// `sail run --workflow <name> [--force] [--until <stage>] [--run-id <id>]` starts a run of a scheduled workflow from a
+// tick due now, with the same steps and refusals; the watcher spawns it as `sail run --workflow <name> --dispatch <run
+// id> --due <dueAt>`, both flags its own and not in the usage. A ref names no tick, so `sail <ticket> --workflow <scheduled>`
+// is the intake's refusal, as is `sail run --workflow <unscheduled>`.
+//
 // `--run-id <id>` names the run of a start by hand, as `sail run --from-run` takes it, so a caller can tell the run
 // before it exists: the dashboard answers with it. The start is still `via: 'cli'` and runs every check; the id must be a
 // new run of the ticket.
@@ -314,19 +319,42 @@ export function printEnd(end: RunEnd, io: Io): ExitCode {
 export async function runWorkflowCommand(args: Parsed, io: Io): Promise<ExitCode> {
   const [ticket = ''] = args.positionals;
   // A refusal names the ticket as it was typed: the ticket source may not even parse it.
-  const command = `sail ${ticket}`;
+  return startCommand(args, io, `sail ${ticket}`, 'ticket');
+}
+
+/**
+ * `sail run --workflow <name>`: starts a run of a scheduled workflow from a tick, now, as the watcher does with
+ * `--dispatch <run id> --due <dueAt>`, both its own. It takes `sail <ticket>`'s steps and checks.
+ */
+export async function runScheduledCommand(args: Parsed, io: Io): Promise<ExitCode> {
+  const command = 'sail run';
+  const refuse = refuseAs(io, command);
+  const { dispatch, due } = args.values;
+  if (typeof args.values.workflow !== 'string')
+    return refuse('usage: sail run --workflow <name> [--force] [--until <stage>]');
+  if (due !== undefined && dispatch === undefined) return refuse("--due needs --dispatch: it is the watcher's");
+  if (typeof due === 'string' && !(Date.parse(due) >= 0 && new Date(due).toISOString() === due)) {
+    return refuse(`--due '${due}' is not an ISO time such as 2026-01-31T09:00:00.000Z`);
+  }
+  return startCommand(args, io, command, 'tick');
+}
+
+/** What a start runs from: a ticket or pull request the command names, or a tick of the workflow it names. */
+type StartFrom = 'ticket' | 'tick';
+
+async function startCommand(args: Parsed, io: Io, command: string, from: StartFrom): Promise<ExitCode> {
   const verbosity = verbosityOf(args, io, command);
   if (typeof verbosity === 'number') return verbosity;
   const clone = await findProject(io, command);
   if (typeof clone === 'number') return clone;
   if (typeof args.values.dispatch !== 'string' || args.values['dry-run'] === true) {
-    return startRun(args, io, command, verbosity, clone);
+    return startRun(args, io, command, verbosity, clone, from);
   }
   return interruptibly(io, async (signal) => {
     const committed = await committedProject(io, command, clone, signal);
     if (typeof committed === 'number') return committed;
     try {
-      return await startRun(args, io, command, verbosity, clone, committed, signal);
+      return await startRun(args, io, command, verbosity, clone, from, committed, signal);
     } finally {
       committed.dispose();
     }
@@ -345,10 +373,12 @@ async function startRun(
   command: string,
   verbosity: Verbosity,
   clone: Clone,
+  from: StartFrom,
   committed?: CommittedProject,
   interrupted?: AbortSignal,
 ): Promise<ExitCode> {
   const [ticket = ''] = args.positionals;
+  const due = args.values.due;
   const refuse = (message: string, waiting = false) => {
     const code = refuseAs(io, command)(committed === undefined ? message : `${message} ${committed.where}`);
     return waiting ? EXIT_WAITING : code;
@@ -394,7 +424,7 @@ async function startRun(
       secrets: credentialValues(io.env ?? process.env),
       cwd: io.cwd,
       workflow,
-      ticket,
+      ...(from === 'tick' ? { tick: typeof due === 'string' ? { dueAt: due } : {} } : { ticket }),
       force: args.values.force === true,
       ignorePrerequisites: args.values['ignore-prerequisites'] === true,
       ...(typeof until === 'string' ? { until } : {}),

@@ -21,7 +21,7 @@ import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import { readConfig } from '../../src/engine/config';
 import { editorDeclarations } from '../../src/engine/editor';
 import { withCatalog } from '../helpers/catalog-harness';
-import { dropReview } from '../helpers/review-fixture';
+import { dropReview, dropSweep } from '../helpers/review-fixture';
 import { runCaptured } from '../helpers/run-captured';
 import { copyRun, writeStub } from '../helpers/stub-workflow';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -63,10 +63,10 @@ test('check --list in the in-repo fixture groups its stages under its workflow, 
   expect(await runCaptured(['check', '--list'], inRepoFixture)).toEqual({
     code: EXIT_OK,
     stdout: [
-      '.sail/ checked: 2 workflows, 11 stages',
+      '.sail/ checked: 3 workflows, 12 stages',
       '',
       'workflows',
-      '  review        intake ticket  .sail/workflows/review/workflow.ts',
+      '  review        intake ticket     .sail/workflows/review/workflow.ts',
       '    private',
       '      architecture  agent',
       '      coverage      agent',
@@ -74,7 +74,10 @@ test('check --list in the in-repo fixture groups its stages under its workflow, 
       '      security      agent',
       '      side-effects  agent',
       '      style         agent',
-      '  ticket-to-pr  intake ticket  .sail/workflows/ticket-to-pr/workflow.ts',
+      '  sweep         intake scheduled  .sail/workflows/sweep/workflow.ts',
+      '    private',
+      '      look          script',
+      '  ticket-to-pr  intake ticket     .sail/workflows/ticket-to-pr/workflow.ts',
       '    private',
       '      publish       stage   describe (agent), open (script)',
       '      self-review   agent',
@@ -96,6 +99,7 @@ test('check --list orders private stages by folder, intake first, lists a multi-
   await withTempRepo(async (repo) => {
     const sail = copyFixture(repo.dir);
     dropReview(sail);
+    dropSweep(sail);
     const write = (path: string, text: string) => {
       mkdirSync(dirname(join(sail, path)), { recursive: true });
       writeFileSync(join(sail, path), text);
@@ -197,7 +201,7 @@ test("sail's own config pins the typesafe Jev to jev-1.14.0", () => {
 test('check without --list prints only the summary', async () => {
   expect(await runCaptured(['check'], inRepoFixture)).toEqual({
     code: EXIT_OK,
-    stdout: '.sail/ checked: 2 workflows, 11 stages\n',
+    stdout: '.sail/ checked: 3 workflows, 12 stages\n',
     stderr: '',
   });
 });
@@ -208,7 +212,7 @@ test('a copy of the fixture checks from a subdirectory with no node_modules in r
     const { code, stdout, stderr } = await runCaptured(['check', '--list'], subdirectory(repo.dir));
     expect(stderr).toBe('');
     expect(code).toBe(EXIT_OK);
-    expect(stdout).toStartWith('../../.sail/ checked: 2 workflows, 11 stages\n');
+    expect(stdout).toStartWith('../../.sail/ checked: 3 workflows, 12 stages\n');
     expect(stdout).toContain('  ../../.sail/workflows/ticket-to-pr/workflow.ts\n');
     expect(stdout).toContain('used by ticket-to-pr  ../../.sail/stages/tests/stage.ts\n');
     expect(stdout).not.toContain(repo.dir);
@@ -425,7 +429,7 @@ test('check accepts a stage that sets a valid effort', async () => {
     specWithEffort(repo, "'medium'");
     expect(await runCaptured(['check'], repo.dir)).toEqual({
       code: EXIT_OK,
-      stdout: '.sail/ checked: 2 workflows, 11 stages\n',
+      stdout: '.sail/ checked: 3 workflows, 12 stages\n',
       stderr: '',
     });
   });
@@ -599,7 +603,7 @@ test('with --list, the line that says what it wrote comes first, then the checke
     const lines = stdout.split('\n');
     expect(lines.slice(0, 4)).toEqual([
       WROTE_BOTH.trimEnd(),
-      '.sail/ checked: 2 workflows, 11 stages',
+      '.sail/ checked: 3 workflows, 12 stages',
       '',
       'workflows',
     ]);
