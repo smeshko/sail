@@ -80,7 +80,7 @@ import { liveSet, liveWatcher } from '../watch/registry';
 import { lastLine, logText, type SpawnedRun, spawnDetached } from '../watch/spawn';
 import { runActions, runAlive } from './actions';
 import { clonePorts, type ResolveClonePorts } from './clone-ports';
-import { callFile, containedFile, findRepo, findRunDir, repos, runItems } from './files';
+import { callFile, containedFile, costProblem, findRepo, findRunDir, repos, runItems } from './files';
 import { renderMarkdown } from './markdown';
 import { offeredQueues, watching } from './offers';
 import { createPage } from './page';
@@ -1064,7 +1064,9 @@ async function route(
       if ('refused' in parsed) return error(400, parsed.refused);
       since = parsed;
     }
-    return Response.json(costReport(entry.sailDir, { cache, ...(since === undefined ? {} : { since }) }));
+    return Response.json(
+      costReport(entry.sailDir, { cache, refuse: costProblem, ...(since === undefined ? {} : { since }) }),
+    );
   }
   if (kind !== 'runs') return error(404, 'no such route');
   if (runId === undefined) return Response.json(runItems(entry));

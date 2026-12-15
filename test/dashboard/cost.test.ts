@@ -1,6 +1,6 @@
 // `GET /api/repos/<name>/cost`: the cost report of a registered clone, over the golden run each clone holds.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, renameSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Dashboard, startDashboard } from '../../src/dashboard/server';
 import { GOLDEN_RUN_ID, type Machine, machine } from '../helpers/dashboard';
@@ -62,4 +62,15 @@ test('a since it can’t read is 400, and an unknown repository is 404', async (
   expect(bad.status).toBe(400);
   expect(JSON.parse(bad.body).error).toContain('--since');
   expect((await get(server, '/api/repos/nope/cost')).status).toBe(404);
+});
+
+test('a run whose events file links out of it is skipped, and nothing of the linked file is served', async () => {
+  const server = start();
+  const runDir = join(m.alpha.sailDir, '..', '.sail-runs', GOLDEN_RUN_ID);
+  const outside = join(m.alpha.sailDir, '..', 'outside.ndjson');
+  renameSync(join(runDir, 'events.ndjson'), outside);
+  symlinkSync(outside, join(runDir, 'events.ndjson'));
+  const answer = await get(server, '/api/repos/alpha/cost');
+  expect(answer.status).toBe(200);
+  expect(JSON.parse(answer.body)).toMatchObject({ runs: 0, skipped: 1, totalUsd: 0, models: [] });
 });

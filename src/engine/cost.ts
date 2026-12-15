@@ -146,10 +146,19 @@ function readCost(dir: string, cache: Map<string, CachedRunCost> | undefined): R
 const byUsdThenName = (a: { usd: number }, b: { usd: number }, nameA: string, nameB: string) =>
   b.usd - a.usd || (nameA < nameB ? -1 : nameA > nameB ? 1 : 0);
 
-/** The report for the runs beside `sailDir`: those started at or after `since`, of `workflow` when given. */
+/**
+ * The report for the runs beside `sailDir`: those started at or after `since`, of `workflow` when given. A run `refuse`
+ * gives a reason for is skipped, and none of its files is read.
+ */
 export function costReport(
   sailDir: string,
-  options: { since?: Date; workflow?: string; top?: number; cache?: Map<string, CachedRunCost> } = {},
+  options: {
+    since?: Date;
+    workflow?: string;
+    top?: number;
+    cache?: Map<string, CachedRunCost>;
+    refuse?: (dir: string) => string | undefined;
+  } = {},
 ): CostReport {
   let skipped = 0;
   const perRun = new Map<string, { usd: number; runs: number; list: number[] }>();
@@ -160,7 +169,7 @@ export function costReport(
   let totalUsd = 0;
   let from: number | undefined;
   let to: number | undefined;
-  for (const listed of listRuns(sailDir)) {
+  for (const listed of listRuns(sailDir, options.refuse)) {
     const workflow = workflowName(listed);
     if (workflow === undefined) {
       skipped++;
