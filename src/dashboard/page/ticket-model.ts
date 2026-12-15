@@ -9,7 +9,7 @@ export type TicketStanding =
   | { workflow: string; status: string; stopReason?: string; message?: string };
 
 /** The ticket view's model. */
-export interface TicketTrail {
+export interface TicketView {
   repo: string;
   ticketKey: string;
   /** The first title any run of the ticket has. */
@@ -43,7 +43,7 @@ function oldestFirst(runs: readonly ListRun[]): ListRun[] {
 }
 
 /** The ticket `id` names in its repository, or undefined when the repository isn't listed or has no run of it. */
-export function ticketTrail(repos: readonly ListRepo[], id: string): TicketTrail | undefined {
+export function ticketView(repos: readonly ListRepo[], id: string): TicketView | undefined {
   const parsed = parseTicketId(id);
   if (parsed === undefined) return undefined;
   const repo = repos.find((each) => each.name === parsed.repo);

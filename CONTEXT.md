@@ -1020,7 +1020,8 @@ _Avoid_: queue list, watchers view
 **Ticket view**:
 The dashboard's view of one ticket in one repository, drawn in the centre where a run or queue is.
 It lists every run whose source is the ticket, or a pull request whose `pr` intake recorded the ticket's key, oldest first, each with its workflow, status, stop reason, duration and cost.
-Its header carries the total cost and time, the sums of the runs' own, and where the ticket stands: `merged` once a run holds `codehost:merged`, else the latest run's workflow, status and stop reason.
+Its header carries the ticket key, its title and where the ticket stands, and the body under it the total cost and time, the sums of the runs' own, above the runs.
+The ticket stands `merged` once a run holds `codehost:merged`, else the latest run's workflow, status and stop reason.
 It reads run directories alone, asking neither the ticket system nor the code host.
 The ticket key in a run's view header opens it, and its URL is `ticket=<repo>/<ticket key>`.
 _Avoid_: ticket timeline (a Timeline is one call's), trail, ticket history

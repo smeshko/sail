@@ -1,4 +1,4 @@
-// Generates the dashboard's trail fixture, `test/fixtures/dashboard/trail/`: the four runs of one ticket, `FAKE-7001`,
+// Generates the dashboard's ticket fixture, `test/fixtures/dashboard/ticket/`: the four runs of one ticket, `FAKE-7001`,
 // that the ticket view shows: a groom run, a factory run, and two review runs of the pull request the factory opened,
 // the second of which merged it. Each run is derived from the recorded FAKE-3 run (`run.json`, `summary.json`,
 // `events.ndjson` and `journal.ndjson`, no call directories but a review's intake `pr.json`) with its run id, ticket key,
@@ -13,8 +13,8 @@ const BASE_TITLE = 'Escape <b>this</b> & "that"';
 const BASE_START = Date.parse('2026-09-24T11:00:00.700Z');
 const BASE_SPAN_MS = 6200;
 
-export const TRAIL_TICKET = 'FAKE-7001';
-export const TRAIL_TITLE = 'Greet in the reader’s language when LANG is set';
+export const TICKET_KEY = 'FAKE-7001';
+export const TICKET_TITLE = 'Greet in the reader’s language when LANG is set';
 const HEAD_SHAS = ['3f1c9a07d2b84e65a0c1f7d93b8e2a46c5d07e18', '8a2e5c41b97d03f6e1a4c8d2750b9f3e6a1d4c27'];
 const MERGE_SHA = 'c4d7e1a9025b6f38a1e0d9c7b4f25a68e3c1d097';
 
@@ -33,9 +33,9 @@ interface Plan {
 }
 
 /** The four runs, oldest first. */
-export const TRAIL_PLANS: Plan[] = [
+export const TICKET_PLANS: Plan[] = [
   {
-    runId: `${TRAIL_TICKET}-01M7T000TRACK0000000000000`,
+    runId: `${TICKET_KEY}-01M7T000TRACK0000000000000`,
     workflow: 'groom',
     status: 'completed',
     startedAt: Date.parse('2026-09-30T09:00:00.000Z'),
@@ -43,7 +43,7 @@ export const TRAIL_PLANS: Plan[] = [
     costUsd: 0.4,
   },
   {
-    runId: `${TRAIL_TICKET}-01M7T001TRACK0000000000000`,
+    runId: `${TICKET_KEY}-01M7T001TRACK0000000000000`,
     workflow: 'ticket-to-pr',
     status: 'completed',
     startedAt: Date.parse('2026-09-30T09:20:00.000Z'),
@@ -81,9 +81,9 @@ const BASE_NAMES = new RegExp(`${literal(BASE_ID)}|${literal(BASE_TITLE_JSON)}|F
 
 /** `text` with the base run's id, key, title and workflow changed to the plan's. */
 function rename(text: string, plan: Plan): string {
-  const title = JSON.stringify(TRAIL_TITLE).slice(1, -1);
+  const title = JSON.stringify(TICKET_TITLE).slice(1, -1);
   const renamed = text.replace(BASE_NAMES, (name) =>
-    name === BASE_ID ? plan.runId : name === BASE_TITLE_JSON ? title : TRAIL_TICKET,
+    name === BASE_ID ? plan.runId : name === BASE_TITLE_JSON ? title : TICKET_KEY,
   );
   return plan.workflow === 'ticket-to-pr' ? renamed : renamed.replaceAll('ticket-to-pr', plan.workflow);
 }
@@ -91,7 +91,7 @@ function rename(text: string, plan: Plan): string {
 const sourceOf = (plan: Plan, forced: boolean) => {
   const head =
     plan.headSha === undefined
-      ? { kind: 'ticket', ticketKey: TRAIL_TICKET }
+      ? { kind: 'ticket', ticketKey: TICKET_KEY }
       : { kind: 'pr', number: 71, headSha: plan.headSha };
   return forced ? { ...head, via: 'cli', forced: [] } : { ...head, via: 'cli' };
 };
@@ -139,7 +139,7 @@ function summaryOf(plan: Plan): string {
   summary.workflow = `${plan.workflow}@1`;
   summary.source = sourceOf(plan, false);
   if (plan.headSha === undefined)
-    summary.ticket = { ticketKey: TRAIL_TICKET, title: TRAIL_TITLE, url: `fake://tickets/${TRAIL_TICKET}` };
+    summary.ticket = { ticketKey: TICKET_KEY, title: TICKET_TITLE, url: `fake://tickets/${TICKET_KEY}` };
   else delete summary.ticket;
   summary.status = plan.status;
   for (const field of ['stopReason', 'message']) delete summary[field];
@@ -176,25 +176,25 @@ function prOf(plan: Plan): string {
     {
       number: 71,
       url: 'https://example.com/fixture/pull/71',
-      title: TRAIL_TITLE,
+      title: TICKET_TITLE,
       body: 'Greets in the reader’s language.',
       author: 'sail',
       base: 'staging',
-      head: `sail/${TRAIL_TICKET}-greet-in-the-readers-language`,
+      head: `sail/${TICKET_KEY}-greet-in-the-readers-language`,
       headSha: plan.headSha,
       baseSha: '4203211311dad98c507528d05a25fff53b821b31',
       draft: false,
       labels: ['sail'],
       comments: [],
-      ticketKey: TRAIL_TICKET,
+      ticketKey: TICKET_KEY,
     },
     null,
     2,
   )}\n`;
 }
 
-/** Writes the trail fixture's four run directories into `outDir`. Gives the files it wrote, relative to it, in order. */
-export function writeTrailFixture(outDir: string): string[] {
+/** Writes the ticket fixture's four run directories into `outDir`. Gives the files it wrote, relative to it, in order. */
+export function writeTicketFixture(outDir: string): string[] {
   const written: string[] = [];
   const put = (file: string, text: string) => {
     const path = join(outDir, file);
@@ -202,7 +202,7 @@ export function writeTrailFixture(outDir: string): string[] {
     writeFileSync(path, text);
     written.push(file);
   };
-  for (const plan of TRAIL_PLANS) {
+  for (const plan of TICKET_PLANS) {
     put(`${plan.runId}/run.json`, headerOf(plan));
     put(`${plan.runId}/STATUS`, plan.reason === undefined ? `${plan.status}\n` : `${plan.status} ${plan.reason}\n`);
     put(`${plan.runId}/summary.json`, summaryOf(plan));
@@ -215,6 +215,6 @@ export function writeTrailFixture(outDir: string): string[] {
 
 if (import.meta.main) {
   const out = process.argv[2];
-  if (out === undefined) throw new Error('usage: bun scripts/trail-fixture.ts <outDir>');
-  for (const file of writeTrailFixture(out)) console.log(file);
+  if (out === undefined) throw new Error('usage: bun scripts/ticket-fixture.ts <outDir>');
+  for (const file of writeTicketFixture(out)) console.log(file);
 }

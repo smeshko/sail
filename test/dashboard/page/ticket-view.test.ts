@@ -1,40 +1,40 @@
-// The ticket view's markup, over the trail fixture's model: its four rows, its totals, where the ticket stands, and
+// The ticket view's markup, over the ticket fixture's model: its four rows, its totals, where the ticket stands, and
 // that what a ticket or run wrote is drawn escaped.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { index } from '../../../src/dashboard/files';
 import { type ListRepo, listRepos } from '../../../src/dashboard/page/index-model';
-import { ticketId, ticketTrail } from '../../../src/dashboard/page/ticket-model';
+import { ticketId, ticketView } from '../../../src/dashboard/page/ticket-model';
 import { renderTicket, renderTicketStatus } from '../../../src/dashboard/page/ticket-view';
 import { initialUi } from '../../../src/dashboard/page/ui-state';
-import { type DenseMachine, seedTrail, TRAIL_KEY, TRAIL_RUNS } from '../../helpers/dashboard';
+import { type DenseMachine, seedTicket, TICKET_KEY, TICKET_RUNS } from '../../helpers/dashboard';
 
 let machine: DenseMachine;
 beforeEach(() => {
-  machine = seedTrail();
+  machine = seedTicket();
 });
 afterEach(() => machine.remove());
 
 const NOW = Date.parse('2026-10-01T12:00:00.000Z');
 const repos = (): ListRepo[] => listRepos(index(machine.registryDir), NOW);
 const model = (list: ListRepo[] = repos()) => {
-  const trail = ticketTrail(list, ticketId('trail', TRAIL_KEY));
-  if (trail === undefined) throw new Error('no ticket');
-  return trail;
+  const view = ticketView(list, ticketId('ticket', TICKET_KEY));
+  if (view === undefined) throw new Error('no ticket');
+  return view;
 };
 const draw = (list?: ListRepo[]) => renderTicket(model(list), initialUi(0), NOW).value;
 /** The text of the first element with class `name`. */
 const textOf = (page: string, name: string) =>
   new RegExp(`class="${name}[^"]*">(.*?)</(?:b|span)>`, 's').exec(page)?.[1];
 const withoutMerged = () =>
-  repos().map((repo) => ({ ...repo, runs: repo.runs.filter((run) => run.runId !== TRAIL_RUNS[3]) }));
+  repos().map((repo) => ({ ...repo, runs: repo.runs.filter((run) => run.runId !== TICKET_RUNS[3]) }));
 
 test('the ticket view has one select-run row per run, oldest first, with its workflow and cost', () => {
   const page = draw();
   const rows = [...page.matchAll(/<div class="tk-run"([^>]*)>(.*?)<\/div>/gs)];
-  expect(rows.map((row) => /data-run="([^"]*)"/.exec(row[1] ?? '')?.[1])).toEqual([...TRAIL_RUNS]);
+  expect(rows.map((row) => /data-run="([^"]*)"/.exec(row[1] ?? '')?.[1])).toEqual([...TICKET_RUNS]);
   for (const row of rows) {
     expect(row[1]).toContain('data-action="select-run"');
-    expect(row[1]).toContain('data-repo="trail"');
+    expect(row[1]).toContain('data-repo="ticket"');
   }
   expect(rows.map((row) => /class="tk-wf">([^<]*)</.exec(row[2] ?? '')?.[1])).toEqual([
     'groom',
@@ -80,7 +80,7 @@ test('a title or message holding markup is drawn escaped', () => {
 
 test('the status bar names the repository, the ticket, the runs and the cost', () => {
   const line = renderTicketStatus(model()).value;
-  expect(line).toContain('trail › FAKE-7001');
+  expect(line).toContain('ticket › FAKE-7001');
   expect(line).toContain('runs <b>4</b>');
   expect(line).toContain('cost <b>$4.40</b>');
 });

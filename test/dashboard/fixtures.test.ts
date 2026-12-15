@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { writeDenseFixture } from '../../scripts/dense-fixture';
-import { writeTrailFixture } from '../../scripts/trail-fixture';
+import { writeTicketFixture } from '../../scripts/ticket-fixture';
 import { index } from '../../src/dashboard/files';
 import { statusOf } from '../../src/dashboard/page/index-model';
 import { formatIssue, validateDocument, validateRunDir } from '../../src/engine/schemas';
@@ -24,9 +24,9 @@ import {
   QUEUE_WORKFLOW,
   seedDense,
   seedFixtures,
-  seedTrail,
-  TRAIL_KEY,
-  TRAIL_RUNS,
+  seedTicket,
+  TICKET_KEY,
+  TICKET_RUNS,
 } from '../helpers/dashboard';
 import { FAKE_4_ID } from '../helpers/review-fixture';
 
@@ -221,25 +221,25 @@ describe('the dense fixture (ADW-522)', () => {
   });
 });
 
-describe('the trail fixture (ADW-623)', () => {
-  const TRAIL = join(DASHBOARD_FIXTURES, 'trail');
-  const summaryOf = (id: string) => JSON.parse(readFileSync(join(TRAIL, id, 'summary.json'), 'utf8'));
-  let trail: DenseMachine | undefined;
+describe('the ticket fixture (ADW-623)', () => {
+  const TICKET_DIR = join(DASHBOARD_FIXTURES, 'ticket');
+  const summaryOf = (id: string) => JSON.parse(readFileSync(join(TICKET_DIR, id, 'summary.json'), 'utf8'));
+  let machine: DenseMachine | undefined;
   afterEach(() => {
-    trail?.remove();
-    trail = undefined;
+    machine?.remove();
+    machine = undefined;
   });
 
-  test('the committed trail folder is byte for byte what writeTrailFixture writes, and holds no machine path', () => {
-    const fresh = mkdtempSync(join(tmpdir(), 'sail-trail-'));
+  test('the committed ticket folder is byte for byte what writeTicketFixture writes, and holds no machine path', () => {
+    const fresh = mkdtempSync(join(tmpdir(), 'sail-ticket-'));
     try {
-      const written = writeTrailFixture(fresh);
-      expect(filesIn(TRAIL)).toEqual([...written].sort());
+      const written = writeTicketFixture(fresh);
+      expect(filesIn(TICKET_DIR)).toEqual([...written].sort());
       const stale = written.filter(
-        (file) => readFileSync(join(fresh, file), 'utf8') !== readFileSync(join(TRAIL, file), 'utf8'),
+        (file) => readFileSync(join(fresh, file), 'utf8') !== readFileSync(join(TICKET_DIR, file), 'utf8'),
       );
       expect(stale).toEqual([]);
-      const text = written.map((file) => readFileSync(join(TRAIL, file), 'utf8'));
+      const text = written.map((file) => readFileSync(join(TICKET_DIR, file), 'utf8'));
       const machine = [homedir(), tmpdir(), process.cwd(), '/Users/', '/home/', '/private/', '/var/folders/'];
       expect(text.flatMap((each) => machine.filter((path) => path !== '' && each.includes(path)))).toEqual([]);
     } finally {
@@ -247,20 +247,20 @@ describe('the trail fixture (ADW-623)', () => {
     }
   });
 
-  test('index() over seedTrail() lists four runs of FAKE-7001 with no problem, and only the last review merged', () => {
-    trail = seedTrail();
-    const runs = index(trail.registryDir).flatMap((repo) => repo.runs);
+  test('index() over seedTicket() lists four runs of FAKE-7001 with no problem, and only the last review merged', () => {
+    machine = seedTicket();
+    const runs = index(machine.registryDir).flatMap((repo) => repo.runs);
     expect(runs.map((run) => [run.runId, run.ofTicket, run.problem, run.merged]).sort()).toEqual(
-      [...TRAIL_RUNS]
-        .map((id) => [id, TRAIL_KEY, undefined, id === TRAIL_RUNS[3] ? (true as const) : undefined])
+      [...TICKET_RUNS]
+        .map((id) => [id, TICKET_KEY, undefined, id === TICKET_RUNS[3] ? (true as const) : undefined])
         .sort(),
     );
   });
 
-  test('each trail run has a valid run.json and summary.json, and its STATUS, summary and last event agree', () => {
+  test('each ticket fixture run has a valid run.json and summary.json, and its STATUS, summary and last event agree', () => {
     const problems: string[] = [];
-    for (const id of TRAIL_RUNS) {
-      const dir = join(TRAIL, id);
+    for (const id of TICKET_RUNS) {
+      const dir = join(TICKET_DIR, id);
       const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
       for (const [schema, data] of [
         ['sail.run.v1', header],
@@ -279,7 +279,7 @@ describe('the trail fixture (ADW-623)', () => {
   });
 
   test('the four summaries cost 4.4 and last 3410000 ms together', () => {
-    const summaries = TRAIL_RUNS.map(summaryOf);
+    const summaries = TICKET_RUNS.map(summaryOf);
     const cost = summaries.reduce((sum, each) => sum + each.totals.usage.costUsd, 0);
     expect(Math.round(cost * 100) / 100).toBe(4.4);
     expect(summaries.reduce((sum, each) => sum + each.durationMs, 0)).toBe(3_410_000);

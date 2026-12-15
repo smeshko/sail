@@ -5,7 +5,7 @@ import { cost, dayOf, duration, minute } from './format';
 import { html, type SafeHtml } from './html';
 import type { ListRun } from './index-model';
 import { workflowOf } from './index-model';
-import type { TicketStanding, TicketTrail } from './ticket-model';
+import type { TicketStanding, TicketView } from './ticket-model';
 import { pillOf, type UiState } from './ui-state';
 
 const stopChip = (status: string, stopReason: string) =>
@@ -30,21 +30,21 @@ function runRow(run: ListRun, at: number, repo: string, tz: number): SafeHtml {
 }
 
 /** The ticket view: its view header, its totals, and one row per run. `now` is accepted for the draw loop's sake. */
-export function renderTicket(trail: TicketTrail, ui: UiState, _now: number): SafeHtml {
-  return html`<div class="d-h run-h"><div class="h-row"><span class="d-title">${trail.ticketKey}</span>${
-    trail.title === undefined ? '' : html`<span class="tk-title">${trail.title}</span>`
-  }</div><div class="h-row">${standing(trail.standing)}</div></div>
+export function renderTicket(view: TicketView, ui: UiState, _now: number): SafeHtml {
+  return html`<div class="d-h run-h"><div class="h-row"><span class="d-title">${view.ticketKey}</span>${
+    view.title === undefined ? '' : html`<span class="tk-title">${view.title}</span>`
+  }</div><div class="h-row">${standing(view.standing)}</div></div>
 <div class="run-b">
 <div class="stats totals">
-<div class="stat"><b class="tk-cost">${cost(trail.costUsd)}</b><span>total cost</span></div>
-<div class="stat"><b class="tk-time">${duration(trail.durationMs)}</b><span>total time</span></div>
-<div class="stat"><b>${trail.runs.length}</b><span>runs</span></div>
+<div class="stat"><b class="tk-cost">${cost(view.costUsd)}</b><span>total cost</span></div>
+<div class="stat"><b class="tk-time">${duration(view.durationMs)}</b><span>total time</span></div>
+<div class="stat"><b>${view.runs.length}</b><span>runs</span></div>
 </div>
-<div class="tk-runs">${trail.runs.map((run, at) => runRow(run, at, trail.repo, ui.tz))}</div>
+<div class="tk-runs">${view.runs.map((run, at) => runRow(run, at, view.repo, ui.tz))}</div>
 </div>`;
 }
 
 /** The status bar's line for the open ticket view. */
-export function renderTicketStatus(trail: TicketTrail): SafeHtml {
-  return html`<span>${trail.repo} › ${trail.ticketKey}</span><span>runs <b>${trail.runs.length}</b></span><span>cost <b>${cost(trail.costUsd)}</b></span>`;
+export function renderTicketStatus(view: TicketView): SafeHtml {
+  return html`<span>${view.repo} › ${view.ticketKey}</span><span>runs <b>${view.runs.length}</b></span><span>cost <b>${cost(view.costUsd)}</b></span>`;
 }

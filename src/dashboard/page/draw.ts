@@ -96,8 +96,8 @@ export function regions(store: Store): Record<Region, () => string> {
         if (unwatched || menuItem === undefined || !hasItemActions(panel, menuItem)) delete ui.itemMenu;
         return renderQueue(panel, store.queues.get(ui.queue ?? '')?.stream, ui, host.now()).value;
       }
-      const trail = openTicket(store);
-      if (trail !== undefined) return renderTicket(trail, ui, host.now()).value;
+      const ticket = openTicket(store);
+      if (ticket !== undefined) return renderTicket(ticket, ui, host.now()).value;
       const costRepo = openCost(store);
       if (costRepo !== undefined)
         return renderCost(costRepo, store.cost?.repo === costRepo ? store.cost : undefined, ui).value;
@@ -125,8 +125,8 @@ export function regions(store: Store): Record<Region, () => string> {
       if (run !== undefined) return renderStatus(run.model, summaryOf(store, run)).value;
       const panel = openQueue(store);
       if (panel !== undefined) return renderQueueStatus(panel).value;
-      const trail = openTicket(store);
-      if (trail !== undefined) return renderTicketStatus(trail).value;
+      const ticket = openTicket(store);
+      if (ticket !== undefined) return renderTicketStatus(ticket).value;
       const costRepo = openCost(store);
       if (costRepo !== undefined)
         return renderCostStatus(costRepo, store.cost?.repo === costRepo ? store.cost : undefined).value;

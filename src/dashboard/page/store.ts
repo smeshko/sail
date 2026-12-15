@@ -15,7 +15,7 @@ import { VIEWS, type ViewName } from './list-model';
 import { type QueueStream, queueId } from './queue-view';
 import type { RunModel } from './run-model';
 import { savedFolded, savedHidden, savedTheme, storedCleared } from './saved';
-import { type TicketTrail, ticketTrail } from './ticket-model';
+import { type TicketView, ticketView } from './ticket-model';
 import type { CallOutput } from './timeline-view';
 import { initialUi, type Pane, type UiState } from './ui-state';
 
@@ -222,10 +222,10 @@ export const openCost = (store: Store) =>
   store.ui.cost === undefined ? undefined : store.index?.find((repo) => repo.name === store.ui.cost)?.name;
 
 /** The ticket view the centre shows, while no queue is open and the index lists the ticket. */
-export const openTicket = (store: Store): TicketTrail | undefined =>
+export const openTicket = (store: Store): TicketView | undefined =>
   store.ui.ticket === undefined || store.ui.queue !== undefined
     ? undefined
-    : ticketTrail(listRepos(store.index ?? [], store.host.now()), store.ui.ticket);
+    : ticketView(listRepos(store.index ?? [], store.host.now()), store.ui.ticket);
 
 /** The ticket the open run belongs to, as the index says: a pull-request run's comes from its intake. */
 export const ofTicketOf = (store: Store) =>
