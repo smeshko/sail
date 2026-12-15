@@ -3,6 +3,7 @@
 // when a selection of test files is narrow enough for validate to run without the machine's gate lock.
 
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** The `bun test` options that take their value as the next argument. */
 const VALUED = new Set([
@@ -69,6 +70,15 @@ export function readTimings(path: string): Record<string, number> {
   } catch {
     return {};
   }
+}
+
+/**
+ * The `bun test` options that read the per-file timings in `commonDir` and record this run's. A run filtered by name only
+ * reads them: Bun would record the filtered tests' time as the whole file's, so a long file would read as a short one.
+ */
+export function timingOptions(args: readonly string[], commonDir: string): string[] {
+  const read = `--timings=${join(commonDir, TIMINGS_FILE)}`;
+  return paths(args).named ? [read] : [read, '--update-timings'];
 }
 
 /** Whether `files` may run without the gate lock: none, or at most BROAD_FILES test files, each timed at LONG_FILE_MS or less. */

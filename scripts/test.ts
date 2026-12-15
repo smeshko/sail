@@ -21,7 +21,7 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { broadRun, fullSuiteAllowed, wholeSuite } from './full-suite';
+import { broadRun, fullSuiteAllowed, timingOptions, wholeSuite } from './full-suite';
 import { descendants, failureScanner, RUNNING_ENV, runningFiles, silenceSeconds, workerFiles } from './test-watchdog';
 
 const args = process.argv.slice(2);
@@ -128,7 +128,7 @@ function timings(): string[] {
     env: { PATH: process.env.PATH ?? '' },
   });
   if (common.exitCode !== 0) return [];
-  return [`--timings=${join(common.stdout.toString().trim(), 'sail-test-timings.json')}`, '--update-timings'];
+  return timingOptions(args, common.stdout.toString().trim());
 }
 
 const silence = silenceSeconds(process.env);

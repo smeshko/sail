@@ -12,6 +12,7 @@ import {
   narrowSelection,
   readTimings,
   TIMINGS_FILE,
+  timingOptions,
   wholeSuite,
 } from '../../scripts/full-suite';
 
@@ -110,6 +111,30 @@ test('readTimings returns the files of a version 1 file and nothing for a missin
   expect(readTimings(write('v2.json', JSON.stringify({ version: 2, files: { 'test/a.test.ts': 12 } })))).toEqual({});
 });
 
-test('scripts/test.ts records timings in the file TIMINGS_FILE names', () => {
-  expect(readFileSync(LAUNCHER, 'utf8')).toContain(TIMINGS_FILE);
+test('a run records its timings, and one filtered by name only reads them', () => {
+  const file = `--timings=/repo/.git/${TIMINGS_FILE}`;
+  expect(timingOptions(['test/a.test.ts'], '/repo/.git')).toEqual([file, '--update-timings']);
+  for (const filter of [['-t', '^a$'], ['--test-name-pattern', '^a$'], ['--test-name-pattern=^a$']]) {
+    expect(timingOptions(['test/a.test.ts', ...filter], '/repo/.git')).toEqual([file]);
+  }
+  expect(readFileSync(LAUNCHER, 'utf8')).toContain('timingOptions(args, ');
+});
+
+test('with the real Bun, a rerun by name leaves the recorded time of a long file alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rerun-'));
+  writeFileSync(
+    join(dir, 'long.test.ts'),
+    "import { test } from 'bun:test';\ntest('slow', () => Bun.sleep(700));\ntest('quick', () => {});\n",
+  );
+  const run = (...args: string[]) => {
+    const child = Bun.spawnSync(
+      [process.execPath, 'test', '--parallel=1', ...timingOptions(args, dir), './long.test.ts', ...args],
+      { cwd: dir, stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(child.exitCode).toBe(0);
+    return readTimings(join(dir, TIMINGS_FILE));
+  };
+  const full = run();
+  expect(full['long.test.ts']).toBeGreaterThanOrEqual(700);
+  expect(run('-t', '^quick$')).toEqual(full);
 });
