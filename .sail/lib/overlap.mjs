@@ -3,8 +3,8 @@
 // to wait on. Pure: no port call and no file read, and the reader of a plan's tasks is handed in, so the module imports
 // nothing.
 
-/** The paths that never count as overlap: nearly every plan adds a term to the glossary. */
-export const IGNORED = ['CONTEXT.md'];
+/** The paths that never count as overlap: nearly every plan adds a term to the glossary or a line to the instructions. */
+export const IGNORED = ['CONTEXT.md', 'AGENTS.md'];
 
 /** A top-level folder, such as `.sail/`: a plan names one in passing, and it says nothing about which files change. */
 const TOP_FOLDER = /^[^/]+\/$/;

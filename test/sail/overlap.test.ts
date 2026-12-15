@@ -64,10 +64,13 @@ Acceptance:
 const attached = (attachedAt: unknown) =>
   `# Plan\n\n<!-- sail:plan ${JSON.stringify({ version: 1, attachedAt })} -->\n`;
 
-test('planPaths names each path of the tasks once, without a leading ./, a :line or CONTEXT.md', () => {
-  const text = plan('`src/a.ts` (new), `CONTEXT.md`, a term', '`./src/a.ts`, and `test/a.test.ts:12`');
+test('planPaths names each path of the tasks once, without a leading ./, a :line, CONTEXT.md or AGENTS.md', () => {
+  const text = plan(
+    '`src/a.ts` (new), `CONTEXT.md`, a term, `AGENTS.md`, a command',
+    '`./src/a.ts`, and `test/a.test.ts:12`',
+  );
   expect(lib.planPaths(text, jev.parseTasks)).toEqual(['src/a.ts', 'test/a.test.ts']);
-  expect(lib.IGNORED).toEqual(['CONTEXT.md']);
+  expect(lib.IGNORED).toEqual(['CONTEXT.md', 'AGENTS.md']);
 });
 
 test('planPaths leaves out a top-level folder, and keeps a deeper one and a file inside either', () => {
