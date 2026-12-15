@@ -51,6 +51,7 @@ function env(repo: TempRepo, extra: Record<string, string> = {}): Record<string,
 function runOpen(
   repo: TempRepo,
   name = `stage-out-${Date.now()}`,
+  label = 'factory',
 ): { code: number; stderr: string; output: Opened; out: string } {
   const out = join(repo.home, name);
   mkdirSync(out);
@@ -60,6 +61,7 @@ function runOpen(
     ['INPUT_TITLE', 'feat(cli): open'],
     ['INPUT_BODY', '## Summary\n\nOpens.\n'],
     ['INPUT_TICKETKEY', 'FAKE-1'],
+    ['INPUT_LABEL', label],
   ] as const) {
     inputs[name] = join(out, `${name}.in`);
     writeFileSync(inputs[name], text);
@@ -179,5 +181,29 @@ test('a comment refused twice and then taken counts as commented, with no backfi
     expect(code).toBe(0);
     expect(output.ticket).toEqual({ commented: true, moved: true, backfill: [] });
     expect(ticket(repo).comments).toHaveLength(1);
+  });
+}, 60_000);
+
+/** `sail port codehost get-pull-request <number>` in `repo`: the labels the pull request carries. */
+function labelsOf(repo: TempRepo, number: number): string[] {
+  const child = Bun.spawnSync([join(ROOT, 'bin', 'sail'), 'port', 'codehost', 'get-pull-request', String(number)], {
+    cwd: repo.dir,
+    env: env(repo),
+  });
+  return JSON.parse(child.stdout.toString().trim().split('\n').at(-1) ?? 'null').labels;
+}
+
+test('the pull request carries the label the caller names, and no other review label', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    const light = runOpen(repo, 'out-light', 'review-light');
+    expect(light.code).toBe(0);
+    expect(labelsOf(repo, light.output.number)).toEqual(['review-light']);
+  });
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    const full = runOpen(repo, 'out-full', 'factory');
+    expect(full.code).toBe(0);
+    expect(labelsOf(repo, full.output.number)).toEqual(['factory']);
   });
 }, 60_000);
