@@ -507,6 +507,7 @@ _Avoid_: output (the typed value alone), record, report
 **Comparison**:
 What `sail ab` makes: a stage's recorded calls run again as trials under side A, the recorded configuration, and side B, A with the variant.
 It is stored in the source run's directory as `comparisons/<id>/comparison.json`, and rewritten after every trial.
+Its `status` is the comparison's own, not a run's status: `running` while its trials run, then `completed`, `interrupted` when it was interrupted before its last trial, or `failed` when a trial threw.
 _Avoid_: experiment, benchmark, A/B test
 
 **Variant**:
