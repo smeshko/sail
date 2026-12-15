@@ -14,6 +14,7 @@ import {
   sessionOptions,
   sessionPrompt,
   stepGuide,
+  systemParts,
   whereYouWork,
 } from '../../../src/adapters/claude-code/harness';
 import { SUBMIT_CONTRACT, submissionEnvelope } from '../../../src/adapters/claude-code/submission';
@@ -157,6 +158,54 @@ test('the system prompt of a session with no shell names no value: the guide to 
   expect(systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: appended() });
   const { append } = systemPrompt as { append: string };
   expect([req.cwd, ...Object.values(env)].filter((value) => value.length > 1 && append.includes(value))).toEqual([]);
+});
+
+const ROLE = 'You are the spec writer.\n';
+
+test('with a system file in replace mode, the session sends a plain string with no preset: the file, then the guide, the submit contract and the conventions', () => {
+  const made = {
+    ...request('Write the spec.'),
+    conventions: '## Repository conventions: AGENTS.md\n\nIndent with tabs.',
+  };
+  const { systemPrompt } = sessionOptions({ ...made, system: { text: ROLE, mode: 'replace' } }, {});
+  expect(typeof systemPrompt).toBe('string');
+  expect(systemPrompt).toBe(`You are the spec writer.\n\n${appendedSystemPrompt(made)}`);
+  expect(systemPrompt).toContain('Indent with tabs.');
+});
+
+test("with a system file in append mode, the session keeps the claude_code preset and appends today's text, a blank line, then the file", () => {
+  const made = {
+    ...request('Write the spec.'),
+    conventions: '## Repository conventions: AGENTS.md\n\nIndent with tabs.',
+  };
+  const { systemPrompt } = sessionOptions({ ...made, system: { text: ROLE, mode: 'append' } }, {});
+  expect(systemPrompt).toEqual({
+    type: 'preset',
+    preset: 'claude_code',
+    append: `${appendedSystemPrompt(made)}\n\nYou are the spec writer.`,
+  });
+});
+
+test('a step with no system file gets the preset and the text it always got, and the file does not change with the call', () => {
+  const made = request('Write the spec.');
+  expect(sessionOptions(made, {}).systemPrompt).toEqual({
+    type: 'preset',
+    preset: 'claude_code',
+    append: appendedSystemPrompt(made),
+  });
+  for (const mode of ['replace', 'append'] as const) {
+    const one = { ...made, system: { text: ROLE, mode } };
+    const two = elsewhere(one);
+    expect(sessionOptions({ ...two, system: one.system }, {}).systemPrompt).toEqual(
+      sessionOptions(one, {}).systemPrompt,
+    );
+  }
+});
+
+test('systemParts splits the text by mode: replace holds the file apart, append puts it last, none leaves the text', () => {
+  expect(systemParts('SAIL', { text: '  Role.\n', mode: 'replace' })).toEqual({ own: 'Role.', appended: 'SAIL' });
+  expect(systemParts('SAIL', { text: '  Role.\n', mode: 'append' })).toEqual({ appended: 'SAIL\n\nRole.' });
+  expect(systemParts('SAIL')).toEqual({ appended: 'SAIL' });
 });
 
 const WITH_COMMANDS = { read: ['**'], write: ['$STAGE_OUT/**'], commands: ['git status'] };
