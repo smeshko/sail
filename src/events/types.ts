@@ -496,7 +496,7 @@ export interface QueuePayloads {
   'watch:removed': { workflow: string; pid: number };
   'queue:polled': {
     workflow: string;
-    kind: 'ticket' | 'pr';
+    kind: 'ticket' | 'pr' | 'tick';
     label: string;
     found: number;
     added: number;
@@ -506,7 +506,10 @@ export interface QueuePayloads {
   'queue:item_added': {
     workflow: string;
     dedupKey: string;
-    source: { kind: 'ticket'; ticketKey: string } | { kind: 'pr'; number: number; headSha: string; branch: string };
+    source:
+      | { kind: 'ticket'; ticketKey: string }
+      | { kind: 'pr'; number: number; headSha: string; branch: string }
+      | { kind: 'tick'; workflow: string; dueAt: string };
     title: string;
   };
   /**

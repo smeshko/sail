@@ -62,7 +62,7 @@ export function writeWatched(sail: string, name: string, watch: { label: string;
 export const FAKE_PID = 900_000;
 
 /** A run the fake spawner started: of a ticket, or of a pull request at a head sha, which claims nothing. */
-export interface FakeRun extends Pick<SpawnRunOptions, 'workflow' | 'ticketKey' | 'pr' | 'runId'> {
+export interface FakeRun extends Pick<SpawnRunOptions, 'workflow' | 'ticketKey' | 'pr' | 'tick' | 'runId'> {
   pid: number;
   /** Its claim, when the spawner claims. */
   claimed: Promise<unknown>;
@@ -118,7 +118,11 @@ export function fakeSpawner(runsDir: string, ticketSource?: TicketSource): FakeS
   let next = FAKE_PID;
   const run = (ticketKey: string): FakeRun => {
     const found = runs.findLast(
-      (each) => each.ticketKey === ticketKey || (each.pr !== undefined && `#${each.pr.number}` === ticketKey),
+      (each) =>
+        each.ticketKey === ticketKey ||
+        (each.pr !== undefined && `#${each.pr.number}` === ticketKey) ||
+        // A tick has no ticket: `tick` names the newest.
+        (each.tick !== undefined && ticketKey === 'tick'),
     );
     if (found === undefined) throw new Error(`no run of ${ticketKey} was spawned`);
     return found;
@@ -151,7 +155,7 @@ export function fakeSpawner(runsDir: string, ticketSource?: TicketSource): FakeS
       const pid = next++;
       live.add(pid);
       const exited = new Promise<number | null>((resolve) => exits.set(pid, resolve));
-      const { workflow, ticketKey, pr, runId } = options;
+      const { workflow, ticketKey, pr, tick, runId } = options;
       const claimed =
         ticketSource === undefined || ticketKey === undefined
           ? Promise.resolve()
@@ -160,6 +164,7 @@ export function fakeSpawner(runsDir: string, ticketSource?: TicketSource): FakeS
         workflow,
         ...(ticketKey === undefined ? {} : { ticketKey }),
         ...(pr === undefined ? {} : { pr }),
+        ...(tick === undefined ? {} : { tick }),
         runId,
         pid,
         claimed,

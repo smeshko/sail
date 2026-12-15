@@ -22,7 +22,7 @@ import { seedPullRequests, writePrWorkflow } from '../helpers/pr-workflow';
 import { queueEventIssues, queueEvents } from '../helpers/queue';
 import { writeStub } from '../helpers/stub-workflow';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
-import { fakeSpawner, type SeedTicket, writeTickets, writeWatched } from '../helpers/watched';
+import { fakeSpawner, type SeedTicket, writeScheduled, writeTickets, writeWatched } from '../helpers/watched';
 
 const START = '2026-10-15T09:00:00.000Z';
 
@@ -1779,7 +1779,9 @@ test('a re-read the commit refuses keeps the last watch config and says why once
       await w.timers.advance(31_000);
       await w.timers.advance(31_000);
       expect(said()).toHaveLength(1);
-      expect(said()[0]).toContain("workflow 'a' isn't watched: it declares no watch (in the .sail/ committed at ");
+      expect(said()[0]).toContain(
+        "workflow 'a' isn't watched: it declares no watch or schedule (in the .sail/ committed at ",
+      );
 
       repo.git('rm', '-r', '-q', '.sail/workflows/a');
       repo.git('commit', '-m', 'delete a');
@@ -1794,5 +1796,48 @@ test('a re-read the commit refuses keeps the last watch config and says why once
       await watcher.stop();
       reader.dispose();
     }
+  });
+});
+
+// A scheduled workflow (ADW-601): a tick queued when due, dispatched under the cap, and the next one `every` later.
+test('runs a scheduled workflow on its schedule: a tick at once, none until it has ended and every has passed, then the next', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(repo, [], []);
+    writeScheduled(w.sail, 'sweep', { cap: 1, every: '60s' });
+    const watcher = await w.start(['sweep']);
+    expect(watcher.watching()).toEqual(['sweep']);
+    await w.timers.advance(1000);
+    const ticks = () => w.spawner.runs.filter((run) => run.workflow === 'sweep').map((run) => run.tick?.dueAt);
+    expect(ticks()).toEqual([START]);
+    expect(w.spawner.runs[0]?.runId).toMatch(/^tick-sweep-[0-9A-HJKMNP-TV-Z]{26}$/);
+    // The run is still going when the interval passes: the next tick waits for it.
+    await w.timers.advance(70_000);
+    expect(ticks()).toEqual([START]);
+    expect(w.events('sweep').filter((event) => event.type === 'queue:item_added')).toHaveLength(1);
+    await w.spawner.end('tick');
+    await w.timers.advance(1000);
+    await w.timers.advance(30_000);
+    const dues = ticks();
+    expect(dues).toHaveLength(2);
+    expect(Date.parse(dues[1] ?? '') - Date.parse(START)).toBeGreaterThanOrEqual(60_000);
+    expect(w.events('sweep').filter((event) => event.type === 'queue:item_added')).toHaveLength(2);
+    expect(queueEventIssues(queueDir(w.runs, 'sweep'))).toEqual([]);
+    const line = w.out.find((text) => text.includes('watching:')) ?? '';
+    expect(line).toContain('every 1m');
+    expect(line).not.toContain('label');
+    await watcher.stop();
+  });
+});
+
+test('two scheduled workflows are watched together: neither polls a label, so they never clash on one', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(repo, [], []);
+    writeScheduled(w.sail, 'sweep', { cap: 1 });
+    writeScheduled(w.sail, 'sweep-two', { cap: 1 });
+    const watcher = await w.start(['sweep', 'sweep-two']);
+    expect(watcher.watching()).toEqual(['sweep', 'sweep-two']);
+    await w.timers.advance(1000);
+    expect(w.spawner.runs.map((run) => run.workflow).sort()).toEqual(['sweep', 'sweep-two']);
+    await watcher.stop();
   });
 });

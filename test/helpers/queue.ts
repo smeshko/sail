@@ -44,6 +44,7 @@ export function ticket(ticketKey: string, fields: Partial<Ticket> = {}): Ticket 
 /** The ticket key of a queued ticket, or `#<number>@<sha7>` for a queued pull request: what a test reads an item as. */
 export function sourceKey(item: { source: QueueSource }): string {
   const { source } = item;
+  if (source.kind === 'tick') return `tick ${source.dueAt}`;
   return source.kind === 'ticket' ? source.ticketKey : `#${source.number}@${source.headSha.slice(0, 7)}`;
 }
 

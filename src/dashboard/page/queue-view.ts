@@ -29,7 +29,7 @@ export interface QueueStream {
   /** The error its stream sent, which stops its reconnects. */
   error?: string;
   /** What the workflow polls, from its last `queue:polled` event. */
-  polls?: 'ticket' | 'pr' | undefined;
+  polls?: 'ticket' | 'pr' | 'tick' | undefined;
 }
 
 /** What a port's paused poll was polling, in a person's words. */

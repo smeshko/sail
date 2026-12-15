@@ -246,7 +246,7 @@ export function watchCommand(deps: WatchDeps = {}): Command {
         // One label per kind (14.2's D9): a ticket workflow and a pull-request workflow may both poll `sail`. A pull
         // request's label matches whatever its case, so a pull-request workflow's clashes with `Sail` as with `sail`.
         const clashes = (label: string) =>
-          watch.kind === 'pr' ? sameLabel(label, watch.label) : label === watch.label;
+          watch.kind === 'tick' ? false : watch.kind === 'pr' ? sameLabel(label, watch.label) : label === watch.label;
         let other: (typeof known)[number] | undefined;
         for (const each of known.filter((each) => clashes(each.label))) {
           const theirs = kinds.get(each.workflow) ?? (await readWatch({ sailDir, config, name: each.workflow }));

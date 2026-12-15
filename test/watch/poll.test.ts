@@ -395,7 +395,7 @@ test("openWatchTarget gives a fixture copy's ticket-to-pr its label, interval an
     expect(itemKeys(join(repo.dir, '.sail-runs'), 'ticket-to-pr')).toEqual(['ticket:FAKE-1']);
     expect(queueEventIssues(queue)).toEqual([]);
     expect(await openWatchTarget({ ...options, name: 'plain' })).toEqual({
-      refused: "workflow 'plain' isn't watched: it declares no watch",
+      refused: "workflow 'plain' isn't watched: it declares no watch or schedule",
     });
   });
 });
@@ -603,11 +603,20 @@ test("readWatch gives a fixture copy's ticket-to-pr its label, interval and cap 
   });
 });
 
-test("readWatches gives a fixture copy's ticket-to-pr and skips review, and refuses naming a workflow that won't load", async () => {
+test("readWatches gives a fixture copy's scheduled sweep and ticket-to-pr and skips review, and refuses naming a workflow that won't load", async () => {
   await withTempRepo(async (repo) => {
     const sail = copyFixture(repo.dir);
     expect(await readWatches({ sailDir: sail, config: { label: 'sail' } })).toEqual({
       watches: [
+        {
+          workflow: 'sweep',
+          kind: 'tick',
+          label: '',
+          everyMs: 30_000,
+          maxConcurrentRuns: 1,
+          harnessKeys: [],
+          aliasKeys: [],
+        },
         {
           workflow: 'ticket-to-pr',
           kind: 'ticket',
@@ -633,7 +642,9 @@ test('readWatch and readWatches carry a workflow that declares ignorePrerequisit
     const options = { sailDir: sail, config: { label: 'sail' } };
     expect(await readWatch({ ...options, name: 'ticket-to-pr' })).toMatchObject({ ignorePrerequisites: true });
     const read = await readWatches(options);
-    expect('watches' in read ? read.watches[0]?.ignorePrerequisites : read).toBe(true);
+    expect(
+      'watches' in read ? read.watches.find((watch) => watch.workflow === 'ticket-to-pr')?.ignorePrerequisites : read,
+    ).toBe(true);
   });
 });
 
@@ -919,7 +930,7 @@ test("committedWatches refuses a workflow the commit lacks or doesn't watch, nam
       const unwatched = await reader.read('a');
       const sha8 = repo.git('rev-parse', 'HEAD').slice(0, 7);
       expect(unwatched).toEqual({
-        refused: `workflow 'a' isn't watched: it declares no watch (in the .sail/ committed at ${sha8})`,
+        refused: `workflow 'a' isn't watched: it declares no watch or schedule (in the .sail/ committed at ${sha8})`,
       });
     } finally {
       reader.dispose();
@@ -982,4 +993,101 @@ test('a poller refreshes its target before every poll, once for a joined poll, a
   expect(heard).toEqual(['re-read failed']);
   expect(a.calls).toBe(4);
   poller.stop();
+});
+
+// A scheduled workflow's poll is a clock check: no provider is asked, and a tick is queued only when one is due.
+const DAY_MS = 24 * 60 * 60_000;
+
+/** A tick target on `runs` whose ports fail the test if they are touched. */
+function tickTarget(runs: string, now: () => Date, everyMs: number): WatchTarget {
+  const store = openQueue({ runsDir: runs, workflow: 'sweep', label: '', now });
+  if ('refused' in store) throw new Error(store.refused);
+  const untouched = new Proxy({}, { get: () => () => Promise.reject(new Error('a tick poll asked a provider')) });
+  return {
+    workflow: 'sweep',
+    kind: 'tick',
+    label: '',
+    everyMs,
+    maxConcurrentRuns: 1,
+    ticketSource: untouched as TicketSource,
+    codeHost: untouched as CodeHost,
+    store,
+  };
+}
+
+test("readWatch gives the fixture's scheduled sweep a tick kind, no label and its schedule's interval, and refuses a workflow with neither watch nor schedule", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    expect(await readWatch({ sailDir: sail, config: { label: 'sail' }, name: 'sweep' })).toMatchObject({
+      workflow: 'sweep',
+      kind: 'tick',
+      label: '',
+      everyMs: 30_000,
+      maxConcurrentRuns: 1,
+    });
+    expect(await readWatch({ sailDir: sail, config: { label: 'sail' }, name: 'review' })).toEqual({
+      refused: "workflow 'review' isn't watched: it declares no watch or schedule",
+    });
+  });
+});
+
+test('the first poll of a tick target queues one tick at once without asking a provider, and records queue:polled with kind tick', async () => {
+  const dir = tempDir();
+  const clock = manualClock(START);
+  const tick = tickTarget(dir, clock, 60 * 60_000);
+  expect(await pollOnce(tick, clock)).toBe('polled');
+  expect(itemKeys(dir, 'sweep')).toEqual([`tick:sweep@${START}`]);
+  expect(events(dir, 'sweep').map((event) => [event.type, event.kind ?? event.dedupKey])).toEqual([
+    ['queue:item_added', `tick:sweep@${START}`],
+    ['queue:polled', 'tick'],
+  ]);
+  expect(queueEventIssues(queueDir(dir, 'sweep'))).toEqual([]);
+});
+
+test('a tick target polled before its interval has passed queues nothing and writes and emits nothing', async () => {
+  const dir = tempDir();
+  const clock = manualClock(START);
+  const tick = tickTarget(dir, clock, 60 * 60_000);
+  await pollOnce(tick, clock);
+  tick.store.done(`tick:sweep@${START}`);
+  const written = readFileSync(join(queueDir(dir, 'sweep'), 'queue.json'), 'utf8');
+  const emitted = events(dir, 'sweep').length;
+  clock.advance(60 * 60_000 - 1);
+  expect(await pollOnce(tick, clock)).toBe('polled');
+  expect([events(dir, 'sweep').length, itemKeys(dir, 'sweep')]).toEqual([emitted, [`tick:sweep@${START}`]]);
+  expect(readFileSync(join(queueDir(dir, 'sweep'), 'queue.json'), 'utf8')).toBe(written);
+});
+
+test('a tick target polled after several missed intervals queues one tick, and a pending tick delays the next until it is done', async () => {
+  const dir = tempDir();
+  const clock = manualClock(START);
+  const tick = tickTarget(dir, clock, 60 * 60_000);
+  await pollOnce(tick, clock);
+  tick.store.done(`tick:sweep@${START}`);
+  clock.advance(5 * DAY_MS);
+  await pollOnce(tick, clock);
+  const second = `tick:sweep@${clock().toISOString()}`;
+  expect(itemKeys(dir, 'sweep')).toEqual([`tick:sweep@${START}`, second]);
+  clock.advance(DAY_MS);
+  await pollOnce(tick, clock);
+  expect(itemKeys(dir, 'sweep')).toEqual([`tick:sweep@${START}`, second]);
+  tick.store.done(second);
+  await pollOnce(tick, clock);
+  expect(itemKeys(dir, 'sweep')).toHaveLength(3);
+});
+
+test('a tick target is checked every half minute when its interval is longer, and every interval when it is shorter', async () => {
+  const dir = tempDir();
+  const timers = fakeTimers(START);
+  const long = tickTarget(dir, timers.now, 60 * 60_000);
+  const poller = createPoller({ targets: [long], timers, now: timers.now });
+  await poller.start();
+  expect(timers.pending().map((timer) => timer.ms)).toEqual([30_000]);
+  poller.stop();
+  const dir2 = tempDir();
+  const short = { ...tickTarget(dir2, timers.now, 20_000) };
+  const second = createPoller({ targets: [short], timers, now: timers.now });
+  await second.start();
+  expect(timers.pending().map((timer) => timer.ms)).toEqual([20_000]);
+  second.stop();
 });
