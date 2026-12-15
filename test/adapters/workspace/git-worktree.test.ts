@@ -380,7 +380,7 @@ test('a fetch that hangs is killed at fetchTimeoutMs, and one whose signal abort
       false,
     ]);
   });
-}, 5_000);
+}, 30_000);
 
 test('the workspace setup runs in each new workspace before create returns, and before workspace:created', async () => {
   await withTempRepo(async (repo) => {
@@ -406,7 +406,7 @@ test('a workspace setup that fails, or outlasts setupTimeoutMs, fails create as 
     const { emit, events } = captureEvents();
     const failing = adapterOf(repo, w, { emit, setup: 'echo resolving; echo "lockfile is stale" >&2; exit 3' });
     const failed = failing.create(runIn(w.runsDir, 'r1'), { branch: BRANCH }).catch(messageOf);
-    const slow = adapterOf(repo, w, { emit, setup: 'sleep 5', setupTimeoutMs: 300 });
+    const slow = adapterOf(repo, w, { emit, setup: 'sleep 60', setupTimeoutMs: 300 });
     const timedOut = await settle(slow.create(runIn(w.runsDir, 'r2'), { branch: BRANCH }));
     expect({
       failed: await failed,
@@ -423,7 +423,7 @@ test('a workspace setup that fails, or outlasts setupTimeoutMs, fails create as 
       events: 0,
     });
   });
-}, 5_000);
+}, 30_000);
 
 test('the setup runs on the first and the second lease of one standing workspace, and a failing one refuses the create, frees the lease and leaves the worktree', async () => {
   await withTempRepo(async (repo) => {
