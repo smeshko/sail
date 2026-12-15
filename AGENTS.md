@@ -18,7 +18,7 @@ Bun `>=1.4.2` is the only runtime. No command needs Node.
   suite, refused locally as above. Each test gets 60 s unless you pass `--timeout`. The files run in parallel, a worker
   per core, slowest first by the timings the last runs recorded; `--parallel=1` runs them one at a time.
   Inside a sail run (`RUN_ID` set), a run of more than 5 files, a folder or the whole selection waits up to 3 minutes
-  (`SAIL_TEST_LOCK_SECONDS`) for the machine's gate lock, which validate holds, then stops with exit 2.
+  (`SAIL_TEST_LOCK_SECONDS`) for the machine's gate lock, which a validate of a broad selection holds, then stops with exit 2.
   On CI, or with `SAIL_TEST_SILENCE_SECONDS` set, a run that prints nothing for 600 s is stopped, after printing its
   process tree and the test file each worker was in. When no test had failed before the silence, the whole selection
   then runs once more with the same options and the run takes that result; a test that had failed, or a second silence,

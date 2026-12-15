@@ -2,9 +2,12 @@
 // typecheck, lint and the affected tests. The full suite with its coverage gate is CI's `verify` check on the pull
 // request, which the run doesn't wait for. The gate's output goes to stderr as it comes, so the call's log fills while the
 // gate runs. A validation tests what changed since the branch's last validated commit, when it has one, so the
-// validation after a fix tests only what the fix changed: typecheck and lint still check everything. One gate runs at a
-// time on the machine: its test files already take a worker per core, and two runs' gates side by side slow each other.
-// The lock is lib/gate-lock.mjs's, and the gate and the reruns carry validate's pid in SAIL_GATE_LOCK_HOLDER, so the
+// validation after a fix tests only what the fix changed: typecheck and lint still check everything. One broad gate runs
+// at a time on the machine: its test files already take a worker per core, and two broad gates side by side slow each
+// other.
+// Only a broad selection takes the lock: one of BROAD_FILES test files or fewer, none long by its recorded timing, runs
+// without it, as scripts/test.ts lets any such run, and so do its reruns. A selection that can't be read takes the lock.
+// The lock is lib/gate-lock.mjs's, and a broad validate's gate and reruns carry its pid in SAIL_GATE_LOCK_HOLDER, so the
 // test launcher knows the lock it finds is validate's own.
 // A gate that outlasts GATE_SECONDS is stopped and fails the validation, so a hung gate never holds the lock for good.
 // A failing test is judged before it goes back to the implementer: one that passes when it runs again, by name, is
@@ -121,8 +124,46 @@ const { HOLDER_ENV, lock } = await import(join(dirname(process.env.SAIL_CONFIG),
 const { failingTests, failures, namePattern, ranCount } = await import(
   join(dirname(process.env.SAIL_CONFIG), 'lib/test-failures.mjs')
 );
-const holderEnv = { ...process.env, [HOLDER_ENV]: String(process.pid) };
-await lock({ label: 'validate', waiting: (dir) => `waiting for the validation in ${dir}` });
+
+/** The test files `bun run gate` would run, or undefined when the list can't be read. */
+function selection() {
+  const result = spawnSync(bun, ['scripts/affected-tests.ts', '--list', ...(since ? ['--base', since] : [])], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL',
+  });
+  if (result.status !== 0) return undefined;
+  return result.stdout.split('\n').filter(Boolean);
+}
+
+/** The selection's files when they may run without the lock, else undefined. */
+async function narrow() {
+  try {
+    const { LONG_FILE_MS, TIMINGS_FILE, narrowSelection, readTimings } = await import(
+      join(root, 'scripts', 'full-suite.ts')
+    );
+    const files = selection();
+    if (files === undefined) return undefined;
+    const timings = readTimings(join(resolve(root, git('rev-parse', '--git-common-dir') ?? '.git'), TIMINGS_FILE));
+    return narrowSelection(files, timings) ? { files, seconds: LONG_FILE_MS / 1000 } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const light = await narrow();
+let holderEnv;
+if (light) {
+  holderEnv = { ...process.env };
+  delete holderEnv[HOLDER_ENV];
+  process.stderr.write(
+    `validate: ${light.files.length} affected test file(s), none over ${light.seconds} s when last run, so the gate runs without the machine's test lock\n`,
+  );
+} else {
+  holderEnv = { ...process.env, [HOLDER_ENV]: String(process.pid) };
+  await lock({ label: 'validate', waiting: (dir) => `waiting for the validation in ${dir}` });
+}
 const { code, log } = await gate();
 const failing = code === 1 ? failingTests(log) : [];
 const judged = failing.length > 0 ? await classify(failing) : [];
