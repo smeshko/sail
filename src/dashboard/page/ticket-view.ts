@@ -25,7 +25,7 @@ const nameOf = (run: ListRun) => (run.pr === undefined ? run.runId : `PR #${run.
 function runRow(run: ListRun, at: number, repo: string, tz: number): SafeHtml {
   const day = dayOf(run.startedAt, tz);
   return html`<div class="tk-run" role="button" tabindex="0" data-action="select-run" data-repo="${repo}" data-run="${run.runId}" data-subject="run"><span class="tk-n">${at + 1}</span><span class="tk-wf">${workflowOf(run)}</span><span class="tk-id" title="${run.runId}">${nameOf(run)}</span><span class="tk-at">${day === undefined ? '' : `${day} ${minute(run.startedAt, tz)}`}</span><span class="pill ${pillOf(run.status)}">${run.status}</span>${
-    run.stopReason === undefined ? '<span></span>' : stopChip(run.status, run.stopReason)
+    run.stopReason === undefined ? html`<span></span>` : stopChip(run.status, run.stopReason)
   }<span class="tk-d">${duration(run.durationMs)}</span><span class="tk-c">${cost(run.costUsd)}</span></div>`;
 }
 

@@ -52,6 +52,13 @@ test('the ticket view has one select-run row per run, oldest first, with its wor
   expect(rows[2]?.[2]).toContain('PR #71');
 });
 
+test('a run with no stop reason has an empty cell for it, not markup drawn as text', () => {
+  const rows = [...draw().matchAll(/<div class="tk-run"([^>]*)>(.*?)<\/div>/gs)].map((row) => row[2] ?? '');
+  expect(rows).toHaveLength(4);
+  for (const row of rows) expect(row).not.toContain('&lt;');
+  expect(rows[0]).toContain('completed</span><span></span><span class="tk-d">');
+});
+
 test('the ticket view reads its total cost, total time and that the ticket is merged', () => {
   const page = draw();
   expect(textOf(page, 'tk-cost')).toBe('$4.40');
