@@ -437,7 +437,7 @@ A name in the config's `models` that an agent step picks with its `model` (`defa
 It is a model id on the default harness, or `{ harness, model }`: a model id on the named harness it names.
 A `models` entry that names a harness `adapters.harnesses` doesn't define is refused wherever the config is read.
 An alias may also be `{ model, harness?, backups }`, listing backups in order, each a model id on the default harness or `{ harness, model }`.
-A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
+A call that hits the usage limit starts over, as a later try, on the first backup with no hold on its model key or its harness key, so a backup on the same harness runs when only the limited model's model key is held.
 While a key is held, every call whose alias reaches it starts on its backup.
 A backup names no backups of its own, and `sail check` and `sail watch` ask its harness about it as about a first model.
 A backup that can never run, such as an unknown model, refuses as a first model does; one that only lacks a login or a credential variable is a warning in `sail check`, at the watcher's start and on its re-read of `project.yaml`, and stops nothing.
@@ -848,7 +848,7 @@ It is a limit on the account, not a budget of the run.
 A limit the provider gives for one model holds that model's model key, and an account's, or one the harness cannot place, holds the harness key.
 A try that hits it on an alias with backups holds its key machine-wide in `holds/`, as the watcher does, and the call goes on at once on the next backup with no hold and with its login or credential.
 With no backup left the run suspends and waits for the earliest reset among its alias's keys, which `run:suspended` names with that key.
-A watcher that finds one holds every watched workflow on the machine that reaches the same harness key, in `holds/` in the machine directory, not only the workflow whose run hit it, unless each alias that reaches the key has a backup on a key with no hold.
+A watcher that finds one holds every watched workflow on the machine that reaches the held key, in `holds/` in the machine directory, not only the workflow whose run hit it: a harness key's hold the workflows whose aliases reach that harness, a model key's only those whose aliases reach that model, unless each such alias has a backup with no hold.
 _Avoid_: rate limit, quota, session limit
 
 **Harness key**:
@@ -1146,11 +1146,11 @@ The key a queue item is known by, minted from its source: `ticket:<ticket key>`,
 _Avoid_: item id, queue key
 
 **Held dispatch**:
-A watched workflow's dispatch stopped until a time, because one of its runs, or a run of any watched workflow on the machine that reaches the same harness key, hit the usage limit, or because two or more of its items are held on an unavailable port at the same time, which is an outage of the provider.
+A watched workflow's dispatch stopped until a time, because one of its runs, or a run of any watched workflow on the machine that reaches the same model key or harness key, hit the usage limit, or because two or more of its items are held on an unavailable port at the same time, which is an outage of the provider.
 It is kept in `queue.json`, and the queue is not changed: nothing starts or resumes until the reset, or a back-off when the provider gave none, or, for an outage, the later of the items' holds, and no item's attempt is counted.
 A start refused because the `.sail/` committed at the default branch needs a newer sail holds it too, with no time: until the running sail's SDK changes, which the watcher's next tick finds.
-A hold holds the dispatch only while every key of one of the workflow's model aliases is held, each alias's first model and its backups counted, until the first of those holds ends.
-A usage-limit hold ends at its reset, at `sail watch --release-hold <harness key>` or at the dashboard's Release on the queue's banner; after a release every watcher resumes its held runs on its next tick, and the hold is not put back unless the limit is hit again.
+A hold holds the dispatch only while every target of one of the workflow's model aliases is held, by its model key or its harness key, each alias's first model and its backups counted, until the first of those holds ends.
+A usage-limit hold ends at its reset, at `sail watch --release-hold <key>`, a model key or a harness key, whose release also releases its model keys, or at the dashboard's Release on the queue's banner; after a release every watcher resumes its held runs on its next tick, and the hold is not put back unless the limit is hit again.
 _Avoid_: paused (the poll's word), throttled, frozen
 
 **Held item**:
