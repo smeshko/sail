@@ -51,8 +51,8 @@ function columnsOf(text: string): number {
  *   That line is code unless it is the item's own, which stays an item. Indented further, backticks are indented code.
  * - It closes on its marker alone, at least as long as the one that opened it and indented less than four columns
  *   past its block.
- * - It ends with the item that holds it, at the first line that falls short of the item's text. Its own marker on that
- *   line still closes it. Any other line starts anew.
+ * - It ends with the item that holds it, at the first line that falls short of the item's text. That line starts anew,
+ *   so a marker there opens a fence of its own.
  *
  * An item here is a marker with its text, or a marker alone on its line, whose text may start on the next line. Only
  * the plain cases of a marker alone are followed: Markdown's rules for one under a paragraph go further than this.
@@ -86,13 +86,8 @@ function fenced(lines: readonly string[]): boolean[] {
         if (closes && indent - fence.base < 4) fence = undefined;
         return true;
       }
-      // A line that falls short of the block that held the fence ends that block, and the fence with it. The fence's
-      // own marker there still closes it, as Bun's Markdown parser reads it, where any other line starts anew.
+      // A line that falls short of the block that held the fence ends that block, and the fence with it.
       fence = undefined;
-      if (closes) {
-        items.length = held.length;
-        return true;
-      }
     }
 
     const outer = held.at(-1) ?? 0;
