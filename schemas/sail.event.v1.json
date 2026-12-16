@@ -40,6 +40,7 @@
         "script:exit",
         "input:materialised",
         "prompt:rendered",
+        "memory:proposal",
         "output:validated",
         "output:invalid",
         "file:produced",
@@ -346,6 +347,10 @@
       "then": { "$ref": "#/$defs/permissionDenied" }
     },
     {
+      "if": { "properties": { "type": { "const": "memory:proposal" } }, "required": ["type"] },
+      "then": { "$ref": "#/$defs/memoryProposal" }
+    },
+    {
       "if": { "properties": { "type": { "const": "git:identity_changed" } }, "required": ["type"] },
       "then": { "$ref": "#/$defs/gitIdentityChanged" }
     },
@@ -539,6 +544,22 @@
         },
         "tools": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       },
+      "additionalProperties": false
+    },
+    "memoryProposal": {
+      "type": "object",
+      "properties": {
+        "seq": true,
+        "ts": true,
+        "type": true,
+        "runId": true,
+        "key": { "type": "string", "pattern": "^[a-z0-9-]+#[0-9]+(/[a-z0-9-]+)?$" },
+        "try": { "type": "integer", "minimum": 1 },
+        "outcome": { "enum": ["proposed", "none", "dropped", "failed", "skipped"] },
+        "id": { "type": "string" },
+        "reason": { "type": "string" }
+      },
+      "required": ["key", "try", "outcome"],
       "additionalProperties": false
     },
     "gitIdentityChanged": {

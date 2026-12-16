@@ -1515,3 +1515,58 @@ test('problems() reports a memoryPrompt that is empty, absolute, without a memor
 test('problems() accepts a relative memoryPrompt beside a memory', () => {
   expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: './memory.md' }))).toEqual([]);
 });
+
+/** A harness that resumes and answers its memory prompt in a session of another id, noting what it forgets. */
+function renamingHarness(forgotten: string[]): Harness {
+  return {
+    name: 'rename',
+    capabilities: () => ({
+      structuredOutput: true,
+      permissions: true,
+      usage: true,
+      abort: true,
+      budgets: ['turns'],
+      resume: true,
+    }),
+    run: async (request) =>
+      request.memoryPrompt === true
+        ? { ...done({ entry: null }), sessionId: 'session-8', transcript: '' }
+        : done(VALID),
+    forget: async ({ sessionId }) => {
+      forgotten.push(sessionId);
+    },
+  };
+}
+
+test('a step with a memory prompt forgets both its sessions, and keeps the memory session when its call resumes for a loop', async () => {
+  const cases: [string, AgentStep, Partial<AgentTry>, string[], string | undefined][] = [
+    [
+      'no loop',
+      spec({ memory: 'review', memoryPrompt: './memory.md', produces: {} }),
+      {},
+      ['session-7', 'session-8'],
+      'session-8',
+    ],
+    [
+      'a loop that resumes',
+      spec({ memory: 'review', memoryPrompt: './memory.md', resumePrompt: './resume.md', produces: {} }),
+      { resumable: true },
+      ['session-7'],
+      'session-8',
+    ],
+  ];
+  for (const [name, step, change, forgotten, kept] of cases) {
+    const s = setup(step);
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'memory.md'), 'Propose one entry.\n');
+    write(join(s.workspace, '.sail', 'memory', 'review.yaml'), 'entries: []\n');
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+    const seen: string[] = [];
+    const run = await agentKind.run(step, s.context(renamingHarness(seen), change));
+    expect({ name, outcome: run.outcome, forgotten: seen, kept: run.session?.sessionId }).toEqual({
+      name,
+      outcome: 'done',
+      forgotten,
+      kept,
+    });
+  }
+});

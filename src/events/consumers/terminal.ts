@@ -54,6 +54,7 @@ const SHOWN_FROM: Partial<Record<EventType, Verbosity>> = {
   'step:queued': 'normal',
   'step:stalled': 'normal',
   'git:identity_changed': 'normal',
+  'memory:proposal': 'normal',
   'loop:iteration': 'normal',
   'loop:exit': 'normal',
   'all:start': 'normal',
@@ -424,6 +425,10 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
         return event.resumes === undefined
           ? otherLines(event)
           : [detail(undefined, `${event.key} resumes the session of ${event.resumes}`)];
+      case 'memory:proposal': {
+        const said = event.id ?? event.reason;
+        return [detail(event.key, `memory proposal · ${event.outcome}${said === undefined ? '' : ` · ${said}`}`)];
+      }
       case 'step:stalled':
         return [[column(event.key), '    ', ['yellow', `stalled · no event for ${formatDuration(event.idleMs)}`]]];
       case 'git:identity_changed': {

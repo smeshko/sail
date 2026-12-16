@@ -47,6 +47,7 @@ export const EVENT_TYPES = [
   'script:exit',
   'input:materialised',
   'prompt:rendered',
+  'memory:proposal',
   'output:validated',
   'output:invalid',
   'file:produced',
@@ -229,6 +230,18 @@ interface Payloads {
     memory?: { name: string; path: string; loaded: string[] };
     /** The key of the call whose session this try resumes, sent the step's resume prompt. */
     resumes?: string;
+  };
+  /**
+   * What a step's memory prompt came to. `proposed` names the entry's `id`; `dropped` its `reason`: `invalid` for an entry
+   * that fails the memory entry schema. `none` is the normal answer, `failed` a session that did not answer, and
+   * `skipped` a harness that cannot resume a session.
+   */
+  'memory:proposal': {
+    key: string;
+    try: number;
+    outcome: 'proposed' | 'none' | 'dropped' | 'failed' | 'skipped';
+    id?: string;
+    reason?: string;
   };
   'script:exec': {
     key: string;

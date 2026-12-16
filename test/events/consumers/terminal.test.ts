@@ -668,6 +668,10 @@ test('at trace, an event of every type prints a line of its own', () => {
       detail('spec#1', "git identity changed · user.email 'a@b.c' → 'd@e.x'", w),
     ],
     [
+      { type: 'memory:proposal', key: 'spec#1', try: 1, outcome: 'proposed', id: 'demo-entry' },
+      detail('spec#1', 'memory proposal · proposed · demo-entry', w),
+    ],
+    [
       { type: 'intake:start', key: 'intake#1', intake: 'ticket', kind: 'script', origin: 'builtin', consumed: {} },
       head('intake#1', '▶ intake ticket · script', w),
     ],
@@ -1564,4 +1568,20 @@ test('a prompt that resumes a session prints which call it resumes at normal, an
   expect(resumed).toBe(view(detail('', 'work#2 resumes the session of work#1', w)));
   expect(render(stream([rendered]), 'normal')).toBe('');
   expect(render(stream([rendered]), 'trace')).toContain('prompt:rendered');
+});
+
+test('a memory proposal prints at normal with its outcome and its id or reason, and not at quiet', () => {
+  const events = stream([
+    { type: 'memory:proposal', key: 'judge#1', try: 1, outcome: 'proposed', id: 'demo-entry' },
+    { type: 'memory:proposal', key: 'judge#2', try: 1, outcome: 'dropped', reason: 'invalid' },
+    { type: 'memory:proposal', key: 'judge#3', try: 1, outcome: 'none' },
+  ]);
+  expect(render(events, 'normal')).toBe(
+    view(
+      detail('judge#1', 'memory proposal · proposed · demo-entry'),
+      detail('judge#2', 'memory proposal · dropped · invalid'),
+      detail('judge#3', 'memory proposal · none'),
+    ),
+  );
+  expect(render(events, 'quiet')).toBe('');
 });

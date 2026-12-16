@@ -14,14 +14,14 @@ import { systemClock } from '../engine/clock';
 import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
 import { documentProblems, renderDocuments, validateDocuments } from '../engine/documents';
 import { cloneIdentity, GIT_CEILING, gitCeiling } from '../engine/git-env';
-import { MEMORY_PROPOSAL_FILE } from '../engine/memory';
+import { MEMORY_PROPOSAL_FILE, MemoryProposal } from '../engine/memory';
 import { preamble } from '../engine/preamble';
-import { sessionShape } from '../engine/sessions';
+import { addUsage, sessionShape } from '../engine/sessions';
 import type { CallEmit } from '../events/types';
 import type { Harness, HarnessEvent, HarnessRequest } from '../ports/harness';
 import { HarnessResult, Usage } from '../ports/types';
 import { type AgentStep, EFFORTS, SYSTEM_MODES } from '../sdk/steps';
-import type { StepContext, StepKind, StepRun } from './index';
+import type { AgentTry, StepContext, StepKind, StepRun } from './index';
 
 const POLICIES = ['retry-once', 'fail'];
 
@@ -303,7 +303,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
 
     // The step's own conventions replace the project's.
     const conventions = step.conventions ?? agent.conventions;
-    const promptOptions = (file: string, withMemory: boolean) => ({
+    const promptOptions = (file: string, withMemory: boolean, memoryPrompt = false) => ({
       sailDir: dirname(context.config),
       file: resolve(context.stageDir, file),
       bindings: agent.bindings,
@@ -312,8 +312,9 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
         ? {}
         : { system: { file: resolve(context.stageDir, step.system), mode: step.systemMode ?? 'append' } }),
       ...(step.memory === undefined || !withMemory ? {} : { memory: step.memory }),
+      ...(memoryPrompt ? { wholeMemory: true } : {}),
       ...(conventions === undefined ? {} : { conventions }),
-      ...(agent.feedback === undefined ? {} : { feedback: agent.feedback }),
+      ...(agent.feedback === undefined || memoryPrompt ? {} : { feedback: agent.feedback }),
     });
     const full = prepareAgentPrompt(promptOptions(step.prompt, true));
     const shape = full.ok
@@ -397,7 +398,10 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       permissions: step.permissions,
       budget: step.budget,
       outputSchema: submission.schema,
-      ...(agent.resumable === true && step.resumePrompt !== undefined ? { resumable: true as const } : {}),
+      ...((agent.resumable === true && step.resumePrompt !== undefined) ||
+      (step.memoryPrompt !== undefined && canResume(agent.harness))
+        ? { resumable: true as const }
+        : {}),
       ...(resuming === undefined ? {} : { resume: { sessionId: resuming.sessionId, spent: resuming.spent } }),
       ...(context.signal === undefined ? {} : { signal: context.signal }),
       onEvent,
@@ -481,17 +485,168 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     const { files, derived } = checkFiles(step, context, emit, errors, templates.placeholders);
     const checked = { ...record, ...(Object.keys(derived).length > 0 ? { derived } : {}) };
     if (errors.length > 0 || !output.ok) return ended(errors, { ...checked, validationFailed: true }, files);
+    // The stage's result is settled: what the memory prompt comes to changes only its own record.
+    const asked =
+      step.memoryPrompt === undefined
+        ? undefined
+        : await sendMemoryPrompt(step, context, agent, {
+            emit,
+            prompt: prepareAgentPrompt(promptOptions(step.memoryPrompt, true, true)),
+            sessionId,
+            usage,
+            request: {
+              key,
+              try: context.try,
+              cwd: context.workspace,
+              env: {
+                ...Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),
+                [GIT_CEILING]: gitCeiling(context.runDir, context.env ?? process.env),
+              },
+              model: agent.model,
+              ...(agent.effort === undefined ? {} : { effort: agent.effort }),
+              permissions: step.permissions,
+            },
+            keepsSession: agent.resumable === true && step.resumePrompt !== undefined,
+          });
+    const finalSession = asked?.sessionId ?? sessionId;
     return {
       outcome: 'done',
       output: output.data,
-      files,
+      files: { ...files, ...asked?.files },
       errors: [],
-      record: { ...checked, validationFailed: false },
-      ...(sessionId === undefined ? {} : { session: { sessionId, shape } }),
+      record: {
+        ...checked,
+        ...(asked === undefined ? {} : { usage: asked.usage, memoryPrompt: asked.record }),
+        validationFailed: false,
+      },
+      ...(finalSession === undefined ? {} : { session: { sessionId: finalSession, shape } }),
     };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Whether `harness` declares it resumes sessions. A harness whose capabilities can't be read resumes none. */
+function canResume(harness: Harness): boolean {
+  try {
+    return harness.capabilities().resume === true;
+  } catch {
+    return false;
+  }
+}
+
+/** What a memory prompt may spend: 5 turns, 5 minutes and a dollar, or the step's own dollars when fewer. */
+const MEMORY_BUDGET = { maxTurns: 5, maxMinutes: 5, maxUsd: 1 };
+
+interface MemoryPromptResult {
+  /** What `result.json` records under `memoryPrompt`. */
+  record: Record<string, unknown>;
+  /** The files it left: `memory-proposal.json` when an entry was proposed. */
+  files: Record<string, FileEntry>;
+  /** The step's usage with the memory prompt's added. */
+  usage: Usage;
+  /** The session the call may keep, when the memory request gave another id. */
+  sessionId: string | undefined;
+}
+
+/**
+ * Sends the memory prompt to the step's own session, after the step ended `done`, and takes at most one proposed entry. It
+ * never changes the step's outcome: a prompt that can't be sent, a session that fails and an entry that is invalid are
+ * each recorded as the proposal's outcome. The session is forgotten unless the call keeps it for a loop.
+ */
+async function sendMemoryPrompt(
+  step: AgentStep,
+  context: StepContext,
+  agent: AgentTry,
+  given: {
+    emit: CallEmit;
+    prompt: ReturnType<typeof prepareAgentPrompt>;
+    sessionId: string | undefined;
+    usage: Usage;
+    request: Pick<HarnessRequest, 'key' | 'try' | 'cwd' | 'env' | 'model' | 'effort' | 'permissions'>;
+    keepsSession: boolean;
+  },
+): Promise<MemoryPromptResult> {
+  const { emit, prompt, sessionId, usage, request, keepsSession } = given;
+  const settle = (outcome: 'skipped' | 'failed', reason: string): MemoryPromptResult => {
+    emit({ type: 'memory:proposal', try: context.try, outcome, reason });
+    return { record: { outcome, reason }, files: {}, usage, sessionId };
+  };
+  if (!canResume(agent.harness) || sessionId === undefined) {
+    return settle('skipped', sessionId === undefined ? 'no session' : 'the harness cannot resume a session');
+  }
+  if (!prompt.ok) return settle('failed', prompt.message);
+  const promptPath = join(context.paths.dir, 'memory-prompt.md');
+  writeFileSync(promptPath, prompt.text);
+  const path = runRelative(context.runDir, promptPath);
+  const schema = z.toJSONSchema(MemoryProposal, { target: 'draft-07', io: 'input' }) as Record<string, unknown>;
+  const { seen, onEvent } = listen(emit);
+  const answered = await ask(agent.harness, {
+    ...request,
+    prompt: prompt.message,
+    ...(prompt.conventionsText === undefined ? {} : { conventions: prompt.conventionsText }),
+    ...(prompt.system === undefined ? {} : { system: { text: prompt.system.text, mode: prompt.system.mode } }),
+    budget: { ...MEMORY_BUDGET, maxUsd: Math.min(MEMORY_BUDGET.maxUsd, step.budget.maxUsd) },
+    outputSchema: schema,
+    memoryPrompt: true,
+    ...(keepsSession ? { resumable: true as const } : {}),
+    resume: { sessionId, spent: usage },
+    ...(context.signal === undefined ? {} : { signal: context.signal }),
+    onEvent,
+  });
+  const { result, broken, reported } = answered;
+  const spent = reported.usage ?? seen.spent ?? { costUsd: 0 };
+  const memorySession = reported.sessionId ?? seen.sessionId;
+  const rawTranscript = reported.transcript ?? seen.messages.map((text) => `assistant: ${text}`).join('\n');
+  const transcript = context.redact?.text(rawTranscript) ?? rawTranscript;
+  writeOwnFile(join(context.paths.dir, 'memory-session.log'), transcript === '' ? '' : `${transcript}\n`);
+  const failure = broken ?? (result?.outcome === 'error' ? result.message : undefined);
+  if (failure !== undefined && !seen.failed) emit({ type: 'error:harness', message: failure });
+  emit({
+    type: 'harness:session_end',
+    ...(memorySession === undefined ? {} : { sessionId: memorySession }),
+    outcome: result?.outcome ?? 'error',
+    turns: isCount(seen.end?.turns) ? seen.end.turns : seen.turns,
+    toolCalls: isCount(seen.end?.toolCalls) ? seen.end.toolCalls : seen.toolCalls,
+    denials: isCount(seen.end?.denials) ? seen.end.denials : seen.denials,
+    usage: spent,
+  });
+  const total = addUsage(usage, spent);
+  // The first session's id and the memory request's, which a harness may have given a new one, are the call's to forget.
+  const ids = [...new Set([sessionId, memorySession].filter((id): id is string => id !== undefined))];
+  const latest = memorySession ?? sessionId;
+  for (const id of ids) {
+    if (keepsSession && id === latest) continue;
+    await agent.harness.forget?.({ sessionId: id, cwd: context.workspace });
+  }
+  const finish = (
+    outcome: string,
+    more: { id?: string; reason?: string } = {},
+    files: MemoryPromptResult['files'] = {},
+  ): MemoryPromptResult => {
+    emit({ type: 'memory:proposal', try: context.try, outcome: outcome as 'none', ...more });
+    return { record: { outcome, ...more, path }, files, usage: total, sessionId: latest };
+  };
+  if (failure !== undefined || result?.outcome !== 'done') {
+    return finish('failed', { reason: failure ?? 'the session did not answer' });
+  }
+  const proposal = MemoryProposal.safeParse(result.output);
+  if (!proposal.success) return finish('dropped', { reason: 'invalid' });
+  if (proposal.data.entry === null) return finish('none');
+  const out = stageOut(context.paths);
+  const target = join(out, MEMORY_PROPOSAL_FILE);
+  writeOwnFile(target, `${JSON.stringify({ memory: step.memory, entry: proposal.data.entry }, null, 2)}\n`);
+  const recorded = recordFiles({ [MEMORY_PROPOSAL_FILE]: 'file' }, out, context.runDir);
+  const entry = recorded.files[MEMORY_PROPOSAL_FILE];
+  if (entry === undefined) return finish('failed', { reason: `${MEMORY_PROPOSAL_FILE} could not be written` });
+  emit({
+    type: 'file:produced',
+    name: MEMORY_PROPOSAL_FILE,
+    path: entry.path,
+    bytes: entry.bytes,
+    sha256: entry.sha256,
+  });
+  return finish('proposed', { id: proposal.data.entry.id }, { [MEMORY_PROPOSAL_FILE]: entry });
 }
 
 /**

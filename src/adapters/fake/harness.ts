@@ -24,6 +24,8 @@ const ScriptedAnswer = z.discriminatedUnion('outcome', [
     output: z.unknown(),
     /** What the session submits when its request is the memory prompt: `{ entry }`. Left out, `{ entry: null }`. */
     memory: z.unknown().optional(),
+    /** What the memory prompt spends, in place of nothing. */
+    memoryUsage: Usage.optional(),
     /** File name → text, written into `$STAGE_OUT`. */
     files: z.record(z.string(), z.string()).optional(),
     messages,
@@ -215,7 +217,9 @@ export function createFakeHarness(options: FakeHarnessOptions): Harness {
       // The memory prompt is one turn that spends nothing and writes nothing: it submits the scripted `memory`.
       progress.turns = 1;
       const memory = answer.outcome === 'done' && answer.memory !== undefined ? answer.memory : { entry: null };
-      const kept = { sessionId, usage: { costUsd: 0 }, transcript: '', raw: answer };
+      const spent = (answer.outcome === 'done' ? answer.memoryUsage : undefined) ?? { costUsd: 0 };
+      progress.spent = spent;
+      const kept = { sessionId, usage: spent, transcript: '', raw: answer };
       return end({ outcome: 'done', output: memory, ...kept }, 'submitted');
     }
     if (answer.outcome === 'error') return failed(answer.message, answer.reason, answer.resetsAt);
