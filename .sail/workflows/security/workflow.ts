@@ -1,20 +1,37 @@
 // security: a scheduled workflow that checks a rotating part of the code against the cookbook's vulnerability classes.
 // Route: pick-areas (fails the run on a broken cookbook) → check-class, once per class in one group → confirm-finding,
-// once per candidate in one group, at most MAX_CONFIRMS → file-findings (with something confirmed) → record-coverage. A check or a confirmation that ends in error
+// once per candidate in one group, at most MAX_CONFIRMS → the shared file-follow-ups (with something confirmed), each
+// finding a bug with no pull request → record-coverage. A check or a confirmation that ends in error
 // is handed back, not the run's failure: the run fails only when pick-areas does or no class could be checked. The
 // result lists what was confirmed, what was dropped with the confirmer's reason, and what was deferred.
 import { workflow, type z } from 'sail';
 import { scheduled } from 'sail/intakes';
+import { type FollowUp, fileFollowUps } from '../../stages/file-follow-ups/stage';
 import type { Finding } from './schemas';
 import { pickAreas } from './stages/01-pick-areas/stage';
 import { checkClass } from './stages/02-check-class/stage';
 import { confirmFinding } from './stages/03-confirm-finding/stage';
-import { fileFindings } from './stages/04-file-findings/stage';
-import { recordCoverage } from './stages/05-record-coverage/stage';
+import { recordCoverage } from './stages/04-record-coverage/stage';
 
 /** The most candidates one run confirms: the rest are deferred, highest severity first. */
 const MAX_CONFIRMS = 4;
 const SEVERITY = { high: 0, medium: 1, low: 2 } as const;
+
+/** A confirmed finding as the follow-up it is filed as: a bug, its description ending with the fix and where it is. */
+function toFollowUp(finding: z.infer<typeof Finding>): z.infer<typeof FollowUp> {
+  return {
+    title: finding.title,
+    description: [
+      finding.description,
+      `Fix: ${finding.fix}`,
+      `\`${finding.file}:${finding.line}\``,
+      `Class: ${finding.classId}. Confirmed: ${finding.reason}`,
+    ].join('\n\n'),
+    type: 'bug',
+    trigger: finding.trigger,
+    fromReview: false,
+  };
+}
 
 export default workflow(
   'security',
@@ -80,8 +97,15 @@ export default workflow(
         });
     });
 
-    const filing = confirmed.length === 0 ? null : await run.stage(fileFindings, { findings: { findings: confirmed } });
-    if (filing !== null && filing.outcome !== 'passed') return run.fail(`file-findings: ${filing.outcome}`);
+    // Confirmed is in severity order already, and the shared stage keeps the order of its bugs.
+    const filing =
+      confirmed.length === 0
+        ? null
+        : await run.stage(fileFollowUps, {
+            followUps: { followUps: confirmed.map(toFollowUp) },
+            origin: 'the security check',
+          });
+    if (filing !== null && filing.outcome !== 'passed') return run.fail(`file-follow-ups: ${filing.outcome}`);
 
     const recorded = await run.stage(recordCoverage, { areas, known });
     if (recorded.outcome !== 'passed') return run.fail(`record-coverage: ${recorded.outcome}`);

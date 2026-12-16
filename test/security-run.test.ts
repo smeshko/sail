@@ -63,7 +63,7 @@ test('a tick run checks every class, confirms each candidate, records the areas 
     expect(keys.slice(0, 2)).toEqual(['intake#1', 'pick-areas#1']);
     expect(keys.slice(2, 8).sort()).toEqual(CLASSES.map((_, index) => `check-class#${index + 1}`));
     expect(keys.slice(8, 10).sort()).toEqual(['confirm-finding#1', 'confirm-finding#2']);
-    expect(keys.slice(10)).toEqual(['file-findings#1', 'record-coverage#1']);
+    expect(keys.slice(10)).toEqual(['file-follow-ups#1', 'record-coverage#1']);
     expect((JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')) as { source: { kind: string } }).source.kind).toBe(
       'tick',
     );
@@ -158,6 +158,7 @@ interface FakeTicket {
   title: string;
   description: string;
   labels: string[];
+  comments: { body: string }[];
 }
 /** The tickets as the fake holds them after a run: its state file, or the seed while nothing has changed it. */
 function ticketsOf(repoDir: string): FakeTicket[] {
@@ -183,8 +184,10 @@ test('the confirmed finding is filed as one ticket labelled bug and groom, endin
     expect(filed.labels).toEqual(['bug', 'groom']);
     expect(filed.description).toContain('Reached by:');
     expect(filed.description).toContain('src/shell/run.mjs');
-    expect(filed.description.trimEnd().endsWith(`run ${dir.split('/').at(-1)}.`)).toBe(true);
-    expect(outputOf(dir, 'file-findings#1').filed).toHaveLength(1);
+    expect(filed.description.trimEnd().endsWith(`From the security check: sail run ${dir.split('/').at(-1)}`)).toBe(
+      true,
+    );
+    expect(outputOf(dir, 'file-follow-ups#1').filed).toHaveLength(1);
   });
 }, 120_000);
 
@@ -199,28 +202,30 @@ test('the rejected candidate files no ticket and is listed as dropped', async ()
 
 const REFUSED = { outcome: 'done', output: { confirmed: false, reason: 'refuted' }, messages: ['No.'], turns: 1 };
 
-test('a run in which nothing is confirmed ends completed, files no ticket and calls no file-findings', async () => {
+test('a run in which nothing is confirmed ends completed, files no ticket and calls no file-follow-ups', async () => {
   await withTempRepo(async (repo) => {
     securityRepo(repo, (sail) => seedHarness(sail, 'confirm-finding#1', [REFUSED]));
     expect((await security(repo)).code).toBe(EXIT_OK);
     const dir = lastRun(repo.dir);
     expect(created(dir)).toEqual([]);
-    expect(keysOf(dir).some((key) => key.startsWith('file-findings'))).toBe(false);
+    expect(keysOf(dir).some((key) => key.startsWith('file-follow-ups'))).toBe(false);
     expect(JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')).status).toBe('completed');
   });
 }, 120_000);
 
-test('a finding Jev answers as the same work as an open ticket is skipped, naming that ticket', async () => {
+test('a finding Jev answers as the same work as an open ticket is skipped, naming that ticket, and commented on it', async () => {
   await withTempRepo(async (repo) => {
     securityRepo(repo, undefined, nouls({ 'follow-up-1:FAKE-1': 0.99, 'follow-up-1:FAKE-2': 0 }));
     expect((await security(repo)).code).toBe(EXIT_OK);
     expect(ticketsOf(repo.dir)).toHaveLength(SEEDED(repo.dir));
     expect(created(lastRun(repo.dir))).toEqual([]);
     expect(resultOf(lastRun(repo.dir)).skipped).toEqual([{ title: FIRST, duplicateOf: 'FAKE-1', confidence: 0.99 }]);
+    const open = ticketsOf(repo.dir).find((ticket) => ticket.ticketKey === 'FAKE-1') as FakeTicket;
+    expect(open.comments.at(-1)?.body).toContain(FIRST);
   });
 }, 120_000);
 
-test('four confirmed findings file three tickets and note the fourth', async () => {
+test('four confirmed findings file two tickets and note the third and fourth', async () => {
   await withTempRepo(async (repo) => {
     const candidate = (n: number) => ({
       title: `Finding number ${n}`,
@@ -250,12 +255,12 @@ test('four confirmed findings file three tickets and note the fourth', async () 
     });
     expect((await security(repo)).code).toBe(EXIT_OK);
     const dir = lastRun(repo.dir);
-    expect(created(dir)).toHaveLength(3);
+    expect(created(dir)).toHaveLength(2);
     expect(
       ticketsOf(repo.dir)
-        .slice(-3)
+        .slice(-2)
         .map((ticket) => ticket.title),
-    ).toEqual(['Finding number 1', 'Finding number 2', 'Finding number 3']);
-    expect(resultOf(dir).noted).toEqual([{ title: 'Finding number 4' }]);
+    ).toEqual(['Finding number 1', 'Finding number 2']);
+    expect(resultOf(dir).noted).toEqual([{ title: 'Finding number 3' }, { title: 'Finding number 4' }]);
   });
 }, 120_000);

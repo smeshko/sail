@@ -47,15 +47,3 @@ export const Finding = Candidate.extend({
   /** The confirmer's reason. */
   reason: z.string(),
 });
-
-/** What filing the findings did: the shape of `Filed` in the shared `file-follow-ups` stage. */
-export const FiledFindings = z.object({
-  filed: z.array(z.object({ title: z.string(), ticketKey: z.string(), url: z.string() })),
-  /** Findings that duplicate an open ticket or an earlier finding of the batch. */
-  skipped: z.array(z.object({ title: z.string(), duplicateOf: z.string(), confidence: z.number() })),
-  /** The findings past the cap: not filed, found again when the rotation returns. */
-  noted: z.array(z.object({ title: z.string() })),
-  failed: z.array(z.object({ title: z.string(), error: z.string() })),
-  /** Why the duplicate check couldn't run, so every finding was filed unchecked. Null when it ran. */
-  unchecked: z.string().nullable(),
-});
