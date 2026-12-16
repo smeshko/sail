@@ -38,6 +38,36 @@ export const Audit = z.object({
   /** The advisory ids a ticket already names. */
   ticketed: z.array(z.string()),
   fixes: z.array(Fix),
+  /** Every advisory the audit reported, ticketed or not: a trial update's cleared and added are differences against it. */
+  reported: z.array(Advisory),
+});
+
+/** What the trial stage reads of the audit. */
+export const Audited = z.object({ fixes: z.array(Fix), reported: z.array(Advisory) });
+
+/** The trial stage's answer: what each family's trial update did, and the fixes that go on. */
+export const Trial = z.object({
+  groups: z.array(
+    z.object({
+      /** The family's direct dependencies, the version the lock pins and the one the trial update pinned. */
+      dependencies: z.array(z.object({ name: z.string(), from: z.string(), to: z.string().nullable() })),
+      tried: z.boolean(),
+      error: z.string().nullable(),
+      /** Advisories of the first audit that the second lacks. */
+      cleared: z.array(Advisory),
+      /** Advisories of the second audit that the first lacks. */
+      added: z.array(Advisory),
+    }),
+  ),
+  /** The fixes that go on: a direct package's, and a transitive one's advisories some update clears. */
+  fixes: z.array(Fix),
+  /** The packages with an advisory no tried update clears, remembered with the versions tried. */
+  uncleared: z.array(z.string()),
+  /** The packages whose family's trial failed: left out of this run. */
+  untried: z.array(z.string()),
+  /** True when the verdicts file was written. */
+  written: z.boolean(),
+  error: z.string().nullable(),
 });
 
 /** The reach stage's answer: one judgment per advisory, with the paths that show it. */

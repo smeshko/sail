@@ -137,7 +137,7 @@ function filedTickets(repoDir: string): Created[] {
   };
   return world.tickets.filter((ticket) => !['FAKE-1', 'FAKE-2'].includes(ticket.ticketKey));
 }
-const FULL = ['intake#1', 'audit#1', 'select#1', 'reach#1', 'remember#1', 'file-fixes#1'];
+const FULL = ['intake#1', 'audit#1', 'trial#1', 'select#1', 'reach#1', 'remember#1', 'file-fixes#1'];
 
 test('on the committed seeds one ticket is filed for the reachable package, unstarted, labelled bug core groom', async () => {
   await withTempRepo(async (repo) => {
@@ -260,7 +260,7 @@ test('a reach that ends blocked fails the run and files no ticket', async () => 
   await withTempRepo(async (repo) => {
     watchRepo(repo, (sail) => seedHarness(sail, 'reach', [{ outcome: 'blocked', reason: 'node_modules is missing' }]));
     expect((await watch(repo)).code).toBe(EXIT_FAILED);
-    expect(keysOf(theRun(repo.dir))).toEqual(['intake#1', 'audit#1', 'select#1', 'reach#1']);
+    expect(keysOf(theRun(repo.dir))).toEqual(['intake#1', 'audit#1', 'trial#1', 'select#1', 'reach#1']);
     expect(filedTickets(repo.dir)).toEqual([]);
   });
 }, 120_000);
@@ -306,8 +306,8 @@ test('file-fixes run again on the same fixes, as a later try is, lists the ticke
     watchRepo(repo);
     expect((await watch(repo)).code).toBe(EXIT_OK);
     expect(filedTickets(repo.dir)).toHaveLength(1);
-    const call = join(theRun(repo.dir), '05-file-fixes', 'call-1');
-    const stage = join(repo.dir, '.sail', 'workflows', 'dependency-watch', 'stages', '05-file-fixes', 'file-fixes.mjs');
+    const call = join(theRun(repo.dir), '06-file-fixes', 'call-1');
+    const stage = join(repo.dir, '.sail', 'workflows', 'dependency-watch', 'stages', '06-file-fixes', 'file-fixes.mjs');
     const tmp = join(repo.dir, '.sail-runs', 'again-tmp');
     mkdirSync(tmp, { recursive: true });
     const again = Bun.spawnSync([process.execPath, stage], {
@@ -333,7 +333,7 @@ test("reach's prompt lists each advisory with its author's title inside an untru
   await withTempRepo(async (repo) => {
     watchRepo(repo);
     expect((await watch(repo)).code).toBe(EXIT_OK);
-    const call = join(theRun(repo.dir), '03-reach', 'call-1');
+    const call = join(theRun(repo.dir), '04-reach', 'call-1');
     const prompt = readFileSync(join(call, 'prompt.md'), 'utf8');
     for (const [id, title] of [
       [CROSS_SPAWN, 'cross-spawn: Command injection on Windows when spawning batch files'],
@@ -434,7 +434,7 @@ test('with seven reachable fixes reach gets five, two are deferred, and no defer
     const selected = selectedOf(dir);
     expect(packagesOf(selected)).toEqual(['pkg-a', 'pkg-b', 'pkg-c', 'pkg-d', 'pkg-e']);
     expect(selected.deferred).toEqual(['pkg-f', 'pkg-g']);
-    const prompt = readFileSync(join(dir, '03-reach', 'call-1', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(dir, '04-reach', 'call-1', 'prompt.md'), 'utf8');
     for (const id of ['a', 'b', 'c', 'd', 'e']) expect(prompt).toContain(`pkg-${id}`);
     for (const id of ['f', 'g']) expect(prompt).not.toContain(`pkg-${id}`);
     const titles = filedTickets(repo.dir).map((ticket) => ticket.title);
@@ -463,7 +463,7 @@ test('a fresh minimatch verdict and a ticketed cross-spawn end the run completed
     seedVerdicts(repo.dir, [entry('minimatch', MINIMATCH, 1, ['9.0.5'])]);
     expect((await watch(repo)).code).toBe(EXIT_OK);
     const dir = theRun(repo.dir);
-    expect(keysOf(dir)).toEqual(['intake#1', 'audit#1', 'select#1']);
+    expect(keysOf(dir)).toEqual(['intake#1', 'audit#1', 'trial#1', 'select#1']);
     expect(selectedOf(dir)).toMatchObject({ remembered: ['minimatch'], fixes: [], verdicts: 'read' });
   });
 }, 120_000);
@@ -558,7 +558,7 @@ test('a second run ends completed after select#1 with minimatch remembered, runs
       .sort();
     expect(dirs).toHaveLength(2);
     const second = join(repo.dir, '.sail-runs', dirs.at(-1) as string);
-    expect(keysOf(second)).toEqual(['intake#1', 'audit#1', 'select#1']);
+    expect(keysOf(second)).toEqual(['intake#1', 'audit#1', 'trial#1', 'select#1']);
     expect(selectedOf(second)).toMatchObject({ remembered: ['minimatch'], fixes: [] });
     const summary = JSON.parse(readFileSync(join(second, 'summary.json'), 'utf8')) as {
       totals: { usage: { costUsd: number } };
@@ -665,8 +665,118 @@ test("reach's prompt states sail's platforms and no longer says to answer reacha
   await withTempRepo(async (repo) => {
     watchRepo(repo);
     await watch(repo);
-    const prompt = readFileSync(join(theRun(repo.dir), '03-reach', 'call-1', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(theRun(repo.dir), '04-reach', 'call-1', 'prompt.md'), 'utf8');
     expect(prompt).toContain('macOS and Linux');
     expect(prompt).not.toContain('When you are unsure, answer reachable');
+  });
+}, 120_000);
+
+// --- the trial update ---
+
+const INNER = 'GHSA-iiii-iiii-iiii';
+const innerAdvisory = {
+  url: `https://github.com/advisories/${INNER}`,
+  title: 'inner is flawed',
+  severity: 'high',
+  vulnerable_versions: '<2.0.0',
+};
+/** A root `host` that pins `inner` at an exact version, and one advisory on `inner`. */
+const HOST = {
+  audit: JSON.stringify({ inner: [innerAdvisory] }),
+  lock: JSON.stringify({
+    lockfileVersion: 1,
+    workspaces: { '': { name: 'demo', dependencies: { host: '1.0.0' } } },
+    packages: {
+      host: ['host@1.0.0', '', { dependencies: { inner: '1.0.0' } }, 'sha512-x'],
+      inner: ['inner@1.0.0', '', {}, 'sha512-x'],
+    },
+  }),
+};
+const hostTrial = (version: string, audit: unknown) => JSON.stringify({ host: { versions: { host: version }, audit } });
+const hostRepo = (repo: TempRepo, trial?: string, extra?: (sail: string) => void) =>
+  watchRepo(repo, (sail) => {
+    recorded(sail, 'audit.json', HOST.audit);
+    recorded(sail, 'lock.jsonc', HOST.lock);
+    if (trial !== undefined) recorded(sail, 'trial.json', trial);
+    extra?.(sail);
+  });
+interface TrialOutput {
+  groups: { dependencies: { name: string; from: string; to: string | null }[]; tried: boolean }[];
+  fixes: { package: string }[];
+  uncleared: string[];
+  untried: string[];
+}
+const trialOf = (dir: string) => outputOf(dir, 'trial#1') as unknown as TrialOutput;
+
+test('on the committed seeds trial#1 tries no family and hands both fixes on', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const output = trialOf(theRun(repo.dir));
+    expect(output.groups).toEqual([]);
+    expect(output.fixes.map((fix) => fix.package)).toEqual(['cross-spawn', 'minimatch']);
+  });
+}, 120_000);
+
+test('an advisory no update clears ends the run after trial#1 and is remembered with the version tried', async () => {
+  await withTempRepo(async (repo) => {
+    hostRepo(repo, hostTrial('2.0.0', { inner: [innerAdvisory] }));
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dir = theRun(repo.dir);
+    expect(keysOf(dir)).toEqual(['intake#1', 'audit#1', 'trial#1']);
+    expect(trialOf(dir)).toMatchObject({ uncleared: ['inner'], untried: [], fixes: [] });
+    expect(filedTickets(repo.dir)).toEqual([]);
+    const entries = verdictsOf(repo.dir).verdicts as unknown as { package: string; uncleared: unknown }[];
+    expect(entries.map((each) => [each.package, each.uncleared])).toEqual([
+      ['inner', [{ dependency: 'host', tried: '2.0.0' }]],
+    ]);
+  });
+}, 120_000);
+
+test('a later trial that clears it hands the package to reach and drops the uncleared entry', async () => {
+  await withTempRepo(async (repo) => {
+    hostRepo(repo, hostTrial('2.0.0', { inner: [innerAdvisory] }));
+    await watch(repo);
+    const sail = join(repo.dir, '.sail');
+    recorded(sail, 'trial.json', hostTrial('3.0.0', {}));
+    seedHarness(sail, 'reach', [
+      {
+        outcome: 'done',
+        output: {
+          judgments: [
+            { package: 'inner', advisory: INNER, reachable: true, traced: true, platform: false, evidence: 'e' },
+          ],
+        },
+        messages: ['judged'],
+        turns: 1,
+        usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, costUsd: 0.1 },
+      },
+    ]);
+    repo.git('add', '.sail');
+    repo.git('commit', '-q', '-m', 'second tick seeds');
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dirs = readdirSync(join(repo.dir, '.sail-runs'))
+      .filter((name) => name.startsWith('tick-'))
+      .sort();
+    const second = join(repo.dir, '.sail-runs', dirs.at(-1) as string);
+    expect(keysOf(second)).toContain('reach#1');
+    expect(trialOf(second).fixes.map((fix) => fix.package)).toEqual(['inner']);
+    expect(trialOf(second).groups[0]?.dependencies).toEqual([{ name: 'host', from: '1.0.0', to: '3.0.0' }]);
+    const left = existsSync(VERDICTS(repo.dir)) ? verdictsOf(repo.dir).verdicts : [];
+    expect(left).toEqual([]);
+  });
+}, 180_000);
+
+test('a trial with no recording files nothing, remembers nothing and completes', async () => {
+  await withTempRepo(async (repo) => {
+    hostRepo(repo);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dir = theRun(repo.dir);
+    expect(keysOf(dir)).toEqual(['intake#1', 'audit#1', 'trial#1']);
+    const output = trialOf(dir);
+    expect(output.untried).toEqual(['inner']);
+    expect(output.groups[0]?.tried).toBe(false);
+    expect(filedTickets(repo.dir)).toEqual([]);
+    expect(existsSync(VERDICTS(repo.dir))).toBe(false);
   });
 }, 120_000);

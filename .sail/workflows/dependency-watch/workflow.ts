@@ -1,22 +1,25 @@
 // dependency-watch: sail's own scheduled workflow. Once a day it audits `bun.lock` against the security advisories and
-// files one groomable ticket per fix. A tick that finds nothing new, or can't read the advisory feed, ends completed
-// after its audit; `select` leaves out the fixes whose unreachable verdict is remembered and hands the agent at most
+// files one groomable ticket per direct dependency to update. A tick that finds nothing new, or can't read the advisory
+// feed, ends completed after its audit. `trial` makes the trial update of each family of direct dependencies that brings
+// a vulnerable transitive package in, and hands on only the advisories some update clears; a run with nothing left ends
+// completed after it. `select` leaves out the fixes whose unreachable verdict is remembered and hands the agent at most
 // `maxJudged` of the rest, worst first, and a run with nothing to judge ends completed after it. The agent judges which
 // advisories sail reaches, and at most two tickets a run are filed. Composition only: every contract lives on its stage.
 import { workflow } from 'sail';
 import { scheduled } from 'sail/intakes';
 import { Settings } from './schemas';
 import { audit } from './stages/01-audit/stage';
-import { select } from './stages/02-select/stage';
-import { reach } from './stages/03-reach/stage';
-import { remember } from './stages/04-remember/stage';
-import { fileFixes } from './stages/05-file-fixes/stage';
+import { trial } from './stages/02-trial/stage';
+import { select } from './stages/03-select/stage';
+import { reach } from './stages/04-reach/stage';
+import { remember } from './stages/05-remember/stage';
+import { fileFixes } from './stages/06-file-fixes/stage';
 
 export default workflow(
   'dependency-watch',
   {
     intake: scheduled,
-    version: 2,
+    version: 3,
     settings: Settings,
     schedule: { every: '24h' },
     maxConcurrentRuns: 1,
@@ -26,15 +29,21 @@ export default workflow(
     const { dueAt } = run.input;
     const audited = await run.stage(audit);
     if (audited.outcome === 'failed') return run.fail('audit failed');
-    const { reached, advisories, ticketed, fixes } = audited.output;
+    const { reached, advisories, ticketed, fixes, reported } = audited.output;
     if (!reached || fixes.length === 0) return { dueAt, reached, advisories, ticketed, fixes: [], filed: [] };
 
-    const selected = await run.stage(select, { fixes: { fixes }, limits: run.settings });
+    const tried = await run.stage(trial, { audited: { fixes, reported }, limits: run.settings });
+    if (tried.outcome === 'failed') return run.fail('trial failed');
+    const { uncleared, untried } = tried.output;
+    const cleared = tried.output.fixes;
+    if (cleared.length === 0) return { dueAt, reached, advisories, ticketed, fixes: [], filed: [], uncleared, untried };
+
+    const selected = await run.stage(select, { fixes: { fixes: cleared }, limits: run.settings });
     if (selected.outcome === 'failed') return run.fail('select failed');
     const { remembered, deferred } = selected.output;
     const chosen = selected.output.fixes;
     if (chosen.length === 0)
-      return { dueAt, reached, advisories, ticketed, fixes: [], filed: [], remembered, deferred };
+      return { dueAt, reached, advisories, ticketed, fixes: [], filed: [], remembered, deferred, uncleared, untried };
 
     const judged = await run.stage(reach, { fixes: { fixes: chosen } });
     if (judged.outcome !== 'done') return run.fail(`reach: ${judged.outcome === 'blocked' ? judged.reason : 'error'}`);
@@ -62,6 +71,8 @@ export default workflow(
       filed: filed.output.filed,
       remembered,
       deferred,
+      uncleared,
+      untried,
       waiting,
       unreachable,
       unjudged,
