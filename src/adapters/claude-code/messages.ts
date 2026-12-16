@@ -100,11 +100,18 @@ export function resultTokens(result: SDKResultMessage): Tokens {
 }
 
 /**
- * A resumed session's result totals less what it had spent before, each floored at 0. A total below the earlier cost
- * means the transcript saved none, and the totals are the request's own.
+ * A resumed session's result totals less what it had spent before, each floored at 0. Tokens decide whether the
+ * transcript saved any spend, since a wrapper may have priced the earlier cost at its own rate: totals whose tokens sum
+ * below the earlier ones mean it saved none, and the totals are the request's own.
  */
 function ownTotals(tokens: Tokens, costUsd: number, before: Usage | undefined): { tokens: Tokens; costUsd: number } {
-  if (before === undefined || costUsd < before.costUsd) return { tokens, costUsd };
+  if (before === undefined) return { tokens, costUsd };
+  const spentTokens =
+    (before.inputTokens ?? 0) +
+    (before.cacheReadTokens ?? 0) +
+    (before.cacheWriteTokens ?? 0) +
+    (before.outputTokens ?? 0);
+  if (tokens.input + tokens.cacheRead + tokens.cacheWrite + tokens.output < spentTokens) return { tokens, costUsd };
   const less = (total: number, earlier: number | undefined) => Math.max(0, total - (earlier ?? 0));
   return {
     tokens: {
@@ -113,7 +120,7 @@ function ownTotals(tokens: Tokens, costUsd: number, before: Usage | undefined): 
       cacheWrite: less(tokens.cacheWrite, before.cacheWriteTokens),
       output: less(tokens.output, before.outputTokens),
     },
-    costUsd: costUsd - before.costUsd,
+    costUsd: less(costUsd, before.costUsd),
   };
 }
 

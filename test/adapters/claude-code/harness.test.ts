@@ -23,7 +23,7 @@ import { decide } from '../../../src/engine/permissions';
 import { deniedCommands } from '../../../src/engine/permissions/guide';
 import { SESSION_ENV_FILE, SHIMS_DIR } from '../../../src/engine/shims';
 import type { HarnessEvent, HarnessRequest } from '../../../src/ports/harness';
-import { HarnessCapabilities, type HarnessResult } from '../../../src/ports/types';
+import { HarnessCapabilities, type HarnessResult, type Usage } from '../../../src/ports/types';
 import {
   assistantText,
   assistantToolUse,
@@ -1420,4 +1420,49 @@ test('forget deletes the session under its directory, and resolves when the dele
   });
   await expect(failing.forget?.({ sessionId: 'abc', cwd: '/work' })).resolves.toBeUndefined();
   expect(calls).toEqual([['abc', { dir: '/work' }]]);
+});
+
+/** A resumed session over a result of `tokens` and `cost` in all, after `spent`, under `maxUsd`. */
+async function resumedOver(
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number },
+  cost: number,
+  spent: Usage,
+  maxUsd = 2,
+) {
+  const events: HarnessEvent[] = [];
+  const query = scriptedQuery([
+    session(resultSuccess({ structured: done(SPEC), cost, models: { [MODEL]: modelUsage(tokens, cost) } })),
+  ]);
+  const result = await createClaudeCodeHarness({ env: {}, query }).run({
+    ...request('Pass again.', {
+      resume: { sessionId: SESSION_ID, spent },
+      budget: { maxTurns: 40, maxUsd, maxMinutes: 10 },
+    }),
+    onEvent: (event) => {
+      events.push(event);
+    },
+  });
+  return { result, events };
+}
+
+const EARLIER: Usage = {
+  costUsd: 0.5,
+  inputTokens: 100,
+  outputTokens: 100,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 1000,
+};
+
+test("a resumed session whose earlier spend a wrapper priced above the result's total still subtracts the earlier tokens", async () => {
+  const { result } = await resumedOver({ input: 120, output: 300, cacheRead: 9000, cacheWrite: 1200 }, 0.7, {
+    ...EARLIER,
+    costUsd: 0.9,
+  });
+  expect(result.usage).toEqual({
+    costUsd: 0,
+    inputTokens: 20,
+    outputTokens: 200,
+    cacheReadTokens: 9000,
+    cacheWriteTokens: 200,
+  });
 });
