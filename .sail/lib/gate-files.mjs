@@ -78,6 +78,7 @@ export const GUARD_DIRS = [
   '.sail/stages/merge/',
   '.sail/stages/hand-over/',
   '.sail/stages/gate-files/',
+  '.sail/stages/replay-changes/',
 ];
 
 export function isGateFile(path) {
