@@ -3,12 +3,13 @@
 // not have registered its run yet. A head the host reports that $INPUT_HEADSHA descends from is the host not having
 // caught up with the push, so it is read again for a while; any other head has moved. Failed checks are rerun once, to
 // rule out a flake. Still red, it saves each failed check's whole log under $STAGE_OUT/check-logs/ and hands them back
-// to the workflow as a retry, `checks`: a log holding a failing test leads with the Bun version CI ran, each failing
-// test with its file and the errors above it, then each file under bunfig.toml's line threshold, then the log's tail. A head that conflicts with its base, probed before the first read and on every read with no checks, since
-// a host runs no CI on a conflicting pull request, is a retry too, `base`, as is a merge the host rejects. On the last
-// try ($INPUT_LASTTRY), a retry, a moved head, a refused merge, the time running out or a reason in $INPUT_BLOCKED
-// instead comments why, swaps the label in $INPUT_LABEL for needs-human and exits 1. A merge after anything in
-// $INPUT_LANDING, or after a rerun, comments what it took. Prints the Merged.
+// to the workflow as a retry, `checks`: a log holding a failing test or a file under bunfig.toml's line threshold
+// leads with the Bun version CI ran, each failing test with its file and the errors above it, then each file under the
+// line threshold, then the log's tail. A head that conflicts with its base, probed before the first read and on every
+// read with no checks, since a host runs no CI on a conflicting pull request, is a retry too, `base`, as is a merge the
+// host rejects. On the last try ($INPUT_LASTTRY), a retry, a moved head, a refused merge, the time running out or a
+// reason in $INPUT_BLOCKED instead comments why, swaps the label in $INPUT_LABEL for needs-human and exits 1. A merge
+// after anything in $INPUT_LANDING, or after a rerun, comments what it took. Prints the Merged.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
