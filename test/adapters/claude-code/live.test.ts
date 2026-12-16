@@ -81,16 +81,17 @@ describe.skipIf(!LIVE)('claude-code live', () => {
 
   test('a resumable session is resumed, reads its prefix from the cache and costs less than the first session', async () => {
     const adapter = createClaudeCodeHarness({ env: env() });
-    const first = await adapter.run(
-      request('Read README.md, then submit done with a one-sentence summary.', { resumable: true }),
-    );
+    // One workspace for both, as in a run: Claude Code keeps a session's transcript under the folder it ran in.
+    const opening = request('Read README.md, then submit done with a one-sentence summary.', { resumable: true });
+    const first = await adapter.run(opening);
     expect(first.outcome).toBe('done');
     const second = await adapter.run({
       ...request('Now submit done again with the same summary.', {
+        cwd: opening.cwd,
         resume: { sessionId: first.sessionId, spent: first.usage },
       }),
     });
-    await adapter.forget?.({ sessionId: first.sessionId, cwd: '' });
+    await adapter.forget?.({ sessionId: first.sessionId, cwd: opening.cwd });
     expect({ outcome: second.outcome, cacheRead: (second.usage.cacheReadTokens ?? 0) > 0 }).toEqual({
       outcome: 'done',
       cacheRead: true,
