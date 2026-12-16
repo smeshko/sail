@@ -13,7 +13,7 @@ import { ticket } from 'sail/intakes';
 import { fileFollowUps } from '../../stages/file-follow-ups/stage';
 import { handOverTicket } from '../../stages/hand-over-ticket/stage';
 import { open } from '../../stages/open/stage';
-import { redTests, validate } from '../../stages/validate/stage';
+import { redTests, timedOutAlone, validate } from '../../stages/validate/stage';
 import { PassFeedback, Settings } from './schemas';
 import { loadPlan } from './stages/01-load-plan/stage';
 import { type Implemented, implement } from './stages/02-implement/stage';
@@ -28,7 +28,7 @@ export default workflow(
   'factory',
   {
     intake: ticket,
-    version: 14,
+    version: 15,
     settings: Settings,
     watch: { every: '5m' },
     // Two at a time: their broad test runs take turns on the machine's gate lock (ADW-443). Without it, two factory runs
@@ -79,7 +79,16 @@ export default workflow(
         ...verified.filter((task) => !reported.has(task.id)),
         ...impl.output.tasks.filter((task) => task.commit === null).map(({ id, evidence }) => ({ id, evidence })),
       ];
-      const v = await run.stage(validate);
+      let v = await run.stage(validate);
+      if (v.outcome === 'failed' && v.output.baseRed) return run.fail(`staging is red: ${redTests(v.output)}`);
+      // A gate stopped at its time limit with nothing that is the change's, no failure judged `change` and nothing
+      // uncommitted, is validated once more in this pass: another implement pass would fix nothing. A second one fails.
+      if (v.outcome === 'failed' && timedOutAlone(v.output)) {
+        v = await run.stage(validate);
+        if (v.outcome === 'failed' && timedOutAlone(v.output)) {
+          return run.fail(`validation timed out twice: ${v.output.verify.tail.split('\n')[0]}`);
+        }
+      }
       if (v.outcome === 'failed' && v.output.baseRed) return run.fail(`staging is red: ${redTests(v.output)}`);
       if (v.outcome === 'failed') {
         if (passes === IMPLEMENT_PASSES) break;

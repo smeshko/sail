@@ -305,3 +305,90 @@ exit 0
     }
   });
 });
+
+const TIMEOUT_LINE = 'validate: the gate outlasted 1 s and was stopped';
+
+/**
+ * Runs validate against a gate that prints a failing `test/long.test.ts` test and then hangs past SAIL_GATE_SECONDS.
+ * The rerun by name passes unless `rerun` is 'fail'; with `base`, the same test also fails in the merge-base worktree.
+ */
+async function stoppedGate(rerun: 'pass' | 'fail', base = false) {
+  return await withTempRepo(async (repo) => {
+    mkdirSync(join(repo.home, 'tmp'));
+    if (base) {
+      mkdirSync(join(repo.dir, 'test'));
+      writeFileSync(join(repo.dir, 'test/long.test.ts'), '// long\n');
+      repo.git('add', 'test/long.test.ts');
+      repo.git('commit', '-m', 'long test');
+      repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+      writeFileSync(join(repo.dir, 'branch.txt'), 'branch\n');
+      repo.git('add', 'branch.txt');
+      repo.git('commit', '-m', 'branch');
+    }
+    const stub = join(repo.home, 'bun-stub.sh');
+    writeFileSync(
+      stub,
+      `#!/bin/sh
+if [ "$1 $2" = "run gate" ]; then printf 'test/long.test.ts:\\n(fail) slow one [1.00ms]\\n'; exec sleep 30; fi
+if [ "$1" = "scripts/test.ts" ]; then
+  if [ -f .git ] || [ ${rerun} = fail ]; then printf 'test/long.test.ts:\\n(fail) slow one [1.00ms]\\n 0 pass\\n 1 fail\\n'; exit 1; fi
+  printf ' 1 pass\\n 0 fail\\n'; exit 0
+fi
+exit 0
+`,
+    );
+    chmodSync(stub, 0o755);
+    const run = Bun.spawnSync([process.execPath, VALIDATE], {
+      cwd: repo.dir,
+      env: {
+        ...repo.env,
+        SAIL_HOME: join(repo.home, 'tmp'),
+        SAIL_BUN: stub,
+        SAIL_GATE_SECONDS: '1',
+        SAIL_RERUN_SECONDS: '5',
+        SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    if (run.stdout.length === 0) throw new Error(run.stderr.toString());
+    return { code: run.exitCode, err: run.stderr.toString(), verdict: JSON.parse(run.stdout.toString()) };
+  });
+}
+
+test('validate marks a gate stopped at its limit timed out and leads its tail with the timeout line', async () => {
+  const { code, err, verdict } = await stoppedGate('pass');
+  expect(code).toBe(1);
+  expect(verdict.ok).toBe(false);
+  expect(verdict.verify.timedOut).toBe(true);
+  expect(verdict.verify.exitCode).toBe(-1);
+  expect(verdict.verify.tail.split('\n')[0]).toBe(TIMEOUT_LINE);
+  expect(verdict.verify.tail).toContain('(fail) slow one');
+  expect(verdict.verify.tail.split(TIMEOUT_LINE)).toHaveLength(2);
+  expect(err).toContain(TIMEOUT_LINE);
+});
+
+test("validate judges a stopped gate's failing test flaky, change or base", async () => {
+  const flaky = await stoppedGate('pass');
+  expect(flaky.verdict.verify.failures).toEqual([{ test: 'slow one', file: 'test/long.test.ts', verdict: 'flaky' }]);
+  expect(flaky.verdict.baseRed).toBe(false);
+  const change = await stoppedGate('fail');
+  expect(change.verdict.verify.failures).toEqual([{ test: 'slow one', file: 'test/long.test.ts', verdict: 'change' }]);
+  expect(change.verdict.baseRed).toBe(false);
+  const base = await stoppedGate('fail', true);
+  expect(base.verdict.verify.failures).toEqual([{ test: 'slow one', file: 'test/long.test.ts', verdict: 'base' }]);
+  expect(base.verdict.baseRed).toBe(true);
+});
+
+test('a stopped gate whose failures are all flaky still fails the validation', async () => {
+  const { code, verdict } = await stoppedGate('pass');
+  expect(verdict.verify.failures.map((each: { verdict: string }) => each.verdict)).toEqual(['flaky']);
+  expect(code).toBe(1);
+  expect(verdict.ok).toBe(false);
+});
+
+test('a gate that exits 1 without a stop is not timed out and keeps its tail', async () => {
+  const { verdict } = await longFile([NAME], { out: ' 1 pass\n 0 fail\n', code: 0 });
+  expect(verdict.verify.timedOut).toBe(false);
+  expect(verdict.verify.tail).not.toContain('outlasted');
+});

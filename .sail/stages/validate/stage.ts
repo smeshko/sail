@@ -13,6 +13,8 @@ export const Validation = z.object({
     ok: z.boolean(),
     exitCode: z.number().int(),
     tail: z.string(),
+    /** The gate outlasted its time limit and was stopped: the tests after the stop never ran. */
+    timedOut: z.boolean().optional(),
     /** Each failing test: the change's, flaky (it passed when it ran again), or the base's (it fails there). */
     failures: z
       .array(z.object({ test: z.string(), file: z.string(), verdict: z.enum(['change', 'flaky', 'base']) }))
@@ -33,4 +35,13 @@ export const validate = script('validate', {
 export function redTests(validation: z.infer<typeof Validation>): string {
   const red = (validation.verify.failures ?? []).filter((each) => each.verdict === 'base');
   return red.map((each) => `${each.file}: ${each.test}`).join('; ');
+}
+
+/** A validation that timed out with nothing that is the change's: no uncommitted path, no failure judged `change`. */
+export function timedOutAlone(validation: z.infer<typeof Validation>): boolean {
+  return (
+    validation.verify.timedOut === true &&
+    validation.uncommitted.length === 0 &&
+    !(validation.verify.failures ?? []).some((each) => each.verdict === 'change')
+  );
 }

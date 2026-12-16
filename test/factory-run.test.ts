@@ -630,3 +630,95 @@ test("a fake factory run whose validate fails once resumes implement#1's session
     );
   });
 }, 120_000);
+
+const TIMEOUT_TAIL = 'validate: the gate outlasted 1500 s and was stopped\n\n(fail) a slow test';
+const timedOutReport = (verdict: 'flaky' | 'change' | 'base', uncommitted: string[] = []) => ({
+  exit: 1,
+  output: {
+    ok: false,
+    uncommitted,
+    ...(verdict === 'base' ? { baseRed: true } : {}),
+    verify: {
+      ok: false,
+      exitCode: -1,
+      timedOut: true,
+      tail: TIMEOUT_TAIL,
+      failures: [{ test: 'a slow test', file: 'test/a.test.ts', verdict }],
+    },
+  },
+});
+const passingReport = {
+  exit: 0,
+  output: { ok: true, uncommitted: [], verify: { ok: true, exitCode: 0, tail: ' 1 pass\n 0 fail' } },
+};
+
+/** Replaces the validate seed, which the fake workspace plays by call number, the last one repeating. */
+function seedValidate(repo: TempRepo, reports: object[]): void {
+  writeFileSync(join(repo.dir, '.sail', 'fake', 'scripts', 'validate.json'), JSON.stringify(reports));
+  repo.git('add', '.sail/fake/scripts/validate.json');
+  repo.git('commit', '-q', '-m', 'seed validate');
+}
+
+test('a timed-out validation with no failure of the change runs validate again, not implement', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('flaky'), passingReport]);
+    const { code, stderr, keys } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keys.slice(keys.indexOf('validate#1'), keys.indexOf('validate#1') + 3)).toEqual([
+      'validate#1',
+      'validate#2',
+      'jev-tasks#1',
+    ]);
+  });
+}, 120_000);
+
+test('a factory run whose validation times out twice fails naming the timeout', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('flaky')]);
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(keys).toContain('validate#2');
+    expect(keys).not.toContain('validate#3');
+    expect(keys).not.toContain('implement#2');
+    const end = readEvents(dir).find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain(
+      'validation timed out twice: validate: the gate outlasted 1500 s and was stopped',
+    );
+  });
+}, 120_000);
+
+test('a timed-out validation with a failure judged change goes back to implement with the timeout in its feedback', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('change'), passingReport]);
+    const { code, stderr, keys, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keys[keys.indexOf('validate#1') + 1]).toBe('implement#2');
+    const feedback = JSON.parse(readFileSync(join(dir, '02-implement', 'call-2', 'in', 'feedback.json'), 'utf8'));
+    expect(feedback.validation.verify.timedOut).toBe(true);
+  });
+}, 120_000);
+
+test('a timed-out validation with uncommitted paths goes back to implement, not to validate', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('flaky', ['x']), passingReport]);
+    const { code, stderr, keys } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keys[keys.indexOf('validate#1') + 1]).toBe('implement#2');
+  });
+}, 120_000);
+
+test('a timed-out validation whose failures are red on the base fails the run as staging red, with no second validate', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('base')]);
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(keys).not.toContain('validate#2');
+    const end = readEvents(dir).find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain('staging is red: test/a.test.ts: a slow test');
+  });
+}, 120_000);
