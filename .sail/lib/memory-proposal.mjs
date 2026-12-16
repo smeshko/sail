@@ -51,7 +51,14 @@ function parts(text) {
  * order. The file's leading comment lines are kept.
  */
 export function applyEntry(text, entry) {
-  const { head, blocks } = parts(text);
+  const { head, blocks: found } = parts(text);
+  // A list in another layout (unindented, indented otherwise, or in flow style) yields blocks that are not its entries:
+  // it is written again from the parsed entries, two-space blocks, so none of them is lost.
+  const parsed = entriesOf(text);
+  const blocks =
+    found.length === parsed.length && found.every((block, i) => idOf(block) === parsed[i]?.id)
+      ? found
+      : parsed.map(entryBlock);
   const added = entryBlock(entry);
   const at = blocks.findIndex((block) => idOf(block) === entry.id);
   if (at === -1) blocks.push(added);

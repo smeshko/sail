@@ -101,3 +101,17 @@ test('sameQuestions asks one noul per other entry, named same-<n>, with both tex
   expect(asked.state.others['same-2'].memory).toBe(entry('b').memory);
   expect(lib.SAME_ENTRY).toBe(0.8);
 });
+
+test.each([
+  ['an unindented list', 'entries:\n- id: old\n  memory: Keep it.\n  source: ADW-1\n  when: { keywords: [kept] }\n'],
+  [
+    'a list indented by four',
+    'entries:\n    - id: old\n      memory: Keep it.\n      source: ADW-1\n      when: { keywords: [kept] }\n',
+  ],
+  ['a flow list', 'entries: [{ id: old, memory: Keep it., source: ADW-1, when: { keywords: [kept] } }]\n'],
+])('applying an entry to %s keeps the entries it held', async (_name, list) => {
+  const text = lib.applyEntry(`${HEADER}${list}`, entry('first'));
+  const read1 = await read(text);
+  expect('entries' in read1 && read1.entries.map((each) => each.id)).toEqual(['old', 'first']);
+  expect(text.startsWith(HEADER)).toBe(true);
+});
