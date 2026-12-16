@@ -291,3 +291,31 @@ test('a ticket that cannot be created is listed under failed, and a run that fil
     expect(run.stopReason).toBe('workflow_failed');
   });
 }, 120_000);
+
+test('file-fixes run again on the same fixes, as a later try is, lists the tickets again and files nothing twice', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(filedTickets(repo.dir)).toHaveLength(1);
+    const call = join(onlyRun(repo.dir), '03-file-fixes', 'call-1');
+    const stage = join(repo.dir, '.sail', 'workflows', 'dependency-watch', 'stages', '03-file-fixes', 'file-fixes.mjs');
+    const tmp = join(repo.dir, '.sail-runs', 'again-tmp');
+    mkdirSync(tmp, { recursive: true });
+    const again = Bun.spawnSync([process.execPath, stage], {
+      cwd: repo.dir,
+      env: {
+        ...repo.env,
+        PATH: `${join(import.meta.dir, '..', 'bin')}:${repo.env.PATH}`,
+        SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+        INPUT_FIXES: join(call, 'in', 'fixes.json'),
+        INPUT_REACH: join(call, 'in', 'reach.json'),
+        TMPDIR: tmp,
+        RUN_ID: 'again',
+      },
+    });
+    expect(again.exitCode).toBe(0);
+    const printed = JSON.parse(again.stdout.toString().trim().split('\n').at(-1) as string);
+    expect(printed).toMatchObject({ filed: [], failed: [] });
+    expect(filedTickets(repo.dir)).toHaveLength(1);
+  });
+}, 120_000);
