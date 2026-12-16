@@ -589,7 +589,10 @@ test("readWatch gives a fixture copy's ticket-to-pr its label, interval and cap 
     });
     const config = readConfig(sail);
     if ('issues' in config) throw new Error('the fixture should load');
-    expect(await readWatch({ ...options, config })).toMatchObject({ harnessKeys: ['fake'], aliasKeys: [['fake']] });
+    expect(await readWatch({ ...options, config })).toMatchObject({
+      harnessKeys: ['fake'],
+      aliasKeys: [[{ key: 'fake', model: 'claude-opus-5-5' }], [{ key: 'fake', model: 'claude-sonnet-5' }]],
+    });
     expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
     const source = createFakeTicketSource({
       seed: join(sail, 'fake', 'tickets.json'),

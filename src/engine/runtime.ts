@@ -73,6 +73,8 @@
 // A call (or a step of one) that hit the provider's usage limit suspends the run with `usage_limit`, `run:suspended`
 // naming the call and the reset time when the provider gave one. The call is left unjournaled, like an interrupted one,
 // and the workspace and lease are kept; in a group the members that passed are journaled first.
+// A limit whose harness reports `scope: 'model'` holds the model key, `<harness key>:<model>`, so a backup on the same
+// harness runs, and `run:suspended` names that key, the keys whose release lets the run go on, and the `model`.
 //
 // A call (or a step of one) that ended in an `error` with the port error code `unavailable` (a provider that could not be
 // reached) suspends the run with `port_unavailable`, `run:suspended` naming the call. It is left unjournaled in the same
@@ -134,7 +136,7 @@ import type { ModelPrice } from './config';
 import type { ContractError } from './contract';
 import { releaseHold, stopNowRequested, suspendRequested, takeControl } from './control';
 import { bindingChanges } from './fingerprint';
-import { activeHolds, harnessKey, USAGE_LIMIT_BACKOFF_MS, writeHold } from './holds';
+import { type HoldTarget, harnessKey, modelKey, targetHold, USAGE_LIMIT_BACKOFF_MS, writeHold } from './holds';
 import {
   INTAKE_INDEX,
   INTAKE_KEY,
@@ -217,6 +219,8 @@ interface Limited {
   harnessKey?: string;
   /** With backups, the keys of the alias's first model and each backup: a release of any lets the run go on. */
   harnessKeys?: string[];
+  /** When `harnessKey` is a model key: its model. */
+  model?: string;
 }
 
 export interface RunWorkflowOptions extends OpenRunOptions, EventOptions {
@@ -344,19 +348,23 @@ function executionOf(
     }));
   const machine = machineDir(process.env);
   const limits: UsageLimits = {
-    held: (key) => activeHolds(machine, [key], clock()).length > 0,
-    limited: (key, resetsAt) => {
+    held: (target) => targetHold(machine, target, clock()) !== undefined,
+    limited: (target, resetsAt, scope) => {
+      const { key, model } = target;
+      const modelScoped = scope === 'model';
+      const heldKey = modelScoped ? modelKey(key, model) : key;
       const now = clock();
       const reset = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt);
       const until = reset > now.getTime() ? new Date(reset) : new Date(now.getTime() + USAGE_LIMIT_BACKOFF_MS);
       writeHold(
         machine,
-        key,
+        heldKey,
         {
           until: until.toISOString(),
-          reason: `${key} hit the usage limit`,
+          reason: `${heldKey} hit the usage limit`,
           runId: opened.runId,
           repository: opened.config.name,
+          ...(modelScoped ? { model } : {}),
         },
         now,
       );
@@ -720,46 +728,71 @@ async function drive(
   /** A call (or a step of one) that hit the provider's usage limit: its call's key, and the reset time if given. */
   const limitedOf = (result: Record<string, unknown>): Limited | undefined => {
     if (result.outcome !== 'error') return undefined;
-    const hit = ((result.errors ?? []) as { reason: string; resetsAt?: string }[]).find(
+    const hit = ((result.errors ?? []) as { reason: string; resetsAt?: string; scope?: 'model' | 'account' }[]).find(
       (error) => error.reason === 'usage_limit',
     );
     if (hit === undefined) return undefined;
     const call = callKeyOf(String(result.key));
-    const waits = earliestHold(result);
+    const waits = earliestHold(result, hit.scope);
     const resetsAt = waits?.until ?? hit.resetsAt;
     return {
       key: call,
       ...(resetsAt === undefined ? {} : { resetsAt }),
       ...(waits === undefined ? {} : { harnessKey: waits.key }),
       ...(waits?.keys === undefined ? {} : { harnessKeys: waits.keys }),
+      ...(waits?.model === undefined ? {} : { model: waits.model }),
     };
   };
   /**
-   * The hold that ends first among the keys of a limited step's alias, when the alias has backups: the run waits for
+   * The hold that ends first among the targets of a limited step's alias, when the alias has backups: the run waits for
    * it. Without backups the provider's own reset time stands, and the run waits on its first model's key, which the
-   * engine names since the run header records no adapter's options, such as a fake harness's `account`.
+   * engine names since the run header records no adapter's options, such as a fake harness's `account`. A limit that
+   * names the model is waited on as its model key, with the harness key beside it: a release of either lets the run go.
    */
   const earliestHold = (
     result: Record<string, unknown>,
-  ): { key: string; until?: string; keys?: string[] } | undefined => {
+    scope?: 'model' | 'account',
+  ): { key: string; until?: string; keys?: string[]; model?: string } | undefined => {
     const entry = result.stage === INTAKE_STAGE ? header.intake : header.stages[String(result.stage)];
     const own = typeof result.step === 'string' ? entry?.steps?.find((each) => each.step === result.step) : entry;
     if (own?.model === undefined) return undefined;
-    if (own.backups === undefined) return { key: harnessKey(opened.config.adapters, own.harness, own.model) };
-    const keys = [
-      harnessKey(opened.config.adapters, own.harness, own.model),
-      ...own.backups.map((backup) => harnessKey(opened.config.adapters, backup.harness, backup.model)),
+    const first = harnessKey(opened.config.adapters, own.harness, own.model);
+    if (own.backups === undefined) {
+      return scope === 'model'
+        ? { key: modelKey(first, own.model), keys: [modelKey(first, own.model), first], model: own.model }
+        : { key: first };
+    }
+    const targets: HoldTarget[] = [
+      { key: first, model: own.model },
+      ...own.backups.map((backup) => ({
+        key: harnessKey(opened.config.adapters, backup.harness, backup.model),
+        model: backup.model,
+      })),
     ];
-    const distinct = [...new Set(keys)];
-    const holds = activeHolds(machineDir(process.env), distinct, clock());
-    const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
-    return first === undefined
-      ? { key: keys[0] as string, keys: distinct }
-      : { key: first.key, until: first.hold.until, keys: distinct };
+    const accountKeys = [...new Set(targets.map((target) => target.key))];
+    const holds = targets.flatMap((target) => {
+      const held = targetHold(machineDir(process.env), target, clock());
+      return held === undefined ? [] : [{ ...held, model: held.hold.model }];
+    });
+    const [soonest] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
+    // The model keys are named once any target's model is held: a release of either level lets the run go on.
+    const keys =
+      scope === 'model' || holds.some((held) => held.model !== undefined)
+        ? [...new Set(targets.flatMap((target) => [modelKey(target.key, target.model), target.key]))]
+        : accountKeys;
+    if (soonest === undefined) {
+      return scope === 'model' ? { key: modelKey(first, own.model), keys, model: own.model } : { key: first, keys };
+    }
+    return {
+      key: soonest.key,
+      until: soonest.hold.until,
+      keys,
+      ...(soonest.model === undefined ? {} : { model: soonest.model }),
+    };
   };
   /** Suspends the run on the usage limit `limit`: the limited call is left unjournaled, and the workspace kept. */
   const limitReached = (limit: Limited): Promise<RunEnd> => {
-    const { key, resetsAt, harnessKey: waitsOn, harnessKeys } = limit;
+    const { key, resetsAt, harnessKey: waitsOn, harnessKeys, model } = limit;
     bus.emit({
       type: 'run:suspended',
       stopReason: 'usage_limit',
@@ -767,6 +800,7 @@ async function drive(
       ...(resetsAt === undefined ? {} : { resetsAt }),
       ...(waitsOn === undefined ? {} : { harnessKey: waitsOn }),
       ...(harnessKeys === undefined ? {} : { harnessKeys }),
+      ...(model === undefined ? {} : { model }),
     });
     return finish({
       runId,

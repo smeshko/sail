@@ -82,7 +82,7 @@ import { holdsLabel } from '../ports/labels';
 import { getTicket, openPrerequisites, type TicketSource, waitingOnText } from '../ports/ticket-source';
 import type { Ticket } from '../ports/types';
 import type { WorkspacePort } from '../ports/workspace';
-import { activeHolds, releasedAt, writeHold } from './holds';
+import { type HoldTarget, modelKey, releasedAt, targetHold, writeHold } from './holds';
 import type { QueueItem, QueueStore } from './queue-store';
 import { type Reconciled, reconcileItem } from './reconcile';
 import type { SpawnedRun, SpawnResumeOptions, SpawnRunOptions } from './spawn';
@@ -152,11 +152,11 @@ export interface DispatcherOptions {
   /** The harness keys the workflow reaches now: a usage-limit hold on one holds its dispatch. */
   harnessKeys?: () => readonly string[];
   /**
-   * The workflow's alias keys now: the ordered harness keys of each agent step's model alias, its first model's then
-   * each backup's. A usage-limit hold holds the dispatch only while every key of some alias is held. Left out, each of
-   * `harnessKeys` stands alone.
+   * The workflow's alias targets now: the ordered `{ key, model }` of each agent step's model alias, its first model's
+   * then each backup's. A usage-limit hold holds the dispatch only while every target of some alias is held, at its
+   * model key or its harness key. Left out, each of `harnessKeys` stands alone, as a harness key.
    */
-  aliasKeys?: () => readonly (readonly string[])[];
+  aliasKeys?: () => readonly (readonly HoldTarget[])[];
   /** The registry entry this dispatcher's repository is recorded under, named in the holds it writes. */
   repository?: string;
 }
@@ -420,7 +420,13 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
             writeHold(
               options.machineDir,
               answer.harnessKey,
-              { until: answer.until, reason: answer.reason, runId, repository: options.repository ?? workflow },
+              {
+                until: answer.until,
+                reason: answer.reason,
+                runId,
+                repository: options.repository ?? workflow,
+                ...(answer.model === undefined ? {} : { model: answer.model }),
+              },
               now(),
               reconciledAt.get(item.dedupKey),
             );
@@ -639,11 +645,12 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
   const mirrorHolds = () => {
     if (options.machineDir === undefined) return;
     const own = new Set(dispatchedItems().map((item) => item.runId));
-    const aliases = options.aliasKeys?.() ?? (options.harnessKeys?.() ?? []).map((key) => [key]);
-    for (const keys of aliases) {
-      if (keys.length === 0) continue;
-      const holds = activeHolds(options.machineDir, keys, now());
-      if (holds.length < new Set(keys).size) continue;
+    const aliases: readonly (readonly HoldTarget[])[] =
+      options.aliasKeys?.() ?? (options.harnessKeys?.() ?? []).map((key) => [{ key, model: '' }]);
+    for (const targets of aliases) {
+      if (targets.length === 0) continue;
+      const holds = targets.flatMap((target) => targetHold(options.machineDir as string, target, now()) ?? []);
+      if (holds.length < targets.length) continue;
       const [first] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
       if (first === undefined || (own.has(first.hold.runId) && !runningRun(first.hold.runId))) continue;
       const { key, hold } = first;
@@ -660,7 +667,12 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     const machine = options.machineDir;
     if (held?.harnessKey === undefined || machine === undefined) return false;
     const key = held.harnessKey;
-    const alongside = (options.aliasKeys?.() ?? []).filter((each) => each.includes(key)).flat();
+    const reaching = (options.aliasKeys?.() ?? []).filter((alias) =>
+      alias.some((target) => target.key === key || modelKey(target.key, target.model) === key),
+    );
+    const alongside = reaching.flatMap((alias) =>
+      alias.flatMap((target) => [target.key, modelKey(target.key, target.model)]),
+    );
     return [...new Set([key, ...alongside])].some((each) => (releasedAt(machine, each) ?? 0) > Date.parse(held.at));
   };
 
