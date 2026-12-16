@@ -21,6 +21,7 @@ import {
   readWatch,
   readWatches,
   systemTimers,
+  type WatchDeclaration,
   type WatchTarget,
 } from '../../src/watch/poll';
 import { openQueue, type QueueFile, queueDir } from '../../src/watch/queue-store';
@@ -1134,5 +1135,39 @@ test("readWatch resolves the config's workflow package against the clone's root:
       name: 'packaged',
     });
     expect(found).toEqual({ refused: "workflow 'packaged' isn't watched: it declares no watch or schedule" });
+  });
+});
+
+test("readWatches and committedWatches load a watched workflow that imports the config's workflow package, a committed tree's relative path resolved against the clone's root", async () => {
+  await withTempRepo(async (repo) => {
+    const { sail } = copyPackageRepo(repo.dir);
+    edit(
+      sail,
+      'workflows/packaged/workflow.ts',
+      '{ intake: ticket, version: 1 }',
+      "{ intake: ticket, version: 1, watch: { every: '30s', label: 'sail-pkg' }, maxConcurrentRuns: 1 }",
+    );
+    const config = { label: 'sail', workflowPackage: { path: '../workflow-package', version: '1.0.0' } };
+    const expected: WatchDeclaration = {
+      workflow: 'packaged',
+      kind: 'ticket',
+      label: 'sail-pkg',
+      everyMs: 30_000,
+      maxConcurrentRuns: 1,
+      harnessKeys: [],
+      aliasKeys: [],
+    };
+    expect(await readWatches({ sailDir: sail, config })).toEqual({ watches: [expected] });
+    repo.git('add', '.sail');
+    repo.git('commit', '-m', 'packaged');
+    const reader = committedWatches({
+      workspace: createFakeWorkspace({ repo: repo.dir, env: repo.env }),
+      root: repo.dir,
+    });
+    try {
+      expect(await reader.read('packaged')).toEqual(expected);
+    } finally {
+      reader.dispose();
+    }
   });
 });
