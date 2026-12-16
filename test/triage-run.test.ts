@@ -4,12 +4,12 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EXIT_OK } from '../../src/cli/exit-codes';
-import { readJournal } from '../../src/engine/journal';
-import { patchTicket, seedHarness } from '../helpers/fixture';
-import { fakeTicket, writeOwnSail } from '../helpers/own-sail';
-import { sail } from '../helpers/sail-process';
-import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
+import { EXIT_OK } from '../src/cli/exit-codes';
+import { readJournal } from '../src/engine/journal';
+import { patchTicket, seedHarness } from './helpers/fixture';
+import { fakeTicket, writeOwnSail } from './helpers/own-sail';
+import { sail } from './helpers/sail-process';
+import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
 const RUN_A = 'FAKE-1-01M0000000000000000000000A';
 const RUN_B = 'FAKE-1-01M0000000000000000000000B';
