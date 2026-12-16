@@ -1,6 +1,7 @@
 // prose-changes: review-light's guard in code. Lists what the pull request changes against its base up to a named head
 // and fails when any path is not prose (.sail/lib/prose.mjs). An empty change passes: validation decides what that
-// is worth. The light review calls it before any reviewer and again on the head about to merge.
+// is worth. The light review calls it, for a pull request not labelled `hotfix`, before any reviewer and again on the
+// head about to merge; a pull request labelled `hotfix` gets `hotfix-changes` at those points instead.
 import { script, value, z } from 'sail';
 import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
 
