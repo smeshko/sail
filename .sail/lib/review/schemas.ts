@@ -183,6 +183,32 @@ export const FixFeedback = z.object({
   validation: Validation.nullable(),
 });
 
+/** The three scores of a set replay: expected agreement and pass rate as fractions, and the dollars one review run costs. */
+export const Scores = z.object({
+  agreement: z.number().min(0).max(1),
+  passRate: z.number().min(0).max(1),
+  costPerRun: z.number().min(0),
+});
+
+/** What the replay-changes stage found: the changed review prompts and settings files a replay scores. */
+export const ReplayChanges = z.object({ paths: z.array(z.string()) });
+
+/**
+ * What the replay stage found: the paths that started it and, when clean, the scores under the base definition and under
+ * the changed one with the names that dropped; otherwise why there is no clean replay.
+ */
+export const Replayed = z.object({
+  paths: z.array(z.string()),
+  clean: z.boolean(),
+  reason: z.string().nullable(),
+  base: Scores.nullable(),
+  changed: Scores.nullable(),
+  dropped: z.array(z.string()),
+  costMarginPercent: z.number(),
+  capUsd: z.number(),
+  spentUsd: z.number().nullable(),
+});
+
 /** Everything the review did, for its pull request comment. */
 export const ReviewRecord = z.object({
   /** The Jev checks whose port call failed, each with the port's reason: the report names them. */

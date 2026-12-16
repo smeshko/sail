@@ -262,6 +262,8 @@ test("the review's modules, scripts and shared stages are gate files", () => {
   const paths = [
     '.sail/lib/review/reviewer.ts',
     '.sail/lib/review/schemas.ts',
+    '.sail/lib/review/replay.mjs',
+    '.sail/lib/review/replay-limits.json',
     '.sail/stages/sync-base/stage.ts',
     '.sail/stages/sync-base/sync.mjs',
     '.sail/stages/push/run.sh',
