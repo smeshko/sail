@@ -68,7 +68,7 @@ export default workflow(
       title: described.title,
       body: described.body,
       ticketKey,
-      label: 'review-light',
+      labels: ['review-light'],
     });
     return { pr: pr.output };
   },

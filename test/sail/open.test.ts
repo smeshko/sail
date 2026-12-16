@@ -51,7 +51,8 @@ function env(repo: TempRepo, extra: Record<string, string> = {}): Record<string,
 function runOpen(
   repo: TempRepo,
   name = `stage-out-${Date.now()}`,
-  label = 'factory',
+  labels: string[] = ['factory'],
+  draft?: boolean,
 ): { code: number; stderr: string; output: Opened; out: string } {
   const out = join(repo.home, name);
   mkdirSync(out);
@@ -61,7 +62,8 @@ function runOpen(
     ['INPUT_TITLE', 'feat(cli): open'],
     ['INPUT_BODY', '## Summary\n\nOpens.\n'],
     ['INPUT_TICKETKEY', 'FAKE-1'],
-    ['INPUT_LABEL', label],
+    ['INPUT_LABELS', `${JSON.stringify(labels, null, 2)}\n`],
+    ...(draft === undefined ? [] : ([['INPUT_DRAFT', `${JSON.stringify(draft)}\n`]] as const)),
   ] as const) {
     inputs[name] = join(out, `${name}.in`);
     writeFileSync(inputs[name], text);
@@ -196,14 +198,36 @@ function labelsOf(repo: TempRepo, number: number): string[] {
 test('the pull request carries the label the caller names, and no other review label', async () => {
   await withTempRepo(async (repo) => {
     prepare(repo);
-    const light = runOpen(repo, 'out-light', 'review-light');
+    const light = runOpen(repo, 'out-light', ['review-light']);
     expect(light.code).toBe(0);
     expect(labelsOf(repo, light.output.number)).toEqual(['review-light']);
   });
   await withTempRepo(async (repo) => {
     prepare(repo);
-    const full = runOpen(repo, 'out-full', 'factory');
+    const full = runOpen(repo, 'out-full', ['factory']);
     expect(full.code).toBe(0);
     expect(labelsOf(repo, full.output.number)).toEqual(['factory']);
+  });
+}, 60_000);
+
+test('given two labels the pull request carries both and is not a draft', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    const both = runOpen(repo, 'out-both', ['review-light', 'hotfix'], false);
+    expect(both.code).toBe(0);
+    expect(both.output.draft).toBe(false);
+    expect(labelsOf(repo, both.output.number)).toEqual(['review-light', 'hotfix']);
+  });
+}, 60_000);
+
+test('given draft true and no labels the pull request is a draft with no label, and the ticket is commented and moved', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    const draft = runOpen(repo, 'out-draft', [], true);
+    expect(draft.code).toBe(0);
+    expect(draft.output.draft).toBe(true);
+    expect(labelsOf(repo, draft.output.number)).toEqual([]);
+    expect(draft.output.ticket).toEqual({ commented: true, moved: true, backfill: [] });
+    expect(ticket(repo).state.name).toBe('In Review');
   });
 }, 60_000);

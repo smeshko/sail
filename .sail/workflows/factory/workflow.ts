@@ -132,7 +132,7 @@ export default workflow(
       title: described.title,
       body,
       ticketKey: run.input.ticketKey,
-      label: 'factory',
+      labels: ['factory'],
     });
 
     // What implement's last pass found beside the change: each a ticket, listed on the pull request.
