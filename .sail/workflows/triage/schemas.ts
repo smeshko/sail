@@ -28,3 +28,17 @@ export type Item = z.infer<typeof Item>;
 
 export const Picked = z.object({ item: Item.nullable(), waiting: z.number().int() });
 export type Picked = z.infer<typeof Picked>;
+
+export const Cause = z.enum(['transient', 'code', 'review', 'workflow', 'ticket']);
+
+/** The agent's diagnosis: one cause, evidence quoted from the trail, and one next step for a person. */
+export const Diagnosis = z.object({
+  cause: Cause,
+  evidence: z.array(z.object({ quote: z.string(), from: z.string() })).min(1),
+  nextStep: z.string(),
+});
+export type Diagnosis = z.infer<typeof Diagnosis>;
+
+/** What act did: whether its comment was posted, whether it requeued the item, and why not when it didn't. */
+export const Acted = z.object({ commented: z.boolean(), requeued: z.boolean(), why: z.string() });
+export type Acted = z.infer<typeof Acted>;

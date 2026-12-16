@@ -1,0 +1,15 @@
+// act: comments the diagnosis on the item (the cause, each quote with where it is from, the next step and the triage
+// marker) and, when code allows it, requeues the item: the designation label back, `needs-human` off, and a ticket
+// moved to unstarted. The comment goes first, so the marker exists before the item can run again. A comment that
+// fails ends the stage `failed` and changes no label.
+import { file, script, value } from 'sail';
+import { Acted, Diagnosis, Item } from '../../schemas';
+
+export const act = script('act', {
+  run: './run.sh',
+  ports: ['ticket-source', 'codehost'],
+  consumes: { item: value(Item), diagnosis: value(Diagnosis), trail: file('trail.md') },
+  produces: { 'triage.md': 'file' },
+  output: Acted,
+  exitCodes: { passed: [0], failed: [1] },
+});
