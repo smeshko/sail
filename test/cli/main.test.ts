@@ -390,3 +390,29 @@ test("sail port ticket-source get piped into sail port render through the shim p
     expect(piped.exitCode).toBe(0);
   });
 });
+
+test('an answer of over 1 MB reaches a reader that is slow to start, whole', async () => {
+  await withTempRepo(async (repo) => {
+    copyFixture(repo.dir);
+    const passages = Array.from({ length: 40 }, (_, i) => ({
+      text: `${i} ${'x'.repeat(40_000)}`,
+      source: `passage ${i}`,
+    }));
+    const input = join(repo.home, 'passages.json');
+    writeFileSync(input, JSON.stringify(passages));
+    const piped = Bun.spawnSync(
+      [
+        'bash',
+        '-c',
+        `"$0" "$1" port render --untrusted --each < "$2" | (sleep 0.5; cat)`,
+        process.execPath,
+        shim,
+        input,
+      ],
+      { cwd: repo.dir, env: repo.env, maxBuffer: 64 * 1024 * 1024 },
+    );
+    const answer = piped.stdout.toString();
+    expect(answer.length).toBeGreaterThan(1_000_000);
+    expect(JSON.parse(answer.trim().split('\n').at(-1) ?? '')).toHaveLength(40);
+  });
+}, 60_000);
