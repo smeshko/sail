@@ -265,10 +265,44 @@ test('a failed script call gets its output and the tail of its stderr.log, and t
       }),
     ],
   });
-  expect(result.trail).toContain('message: validate failed twice');
+  expect(result.trail).toContain('validate failed twice');
   expect(result.trail).toContain('validate#2: failed');
   expect(result.trail).toContain('expected 3 but received 4');
   expect(result.trail).toContain('{"failed":["counter"]}');
+});
+
+test("every text a run holds (its message, an error, a blocked reason, a failed output, a log and a judge's output) is wrapped as untrusted input", async () => {
+  const id = `FAKE-8-${ULID_A}`;
+  const result = await pick({
+    tickets: [{ key: 'FAKE-8' }],
+    runs: [
+      ticketRun('FAKE-8', ULID_A, {
+        message: 'run message ~~~~',
+        calls: [
+          { key: 'implement#1', outcome: 'error', durationMs: 1, resultPath: '02-implement/call-1/result.json' },
+          { key: 'spec#1', outcome: 'blocked', durationMs: 1, resultPath: '01-spec/call-1/result.json' },
+          { key: 'validate#2', outcome: 'failed', durationMs: 1, resultPath: '06-validate/call-2/result.json' },
+          { key: 'judge#1', outcome: 'done', durationMs: 1, resultPath: '07-judge/call-1/result.json' },
+        ],
+        files: {
+          '02-implement/call-1/result.json': { outcome: 'error', errors: [{ reason: 'harness', message: 'err text' }] },
+          '01-spec/call-1/result.json': { outcome: 'blocked', reason: 'blocked text' },
+          '06-validate/call-2/result.json': { kind: 'script', outcome: 'failed', output: { says: 'output text' } },
+          '06-validate/call-2/stderr.log': 'log text\n',
+          '07-judge/call-1/result.json': { outcome: 'done', output: { verdict: 'judge text' } },
+        },
+      }),
+    ],
+  });
+  const wrapped = (source: string, text: string) =>
+    new RegExp(`<untrusted-input source="run ${id}, ${source}">\\n[^<]*${text}[^<]*\\n</untrusted-input>`);
+  expect(result.trail).toMatch(wrapped('message', 'run message ~~~~'));
+  expect(result.trail).toMatch(wrapped('implement#1, error', 'err text'));
+  expect(result.trail).toMatch(wrapped('spec#1, blocked reason', 'blocked text'));
+  expect(result.trail).toMatch(wrapped('validate#2, output', 'output text'));
+  expect(result.trail).toMatch(wrapped('validate#2, stderr', 'log text'));
+  expect(result.trail).toMatch(wrapped('judge#1, output', 'judge text'));
+  expect(result.trail).not.toContain('\n~~~~\n');
 });
 
 test('a pull request is found by source.number though no comment names a run', async () => {

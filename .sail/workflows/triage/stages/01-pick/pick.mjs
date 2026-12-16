@@ -114,10 +114,6 @@ try {
     description: passage(chosen.description || '(none)', `${ref}, description`),
     comments: chosen.comments.map((c, i) => passage(c.body, `${ref}, comment ${i + 1} by ${c.author}`)),
   };
-  const wrapped = JSON.parse(
-    port(['render', '--untrusted', '--each'], JSON.stringify(passages)).trim().split('\n').at(-1),
-  );
-
   /** A file beside a call's result.json, when its summary entry names one inside the run directory. */
   const besideResult = (run, call, name) => {
     if (!folder || typeof call.resultPath !== 'string' || call.resultPath.includes('..')) return null;
@@ -138,6 +134,44 @@ try {
     }
   };
 
+  // The runs: sail's own facts (status, stop reason, a call's key and outcome) as plain lines, and every text a run
+  // holds (its message, errors, a blocked reason, outputs and logs) as untrusted input, since tests, tools and agents
+  // that read the ticket wrote it. A number in `runLines` is the slot of a passage.
+  const runLines = [];
+  for (const run of chosen.runs) {
+    const from = (what) => `run ${run.runId}, ${what}`;
+    runLines.push(`### ${run.runId}`, '', `- workflow: ${run.workflow}`, `- status: ${run.status}`);
+    runLines.push(`- stop reason: ${run.stopReason ?? 'none'}`, '');
+    if (run.message) runLines.push(passage(clip(run.message), from('message')), '');
+    for (const call of run.calls) {
+      const result = resultOf(run, call);
+      if (call.outcome === 'error' || call.outcome === 'failed' || call.outcome === 'blocked') {
+        runLines.push(`- ${call.key}: ${call.outcome}`, '');
+        for (const e of result?.errors ?? [])
+          runLines.push(
+            passage(`${e.reason ?? 'error'}: ${clip(String(e.message ?? ''))}`, from(`${call.key}, error`)),
+            '',
+          );
+        if (call.outcome === 'blocked' && result?.reason)
+          runLines.push(passage(clip(String(result.reason)), from(`${call.key}, blocked reason`)), '');
+        if (call.outcome === 'failed' && result?.output !== undefined && result.output !== null)
+          runLines.push(passage(clip(JSON.stringify(result.output)), from(`${call.key}, output`)), '');
+        const stderr = call.outcome === 'blocked' ? null : besideResult(run, call, 'stderr.log');
+        if (stderr?.trim()) runLines.push(passage(tail(stderr.trimEnd()), from(`${call.key}, stderr`)), '');
+      }
+      if (call.key.startsWith('judge#') && result?.output !== undefined)
+        runLines.push(
+          `- ${call.key}: ${call.outcome}`,
+          '',
+          passage(clip(JSON.stringify(result.output)), from(`${call.key}, output`)),
+          '',
+        );
+    }
+  }
+
+  const wrapped = JSON.parse(
+    port(['render', '--untrusted', '--each'], JSON.stringify(passages)).trim().split('\n').at(-1),
+  );
   const lines = [
     `# ${ref}`,
     '',
@@ -159,32 +193,7 @@ try {
   ];
   if (chosen.runs.length === 0)
     lines.push('No run of this item could be read in the runs folder: it may have been cleaned.', '');
-  for (const run of chosen.runs) {
-    lines.push(`### ${run.runId}`, '', '~~~~', `workflow: ${run.workflow}`, `status: ${run.status}`);
-    lines.push(`stop reason: ${run.stopReason ?? 'none'}`);
-    if (run.message) lines.push(`message: ${clip(run.message)}`);
-    for (const call of run.calls) {
-      const result = resultOf(run, call);
-      if (call.outcome === 'error' || call.outcome === 'failed' || call.outcome === 'blocked') {
-        lines.push(`${call.key}: ${call.outcome}`);
-        for (const e of result?.errors ?? []) lines.push(`  ${e.reason ?? 'error'}: ${clip(String(e.message ?? ''))}`);
-        if (call.outcome === 'blocked' && result?.reason) lines.push(`  blocked: ${clip(String(result.reason))}`);
-        if (call.outcome === 'failed' && result?.output !== undefined && result.output !== null)
-          lines.push(`  output: ${clip(JSON.stringify(result.output))}`);
-        const stderr = call.outcome === 'blocked' ? null : besideResult(run, call, 'stderr.log');
-        if (stderr?.trim())
-          lines.push(
-            '  stderr:',
-            ...tail(stderr.trimEnd())
-              .split('\n')
-              .map((l) => `    ${l}`),
-          );
-      }
-      if (call.key.startsWith('judge#') && result?.output !== undefined)
-        lines.push(`${call.key} output: ${clip(JSON.stringify(result.output))}`);
-    }
-    lines.push('~~~~', '');
-  }
+  lines.push(...runLines.map((line) => (typeof line === 'number' ? wrapped[line] : line)));
   writeFileSync(join(out, 'trail.md'), `${lines.join('\n')}\n`);
   console.log(JSON.stringify({ item: first, waiting: candidates.length }));
 } catch (error) {
