@@ -51,6 +51,13 @@ export function resolveWorkflowPackage(
   return { package: { name: json.name, version: json.version, dir } };
 }
 
+/** The module files of a package that a start registers: its `.ts`, `.mjs` and `.js` paths less `node_modules`, sorted. */
+export function packageFiles(dir: string): string[] {
+  return [...new Bun.Glob('**/*.{ts,mjs,js}').scanSync({ cwd: dir })]
+    .filter((file) => !file.split('/').includes('node_modules'))
+    .sort();
+}
+
 const registered = new Map<string, string>();
 
 /**
@@ -66,9 +73,7 @@ export function registerWorkflowPackage(pkg: WorkflowPackage): { refused: string
   if (known !== undefined) {
     return { refused: `workflow package '${pkg.name}' is already registered from ${known}, so it can't be ${pkg.dir}` };
   }
-  const files = [...new Bun.Glob('**/*.{ts,mjs,js}').scanSync({ cwd: pkg.dir })].filter(
-    (file) => !file.split('/').includes('node_modules'),
-  );
+  const files = packageFiles(pkg.dir);
   Bun.plugin({
     name: `sail-package:${pkg.name}`,
     setup(build) {
