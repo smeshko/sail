@@ -1,0 +1,157 @@
+// dependency-watch's pure rules: `bun audit --json` and `bun.lock` read into fixes, the advisories a ticket already
+// names, the fixes to file and a ticket's text. No spawn and no port: the stages around it do those.
+// Runs on Bun (`Bun.JSONC`, `Bun.semver`).
+
+const SEVERITIES = ['critical', 'high', 'moderate', 'low'];
+const rank = (severity) => {
+  const at = SEVERITIES.indexOf(severity);
+  return at === -1 ? SEVERITIES.length : at;
+};
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The `GHSA-…` id in an advisory's url, else the url itself. */
+const idOf = (url) => /GHSA(?:-[0-9a-z]{4}){3}/i.exec(url)?.[0] ?? url;
+
+/** The advisories `bun audit --json` printed, or why its stdout is no advisory report. */
+export function readAudit(stdout) {
+  let parsed;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return { reached: false, error: `bun audit printed no JSON: ${stdout.trim().slice(0, 300) || '(nothing)'}` };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+    return { reached: false, error: 'bun audit printed JSON that is no object of advisories' };
+  const advisories = [];
+  for (const [name, list] of Object.entries(parsed)) {
+    if (!Array.isArray(list)) return { reached: false, error: `bun audit's entry for ${name} is no list` };
+    for (const each of list) {
+      const url = String(each?.url ?? '');
+      advisories.push({
+        package: name,
+        id: idOf(url),
+        url,
+        title: String(each?.title ?? ''),
+        severity: String(each?.severity ?? 'low'),
+        range: String(each?.vulnerable_versions ?? ''),
+      });
+    }
+  }
+  return { reached: true, advisories };
+}
+
+/** Package name to its versions in `bun.lock`'s `packages`: the first element of each entry, split at its last `@`. */
+export function installedVersions(lockText) {
+  const versions = {};
+  for (const entry of Object.values(Bun.JSONC.parse(lockText).packages ?? {})) {
+    const spec = Array.isArray(entry) ? entry[0] : undefined;
+    if (typeof spec !== 'string') continue;
+    const at = spec.lastIndexOf('@');
+    if (at <= 0) continue;
+    const name = spec.slice(0, at);
+    const version = spec.slice(at + 1);
+    versions[name] ??= [];
+    if (!versions[name].includes(version)) versions[name].push(version);
+  }
+  return versions;
+}
+
+/** The names the root workspace's dependency blocks list. */
+export function directNames(lockText) {
+  const root = Bun.JSONC.parse(lockText).workspaces?.[''] ?? {};
+  const names = new Set();
+  for (const block of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'])
+    for (const name of Object.keys(root[block] ?? {})) names.add(name);
+  return [...names];
+}
+
+/** The ids of `advisories` that some ticket's description names, whatever the ticket's state. */
+export function ticketedIds(advisories, tickets) {
+  const found = new Set();
+  for (const { id } of advisories) {
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`(?<![0-9A-Za-z-])${escaped}(?![0-9A-Za-z-])`, 'i');
+    if (tickets.some((ticket) => pattern.test(ticket.description ?? ''))) found.add(id);
+  }
+  return [...found];
+}
+
+/** The highest `<X` bound of a range, or null when it has none. */
+function upperBound(range) {
+  const bounds = [...range.matchAll(/(?:^|[\s|])<(\d[^\s|]*)/g)].map((match) => match[1]);
+  if (bounds.length === 0) return null;
+  return bounds.reduce((high, each) => (Bun.semver.order(each, high) > 0 ? each : high));
+}
+
+/** One fix per package, worst severity first, then by name. */
+export function fixesOf(advisories, lockText) {
+  const installed = installedVersions(lockText);
+  const direct = new Set(directNames(lockText));
+  const byPackage = new Map();
+  for (const advisory of advisories) {
+    if (!byPackage.has(advisory.package)) byPackage.set(advisory.package, []);
+    byPackage.get(advisory.package).push(advisory);
+  }
+  const fixes = [];
+  for (const [name, list] of byPackage) {
+    const have = installed[name] ?? [];
+    const hit = have.filter((version) => list.some((a) => a.range !== '' && Bun.semver.satisfies(version, a.range)));
+    const bounds = list.map((a) => upperBound(a.range));
+    fixes.push({
+      package: name,
+      direct: direct.has(name),
+      from: hit.length > 0 ? hit : have,
+      to: bounds.some((b) => b === null)
+        ? null
+        : bounds.reduce((high, each) => (Bun.semver.order(each, high) > 0 ? each : high)),
+      severity: list.reduce((worst, a) => (rank(a.severity) < rank(worst) ? a.severity : worst), list[0].severity),
+      advisories: list,
+    });
+  }
+  return fixes.sort((a, b) => rank(a.severity) - rank(b.severity) || byName(a.package, b.package));
+}
+
+/** Splits the fixes by their judgments: to file (at most `max`), waiting, unreachable and unjudged. */
+export function pick(fixes, judgments, max) {
+  const out = { file: [], waiting: [], unreachable: [], unjudged: [] };
+  const reachable = [];
+  for (const fix of fixes) {
+    const mine = fix.advisories.map((a) => judgments.find((j) => j.package === fix.package && j.advisory === a.id));
+    if (mine.some((j) => j === undefined)) out.unjudged.push(fix);
+    else if (mine.every((j) => !j.reachable)) out.unreachable.push(fix);
+    else reachable.push(fix);
+  }
+  reachable.sort((a, b) => rank(a.severity) - rank(b.severity) || byName(a.package, b.package));
+  out.file = reachable.slice(0, max);
+  out.waiting = reachable.slice(max);
+  return out;
+}
+
+/** A ticket's title, description and labels for one fix. */
+export function ticketOf(fix, evidence, runId) {
+  const from = fix.from.join(', ');
+  const ranges = fix.advisories.map((a) => a.range).join(', ');
+  const to = fix.to ?? `a version outside ${ranges}`;
+  const lines = [
+    `Update \`${fix.package}\` from ${from} to ${to}.`,
+    '',
+    `- Package: \`${fix.package}\` (${fix.direct ? 'a direct dependency' : 'a transitive dependency'})`,
+    `- From: ${from}`,
+    `- To: ${to}`,
+    '',
+    '## Advisories',
+    '',
+    ...fix.advisories.map((a) => `- ${a.id} (${a.severity}): ${a.title} ${a.url}`),
+    '',
+    '## Why sail reaches it',
+    '',
+    evidence,
+    '',
+    `Filed by the dependency-watch workflow, \`sail run ${runId}\`.`,
+  ];
+  return {
+    title: `Update ${fix.package} from ${from} to ${to}`,
+    description: lines.join('\n'),
+    labels: ['bug', 'core', 'groom'],
+  };
+}
