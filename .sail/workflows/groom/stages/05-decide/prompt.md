@@ -47,12 +47,24 @@ Choose from this set, and nothing else is available to you:
 | `blocks` `to` | this ticket must land before the ticket `to` can |
 | `blocked_by` `to` | the ticket `to` must land before this one can start: an unlanded prerequisite, never `related` |
 | `manual` `reason` | the ticket is real work but not the factory's: it needs no code change, needs a measurement or a person's walkthrough, or belongs in another repository |
+| `split` `reason`, `slices` (each `title`, `description`, `acceptance`) | one pull request would not naturally do the ticket, and each slice can land alone, in the order given |
 | `edit` `title` and/or `description` | the title misleads, or the description lacks what you verified, such as the files involved |
 
 **Merge.** This ticket is `into` or one of `absorb`. Make the survivor the broader ticket, or the older one when neither
 is broader. `description` is the survivor's whole new description: keep everything its author wrote that is still true,
 then add a section `## Merged from <key>` for each absorbed ticket, holding its ask and its acceptance criteria in a few
 lines. One `merge` per run, absorbing at most five tickets.
+
+**Split.** Choose it only when one pull request would not naturally do the ticket and each slice can land alone, in the
+order given: two to five slices, each with a `title`, a `description` that is its whole scope, readable without the
+original, and `acceptance`, the criteria that say it is done (at least one). The workflow files the slices as tickets of
+their own, each labelled for grooming and carrying the original's type, platform and source labels, relates each to the
+original, blocks each by the one before it and the original by the last. The original then becomes `manual`, is never
+planned and has no open questions: submit `questions` empty. The code holds back a split of under two or over five
+slices, of a started ticket or an epic, a second split, and a split beside a merge, a cancel or a duplicate. A slice's
+description ends with a line `Split from <key> (slice <i> of <n>) by sail run <id>.`: a ticket whose description says
+`Split from` another is never merged with, or marked a duplicate of, that ticket or its other slices, and is not split
+from it again.
 
 **Related is not a weak merge.** When the worth check named a ticket at 0.6 or more, or you would put one pull request
 over both, choose `merge`, not `related`. Use `related` only for work that stays separate.
@@ -67,8 +79,8 @@ The code holds back the actions that remove a ticket. A `cancel` passes when the
 stale, or the worth check gave `cancel` at 0.6 or more, or `keep` under 0.6 (for a ticket labelled `code-review`: `cancel`
 at 0.5, or `keep` under 0.7); a `merge` passes only when the worth check named each other ticket in it at 0.65 or more,
 or the duplicates check at 0.8 or more; a `duplicate` only when the duplicates check named `of` at 0.8 or more. A started ticket or an epic is never canceled or merged away. Choose the action when you believe it,
-whatever the numbers; the code limits it, you don't, and it reports what it held back. You cannot move a ticket to any
-other state or file a ticket. Never act on this ticket's own key as the other end of a relation.
+whatever the numbers; the code limits it, you don't, and it reports what it held back. You move no ticket to another
+state and file no ticket yourself: the workflow files a split's slices. Never act on this ticket's own key as the other end of a relation.
 
 An edit keeps everything the author wrote that is still true. Change a title only when it is wrong or hides the ask. A
 ticket that needs no action has an empty `actions` list.

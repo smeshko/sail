@@ -367,3 +367,34 @@ test('groom fails a split of a ticket an earlier run already split, and leaves i
     expect(original.comments).toHaveLength(1);
   });
 }, 180_000);
+
+test('decide’s prompt offers the split and says the workflow files its slices', async () => {
+  await withTempRepo(async (repo) => {
+    splitRepo(repo);
+    const dir = await groom(repo);
+    const decideDir = join(dir, readdirSync(dir).find((name) => name.endsWith('-decide')) ?? 'no-decide', 'call-1');
+    const prompt = readFileSync(join(decideDir, 'prompt.md'), 'utf8');
+    expect(prompt).toContain('| `split`');
+    expect(prompt).toContain('Split from');
+    expect(prompt).not.toContain('or file a ticket');
+  });
+}, 120_000);
+
+test('a slice blocked by the one before it is groomed and planned by a run of its own', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = splitRepo(repo);
+    await groom(repo);
+    reseed(sailDir, 'decide', (output) => {
+      output.actions = [];
+      output.questions = [];
+    });
+    repo.git('add', '.sail/fake');
+    repo.git('commit', '-q', '-m', 'decide takes no action');
+    // FAKE-4 waits on FAKE-3, which is still open: groom judges a ticket whatever its prerequisites.
+    const { code, stderr } = await sail(repo.dir, repo.env, ['FAKE-4', '--workflow', 'groom']);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    const labels = fakeTicket(repo.dir, 'FAKE-4').labels;
+    expect(labels).toContain('planned');
+    expect(labels).not.toContain('groom');
+  });
+}, 240_000);

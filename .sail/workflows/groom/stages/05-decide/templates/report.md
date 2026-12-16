@@ -1,6 +1,6 @@
 ## Grooming report
 
-{{summary: two sentences on the ticket's state: is it canceled, merged, a duplicate, stale or unclear, or ready to plan}}
+{{summary: two sentences on the ticket's state: is it canceled, merged, a duplicate, split into slices, stale or unclear, or ready to plan}}
 
 ## Worth
 
