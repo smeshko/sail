@@ -91,6 +91,11 @@ export interface AgentOptions<C extends Consumes, P extends AgentProduces, O ext
      * Lowercase letters, digits and hyphens.
      */
     readonly memory?: string;
+    /**
+     * A file for the memory prompt, relative to the stage directory: after the step ends `done`, it is rendered with the
+     * call's bindings and sent to the same session, which may propose one memory entry. It needs `memory`.
+     */
+    readonly memoryPrompt?: string;
     readonly permissions: Permissions;
     readonly budget: Budget;
     /**

@@ -73,6 +73,7 @@ type Options = Partial<
     | 'systemMode'
     | 'memory'
     | 'resumePrompt'
+    | 'memoryPrompt'
   >
 >;
 
@@ -1494,4 +1495,23 @@ test('an agent step whose workspace is no git repository emits no git:identity_c
     await agentKind.run(step, { ...s.context(harness), env: repo.env });
   });
   expect(s.events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
+});
+
+test('problems() reports a memoryPrompt that is empty, absolute, without a memory, or beside memory-proposal.json', () => {
+  expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: '' }))).toEqual([
+    "memoryPrompt must be a non-empty path: ''",
+  ]);
+  expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: '/etc/x.md' }))).toEqual([
+    "memoryPrompt must be relative to the stage directory: '/etc/x.md'",
+  ]);
+  expect(agentKind.problems(spec({ memoryPrompt: './memory.md' }))).toEqual(['memoryPrompt needs a memory']);
+  expect(
+    agentKind.problems(
+      spec({ memory: 'review', memoryPrompt: './memory.md', produces: { 'memory-proposal.json': 'file' } }),
+    ),
+  ).toEqual(["memoryPrompt reserves the file 'memory-proposal.json': the step can't produce it"]);
+});
+
+test('problems() accepts a relative memoryPrompt beside a memory', () => {
+  expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: './memory.md' }))).toEqual([]);
 });

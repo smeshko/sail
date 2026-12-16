@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { changedPaths, type MemoryEntry, matchEntries, readMemory } from '../../src/engine/memory';
+import { changedPaths, type MemoryEntry, MemoryProposal, matchEntries, readMemory } from '../../src/engine/memory';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const VALID = `entries:
@@ -182,4 +182,14 @@ test('matchEntries loads an entry that matches by both once, and keeps file orde
 
 test('matchEntries loads nothing when neither a path nor a keyword matches', () => {
   expect(matchEntries(ENTRIES, { paths: ['lib/x.ts'], texts: ['quiet'] })).toEqual([]);
+});
+
+const ENTRY = { id: 'demo-entry', memory: 'Say so in the report.', source: 'ADW-628', when: { keywords: ['report'] } };
+
+test('MemoryProposal accepts no entry and a valid one, and refuses an entry with no when', () => {
+  expect(MemoryProposal.safeParse({ entry: null }).success).toBe(true);
+  expect(MemoryProposal.safeParse({ entry: ENTRY }).success).toBe(true);
+  expect(MemoryProposal.safeParse({ entry: { ...ENTRY, when: {} } }).success).toBe(false);
+  expect(MemoryProposal.safeParse({ entry: { id: 'Not Valid' } }).success).toBe(false);
+  expect(MemoryProposal.safeParse({}).success).toBe(false);
 });

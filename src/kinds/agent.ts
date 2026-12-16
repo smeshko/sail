@@ -14,6 +14,7 @@ import { systemClock } from '../engine/clock';
 import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
 import { documentProblems, renderDocuments, validateDocuments } from '../engine/documents';
 import { cloneIdentity, GIT_CEILING, gitCeiling } from '../engine/git-env';
+import { MEMORY_PROPOSAL_FILE } from '../engine/memory';
 import { preamble } from '../engine/preamble';
 import { sessionShape } from '../engine/sessions';
 import type { CallEmit } from '../events/types';
@@ -69,6 +70,18 @@ function problems(step: AgentStep): string[] {
       found.push(`resumePrompt must be a non-empty path: '${String(step.resumePrompt)}'`);
     } else if (isAbsolute(step.resumePrompt)) {
       found.push(`resumePrompt must be relative to the stage directory: '${step.resumePrompt}'`);
+    }
+  }
+  if (step.memoryPrompt !== undefined) {
+    if (typeof step.memoryPrompt !== 'string' || step.memoryPrompt === '') {
+      found.push(`memoryPrompt must be a non-empty path: '${String(step.memoryPrompt)}'`);
+    } else if (isAbsolute(step.memoryPrompt)) {
+      found.push(`memoryPrompt must be relative to the stage directory: '${step.memoryPrompt}'`);
+    } else if (step.memory === undefined) {
+      found.push('memoryPrompt needs a memory');
+    }
+    if (step.produces !== undefined && MEMORY_PROPOSAL_FILE in step.produces) {
+      found.push(`memoryPrompt reserves the file '${MEMORY_PROPOSAL_FILE}': the step can't produce it`);
     }
   }
   if (step.systemMode !== undefined && !SYSTEM_MODES.includes(step.systemMode)) {
