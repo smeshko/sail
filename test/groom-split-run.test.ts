@@ -2,8 +2,9 @@
 // slice as a ticket of its own, relates it to the original, chains the slices and blocks the original by the last, and
 // the run ends `manual` with no plan.
 import { expect, test } from 'bun:test';
-import { basename } from 'node:path';
-import { EXIT_OK } from '../src/cli/exit-codes';
+import { readdirSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { EXIT_FAILED, EXIT_OK, EXIT_SUSPENDED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { readStatus } from '../src/engine/run-dir';
 import { readEvents } from '../src/events/consumers/ndjson';
@@ -14,10 +15,13 @@ import {
   lastComment,
   onlyRun,
   reseed,
+  type SeededTicket,
   seedDuplicate,
+  seedTickets,
   writeGroomRepo,
 } from './helpers/groom-fixture';
 import { runCaptured } from './helpers/run-captured';
+import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
 const SLICES = [
@@ -302,3 +306,64 @@ test('a split and a cancel, a merge or a duplicate never apply together: the fir
     });
   }
 }, 600_000);
+
+test('a groom run suspended after filing its slices files none again on resume', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = splitRepo(repo);
+    // The provider refuses the label swap three times, after the slices are filed and the report is posted.
+    patchTicket(sailDir, 'FAKE-2', { answers: { removeLabel: ['unavailable', 'unavailable', 'unavailable', 'ok'] } });
+    repo.git('add', '.sail/fake');
+    repo.git('commit', '-q', '-m', 'script the label answers');
+    const first = await sail(repo.dir, repo.env, GROOM_RUN);
+    expect(first.code).toBe(EXIT_SUSPENDED);
+    const dir = onlyRun(repo.dir);
+    expect(readStatus(dir)).toMatchObject({ status: 'suspended', stopReason: 'port_unavailable' });
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toContain('groom');
+    expect(fakeTicket(repo.dir, 'FAKE-4').title).toBe('Print the total line');
+
+    const resumed = await sail(repo.dir, repo.env, ['resume', basename(dir)]);
+    expect(resumed.code).toBe(EXIT_OK);
+    expect(readStatus(dir)).toEqual({ status: 'completed' });
+    expect(() => fakeTicket(repo.dir, 'FAKE-5')).toThrow('no ticket FAKE-5');
+    expect(createdEvents(dir)).toHaveLength(2);
+    const original = fakeTicket(repo.dir, 'FAKE-2');
+    expect(original.labels).not.toContain('groom');
+    expect(original.labels).toContain('manual');
+    expect(original.comments.filter((each) => each.body.includes('## Actions'))).toHaveLength(1);
+  });
+}, 180_000);
+
+test('groom fails a split of a ticket an earlier run already split, and leaves it designated', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = splitRepo(repo);
+    seedTickets(sailDir, (tickets) =>
+      tickets.push({
+        ticketKey: 'FAKE-3',
+        title: 'Sum the call costs',
+        description: 'Add the total.\n\nSplit from FAKE-2 (slice 1 of 2) by sail run OLD-RUN.\n',
+        state: { type: 'unstarted', name: 'Todo' },
+        labels: ['groom'],
+        attachments: [],
+        comments: [],
+        links: [],
+      } as SeededTicket),
+    );
+    repo.git('add', '.sail/fake');
+    repo.git('commit', '-q', '-m', 'an earlier split');
+    const { code } = await runCaptured(GROOM_RUN, repo.dir, { env: repo.env });
+    expect(code).toBe(EXIT_FAILED);
+    const dir = onlyRun(repo.dir);
+    expect(readStatus(dir)).toMatchObject({ status: 'failed' });
+    const actDir = join(dir, readdirSync(dir).find((name) => name.endsWith('-act')) ?? 'no-act', 'call-1');
+    const records = readdirSync(actDir)
+      .filter((name) => name.endsWith('.json') || name.endsWith('.log'))
+      .map((name) => readFileSync(join(actDir, name), 'utf8'))
+      .join('\n');
+    expect(records).toContain('already split by sail run OLD-RUN: FAKE-3');
+    expect(() => fakeTicket(repo.dir, 'FAKE-4')).toThrow('no ticket FAKE-4');
+    expect(createdEvents(dir)).toEqual([]);
+    const original = fakeTicket(repo.dir, 'FAKE-2');
+    expect(original.labels).toContain('groom');
+    expect(original.comments).toHaveLength(1);
+  });
+}, 180_000);

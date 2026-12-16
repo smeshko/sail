@@ -16,6 +16,8 @@
 // original's type, platform and source labels, and a body ending with the line `Split from <KEY> (slice <i> of <n>) by
 // sail run <RUN_ID>.`), relates each to the original, blocks each by the slice before it and the original by the last. It
 // runs after the other actions, and a failure of it stops the step, so the original keeps its label and gets no report.
+// A slice is filed once per run: a later try finds the ones this run filed by their line and reuses them, and a ticket an
+// earlier run split, whose slices are still open, stops the step.
 // Prints the Acted.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -133,6 +135,32 @@ function sliceBody(slice, index, count) {
   return `${slice.description.trimEnd()}\n\n## Done when\n\n${done}\n\n${origin}\n`;
 }
 
+const ORIGIN = /^Split from (\S+) \(slice (\d+) of \d+\) by sail run (\S+)\.$/;
+
+/**
+ * The open tickets an earlier split of this ticket filed: this run's, by their slice's number, which a later try reuses
+ * instead of filing again, and another run's, which stop the step.
+ */
+function earlier() {
+  const mine = new Map();
+  const others = [];
+  for (const state of ['unstarted', 'started']) {
+    for (const listed of port(['ticket-source', 'list', '--state', state])) {
+      for (const line of (listed.description ?? '').split('\n')) {
+        const found = ORIGIN.exec(line.trim());
+        if (found === null || found[1] !== ticketKey) continue;
+        if (found[3] === process.env.RUN_ID) mine.set(Number(found[2]), listed);
+        else others.push({ key: listed.ticketKey, run: found[3] });
+      }
+    }
+  }
+  if (others.length > 0) {
+    const runs = [...new Set(others.map((each) => each.run))].join(', ');
+    throw new Error(`already split by sail run ${runs}: ${others.map((each) => each.key).join(', ')}`);
+  }
+  return mine;
+}
+
 /** Files the slices of a split, relates and chains them, and blocks the original by the last: what it did. */
 function split(action) {
   const carried = port(['ticket-source', 'get', ticketKey]).labels;
@@ -143,7 +171,13 @@ function split(action) {
       .filter((name) => carried.includes(name)),
   ];
   const count = action.slices.length;
+  const filedBefore = earlier();
   for (const [index, slice] of action.slices.entries()) {
+    const reused = filedBefore.get(index + 1);
+    if (reused !== undefined) {
+      filed.push({ ticketKey: reused.ticketKey, url: reused.url, title: slice.title });
+      continue;
+    }
     const bodyFile = join(scratch, `slice-${index + 1}.md`);
     writeFileSync(bodyFile, sliceBody(slice, index, count));
     const args = ['ticket-source', 'create', '--title', slice.title, '--body-file', bodyFile];
