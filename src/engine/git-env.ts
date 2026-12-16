@@ -8,7 +8,6 @@
 // It also builds the git ceiling a step's git starts under, so it stops at the run directory.
 
 import { realpathSync } from 'node:fs';
-import { gitAsync } from '../adapters/workspace/git';
 
 const REPOSITORY_VARIABLES: ReadonlySet<string> = new Set([
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
@@ -78,13 +77,8 @@ export async function cloneIdentity(
   cwd: string,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<GitIdentity | undefined> {
-  const read = await gitAsync(
-    cwd,
-    ['config', '--local', '--get-regexp', '^user\\.(name|email)$'],
-    withoutRepositoryVariables(env),
-  );
-  if (read.code === 1) return {};
-  if (read.code !== 0) return undefined;
+  const read = await readConfig(cwd, ['config', '--local', '--get-regexp', '^user\\.(name|email)$'], env);
+  if (read === undefined) return undefined;
   const identity: GitIdentity = {};
   for (const line of read.stdout.split('\n')) {
     const space = line.indexOf(' ');
@@ -94,4 +88,38 @@ export async function cloneIdentity(
     else if (key === 'user.email') identity.email = value;
   }
   return identity;
+}
+
+/** How long a read of the clone's config may take before it is killed and counted as no answer. */
+const READ_TIMEOUT_MS = 30_000;
+
+/**
+ * What a local `git <args>` in `cwd` printed: empty when it found none of what it looked for (exit 1), `undefined` when
+ * it failed, timed out or could not start. The engine's own spawn, never prompting, so the engine needs no adapter.
+ */
+async function readConfig(
+  cwd: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<{ stdout: string } | undefined> {
+  try {
+    const child = Bun.spawn(['git', ...args], {
+      cwd,
+      env: { ...withoutRepositoryVariables(env), GIT_TERMINAL_PROMPT: '0' },
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'ignore',
+    });
+    const timer = setTimeout(() => child.kill('SIGKILL'), READ_TIMEOUT_MS);
+    try {
+      const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+      if (code === 1) return { stdout: '' };
+      return code === 0 ? { stdout } : undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    // No such directory to run in.
+    return undefined;
+  }
 }
