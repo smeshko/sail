@@ -6,8 +6,9 @@
 //
 // The scoring and the set's shape live in `.sail/lib/replay/` so they are gate files with the set; this script is the
 // part that calls the engine's trial, and lives here because a `.ts` under `.sail/` cannot import `src/`.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { BUILTINS } from '../src/adapters/index';
 import { portVariableResolver, resolveAdapters } from '../src/engine/adapters';
@@ -17,9 +18,11 @@ import type { AgentExecution } from '../src/engine/call';
 import { asStep, callProblems } from '../src/engine/call';
 import { aliasOf, readConfig, settingsOf } from '../src/engine/config';
 import { loadStageFile } from '../src/engine/definitions';
+import { readJournal } from '../src/engine/journal';
 import { systemKeepAwake } from '../src/engine/keep-awake';
 import { suppliedFrom } from '../src/engine/recorded-call';
 import { credentialValues, redactor } from '../src/engine/redact';
+import { readRunHeader } from '../src/engine/run-header';
 import { newRunId } from '../src/engine/run-id';
 import { findSailDir } from '../src/engine/sail-dir';
 import { formatIssue } from '../src/engine/schemas';
@@ -287,6 +290,170 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
   return 0;
 }
 
+export interface AddOptions {
+  cwd: string;
+  /** The recorded run's directory. */
+  runDir: string;
+  stage: string;
+  /** The call to copy: the stage's last when left out. */
+  call?: number;
+  /** The commit the call saw, when it isn't the run's base: a call made after the run committed. */
+  commit?: string;
+  env: Readonly<Record<string, string | undefined>>;
+  stdout(text: string): void;
+  stderr(text: string): void;
+}
+
+interface LeakLib {
+  denylist(): { denied: unknown[] };
+  scanLine(file: string, line: number, added: string, denied: unknown[]): { kind: string; match: string }[];
+}
+
+const HOME_PATH = /\/(?:Users|home)\/[^/\s"']+\//;
+
+/** The files under `dir`, as paths relative to it. */
+const filesUnder = (dir: string): string[] =>
+  (readdirSync(dir, { recursive: true }) as string[]).filter((path) => statSync(join(dir, path)).isFile()).sort();
+
+/**
+ * Copies one recorded call into the set: its `in/` as recorded (the machine's home directory written as `$HOME`), its
+ * recorded outcome and output as the proposed expected result, and `entry.json`. Every check comes before any write.
+ * Prints each line of the copied files that the leak check's scan flags or that names a home-directory path, and ends 1
+ * when there is one, leaving the entry for the person to judge. 0 when the entry is clean.
+ */
+export async function addEntry(options: AddOptions): Promise<0 | 1> {
+  const refuse = (message: string): 1 => {
+    options.stderr(`replay-set add: ${message}\n`);
+    return 1;
+  };
+  const found = findSailDir(options.cwd);
+  if ('refused' in found) return refuse(found.refused);
+  const root = join(found.dir, '..');
+  const { runDir, stage } = options;
+  if (!existsSync(join(runDir, 'run.json'))) return refuse(`${runDir} is not a run directory`);
+  const header = readRunHeader(runDir);
+  const roster = header.stages[stage];
+  if (roster === undefined)
+    return refuse(`the run has no stage '${stage}': its stages are ${Object.keys(header.stages).join(', ')}`);
+  if ('steps' in roster && roster.steps !== undefined)
+    return refuse(`${stage} is a multi-step stage: a replay entry takes a single step`);
+  if (!roster.origin.startsWith('repo:'))
+    return refuse(`${stage} comes from ${roster.origin}, not from this repository`);
+  const calls = readJournal(runDir)
+    .entries.filter((line) => line.stage === stage && line.step === undefined)
+    .sort((a, b) => a.call - b.call);
+  const line = options.call === undefined ? calls.at(-1) : calls.find((one) => one.call === options.call);
+  if (line === undefined)
+    return refuse(
+      `${stage} has no ${options.call === undefined ? 'call' : `call ${options.call}`} in run ${header.runId}`,
+    );
+  if (line.outcome !== 'done' && line.outcome !== 'passed')
+    return refuse(`${line.key} ended ${line.outcome}: only a call that ended done or passed is copied`);
+  const commit = options.commit ?? header.repository?.baseSha;
+  if (commit === undefined) return refuse(`run ${header.runId} records no base commit: pass --commit <sha>`);
+  const held = Bun.spawnSync(['git', '-C', root, 'cat-file', '-e', `${commit}^{commit}`], {
+    env: options.env as Record<string, string>,
+  });
+  if (held.exitCode !== 0) return refuse(`the commit ${commit} is not in this clone`);
+  const source = header.runId.replace(/-[0-9A-Z]{26}$/, '');
+  const id = `${source}-${stage}-${line.call}`;
+  const setDir = join(found.dir, 'replay');
+  const folder = join(setDir, id);
+  if (existsSync(folder)) return refuse(`${id} is already in the set`);
+
+  const resultFile = join(runDir, line.resultPath);
+  const result = JSON.parse(readFileSync(resultFile, 'utf8')) as {
+    outcome: string;
+    output: unknown;
+    usage?: { costUsd?: number };
+    harness?: { model?: string };
+  };
+  const inDir = join(dirname(resultFile), 'in');
+  if (!existsSync(inDir) || readdirSync(inDir).length === 0) return refuse(`${line.key} recorded no in/`);
+  const home = options.env.HOME ?? homedir();
+
+  // The settings bindings: a recorded value that is an object whose every key is one of the run's settings, equal to it.
+  const settings: Record<string, string[]> = {};
+  for (const name of readdirSync(inDir)) {
+    if (!name.endsWith('.json') || header.settings === undefined) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(readFileSync(join(inDir, name), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) continue;
+    const keys = Object.keys(value);
+    const same = keys.every(
+      (key) => JSON.stringify((value as Record<string, unknown>)[key]) === JSON.stringify(header.settings?.[key]),
+    );
+    if (keys.length > 0 && same) settings[name.slice(0, -'.json'.length)] = keys;
+  }
+
+  // Everything checked: write the entry.
+  mkdirSync(join(folder, 'in'), { recursive: true });
+  const copied: string[] = [];
+  for (const name of filesUnder(inDir)) {
+    const from = join(inDir, name);
+    const to = join(folder, 'in', name);
+    mkdirSync(dirname(to), { recursive: true });
+    const bytes = readFileSync(from);
+    if (bytes.includes(0)) copyFileSync(from, to);
+    else {
+      const text = bytes.toString('utf8');
+      writeFileSync(to, home === '' ? text : text.split(home).join('$HOME'));
+      copied.push(name);
+    }
+  }
+  writeFileSync(
+    join(folder, 'entry.json'),
+    `${JSON.stringify(
+      {
+        stage,
+        origin: roster.origin.slice('repo:'.length),
+        workflow: header.workflow.name,
+        kind: roster.kind ?? 'agent',
+        runId: header.runId,
+        key: line.key,
+        call: line.call,
+        commit,
+        recorded: {
+          outcome: result.outcome,
+          costUsd: result.usage?.costUsd ?? 0,
+          ...(result.harness?.model === undefined ? {} : { model: result.harness.model }),
+        },
+        ...(Object.keys(settings).length === 0 ? {} : { settings }),
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  // The recorded output may name the machine's home too, such as the path of the leak check's denylist.
+  const expected = `${JSON.stringify({ outcome: result.outcome, output: result.output }, null, 2)}\n`;
+  writeFileSync(join(folder, 'expected.json'), home === '' ? expected : expected.split(home).join('$HOME'));
+
+  const scan = (await import(join(import.meta.dir, '..', '.sail', 'lib', 'leak-scan.mjs'))) as LeakLib;
+  const { denied } = scan.denylist();
+  let flagged = 0;
+  for (const name of [...copied.map((n) => join('in', n)), 'entry.json', 'expected.json']) {
+    const shown = `.sail/replay/${id}/${name.split('\\').join('/')}`;
+    for (const [i, text] of readFileSync(join(folder, name), 'utf8').split('\n').entries()) {
+      for (const hit of scan.scanLine(shown, i + 1, text, denied)) {
+        options.stdout(`${shown}:${i + 1}: ${hit.kind}\n`);
+        flagged++;
+      }
+      if (HOME_PATH.test(text)) {
+        options.stdout(`${shown}:${i + 1}: home\n`);
+        flagged++;
+      }
+    }
+  }
+  options.stdout(
+    `replay-set add: ${id} written to ${setDir}${flagged === 0 ? '' : `; ${flagged} line${flagged === 1 ? '' : 's'} flagged above`}\n`,
+  );
+  return flagged === 0 ? 0 : 1;
+}
+
 const USAGE =
   'usage: bun scripts/replay-set.ts [-n <trials 1-20>]\n       bun scripts/replay-set.ts add <run directory> <stage> [--call <n>] [--commit <sha>]\n';
 
@@ -294,6 +461,31 @@ const USAGE =
 export async function main(argv: string[]): Promise<number> {
   const out = (text: string) => process.stdout.write(text);
   const err = (text: string) => process.stderr.write(text);
+  if (argv[0] === 'add') {
+    const [, runDir, stage, ...rest] = argv;
+    const flags = new Map<string, string>();
+    for (let i = 0; i < rest.length; i += 2) flags.set(rest[i] ?? '', rest[i + 1] ?? '');
+    const call = flags.get('--call');
+    if (
+      runDir === undefined ||
+      stage === undefined ||
+      [...flags.keys()].some((flag) => flag !== '--call' && flag !== '--commit') ||
+      (call !== undefined && !/^\d+$/.test(call))
+    ) {
+      err(USAGE);
+      return 2;
+    }
+    return addEntry({
+      cwd: process.cwd(),
+      runDir,
+      stage,
+      ...(call === undefined ? {} : { call: Number(call) }),
+      ...(flags.has('--commit') ? { commit: flags.get('--commit') ?? '' } : {}),
+      env: process.env,
+      stdout: out,
+      stderr: err,
+    });
+  }
   let trials = 1;
   if (argv.length > 0) {
     if (

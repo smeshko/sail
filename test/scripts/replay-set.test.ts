@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { replaySet } from '../../scripts/replay-set';
+import { addEntry, replaySet } from '../../scripts/replay-set';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const FIXTURE = join(import.meta.dir, '..', 'fixtures', 'repo', '.sail');
@@ -219,5 +219,156 @@ test('trials per entry multiply the estimate and the trial lines, and divide the
     expect(lines.filter((line) => line.startsWith('pr-1-judge-1'))).toHaveLength(2);
     expect(lines).toContain('agreement 4/4 (100%)');
     expect(lines).toContain('$ per run $0.1000 (1 run)');
+  });
+}, 120_000);
+
+// ---- add: copying a recorded call into the set ----
+
+const GOLDEN = join(import.meta.dir, '..', 'fixtures', 'runs', 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N');
+
+/** The golden run copied under the repository, its `spec` call made the judge's and its `tests` call the gate's. */
+function recordedRun(world: World): string {
+  const runDir = join(world.repo.dir, 'recorded-run');
+  cpSync(GOLDEN, runDir, { recursive: true });
+  const header = jsonOf(join(runDir, 'run.json')) as Record<string, any>;
+  header.settings = { cut: 0.5, other: 2 };
+  header.repository = { ...header.repository, baseSha: world.commit };
+  header.workflow = { ...header.workflow, name: 'check' };
+  header.stages.spec.origin = 'repo:.sail/stages/judge';
+  header.stages.tests.origin = 'repo:.sail/stages/gate';
+  writeFileSync(join(runDir, 'run.json'), JSON.stringify(header));
+  const resultFile = join(runDir, '03-tests', 'call-1', 'result.json');
+  chmodSync(resultFile, 0o644);
+  writeFileSync(resultFile, JSON.stringify({ ...jsonOf(resultFile), outcome: 'passed', output: { verdict: 'over' } }));
+  const journalFile = join(runDir, 'journal.ndjson');
+  chmodSync(journalFile, 0o644);
+  writeFileSync(
+    journalFile,
+    readFileSync(journalFile, 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const parsed = JSON.parse(line) as Record<string, unknown>;
+        return JSON.stringify(parsed.key === 'tests#1' ? { ...parsed, outcome: 'passed' } : parsed);
+      })
+      .join('\n'),
+  );
+  mkdirSync(join(runDir, '03-tests', 'call-1', 'in'), { recursive: true });
+  writeFileSync(join(runDir, '03-tests', 'call-1', 'in', 'thresholds.json'), '{"cut":0.5}');
+  writeFileSync(join(runDir, '03-tests', 'call-1', 'in', 'score.json'), '0.6');
+  return runDir;
+}
+
+const add = (world: World, runDir: string, stage: string, extra: { call?: number; commit?: string } = {}) => {
+  const out: string[] = [];
+  const err: string[] = [];
+  return addEntry({
+    cwd: world.repo.dir,
+    runDir,
+    stage,
+    ...extra,
+    env: world.repo.env,
+    stdout: (text) => out.push(text),
+    stderr: (text) => err.push(text),
+  }).then((code) => ({ code, out: out.join(''), err: err.join('') }));
+};
+const setFolder = (world: World, id: string) => join(world.sail, 'replay', id);
+
+test("add copies a script call's in/, its recorded outcome and output, its base commit, and names the settings binding", async () => {
+  await inWorld(async (world) => {
+    const runDir = recordedRun(world);
+    const { code, out } = await add(world, runDir, 'tests', { call: 1 });
+    expect(code).toBe(0);
+    expect(out).toContain('FAKE-1-tests-1');
+    const folder = setFolder(world, 'FAKE-1-tests-1');
+    expect(readFileSync(join(folder, 'in', 'thresholds.json'), 'utf8')).toBe('{"cut":0.5}');
+    expect(readFileSync(join(folder, 'in', 'score.json'), 'utf8')).toBe('0.6');
+    expect(jsonOf(join(folder, 'expected.json'))).toEqual({ outcome: 'passed', output: { verdict: 'over' } });
+    expect(jsonOf(join(folder, 'entry.json'))).toMatchObject({
+      stage: 'tests',
+      origin: '.sail/stages/gate',
+      workflow: 'check',
+      kind: 'script',
+      key: 'tests#1',
+      call: 1,
+      commit: world.commit,
+      settings: { thresholds: ['cut'] },
+    });
+  });
+}, 120_000);
+
+test("add writes the machine's home directory as $HOME in the recorded output too", async () => {
+  await inWorld(async (world) => {
+    const runDir = recordedRun(world);
+    const resultFile = join(runDir, '03-tests', 'call-1', 'result.json');
+    writeFileSync(
+      resultFile,
+      JSON.stringify({
+        ...jsonOf(resultFile),
+        output: { verdict: 'over', denylist: `${world.repo.home}/.sail/list.txt` },
+      }),
+    );
+    const { code } = await add(world, runDir, 'tests', { call: 1 });
+    expect(code).toBe(0);
+    expect(jsonOf(join(setFolder(world, 'FAKE-1-tests-1'), 'expected.json')).output).toEqual({
+      verdict: 'over',
+      denylist: '$HOME/.sail/list.txt',
+    });
+  });
+}, 120_000);
+
+test("add on an agent call writes no settings and records the call's cost and model", async () => {
+  await inWorld(async (world) => {
+    const runDir = recordedRun(world);
+    expect((await add(world, runDir, 'spec')).code).toBe(0);
+    const entry = jsonOf(join(setFolder(world, 'FAKE-1-spec-1'), 'entry.json'));
+    expect(entry.settings).toBeUndefined();
+    expect(entry.recorded).toEqual({ outcome: 'done', costUsd: 0.3125, model: 'claude-opus-5-5' });
+    expect(readFileSync(join(setFolder(world, 'FAKE-1-spec-1'), 'in', 'brief.md'), 'utf8')).toBe(
+      readFileSync(join(GOLDEN, '01-spec', 'call-1', 'in', 'brief.md'), 'utf8'),
+    );
+  });
+}, 120_000);
+
+test('the entries add wrote are read as a set and replayed clean', async () => {
+  await inWorld(async (world) => {
+    const runDir = recordedRun(world);
+    expect((await add(world, runDir, 'spec')).code).toBe(0);
+    expect((await add(world, runDir, 'tests', { call: 1 })).code).toBe(0);
+    const { code, lines } = await world.run();
+    expect(lines.at(-1)).toBe('replay: clean');
+    expect(lines).toContain('FAKE-1-tests-1 passed $0.0000 agrees');
+    expect(code).toBe(0);
+  });
+}, 120_000);
+
+test('add refuses an unknown stage, an id already in the set and a commit the clone lacks, writing nothing', async () => {
+  await inWorld(async (world) => {
+    const runDir = recordedRun(world);
+    const before = readdirSync(join(world.sail, 'replay')).sort();
+    const unknown = await add(world, runDir, 'nope');
+    expect([unknown.code, unknown.err]).toEqual([1, expect.stringContaining("no stage 'nope'")]);
+    const lacking = await add(world, runDir, 'spec', { commit: 'c'.repeat(40) });
+    expect([lacking.code, lacking.err]).toEqual([1, expect.stringContaining('c'.repeat(40))]);
+    expect(readdirSync(join(world.sail, 'replay')).sort()).toEqual(before);
+    expect((await add(world, runDir, 'spec')).code).toBe(0);
+    const again = await add(world, runDir, 'spec');
+    expect([again.code, again.err]).toEqual([1, expect.stringContaining('FAKE-1-spec-1 is already in the set')]);
+  });
+}, 120_000);
+
+test('a copied file with a non-allowed tracker key is reported by file and line, and add exits 1', async () => {
+  await inWorld(async (world) => {
+    const runDir = recordedRun(world);
+    const brief = join(runDir, '01-spec', 'call-1', 'in', 'brief.md');
+    chmodSync(brief, 0o644);
+    const text = `${readFileSync(brief, 'utf8').trimEnd()}\nsee ABC-123 and ${world.repo.home}/x\n`;
+    writeFileSync(brief, text);
+    const line = text.trimEnd().split('\n').length;
+    const { code, out } = await add(world, runDir, 'spec');
+    expect(code).toBe(1);
+    expect(out).toContain(`.sail/replay/FAKE-1-spec-1/in/brief.md:${line}: key\n`);
+    // The machine's home directory is written as $HOME in the copy, so no home path is left to flag.
+    expect(readFileSync(join(setFolder(world, 'FAKE-1-spec-1'), 'in', 'brief.md'), 'utf8')).toContain('$HOME/x');
   });
 }, 120_000);
