@@ -1,7 +1,7 @@
 // sail's own `review` workflow, end to end on the fakes: the criteria its judge answers by id. The other parts are the `test/sail-review-*-run.test.ts` files, which share `test/helpers/own-review.ts`.
 // A pull request that adds `schemas/sail.demo.v1.json` picks the `on-disk-clean-break` criterion; the judge's seeded answer decides its verdict, and a pick the judge leaves unanswered fails the run.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readEvents } from '../src/events/consumers/ndjson';
 import { seedHarness } from './helpers/fixture';
@@ -42,6 +42,10 @@ test('a picked criterion reaches the judge, and a pass makes no K finding', asyn
     expect(picked.files).toEqual(['.sail/expertise/on-disk-state.md']);
     expect(picked.criteria.map((each: { id: string }) => each.id)).toEqual([ID]);
     expect(JSON.stringify(callInput(dir, 'fix', 'findings'))).not.toContain('"K1"');
+    const folder = readdirSync(dir).find((entry) => entry.endsWith('-report')) ?? '';
+    const report = readFileSync(join(dir, folder, 'call-1', 'out', 'REVIEW.md'), 'utf8');
+    expect(report).toContain('### Criteria');
+    expect(report).toContain(`| ${ID} | .sail/expertise/on-disk-state.md | pass | the schema is new |`);
   });
 }, 120_000);
 

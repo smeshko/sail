@@ -28,6 +28,7 @@ interface Record {
   open: { finding: string; detail: string }[];
   nits: Nit[];
   jevIncomplete?: { stage: string; note: string }[];
+  criteria?: { id: string; file: string; rule: string; verdict: string; evidence: string }[];
 }
 
 const LIMIT = 60_000;
@@ -357,4 +358,49 @@ test('a shortened comment keeps the cost line', async () => {
   );
   expect(result.comment).toContain('This report was shortened');
   expect(result.comment).toContain('cost $0.42 up to this report');
+});
+
+const criterion = (id: string, verdict: string, evidence: string, file = '.sail/expertise/on-disk-state.md') => ({
+  id,
+  file,
+  rule: 'A rule.',
+  verdict,
+  evidence,
+});
+
+test('a record with a passed and a failed criterion lists a row per id with its verdict and evidence', async () => {
+  const value = record([bug(1)], () => 'fix');
+  value.criteria = [
+    criterion('on-disk-clean-break', 'pass', 'the schema is new'),
+    criterion('start-paths-covered', 'fail', 'resume is not covered', '.sail/expertise/starting-runs.md'),
+  ];
+  const result = await report(value);
+  for (const text of [result.full, result.comment]) {
+    expect(text).toContain('### Criteria');
+    expect(text).toContain('| on-disk-clean-break | .sail/expertise/on-disk-state.md | pass | the schema is new |');
+    expect(text).toContain('| start-paths-covered | .sail/expertise/starting-runs.md | fail | resume is not covered |');
+  }
+});
+
+test('a record with no criteria, or an empty list, has no Criteria section', async () => {
+  const none = await report(record([bug(1)], () => 'fix'));
+  expect(none.full).not.toContain('### Criteria');
+  const empty = record([bug(1)], () => 'fix');
+  empty.criteria = [];
+  expect((await report(empty)).full).not.toContain('### Criteria');
+});
+
+test('a record too long for a comment posts a Criteria section of one line naming the failed id', async () => {
+  const long = 'x'.repeat(200_000);
+  const findings = Array.from({ length: 4000 }, (_, i) => bug(i + 1, long));
+  const value = record(
+    findings,
+    () => 'fix',
+    findings.map((finding) => finding.id),
+  );
+  value.criteria = [criterion('on-disk-clean-break', 'pass', 'ok'), criterion('start-paths-covered', 'fail', long)];
+  const result = await report(value);
+  expect(size(result.comment)).toBeLessThanOrEqual(LIMIT);
+  expect(result.comment).toContain('2 criteria: 1 pass, 1 fail (start-paths-covered)');
+  expect(result.full).toContain('| start-paths-covered |');
 });

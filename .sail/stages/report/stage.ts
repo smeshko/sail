@@ -1,4 +1,4 @@
-// report: comments the review on the pull request: the judge's summary, each finding and its verdict, the fix rounds,
+// report: comments the review on the pull request: the judge's summary, each finding and its verdict, each criterion the judge answered, the fix rounds,
 // and what is still open, with the reviewers' nits listed. The comment is shortened to fit what a host accepts; REVIEW.md keeps the full report. A review that left findings open, or one too thin to trust, also takes the designation label
 // off, so the watcher doesn't review the pushed head again. It also says what the run's agent sessions cost up to now, read from
 // the run directory's events.ndjson (found above its output folder), so a light review's saving shows on the pull request.
