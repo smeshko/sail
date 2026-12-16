@@ -73,7 +73,8 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
 - `factory` starts the factory on the plan groom attached last. A ticket with no plan attached fails the run: put
   `groom` on it instead.
 - The `dependency-watch` workflow files one ticket per reachable vulnerable package, at most two a run, labelled `bug`,
-  `core` and `groom`. A person merges its bump, because `package.json` and `bun.lock` are gate files.
+  `core` and `groom`. A run judges at most five fixes and remembers unreachable verdicts for 30 days, both numbers in the
+  workflow's `settings.json`. A person merges its bump, because `package.json` and `bun.lock` are gate files.
 
 ## Vocabulary
 

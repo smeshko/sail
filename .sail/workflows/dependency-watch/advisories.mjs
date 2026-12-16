@@ -3,11 +3,11 @@
 // Runs on Bun (`Bun.JSONC`, `Bun.semver`).
 
 const SEVERITIES = ['critical', 'high', 'moderate', 'low'];
-const rank = (severity) => {
+export const rank = (severity) => {
   const at = SEVERITIES.indexOf(severity);
   return at === -1 ? SEVERITIES.length : at;
 };
-const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The `GHSA-…` id in an advisory's url, else the url itself. */
 const idOf = (url) => /GHSA(?:-[0-9a-z]{4}){3}/i.exec(url)?.[0] ?? url;

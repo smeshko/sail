@@ -922,6 +922,11 @@ _Avoid_: cron workflow, periodic job
 sail's own scheduled workflow, `dependency-watch`, which once a day audits `bun.lock` against the security advisories with `bun audit`.
 It judges whether sail reaches each advisory's vulnerable code, and files one ticket per reachable fix with `bug`, `core` and `groom`, at most two a run, worst severity first.
 It skips an advisory a ticket of any state already names, and ends completed when the advisory feed can't be read or holds nothing new.
+A run judges at most five fixes, worst severity first and direct dependencies before transitive ones, and the rest wait for a later tick.
+An unreachable verdict is remembered for 30 days by package, advisory id and pinned versions, in the clone's runs folder, outside git.
+A remembered fix is not judged again until its verdict expires or its pinned versions change, and expired ones are judged after those never judged.
+The file is a cache: one that is missing or unreadable only means every fix is judged again.
+Both numbers are the workflow's workflow settings.
 _Avoid_: dependabot, audit bot, security scan
 
 **Watcher**:
