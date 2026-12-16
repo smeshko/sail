@@ -69,7 +69,6 @@ test('a prose-only pull request is merged by the conventions reviewer and the ju
     const roster = Object.keys(stages);
     expect(roster).toEqual(expect.arrayContaining(['prose-changes', 'reroute', 'review-conventions', 'judge']));
     expect(roster).not.toContain('demonstrate');
-    expect(roster).not.toContain('review-bugs');
   });
 }, 120_000);
 
@@ -175,15 +174,27 @@ function seedHotfix(repo: TempRepo, reports: { exit: number; output: unknown }[]
   writeFileSync(join(repo.dir, '.sail', 'fake', 'scripts', 'hotfix-changes.json'), JSON.stringify(reports));
 }
 
+/** Seeds the bugs reviewer, which a hotfix gets and a prose change doesn't, with a clean review. */
+function seedCleanBugs(repo: TempRepo): void {
+  const path = join(repo.dir, '.sail', 'fake', 'harness.json');
+  const seeds = JSON.parse(readFileSync(path, 'utf8'));
+  const output = { summary: 'The fix holds.', coverage: [{ what: 'the fix', how: 'traced', status: 'holds' }] };
+  seeds['review-bugs'] = [{ outcome: 'done', output: { ...output, findings: [] } }];
+  writeFileSync(path, JSON.stringify(seeds));
+}
+
 test('a pull request labelled review-light and HotFix runs hotfix-changes before review and before merge, and never prose-changes', async () => {
   await withTempRepo(async (repo) => {
     prepare(repo);
     editPullRequest(repo, { labels: [LIGHT, 'HotFix'] });
+    seedCleanBugs(repo);
     const { code, stderr, keys, dir } = await review(repo, LIGHT);
     expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
     expect(keys.slice(0, 2)).toEqual(['intake#1', 'hotfix-changes#1']);
     expect(keys.slice(-3)).toEqual(['hotfix-changes#2', 'gate-files#1', 'merge#1']);
     expect(keys.some((key) => key.startsWith('prose-changes'))).toBe(false);
+    // A hotfix changes code, so the bugs reviewer reads it beside the conventions one; a prose change gets the latter alone.
+    expect(keys.filter((key) => key.startsWith('review-')).sort()).toEqual(['review-bugs#1', 'review-conventions#1']);
     expect(readEvents(dir).some((event) => event.type === 'codehost:merged')).toBe(true);
   });
 }, 120_000);
@@ -209,6 +220,7 @@ test('a hotfix that stops meeting the ship criteria after the review is rerouted
   await withTempRepo(async (repo) => {
     prepare(repo);
     editPullRequest(repo, { labels: [LIGHT, 'hotfix'] });
+    seedCleanBugs(repo);
     seedHotfix(repo, [
       { exit: 0, output: { ok: true, paths: ['src/a.ts'], files: 1, lines: 3, missed: [] } },
       HOTFIX_FAILING,

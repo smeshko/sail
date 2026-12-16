@@ -20,12 +20,12 @@ import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
 import { review } from '../../lib/review/review';
 import { Settings } from '../../lib/review/schemas';
+import { reviewBugs } from '../../stages/review-bugs/stage';
 import { reviewConventions } from '../../stages/review-conventions/stage';
 import { noSurface } from './demonstration';
 import { demonstrate } from './stages/04-demonstrate/stage';
 import { reviewRequirements } from './stages/05-review-requirements/stage';
 import { reviewArchitecture } from './stages/06-review-architecture/stage';
-import { reviewBugs } from './stages/07-review-bugs/stage';
 import { reviewTests } from './stages/08-review-tests/stage';
 import { attachDemonstration } from './stages/16-attach-demonstration/stage';
 

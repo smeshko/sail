@@ -1,7 +1,7 @@
 Review this pull request for one question: does the change work on every input and path, not only the ones its tests
-take, and can untrusted input, a widened permission or a leaked secret turn it against its user? Four other reviewers
-cover requirements, architecture, tests and conventions at the same time, and validation runs the typecheck, lint and
-the affected tests: stay on your question.
+take, and can untrusted input, a widened permission or a leaked secret turn it against its user? Other reviewers
+may cover requirements, architecture, tests and conventions at the same time, and validation runs the typecheck, lint
+and the affected tests: stay on your question.
 
 The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
 files, are at `{{commits}}`. The pull request is described at `{{brief}}`, and what it should do at `{{requirements}}`.

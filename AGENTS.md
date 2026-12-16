@@ -69,14 +69,17 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
   another repository) gets `manual`: it is never planned, and waits on a person. Once a person answers in the description's `## Rulings` section, `groom` goes back on.
   A ticket too large for one pull request is split into flat tickets, each labelled `groom`, related to the original
   and blocked by the one before it; the original gets `manual`, is blocked by the last slice, and a person closes it.
-- `chore` starts the chore workflow on a ticket groom routed there, with no plan: it writes a prose-only change, and its pull request is labelled `review-light`, not `factory`: `review-light` starts the light review of it, where `factory` starts the full review of a factory pull request.
-- `hotfix` starts the hotfix workflow on a ticket groom routed there, with no plan: it scouts the cause, builds a test and the smallest fix, and checks the ship criteria. Its pull request carries `review-light` and `hotfix`, or is a draft with no label handed to a person.
+- `chore` starts the chore workflow on a ticket groom routed there, with no plan: it writes a prose-only change. Its pull
+  request is labelled `review-light`, which starts the light review, where `factory` starts the full one.
+- `hotfix` starts the hotfix workflow on a ticket groom routed there, with no plan: it scouts the cause, builds a test
+  and the smallest fix, and checks the ship criteria. Its pull request carries `review-light` and `hotfix`, or is a draft
+  with no label, for a person.
 - `factory` starts the factory on the plan groom attached last. A ticket with no plan attached fails the run: put
   `groom` on it instead.
-- `needs-human` is what a hand-over leaves on a ticket or pull request. The scheduled `triage` workflow comments each such item's cause and next step once per stop, and puts its designation label back once when the last run failed on something transient.
-- The `dependency-watch` workflow files one ticket per reachable vulnerable package, at most two a run, labelled `bug`,
-  `core` and `groom`. A run judges at most five fixes and remembers unreachable verdicts for 30 days, both numbers in the
-  workflow's `settings.json`. A person merges its bump, because `package.json` and `bun.lock` are gate files.
+- `needs-human` is what a hand-over leaves on a ticket or pull request. The scheduled `triage` workflow comments its cause
+  and next step once per stop, and requeues it once when its last run failed on something transient.
+- The `dependency-watch` workflow files a ticket per reachable vulnerable package, at most two a run, labelled `bug`,
+  `core` and `groom`. A person merges its bump, because `package.json` and `bun.lock` are gate files.
 
 ## Vocabulary
 

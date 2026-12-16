@@ -3,8 +3,8 @@
 // A script, `prose-changes`, checks first that every file it changes is prose (.sail/lib/prose.mjs); on a pull request
 // labelled `hotfix`, `hotfix-changes` checks the ship criteria instead (.sail/lib/ship-criteria.mjs). One that fails is
 // sent on to the full review (`reroute`: `review-light` off, `factory` on, its comment saying why) and this run ends
-// completed, since nothing failed. Otherwise the shared review runs with one reviewer, the conventions reviewer, and no demonstration:
-// validation, the leak check, that reviewer and the judge, fix rounds, push, the report and the landing loop are the full
+// completed, since nothing failed. Otherwise the shared review runs with the conventions reviewer, and for a hotfix the bugs reviewer too, and no demonstration:
+// validation, the leak check, those reviewers and the judge, fix rounds, push, the report and the landing loop are the full
 // review's own (.sail/lib/review/review.ts). Fix rounds run on the builder profile and may commit code, so the check
 // runs again on the head about to merge, before the gate-files check.
 // A pull request that changes a gate file is handed to a human before any merge, as the full review does.
@@ -12,6 +12,7 @@ import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
 import { review } from '../../lib/review/review';
 import { Settings } from '../../lib/review/schemas';
+import { reviewBugs } from '../../stages/review-bugs/stage';
 import { reviewConventions } from '../../stages/review-conventions/stage';
 import { proseChanges } from './stages/01-prose-changes/stage';
 import { reroute } from './stages/02-reroute/stage';
@@ -27,7 +28,7 @@ export default workflow(
   'review-light',
   {
     intake: pr,
-    version: 2,
+    version: 3,
     settings: Settings,
     watch: { every: '5m', label: LABEL },
     maxConcurrentRuns: 2,
@@ -66,7 +67,11 @@ export default workflow(
     if (rerouted !== undefined) return rerouted;
     return review(run, {
       label: LABEL,
-      reviewers: [{ lens: 'conventions', stage: reviewConventions }],
+      // A hotfix changes code, so one reviewer looks for what it breaks.
+      reviewers: [
+        ...(hotfix ? [{ lens: 'bugs' as const, stage: reviewBugs }] : []),
+        { lens: 'conventions', stage: reviewConventions },
+      ],
       beforeMerge: check,
     });
   },

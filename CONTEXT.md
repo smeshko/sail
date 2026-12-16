@@ -91,7 +91,7 @@ The watcher polls these, and the built-in `pr` intake accepts them.
 _Avoid_: tagged PR, labelled PR, bot PR
 
 **Light review**:
-The `review-light` workflow: a designated pull request labelled `review-light` whose changed files are all prose, or labelled `hotfix` and meeting the size and path ship criteria, is reviewed by validation, the leak check, the conventions reviewer and the judge alone, then fixed and merged by the same loops as the full review.
+The `review-light` workflow: a designated pull request labelled `review-light` whose changed files are all prose, or labelled `hotfix` and meeting the size and path ship criteria, is reviewed by validation, the leak check, the conventions reviewer, for a hotfix the bugs reviewer too, and the judge alone, then fixed and merged by the same loops as the full review.
 Its `prose-changes` stage checks the files before any reviewer and again on the head about to merge, and a pull request labelled `hotfix` has its `hotfix-changes` stage check the size and the paths at the same two points; a pull request that changes any other file, or misses those criteria, goes to the full review, `review-light` taken off and `factory` put on, and the run completes.
 _Avoid_: quick review, chore review
 
