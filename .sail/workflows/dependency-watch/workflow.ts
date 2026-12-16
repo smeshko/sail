@@ -55,7 +55,11 @@ export default workflow(
     });
     if (remembering.outcome === 'failed') return run.fail('remember failed');
 
-    const filed = await run.stage(fileFixes, { fixes: { fixes: chosen }, reach: judged.output });
+    const filed = await run.stage(fileFixes, {
+      fixes: { fixes: chosen },
+      reach: judged.output,
+      trial: tried.output,
+    });
     if (filed.outcome === 'failed') return run.fail('file-fixes failed');
     const { waiting, unreachable, unjudged, failed } = filed.output;
     // Every ticket it tried was refused: a cause that lasts would otherwise fail silently every day.

@@ -1,7 +1,7 @@
 // dependency-watch's lockfile and update rules: which direct dependencies bring a package in, which of them pin each
 // other (a family), and what a trial update of a family cleared. No spawn and no port: the stages around it do those.
 // Runs on Bun (`Bun.JSONC`).
-import { directNames, rank } from './advisories.mjs';
+import { directNames, evidenceLine, pick, rank, reaches } from './advisories.mjs';
 
 /** True when a dependency spec names one version exactly: no range operator, wildcard or tag. */
 const exact = (spec) => typeof spec === 'string' && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(spec);
@@ -191,4 +191,79 @@ export function narrow(fixes, groups) {
     if (kept.length > 0) out.fixes.push({ ...fix, severity: worstOf(kept), advisories: kept });
   }
   return out;
+}
+
+const clearedBy = (group, fix) => fix.advisories.some((a) => group.cleared.some((each) => same(each, a)));
+const subjectOrder = (a, b) => rank(a.severity) - rank(b.severity) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+/**
+ * What a run files, at most `max` tickets: `{ file, waiting, unreachable, unjudged }`. A fix is classed as `pick` does.
+ * A reachable fix with no `via`, or in no tried group that cleared one of its advisories, is a subject of its own
+ * (`{ kind: 'package', fix }`); each tried group with at least one reachable fix it cleared is one subject
+ * (`{ kind: 'dependency', group, fixes }`, `fixes` every judged fix it cleared). Subjects go worst severity first, and
+ * `waiting` holds the reachable fixes on no filed subject.
+ */
+export function subjects(fixes, judgments, groups, max) {
+  const picked = pick(fixes, judgments, Number.POSITIVE_INFINITY);
+  const reachable = [...picked.file, ...picked.waiting];
+  const judged = [...reachable, ...picked.unreachable];
+  const tried = groups.filter((group) => group.tried);
+  const all = [];
+  for (const fix of reachable) {
+    if ((fix.via ?? []).length === 0 || !tried.some((group) => clearedBy(group, fix)))
+      all.push({ kind: 'package', name: fix.package, severity: fix.severity, fix });
+  }
+  for (const group of tried) {
+    const members = judged.filter((fix) => (fix.via ?? []).length > 0 && clearedBy(group, fix));
+    const mine = members.filter((fix) => reachable.includes(fix));
+    if (mine.length === 0) continue;
+    all.push({
+      kind: 'dependency',
+      name: group.dependencies[0]?.name ?? '',
+      severity: worstOf(mine.map((fix) => ({ severity: fix.severity }))),
+      group,
+      fixes: members,
+    });
+  }
+  all.sort(subjectOrder);
+  const file = all.slice(0, max);
+  const onFiled = new Set(file.flatMap((each) => (each.kind === 'package' ? [each.fix] : each.fixes)));
+  return {
+    file,
+    waiting: reachable.filter((fix) => !onFiled.has(fix)),
+    unreachable: picked.unreachable,
+    unjudged: picked.unjudged,
+  };
+}
+
+const advisoryLine = (a) => `- \`${a.package}\` ${a.id} (${a.severity}): ${a.title} ${a.url}`;
+
+/** A family's ticket: the title and description naming what the update clears, adds and why sail reaches it. */
+export function groupTicketOf(group, fixes, judgments, runId) {
+  const updates = group.dependencies.map((each) => `${each.name} from ${each.from} to ${each.to ?? 'latest'}`);
+  const names = group.dependencies.map((each) => `\`${each.name}\``).join(' and ');
+  const reasons = fixes.flatMap((fix) =>
+    fix.advisories.map((advisory) => {
+      const judgment = judgments.find((j) => j.package === fix.package && j.advisory === advisory.id);
+      const line = evidenceLine(advisory, judgment).slice(2);
+      return `- \`${fix.package}\` ${line}${judgment !== undefined && !reaches(judgment) ? ' (unreachable)' : ''}`;
+    }),
+  );
+  const lines = [
+    `Update ${names}: a trial update of ${group.dependencies.length === 1 ? 'it' : 'them'} on the lockfile alone clears the advisories below.`,
+    '',
+    ...group.dependencies.map((each) => `- \`${each.name}\`: ${each.from} to ${each.to ?? 'latest'}`),
+    '',
+    '## Clears',
+    '',
+    ...group.cleared.map(advisoryLine),
+    ...(group.added.length > 0 ? ['', '## Added by the update', '', ...group.added.map(advisoryLine)] : []),
+    '',
+    '## Why sail reaches it',
+    '',
+    ...reasons,
+    '',
+    `Filed by the dependency-watch workflow, \`sail run ${runId}\`.`,
+  ];
+  return { title: `Update ${updates.join(' and ')}`, description: lines.join('\n'), labels: ['bug', 'core', 'groom'] };
 }

@@ -1,0 +1,122 @@
+[
+  {
+    "outcome": "done",
+    "output": {
+      "judgments": [
+        {
+          "package": "cross-spawn",
+          "advisory": "GHSA-ghv9-86vm-4v8m",
+          "reachable": false,
+          "traced": false,
+          "platform": true,
+          "evidence": "cross-spawn: Command injection on Windows when spawning batch files: the flaw is on Windows, and sail runs on macOS and Linux only."
+        },
+        {
+          "package": "cross-spawn",
+          "advisory": "GHSA-m6qr-m48x-3xhh",
+          "reachable": false,
+          "traced": false,
+          "platform": true,
+          "evidence": "cross-spawn: Argument injection on Windows via backslashes before a double quote: the flaw is on Windows, and sail runs on macOS and Linux only."
+        },
+        {
+          "package": "cross-spawn",
+          "advisory": "GHSA-w3gc-668g-rf8f",
+          "reachable": false,
+          "traced": false,
+          "platform": true,
+          "evidence": "cross-spawn: Command injection on Windows when the command is not a plain program name or path: the flaw is on Windows, and sail runs on macOS and Linux only."
+        },
+        {
+          "package": "minimatch",
+          "advisory": "GHSA-g3hv-75wg-m249",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "minimatch is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "minimatch",
+          "advisory": "GHSA-c859-jr93-m5j4",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "minimatch is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-4qv8-2p9j-2685",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-f72v-6w45-q472",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-xjj6-f33q-929c",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-4w7w-5xrc-9h26",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-2m5v-pch6-74hx",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-qrxm-fqhp-jwvm",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-9fm3-97px-rjf6",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        },
+        {
+          "package": "undici",
+          "advisory": "GHSA-55wc-3pg8-jfw6",
+          "reachable": true,
+          "traced": false,
+          "platform": false,
+          "evidence": "undici is a dependency of pi, which sail's pi harness loads; not traced."
+        }
+      ]
+    },
+    "messages": ["Judged the advisories."],
+    "turns": 6,
+    "usage": {
+      "inputTokens": 3000,
+      "cacheReadTokens": 10000,
+      "cacheWriteTokens": 1000,
+      "outputTokens": 600,
+      "costUsd": 0.3
+    }
+  }
+]

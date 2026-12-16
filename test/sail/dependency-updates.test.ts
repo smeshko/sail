@@ -181,3 +181,91 @@ test('narrow keeps the cleared advisories and lists the rest uncleared or untrie
   const failed = rules.trialOutcome(group, [], { error: 'no registry' });
   expect(rules.narrow([inner], [failed])).toEqual({ fixes: [], uncleared: [], untried: ['inner'] });
 });
+
+// --- subjects and a family's ticket ---
+
+interface Judgment {
+  package: string;
+  advisory: string;
+  reachable: boolean;
+  traced: boolean;
+  platform: boolean;
+  evidence: string;
+}
+interface Subject {
+  kind: 'package' | 'dependency';
+  fix?: FixOf;
+  group?: Group;
+  fixes?: FixOf[];
+}
+const tickets = mod as unknown as {
+  subjects(
+    fixes: FixOf[],
+    judgments: Judgment[],
+    groups: Group[],
+    max: number,
+  ): { file: Subject[]; waiting: FixOf[]; unreachable: FixOf[]; unjudged: FixOf[] };
+  groupTicketOf(
+    group: Group,
+    fixes: FixOf[],
+    judgments: Judgment[],
+    runId: string,
+  ): { title: string; description: string; labels: string[] };
+};
+const judge = (fixes: FixOf[], reachable = true): Judgment[] =>
+  fixes.flatMap((f) =>
+    f.advisories.map((a) => ({
+      package: f.package,
+      advisory: a.id,
+      reachable,
+      traced: true,
+      platform: false,
+      evidence: `${f.package} is imported`,
+    })),
+  );
+const tryGroup = (name: string, fixes: FixOf[], to = '2.0.0'): Group => ({
+  dependencies: [{ name, from: '1.0.0', to }],
+  tried: true,
+  error: null,
+  cleared: fixes.flatMap((f) => f.advisories),
+  added: [],
+});
+
+test('subjects counts a family as one ticket against the cap', () => {
+  const a1 = fixOf('a-inner', ['GHSA-a1'], ['a'], 'critical');
+  const a2 = fixOf('a-other', ['GHSA-a2'], ['a'], 'high');
+  const b1 = fixOf('b-inner', ['GHSA-b1'], ['b'], 'high');
+  const lone = fixOf('lone', ['GHSA-l'], [], 'low');
+  const fixes = [a1, a2, b1, lone];
+  const result = tickets.subjects(fixes, judge(fixes), [tryGroup('a', [a1, a2]), tryGroup('b', [b1])], 2);
+  expect(result.file.map((s) => [s.kind, s.group?.dependencies[0]?.name ?? s.fix?.package])).toEqual([
+    ['dependency', 'a'],
+    ['dependency', 'b'],
+  ]);
+  expect(result.waiting.map((f) => f.package)).toEqual(['lone']);
+});
+
+test('subjects files a family with a reachable member only, and an unreachable-only family files nothing', () => {
+  const reachable = fixOf('r', ['GHSA-r'], ['a']);
+  const hidden = fixOf('h', ['GHSA-h'], ['a']);
+  const judgments = [...judge([reachable]), ...judge([hidden], false)];
+  const both = tickets.subjects([reachable, hidden], judgments, [tryGroup('a', [reachable, hidden])], 2);
+  expect(both.file).toHaveLength(1);
+  expect(both.file[0]?.fixes?.map((f) => f.package)).toEqual(['r', 'h']);
+  const none = tickets.subjects([hidden], judge([hidden], false), [tryGroup('a', [hidden])], 2);
+  expect(none.file).toEqual([]);
+  expect(none.unreachable.map((f) => f.package)).toEqual(['h']);
+});
+
+test('groupTicketOf names the updates, the advisories cleared and added, and why sail reaches them', () => {
+  const inner = fixOf('inner', ['GHSA-1'], ['host']);
+  const group: Group = { ...tryGroup('host', [inner]), added: [adv('newcomer', 'GHSA-new')] };
+  const judgments = [{ ...judge([inner])[0], traced: false } as Judgment];
+  const ticket = tickets.groupTicketOf(group, [inner], judgments, 'RUN-1');
+  expect(ticket.title).toBe('Update host from 1.0.0 to 2.0.0');
+  expect(ticket.labels).toEqual(['bug', 'core', 'groom']);
+  expect(ticket.description).toContain('## Clears\n\n- `inner` GHSA-1 (high)');
+  expect(ticket.description).toContain('## Added by the update\n\n- `newcomer` GHSA-new');
+  expect(ticket.description).toContain('`inner` GHSA-1: inner is imported (not traced, so treated as reachable)');
+  expect(ticket.description).toContain('RUN-1');
+});

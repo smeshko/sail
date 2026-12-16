@@ -318,6 +318,7 @@ test('file-fixes run again on the same fixes, as a later try is, lists the ticke
         SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
         INPUT_FIXES: join(call, 'in', 'fixes.json'),
         INPUT_REACH: join(call, 'in', 'reach.json'),
+        INPUT_TRIAL: join(call, 'in', 'trial.json'),
         TMPDIR: tmp,
         RUN_ID: 'again',
       },
@@ -780,3 +781,121 @@ test('a trial with no recording files nothing, remembers nothing and completes',
     expect(existsSync(VERDICTS(repo.dir))).toBe(false);
   });
 }, 120_000);
+
+// --- the recorded tick: one ticket per direct dependency family ---
+
+const TICK = join(import.meta.dir, 'fixtures', 'dependency-watch', 'tick');
+const fixture = (name: string) => readFileSync(join(TICK, name), 'utf8');
+type AuditFile = Record<string, { url: string }[]>;
+const idsOf = (audit: AuditFile) =>
+  Object.entries(audit).flatMap(([name, list]) =>
+    list.map((each) => `${name} ${/GHSA(?:-[0-9a-z]{4}){3}/i.exec(each.url)?.[0]}`),
+  );
+const FIRST = idsOf(JSON.parse(fixture('audit.json')) as AuditFile);
+const SECOND = idsOf((Object.values(JSON.parse(fixture('trial.json'))) as { audit: AuditFile }[])[0]?.audit ?? {});
+const CLEARED = FIRST.filter((each) => !SECOND.includes(each));
+const STILL = FIRST.filter((each) => SECOND.includes(each));
+const section = (text: string, heading: string) => text.split(/^## /m).find((part) => part.startsWith(heading)) ?? '';
+
+/** A repository seeded with the recorded tick, its audit, trial and reach answer replaceable by fixture names. */
+const tickRepo = (repo: TempRepo, files: { audit?: string; trial?: string; reach?: string } = {}) =>
+  watchRepo(repo, (sail) => {
+    recorded(sail, 'audit.json', fixture(files.audit ?? 'audit.json'));
+    recorded(sail, 'lock.jsonc', fixture('lock.jsonc'));
+    recorded(sail, 'trial.json', fixture(files.trial ?? 'trial.json'));
+    seedHarness(sail, 'reach', JSON.parse(fixture(files.reach ?? 'reach.json')));
+  });
+
+test('on the recorded tick one ticket is filed, to update pi, listing the advisories the update clears', async () => {
+  await withTempRepo(async (repo) => {
+    tickRepo(repo);
+    expect(await watch(repo)).toMatchObject({ code: EXIT_OK, stderr: '' });
+    const dir = theRun(repo.dir);
+    const filed = filedTickets(repo.dir);
+    expect(filed).toHaveLength(1);
+    const title = filed[0]?.title ?? '';
+    expect(title).toContain('@earendil-works/pi-ai from 1.4.0 to 1.10.0');
+    expect(title).toContain('@earendil-works/pi-coding-agent from 1.4.0 to 1.10.0');
+    const prompt = readFileSync(join(dir, '04-reach', 'call-1', 'prompt.md'), 'utf8');
+    expect(prompt).toContain('brought in by `@earendil-works/pi-coding-agent`');
+    const clears = section(filed[0]?.description ?? '', 'Clears');
+    expect(CLEARED.length).toBeGreaterThan(0);
+    for (const each of CLEARED) {
+      const [name, id] = each.split(' ');
+      expect(clears).toContain(`\`${name}\` ${id}`);
+    }
+    for (const each of STILL) expect(clears).not.toContain(each.split(' ')[1] as string);
+    const output = journal(dir).find((entry) => entry.key === 'file-fixes#1')?.output as {
+      filed: { package: string }[];
+    };
+    expect(output.filed.map((each) => each.package)).toEqual([
+      '@earendil-works/pi-ai, @earendil-works/pi-coding-agent',
+    ]);
+    const uncleared = verdictsOf(repo.dir).verdicts as unknown as {
+      package: string;
+      advisory: string;
+      uncleared?: unknown[];
+    }[];
+    const left = uncleared.filter((each) => each.uncleared !== undefined);
+    expect(left.map((each) => `${each.package} ${each.advisory}`).sort()).toEqual([...STILL].sort());
+    for (const each of left) expect(each.uncleared?.length).toBe(2);
+  });
+}, 180_000);
+
+test('cross-spawn alone, judged unreachable on the platform, files nothing', async () => {
+  await withTempRepo(async (repo) => {
+    tickRepo(repo, { audit: 'audit-cross-spawn.json', reach: 'reach-platform.json' });
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(filedTickets(repo.dir)).toEqual([]);
+    const filed = journal(theRun(repo.dir)).find((entry) => entry.key === 'file-fixes#1')?.output as {
+      filed: unknown[];
+      unreachable: string[];
+    };
+    expect(filed).toMatchObject({ filed: [], unreachable: ['cross-spawn'] });
+    const verdicts = verdictsOf(repo.dir).verdicts as unknown as { package: string; uncleared?: unknown }[];
+    expect(verdicts.map((each) => each.package)).toEqual(['cross-spawn', 'cross-spawn', 'cross-spawn']);
+    expect(verdicts.every((each) => each.uncleared === undefined)).toBe(true);
+  });
+}, 180_000);
+
+test('an advisory the update adds is listed on the ticket', async () => {
+  await withTempRepo(async (repo) => {
+    tickRepo(repo, { trial: 'trial-added.json' });
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const description = filedTickets(repo.dir)[0]?.description ?? '';
+    expect(section(description, 'Added by the update')).toContain('GHSA-fake-fake-fake');
+  });
+}, 180_000);
+
+test('a second run on the recorded tick files nothing more', async () => {
+  await withTempRepo(async (repo) => {
+    tickRepo(repo);
+    await watch(repo);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(filedTickets(repo.dir)).toHaveLength(1);
+    const dirs = readdirSync(join(repo.dir, '.sail-runs'))
+      .filter((name) => name.startsWith('tick-'))
+      .sort();
+    const second = join(repo.dir, '.sail-runs', dirs.at(-1) as string);
+    const ticketed = outputOf(second, 'audit#1').ticketed;
+    for (const each of CLEARED) expect(ticketed).toContain(each.split(' ')[1] as string);
+    expect(keysOf(second)).not.toContain('file-fixes#1');
+  });
+}, 240_000);
+
+test('an advisory no update clears on the recorded tick files no ticket and is never handed to reach', async () => {
+  await withTempRepo(async (repo) => {
+    tickRepo(repo, { trial: 'trial-uncleared.json' });
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dir = theRun(repo.dir);
+    expect(keysOf(dir)).toEqual(['intake#1', 'audit#1', 'trial#1']);
+    expect(filedTickets(repo.dir)).toEqual([]);
+    const verdicts = verdictsOf(repo.dir).verdicts as unknown as {
+      package: string;
+      uncleared: { dependency: string }[];
+    }[];
+    expect(verdicts).toHaveLength(FIRST.length);
+    for (const each of verdicts)
+      expect(each.uncleared.map((u) => u.dependency)).toContain('@earendil-works/pi-coding-agent');
+  });
+}, 180_000);

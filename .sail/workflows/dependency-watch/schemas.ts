@@ -87,7 +87,10 @@ export const Reach = z.object({
   ),
 });
 
-/** What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. */
+/**
+ * What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. A family's ticket is
+ * listed by its direct dependencies' names joined with `, `.
+ */
 export const Filed = z.object({
   filed: z.array(z.object({ package: z.string(), ticketKey: z.string(), url: z.string() })),
   /** Reachable fixes past the cap: the next run files them. */
