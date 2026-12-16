@@ -269,3 +269,24 @@ test('evidenceLine says an untraced verdict was treated as reachable and an abse
   );
   expect(mod.evidenceLine(a, undefined)).toBe('- GHSA-p: (not judged)');
 });
+
+test('ticketedAdvisories does not count an advisory a ticket lists only under `## Added by the update`', () => {
+  const cleared = adv('host', 'GHSA-aaaa-bbbb-cccc', 'high', '<2.0.0');
+  const added = adv('newcomer', 'GHSA-dddd-eeee-ffff', 'high', '<3.0.0');
+  const description = [
+    '## Clears',
+    '',
+    `- \`host\` ${cleared.id} (high): t ${cleared.url}`,
+    '',
+    '## Added by the update',
+    '',
+    `- \`newcomer\` ${added.id} (high): t ${added.url}`,
+    '',
+    '## Why sail reaches it',
+    '',
+    `- \`host\` ${cleared.id}: host is imported`,
+  ].join('\n');
+  expect(mod.ticketedAdvisories([cleared, added], [{ title: 'Update host from 1.0.0 to 2.0.0', description }])).toEqual(
+    [cleared],
+  );
+});

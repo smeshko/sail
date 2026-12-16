@@ -68,15 +68,19 @@ export function directNames(lockText) {
   return [...names];
 }
 
+/** A description without its `## Added by the update` section: that heading up to the next `## ` heading or the end. */
+const withoutAdded = (text) => text.replace(/^## Added by the update[ \t]*$[\s\S]*?(?=^## |(?![\s\S]))/gm, '');
+
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The advisories of `advisories` some ticket names, whatever its state: one whose title or description names both the
  * advisory's package and its id, so a ticket about one package doesn't count for another package the same id covers.
- * Returns the same objects it was given.
+ * A family ticket's `## Added by the update` section lists advisories the update brings in, which no ticket covers, so
+ * it is read as if it were absent. Returns the same objects it was given.
  */
 export function ticketedAdvisories(advisories, tickets) {
-  const texts = tickets.map((ticket) => `${ticket.title ?? ''}\n${ticket.description ?? ''}`);
+  const texts = tickets.map((ticket) => `${ticket.title ?? ''}\n${withoutAdded(ticket.description ?? '')}`);
   return advisories.filter(({ package: name, id }) => {
     if (id === '' || name === '') return false;
     const idPattern = new RegExp(`(?<![0-9A-Za-z-])${literal(id)}(?![0-9A-Za-z-])`, 'i');
