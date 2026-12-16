@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { readConfig } from '../engine/config';
+import { type ProjectConfig, readConfig } from '../engine/config';
 import { packageFiles, resolveWorkflowPackage } from '../engine/workflow-package';
 
 interface State {
@@ -20,7 +20,19 @@ interface State {
 export function workflowPackageState(sailDir: string, root: string = dirname(sailDir)): string | undefined {
   try {
     const config = readConfig(sailDir);
-    if ('issues' in config || config.workflowPackage === undefined) return undefined;
+    return 'issues' in config ? undefined : configPackageState(config, root);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The same state, of the workflow package `config` names, resolved against the clone's `root`. A watcher reads it from
+ * the `project.yaml` its re-read reads, the one the default branch's tip commits (`committedWatches().config()`).
+ */
+export function configPackageState(config: Pick<ProjectConfig, 'workflowPackage'>, root: string): string | undefined {
+  try {
+    if (config.workflowPackage === undefined) return undefined;
     const resolved = resolveWorkflowPackage(config, root);
     if ('refused' in resolved || resolved.package === undefined) return undefined;
     const { name, version, dir } = resolved.package;

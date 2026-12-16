@@ -2,7 +2,7 @@
 // that install it. The watcher runs in process on fake timers and a fake spawner, as in watch.test.ts; launchd is a
 // recording `launchctl`, the platform is injected, and HOME and SAIL_HOME are under the test's temp directory.
 import { expect, test } from 'bun:test';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type WatchDeps, watchCommand } from '../../src/cli/commands/watch';
 import { EXIT_OK, EXIT_REFUSED, EXIT_RESTART } from '../../src/cli/exit-codes';
@@ -369,6 +369,31 @@ test('a --service watcher over a real package exits 6 when a module file changes
     await w.timers.advance(60_000);
     expect(await outcome(w.exited)).toBe(EXIT_RESTART);
     expect(w.watcher.printed.stdout).toContain(packageLine(name, 'its files changed', STOPPING));
+  });
+}, 30_000);
+
+test('a --service watcher reads its package from the committed project.yaml: an uncommitted edit is ignored, a commit stops it', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await serviceWatcher(repo, true, false, true);
+    // The first read, the baseline, lands after the watcher's start: give it real time before the edit, and after.
+    const minutes = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        await w.timers.advance(60_000);
+        await Bun.sleep(200);
+      }
+    };
+    await minutes(5);
+    const moved = join(dirname(w.packageDir), 'workflow-package-moved');
+    cpSync(w.packageDir, moved, { recursive: true });
+    edit(w.sail, 'project.yaml', 'path: ../workflow-package,', 'path: ../workflow-package-moved,');
+    await minutes(5);
+    expect(await outcome(w.exited)).toBe('running');
+    expect(w.watcher.printed.stdout).not.toContain('workflow package');
+    repo.git('add', '.sail/project.yaml');
+    repo.git('commit', '-m', 'move the package');
+    await minutes(3);
+    expect(await outcome(w.exited)).toBe(EXIT_RESTART);
+    expect(w.watcher.printed.stdout).toContain(`changed (path ${realpathSync(w.packageDir)} → ${realpathSync(moved)})`);
   });
 }, 30_000);
 

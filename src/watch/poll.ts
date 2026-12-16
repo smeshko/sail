@@ -149,6 +149,8 @@ export async function readWatches(options: {
 export interface CommittedWatches {
   /** The workflow's watch declaration as the default branch's tip commits it, or why it can't be read. */
   read(name: string): Promise<WatchDeclaration | { refused: string }>;
+  /** The `project.yaml` the default branch's tip commits, which names the workflow package a read resolves, or undefined. */
+  config(): Promise<ProjectConfig | undefined>;
   /** Removes the scratch directory the last read kept. */
   dispose(): void;
 }
@@ -232,12 +234,16 @@ export function committedWatches(options: {
     }
   };
 
+  const current = (): Promise<Tree> => {
+    reading ??= readTree().finally(() => {
+      reading = undefined;
+    });
+    return reading;
+  };
+
   return {
     async read(name) {
-      reading ??= readTree().finally(() => {
-        reading = undefined;
-      });
-      const tree = await reading;
+      const tree = await current();
       if ('refused' in tree) return tree;
       let watch = tree.watches.get(name);
       if (watch === undefined) {
@@ -251,6 +257,10 @@ export function committedWatches(options: {
         tree.watches.set(name, watch);
       }
       return watch;
+    },
+    async config() {
+      const tree = await current();
+      return 'refused' in tree ? undefined : tree.config;
     },
     dispose() {
       if (loaded !== undefined) remove(loaded.scratch);
