@@ -199,3 +199,15 @@ test('a step with no memoryPrompt sends one request, and no memory:proposal', as
     expect(resultOf(end).memoryPrompt).toBeUndefined();
   });
 }, 90_000);
+
+test("the summary's entry for the call holds the step's figures and the memory prompt's, added", async () => {
+  await withTempRepo(async (repo) => {
+    demo(repo.dir, { entry: ENTRY });
+    const end = await started(repo.dir, fresh());
+    const summary = JSON.parse(readFileSync(join(end.dir, 'summary.json'), 'utf8'));
+    const call = summary.calls.find((entry: { key: string }) => entry.key === 'spec#1');
+    // The scripted answer spends 0.3125 in 4 turns, and the memory prompt 0.25 in its own turn.
+    expect(call.costUsd).toBeCloseTo(0.5625, 6);
+    expect(call.turns).toBeGreaterThan(4);
+  });
+}, 90_000);

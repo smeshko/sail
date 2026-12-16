@@ -1744,7 +1744,8 @@
         "turns": { "$ref": "#/$defs/count" },
         "toolCalls": { "$ref": "#/$defs/count" },
         "denials": { "$ref": "#/$defs/count" },
-        "usage": { "$ref": "#/$defs/usage" }
+        "usage": { "$ref": "#/$defs/usage" },
+        "memoryPrompt": { "const": true }
       },
       "required": ["outcome", "turns", "toolCalls", "denials", "usage"],
       "unevaluatedProperties": false

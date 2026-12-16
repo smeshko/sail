@@ -610,6 +610,7 @@ async function sendMemoryPrompt(
     toolCalls: isCount(seen.end?.toolCalls) ? seen.end.toolCalls : seen.toolCalls,
     denials: isCount(seen.end?.denials) ? seen.end.denials : seen.denials,
     usage: spent,
+    memoryPrompt: true,
   });
   const total = addUsage(usage, spent);
   // The first session's id and the memory request's, which a harness may have given a new one, are the call's to forget.

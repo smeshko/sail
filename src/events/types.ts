@@ -300,6 +300,8 @@ interface Payloads {
     toolCalls: number;
     denials: number;
     usage: Usage;
+    /** Set on the memory prompt's request, whose figures add to its call's rather than replacing them. */
+    memoryPrompt?: true;
   };
   'agent:message': { key: string; text: string };
   'agent:thinking': { key: string; text: string };
