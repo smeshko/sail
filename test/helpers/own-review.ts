@@ -5,8 +5,7 @@ import { join } from 'node:path';
 import { readJournal } from '../../src/engine/journal';
 import { readEvents } from '../../src/events/consumers/ndjson';
 import { seedHarness } from './fixture';
-import { onlyRun } from './groom-fixture';
-import { nouls, writeOwnSail } from './own-sail';
+import { nouls, onlyRun, writeOwnSail } from './own-sail';
 import { runCaptured } from './run-captured';
 import type { TempRepo } from './temp-repo';
 

@@ -7,8 +7,7 @@ import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { patchTicket, seedHarness } from './helpers/fixture';
-import { fakeTicket, onlyRun } from './helpers/groom-fixture';
-import { writeOwnSail } from './helpers/own-sail';
+import { fakeTicket, onlyRun, writeOwnSail } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 

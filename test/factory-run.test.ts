@@ -9,13 +9,12 @@ import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { readStatus } from '../src/engine/run-dir';
 import { readEvents } from '../src/events/consumers/ndjson';
-import { fakeTicket, onlyRun } from './helpers/groom-fixture';
-import { nouls, OWN_SAIL, writeOwnSail } from './helpers/own-sail';
+import { fakeTicket, nouls, OWN_SAIL, onlyRun, writeOwnSail } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
 import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
-const RUN = ['FAKE-1'];
+const RUN = ['FAKE-1', '--workflow', 'factory'];
 
 /** `sail FAKE-1` in `repo`: its exit code and stderr, and the keys its journal holds. */
 async function factory(repo: TempRepo): Promise<{ code: number; stderr: string; keys: string[]; dir: string }> {

@@ -2,7 +2,7 @@
 // from a small checkout written into a temp repository: a src module and its importers, a spawned CLI, a helper,
 // fixtures, a schema and an asset.
 import { expect, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   affectedTests,
@@ -330,4 +330,80 @@ test('describe says why every test runs or is left to CI, how many were selected
   expect(describe(some('test/a.test.ts'), {})).toBe('affected tests: 1 file');
   expect(describe(some('test/a.test.ts', 'test/b.test.ts'), {})).toBe('affected tests: 2 files');
   expect(describe(some(), {})).toBe('affected tests: none, so the test step is skipped');
+});
+
+// The same selection on this checkout, compared against globs so a new test file needs no edit here.
+const CHECKOUT = join(import.meta.dir, '..', '..');
+const glob = (pattern: string) => [...new Bun.Glob(pattern).scanSync({ cwd: CHECKOUT })].sort();
+const selected = (...changed: string[]): readonly string[] => {
+  const selection = selectTests(CHECKOUT, changed);
+  if (selection.kind !== 'some') throw new Error(`expected some tests: ${selection.reason}`);
+  return selection.tests;
+};
+const GROOM_RUNS = glob('test/groom-*-run.test.ts');
+const REVIEW_RUNS = glob('test/sail-review-*-run.test.ts');
+
+test("on this checkout groom's workflow selects the groom run tests, and no other workflow's", () => {
+  const tests = selected('.sail/workflows/groom/workflow.ts');
+  expect(GROOM_RUNS.length).toBeGreaterThan(0);
+  expect(tests).toEqual(expect.arrayContaining(GROOM_RUNS));
+  expect(tests.filter((path) => REVIEW_RUNS.includes(path))).toEqual([]);
+  expect(tests).not.toContain('test/chore-run.test.ts');
+  expect(tests).not.toContain('test/file-follow-ups-run.test.ts');
+});
+
+test('on this checkout the shared merge stage selects the review run tests and its unit test, no groom run test', () => {
+  const tests = selected('.sail/stages/merge/merge.mjs');
+  expect(REVIEW_RUNS.length).toBeGreaterThan(0);
+  expect(tests).toEqual(expect.arrayContaining([...REVIEW_RUNS, 'test/sail/merge.test.ts']));
+  expect(tests.filter((path) => GROOM_RUNS.includes(path))).toEqual([]);
+});
+
+test("on this checkout factory's and chore's workflows select their own run tests", () => {
+  const factory = selected('.sail/workflows/factory/workflow.ts');
+  expect(factory).toEqual(expect.arrayContaining(['test/factory-run.test.ts', 'test/file-follow-ups-run.test.ts']));
+  expect(factory).not.toContain('test/chore-run.test.ts');
+  expect(factory.filter((path) => [...GROOM_RUNS, ...REVIEW_RUNS].includes(path))).toEqual([]);
+  const chore = selected('.sail/workflows/chore/workflow.ts');
+  expect(chore).toContain('test/chore-run.test.ts');
+  expect(chore.filter((path) => [...GROOM_RUNS, ...REVIEW_RUNS].includes(path))).toEqual([]);
+});
+
+test('on this checkout a prompt selects nothing', () => {
+  expect(selected('.sail/workflows/review/stages/06-review-architecture/prompt.md')).toEqual([]);
+});
+
+test('on this checkout a lib or shared stage selects the run tests of each workflow that reaches it', () => {
+  expect(selected('.sail/lib/rulings.mjs')).toEqual(
+    expect.arrayContaining([...GROOM_RUNS, 'test/sail/rulings.test.ts']),
+  );
+  expect(selected('.sail/lib/overlap.mjs')).toEqual(expect.arrayContaining(GROOM_RUNS));
+  const play = selected('.sail/lib/play.sh');
+  expect(play).toEqual(expect.arrayContaining(['test/chore-run.test.ts', 'test/factory-run.test.ts', ...REVIEW_RUNS]));
+  expect(selected('.sail/stages/open/run.sh')).toEqual(
+    expect.arrayContaining(['test/factory-run.test.ts', 'test/chore-run.test.ts', 'test/sail/open.test.ts']),
+  );
+});
+
+test('on this checkout project.yaml selects every test that copies .sail/', () => {
+  const tests = selected('.sail/project.yaml');
+  expect(tests).toEqual(
+    expect.arrayContaining([...GROOM_RUNS, ...REVIEW_RUNS, 'test/chore-run.test.ts', 'test/factory-run.test.ts']),
+  );
+});
+
+test('on this checkout every run test names a workflow and every lib is reached by one', () => {
+  const copiers = glob('test/*-run.test.ts').filter((path) =>
+    /helpers\/(?:own-sail|own-review|groom-fixture)'/.test(readFileSync(join(CHECKOUT, path), 'utf8')),
+  );
+  expect(copiers.length).toBeGreaterThan(0);
+  const workflows = glob('.sail/workflows/*/workflow.ts').map((path) => path.split('/')[2] as string);
+  const runs = new Set(workflows.flatMap((name) => selected(`.sail/workflows/${name}/workflow.ts`)));
+  expect(copiers.filter((path) => !runs.has(path))).toEqual([]);
+  const libs = glob('.sail/lib/**/*').filter(
+    (path) => !path.endsWith('.md') && !['.sail/lib/demo.mjs', '.sail/lib/demo.sh'].includes(path),
+  );
+  expect(libs.length).toBeGreaterThan(0);
+  const unreached = libs.filter((lib) => !selected(lib).some((path) => copiers.includes(path)));
+  expect(unreached).toEqual([]);
 });
