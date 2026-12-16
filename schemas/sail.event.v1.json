@@ -889,15 +889,20 @@
           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
         },
         "harnessKey": {
-          "description": "usage_limit only: the harness key the run waits on: the limited call's, or, when its model alias has backups, the one whose hold ends first",
+          "description": "usage_limit only: the harness key, or the model key when the limit named the model, the run waits on: the limited call's, or, when its model alias has backups, the one whose hold ends first",
           "type": "string",
           "minLength": 1
         },
         "harnessKeys": {
-          "description": "usage_limit only, when the call's model alias has backups: the harness keys of its first model and each backup, in order; a release of any of them lets the run go on",
+          "description": "usage_limit only, when the call's model alias has backups or the limit named the model: the harness keys and model keys of its first model and each backup; a release of any of them lets the run go on",
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "minItems": 1
+        },
+        "model": {
+          "description": "usage_limit only, when harnessKey is a model key (<harness key>:<model>): its model",
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": ["stopReason"],
@@ -911,6 +916,7 @@
               "resetsAt": false,
               "harnessKey": false,
               "harnessKeys": false,
+              "model": false,
               "budget": false,
               "limit": false,
               "used": false
@@ -925,6 +931,7 @@
                 "resetsAt": true,
                 "harnessKey": true,
                 "harnessKeys": true,
+                "model": true,
                 "budget": false,
                 "limit": false,
                 "used": false
@@ -939,7 +946,8 @@
                 "key": false,
                 "resetsAt": false,
                 "harnessKey": false,
-                "harnessKeys": false
+                "harnessKeys": false,
+                "model": false
               }
             }
           }
