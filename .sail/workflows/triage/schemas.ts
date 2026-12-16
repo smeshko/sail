@@ -1,4 +1,5 @@
-// triage's contracts: the item pick chose and what pick hands the workflow; act adds the diagnosis and its result.
+// triage's contracts: the held tickets regroom gave back to groom; the item pick chose and what pick hands the workflow;
+// act adds the diagnosis and its result.
 import { z } from 'sail';
 
 /** A run as pick read it from the runs folder. */
@@ -42,3 +43,11 @@ export type Diagnosis = z.infer<typeof Diagnosis>;
 /** What act did: whether its comment was posted, whether it requeued the item, and why not when it didn't. */
 export const Acted = z.object({ commented: z.boolean(), requeued: z.boolean(), why: z.string() });
 export type Acted = z.infer<typeof Acted>;
+
+/** What regroom did: the held tickets it gave back to groom, the ones still waiting on an open prerequisite, and the ones it skipped. */
+export const Regroomed = z.object({
+  regroomed: z.array(z.string()),
+  waiting: z.array(z.string()),
+  skipped: z.array(z.string()),
+});
+export type Regroomed = z.infer<typeof Regroomed>;

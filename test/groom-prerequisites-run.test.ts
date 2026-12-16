@@ -1,13 +1,14 @@
 // sail's own `groom` workflow and a ticket an open prerequisite blocks, end to end through the CLI on the fakes: the
 // ticket is judged, but its plan waits until every prerequisite is done.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { patchTicket, seedHarness } from './helpers/fixture';
 import { fakeTicket, onlyRun, writeGroomRepo } from './helpers/groom-fixture';
 import { runCaptured } from './helpers/run-captured';
+import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
 const RUN = ['FAKE-2', '--workflow', 'groom'];
@@ -78,5 +79,68 @@ test('a ticket whose prerequisite is canceled is planned as before', async () =>
     await groom(repo);
     expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['planned', 'factory']);
     expect(attachments(repo.dir)).toBe(1);
+  });
+}, 120_000);
+
+const triage = (repo: TempRepo) => sail(repo.dir, repo.env, ['run', '--workflow', 'triage']);
+const triageRuns = (repo: TempRepo) =>
+  readdirSync(join(repo.dir, '.sail-runs'))
+    .filter((name) => name.startsWith('tick-triage-'))
+    .sort()
+    .map((name) => join(repo.dir, '.sail-runs', name));
+const regroomed = (dir: string) => readJournal(dir).entries.find((entry) => entry.key === 'regroom#1')?.output;
+
+test('triage leaves a held ticket whose blocker is open, gives groom back once it is done, and groom then plans it', async () => {
+  await withTempRepo(async (repo) => {
+    blockedRepo(repo, { state: { type: 'unstarted', name: 'Todo' } });
+    await groom(repo);
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['groomed']);
+
+    const waiting = await triage(repo);
+    expect({ code: waiting.code, stderr: waiting.stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['groomed']);
+    expect(regroomed(triageRuns(repo).at(-1) as string)).toEqual({ regroomed: [], waiting: ['FAKE-2'], skipped: [] });
+
+    const done = await sail(repo.dir, repo.env, ['port', 'ticket-source', 'update', 'FAKE-1', '--state', 'done']);
+    expect(done.code).toBe(EXIT_OK);
+    const comments = fakeTicket(repo.dir, 'FAKE-2').comments.length;
+    const back = await triage(repo);
+    expect({ code: back.code, stderr: back.stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    const held = fakeTicket(repo.dir, 'FAKE-2');
+    expect(held.labels).toContain('groom');
+    expect(held.labels).not.toContain('groomed');
+    expect(held.comments.length).toBe(comments + 1);
+    expect(held.comments.at(-1)?.body).toContain('FAKE-1');
+    expect(regroomed(triageRuns(repo).at(-1) as string)).toEqual({ regroomed: ['FAKE-2'], waiting: [], skipped: [] });
+
+    // Another tick finds nothing held, so the comment is not doubled.
+    await triage(repo);
+    expect(fakeTicket(repo.dir, 'FAKE-2').comments.length).toBe(comments + 1);
+
+    // A run of its own process: one process starts one in-process run.
+    const again = await sail(repo.dir, repo.env, RUN);
+    expect({ code: again.code, stderr: again.stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['planned', 'factory']);
+    expect(attachments(repo.dir)).toBe(1);
+  });
+}, 300_000);
+
+test('triage never gives back a groomed ticket whose latest groom comment holds no marker', async () => {
+  await withTempRepo(async (repo) => {
+    const dir = blockedRepo(repo, { state: { type: 'completed', name: 'Done' } });
+    patchTicket(dir, 'FAKE-2', {
+      labels: ['groomed'],
+      comments: [
+        {
+          author: 'sail',
+          body: 'Report.\n\nsail run R1 groomed this ticket.\n',
+          createdAt: '2026-10-01T09:00:00.000Z',
+        },
+      ],
+    });
+    const ran = await triage(repo);
+    expect({ code: ran.code, stderr: ran.stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['groomed']);
+    expect(regroomed(triageRuns(repo).at(-1) as string)).toEqual({ regroomed: [], waiting: [], skipped: [] });
   });
 }, 120_000);
