@@ -942,9 +942,29 @@ _Avoid_: checklist, rules
 
 **Coverage record**:
 The machine-local file `.sail-runs/security-coverage.json` in the clone, outside git, naming the run that last covered each area of the code.
-The security workflow reads it to pick the least recently covered areas, and writes it after a run that checked at least one class.
+The security workflow reads it to pick the least recently covered areas, and writes it only after a run that checked every class and had every candidate it took answered, so a run an error cut short leaves its areas to the next.
 Missing or unreadable, it reads as empty and the rotation starts again.
 _Avoid_: cursor, checkpoint, state file
+
+**Area**:
+One part of the code the security workflow checks as a unit: each directory under `src/`, and every other top-level directory but `test/`, `types/` and `docs/`.
+A run checks two, the least recently covered first, as the coverage record names them.
+_Avoid_: module, component, scope
+
+**Candidate**:
+A possible vulnerability one class's check reports in the areas of its run: a title, the `file` and `line`, a description, its trigger, a fix and a severity (`high`, `medium` or `low`).
+It is no finding until a confirmation confirms it.
+_Avoid_: finding (before it is confirmed), hit, issue
+
+**Confirmation**:
+A second agent's answer on one candidate, read afresh from the code: `confirmed` with its reason, or not, with the reason it is refuted.
+A candidate it refutes is dropped; one whose confirmation ended in error or blocked is unconfirmed, refuting nothing, and its run records no coverage.
+_Avoid_: verification, validation, second opinion
+
+**Security finding**:
+A candidate a confirmation confirmed, with its class and the confirmer's reason: the security workflow files each as a bug follow-up through the shared `file-follow-ups` stage.
+Said in full, since a bare "finding" is a review's.
+_Avoid_: finding (alone), vulnerability (the class), alert
 
 **Watcher**:
 The resident process that automates one repository's watch set: it polls and it dispatches.
