@@ -504,6 +504,9 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
             prompt: prepareAgentPrompt(promptOptions(step.memoryPrompt, true, true)),
             sessionId,
             usage,
+            // What the session had spent before this try, when the try resumed a kept one: the request reads its own
+            // spend as the session's total less this.
+            before: resuming?.spent,
             request: {
               key,
               try: context.try,
@@ -574,11 +577,12 @@ async function sendMemoryPrompt(
     prompt: ReturnType<typeof prepareAgentPrompt>;
     sessionId: string | undefined;
     usage: Usage;
+    before: Usage | undefined;
     request: Pick<HarnessRequest, 'key' | 'try' | 'cwd' | 'env' | 'model' | 'effort' | 'permissions'>;
     keepsSession: boolean;
   },
 ): Promise<MemoryPromptResult> {
-  const { emit, prompt, sessionId, usage, request, keepsSession } = given;
+  const { emit, prompt, sessionId, usage, before, request, keepsSession } = given;
   const settle = (outcome: 'skipped' | 'failed', reason: string): MemoryPromptResult => {
     emit({ type: 'memory:proposal', try: context.try, outcome, reason });
     return { record: { outcome, reason }, files: {}, usage, sessionId };
@@ -604,7 +608,7 @@ async function sendMemoryPrompt(
     outputSchema: schema,
     memoryPrompt: true,
     ...(keepsSession ? { resumable: true as const } : {}),
-    resume: { sessionId, spent: usage },
+    resume: { sessionId, spent: before === undefined ? usage : addUsage(before, usage) },
     ...(context.signal === undefined ? {} : { signal: context.signal }),
     onEvent,
   });
