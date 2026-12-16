@@ -1,0 +1,63 @@
+// dependency-watch's contracts: an advisory `bun audit` reported, the fix grouping a package's advisories, and what its
+// audit stage returns.
+import { untrusted, z } from 'sail';
+
+export const Advisory = z.object({
+  package: z.string(),
+  /** The `GHSA-…` id from its url, else the url. */
+  id: z.string(),
+  url: z.string(),
+  /** Written by the advisory's author. */
+  title: untrusted(),
+  severity: z.string(),
+  /** The advisory's `vulnerable_versions` range. */
+  range: z.string(),
+});
+
+/** One package's bump: the advisories no ticket names, the pinned versions they cover and the version that clears them. */
+export const Fix = z.object({
+  package: z.string(),
+  direct: z.boolean(),
+  from: z.array(z.string()),
+  /** The highest upper bound of the advisories' ranges, null when a range has none. */
+  to: z.string().nullable(),
+  severity: z.string(),
+  advisories: z.array(Advisory),
+});
+
+export const Fixes = z.object({ fixes: z.array(Fix) });
+
+export const Audit = z.object({
+  /** False when the advisory feed answered something that is no advisory report. */
+  reached: z.boolean(),
+  error: z.string().nullable(),
+  /** How many advisories the audit reported. */
+  advisories: z.number().int(),
+  /** The advisory ids a ticket already names. */
+  ticketed: z.array(z.string()),
+  fixes: z.array(Fix),
+});
+
+/** The reach stage's answer: one judgment per advisory, with the paths that show it. */
+export const Reach = z.object({
+  judgments: z.array(
+    z.object({
+      package: z.string(),
+      /** The advisory's id, as the fix lists it. */
+      advisory: z.string(),
+      reachable: z.boolean(),
+      evidence: z.string().min(1),
+    }),
+  ),
+});
+
+/** What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. */
+export const Filed = z.object({
+  filed: z.array(z.object({ package: z.string(), ticketKey: z.string(), url: z.string() })),
+  /** Reachable fixes past the cap: the next run files them. */
+  waiting: z.array(z.string()),
+  unreachable: z.array(z.string()),
+  /** Fixes with an advisory the agent left out. */
+  unjudged: z.array(z.string()),
+  failed: z.array(z.object({ package: z.string(), error: z.string() })),
+});

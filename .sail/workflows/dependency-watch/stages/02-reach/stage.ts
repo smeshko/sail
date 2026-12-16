@@ -1,0 +1,15 @@
+// reach: judges, for each advisory of each fix, whether sail reaches the vulnerable code, with the paths as evidence.
+// It reads the repository and `node_modules` and changes no file.
+import { agent, value } from 'sail';
+import { readonly } from '../../../../lib/permissions';
+import { Fixes, Reach } from '../../schemas';
+
+export const reach = agent('reach', {
+  prompt: './prompt.md',
+  consumes: { fixes: value(Fixes) },
+  output: Reach,
+  model: 'default',
+  conventions: ['AGENTS.md'],
+  permissions: readonly,
+  budget: { maxTurns: 60, maxUsd: 2, maxMinutes: 30 },
+});

@@ -1,0 +1,24 @@
+{
+  "cross-spawn": [
+    {
+      "id": 1250823,
+      "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+      "title": "cross-spawn: Command injection on Windows when spawning batch files",
+      "severity": "critical",
+      "vulnerable_versions": ">=7.0.0 <7.1.0",
+      "cwe": ["CWE-78"],
+      "cvss": { "score": 0, "vectorString": null }
+    }
+  ],
+  "minimatch": [
+    {
+      "id": 1244623,
+      "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+      "title": "minimatch has potential denial of service via globparts amplification",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <11.0.1",
+      "cwe": ["CWE-405"],
+      "cvss": { "score": 0, "vectorString": null }
+    }
+  ]
+}

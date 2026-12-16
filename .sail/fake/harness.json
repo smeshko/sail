@@ -688,5 +688,35 @@
         "costUsd": 0.3
       }
     }
+  ],
+  "reach": [
+    {
+      "outcome": "done",
+      "output": {
+        "judgments": [
+          {
+            "package": "cross-spawn",
+            "advisory": "GHSA-ghv9-86vm-4v8m",
+            "reachable": true,
+            "evidence": "src/engine/script-env.ts imports cross-spawn and spawns a batch file through it."
+          },
+          {
+            "package": "minimatch",
+            "advisory": "GHSA-g3hv-75wg-m249",
+            "reachable": false,
+            "evidence": "only the glob helper in scripts/ uses it, and it never receives a pattern from outside the repository."
+          }
+        ]
+      },
+      "messages": ["Judged both advisories."],
+      "turns": 8,
+      "usage": {
+        "inputTokens": 3000,
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 1000,
+        "outputTokens": 600,
+        "costUsd": 0.3
+      }
+    }
   ]
 }
