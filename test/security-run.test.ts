@@ -302,3 +302,72 @@ test('a run whose every ticket is refused fails and records no coverage, so the 
     expect(summary.stopReason).toBe('workflow_failed');
   });
 }, 120_000);
+
+/** A repository whose `check-class#1` reports a finding per severity given, each confirmed, the rest as committed. */
+function findingsRepo(repo: TempRepo, severities: string[], jev?: object): void {
+  securityRepo(
+    repo,
+    (sail) => {
+      seedHarness(sail, 'check-class#1', [
+        {
+          outcome: 'done',
+          output: {
+            candidates: severities.map((severity, index) => ({
+              title: `Finding number ${index + 1}`,
+              file: 'src/shell/run.mjs',
+              line: index + 1,
+              description: `Problem ${index + 1}.`,
+              trigger: `Input ${index + 1}`,
+              fix: 'Mend it.',
+              severity,
+            })),
+            checked: ['.sail'],
+          },
+          messages: ['Some.'],
+          turns: 1,
+        },
+      ]);
+      const yes = { outcome: 'done', output: { confirmed: true, reason: 'reachable' }, messages: ['Yes.'], turns: 1 };
+      for (const n of severities.keys()) seedHarness(sail, `confirm-finding#${n + 1}`, [yes]);
+    },
+    jev,
+  );
+}
+
+test('findings of mixed severity are filed high first and the lower ones noted past the cap', async () => {
+  await withTempRepo(async (repo) => {
+    findingsRepo(repo, ['low', 'high', 'medium', 'high']);
+    expect((await security(repo)).code).toBe(EXIT_OK);
+    const dir = lastRun(repo.dir);
+    expect(
+      ticketsOf(repo.dir)
+        .slice(-2)
+        .map((ticket) => ticket.title),
+    ).toEqual(['Finding number 2', 'Finding number 4']);
+    expect(resultOf(dir).noted).toEqual([{ title: 'Finding number 3' }, { title: 'Finding number 1' }]);
+  });
+}, 120_000);
+
+test('a finding Jev answers as the same work as an earlier one of the run is skipped as a duplicate of its ticket', async () => {
+  await withTempRepo(async (repo) => {
+    findingsRepo(
+      repo,
+      ['high', 'high'],
+      nouls({
+        'follow-up-1:FAKE-1': 0,
+        'follow-up-1:FAKE-2': 0,
+        'follow-up-2:FAKE-1': 0,
+        'follow-up-2:FAKE-2': 0,
+        'follow-up-2:follow-up-1': 0.99,
+      }),
+    );
+    expect((await security(repo)).code).toBe(EXIT_OK);
+    const dir = lastRun(repo.dir);
+    expect(created(dir)).toHaveLength(1);
+    const first = ticketsOf(repo.dir).at(-1) as FakeTicket;
+    expect(first.title).toBe('Finding number 1');
+    expect(resultOf(dir).skipped).toEqual([
+      { title: 'Finding number 2', duplicateOf: first.ticketKey, confidence: 0.99 },
+    ]);
+  });
+}, 120_000);
