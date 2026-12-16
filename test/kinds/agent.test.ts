@@ -797,6 +797,16 @@ test("a session that hit the usage limit ends the call in error with reason usag
   expect(resultIssues(run)).toEqual([]);
 });
 
+test('a usage limit with a scope ends the call with that scope in its error', async () => {
+  const message = "You're out of usage credits. Switch to another model";
+  const { run } = await tried(
+    spec(),
+    scripted({ resolves: failed(message, { reason: 'usage_limit', scope: 'model' }) }),
+  );
+  expect(run.errors).toEqual([{ reason: 'usage_limit', message, scope: 'model' }]);
+  expect(resultIssues(run)).toEqual([]);
+});
+
 const TOKENS = { input: 60, cacheRead: 0, cacheWrite: 0, output: 12 };
 const WORKING: HarnessEvent[] = [
   { type: 'harness:session_start', adapter: 'scripted', sessionId: 'session-7', model: MODEL },

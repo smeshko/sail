@@ -1,6 +1,6 @@
 // The provider's usage-limit wording: whether a text says it, and the instant it resets, from the text or an epoch.
 import { expect, test } from 'bun:test';
-import { limitText, resetsFromEpoch, resetsFromText } from '../../../src/adapters/claude-code/usage-limit';
+import { limitScope, limitText, resetsFromEpoch, resetsFromText } from '../../../src/adapters/claude-code/usage-limit';
 
 const MESSAGE = "You've hit your session limit · resets 4:20pm (Europe/Sofia)";
 
@@ -65,4 +65,26 @@ test('an epoch below 1e12 is seconds and one above is milliseconds', () => {
     '2026-10-28T14:20:00.000Z',
     '2026-10-28T14:20:00.000Z',
   ]);
+});
+
+const CREDITS =
+  "You're out of usage credits. Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue.";
+
+test('the incident text, out of usage credits, is a usage limit', () => {
+  expect([limitText(CREDITS), limitText('Fable 5 requires usage credits')]).toEqual([true, true]);
+});
+
+test('a limit names a model by its text or by a model-scoped rate limit type, and the account by a plain session type', () => {
+  expect([
+    limitScope(CREDITS),
+    limitScope(MESSAGE, 'seven_day_opus'),
+    limitScope(MESSAGE, 'seven_day_sonnet'),
+    limitScope(MESSAGE, 'seven_day_overage_included'),
+    limitScope("You've hit your Opus weekly limit"),
+    limitScope(MESSAGE, 'five_hour'),
+    limitScope(MESSAGE, 'seven_day'),
+    limitScope(MESSAGE, 'overage'),
+    limitScope(MESSAGE, 'something_new'),
+    limitScope(MESSAGE),
+  ]).toEqual(['model', 'model', 'model', 'model', 'model', 'account', 'account', 'account', undefined, undefined]);
 });

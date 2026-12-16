@@ -315,6 +315,8 @@ export const HarnessResult = z.discriminatedUnion('outcome', [
     reason: HarnessFailure.optional(),
     /** When a `usage_limit` resets, if the provider said. */
     resetsAt: z.iso.datetime().optional(),
+    /** On a `usage_limit`: whether the provider's limit names the model the session ran on, or the whole account. */
+    scope: z.enum(['model', 'account']).optional(),
     ...session,
   }),
 ]);

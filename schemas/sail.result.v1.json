@@ -186,6 +186,7 @@
           },
           "message": { "type": "string", "minLength": 1 },
           "resetsAt": { "$ref": "#/$defs/ts" },
+          "scope": { "enum": ["model", "account"] },
           "code": { "enum": ["unavailable", "signalled"] }
         },
         "required": ["reason", "message"],

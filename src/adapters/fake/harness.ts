@@ -49,6 +49,7 @@ const ScriptedAnswer = z.discriminatedUnion('outcome', [
     message: z.string().min(1),
     reason: HarnessFailure.optional(),
     resetsAt: z.iso.datetime().optional(),
+    scope: z.enum(['model', 'account']).optional(),
   }),
 ]);
 export type ScriptedAnswer = z.infer<typeof ScriptedAnswer>;
@@ -173,11 +174,13 @@ export function createFakeHarness(options: FakeHarnessOptions): Harness {
       raw: HarnessResult['raw'] = null,
       reason?: HarnessFailure,
       resetsAt?: string,
+      scope?: 'model' | 'account',
     ): HarnessResult => ({
       outcome: 'error',
       message,
       ...(reason === undefined ? {} : { reason }),
       ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(scope === undefined ? {} : { scope }),
       sessionId,
       usage: progress.spent,
       transcript: transcriptOf(progress.said),
@@ -201,9 +204,14 @@ export function createFakeHarness(options: FakeHarnessOptions): Harness {
       return result;
     };
     /** Fails with what the session has spent so far, so a failure after turns still counts their cost. */
-    const failed = (message: string, reason?: HarnessFailure, resetsAt?: string): HarnessResult => {
+    const failed = (
+      message: string,
+      reason?: HarnessFailure,
+      resetsAt?: string,
+      scope?: 'model' | 'account',
+    ): HarnessResult => {
       emit({ type: 'error:harness', message });
-      return end(fail(message, answer, reason, resetsAt), reason ?? 'failed');
+      return end(fail(message, answer, reason, resetsAt, scope), reason ?? 'failed');
     };
 
     // An abort can come from anything the session awaits or calls back into: a scripted delay, or the caller's onEvent.
@@ -222,7 +230,7 @@ export function createFakeHarness(options: FakeHarnessOptions): Harness {
       const kept = { sessionId, usage: spent, transcript: '', raw: answer };
       return end({ outcome: 'done', output: memory, ...kept }, 'submitted');
     }
-    if (answer.outcome === 'error') return failed(answer.message, answer.reason, answer.resetsAt);
+    if (answer.outcome === 'error') return failed(answer.message, answer.reason, answer.resetsAt, answer.scope);
 
     for (const text of answer.messages ?? []) {
       progress.said.push(text);

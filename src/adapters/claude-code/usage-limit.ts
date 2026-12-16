@@ -1,10 +1,27 @@
 // Recognising the provider's usage limit: its text ("You've hit your session limit · resets 4:20pm (Europe/Sofia)"), and
 // the reset time it gives as text or as an epoch. Only this adapter knows the provider's wording; a time it cannot read
-// is no reset time, and the watcher falls back to its back-off.
+// is no reset time, and the watcher falls back to its back-off. A limit also has a scope: the model's ("You're out of
+// usage credits. Switch to another model, or manage usage credits at https://claude.ai/settings/usage…") or the
+// account's, read from the rejected event's rate limit type and the text.
 
 /** Whether `text` says the user hit a usage limit. */
 export function limitText(text: string): boolean {
-  return /hit your [^·]*limit/i.test(text);
+  return /hit your [^·]*limit|out of usage credits|requires usage credits/i.test(text);
+}
+
+const MODEL_TYPES = ['seven_day_opus', 'seven_day_sonnet', 'seven_day_overage_included'];
+const ACCOUNT_TYPES = ['five_hour', 'seven_day', 'overage'];
+
+/**
+ * Whether a limit names one model or the whole account. The text wins when it names a model; otherwise the rejected
+ * event's rate limit type decides, and an unknown one with plain text is left out, which holds the harness.
+ */
+export function limitScope(text: string, rateLimitType?: string): 'model' | 'account' | undefined {
+  const named =
+    /switch to another model|requires usage credits|hit your [^·]*\b(opus|sonnet|haiku|fable)\b[^·]*limit/i.test(text);
+  if (named || (rateLimitType !== undefined && MODEL_TYPES.includes(rateLimitType))) return 'model';
+  if (rateLimitType !== undefined && ACCOUNT_TYPES.includes(rateLimitType)) return 'account';
+  return undefined;
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
