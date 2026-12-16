@@ -3,7 +3,7 @@
 // name. With `writeTrio()` alone, completion order depends on delays; callers can add `orderTrio()`'s journal gates
 // to fix the order, with delays only spacing the calls. The fixture's own `review` workflow runs its six reviewers
 // in a group too, and the rest is for it: its reviewers' delays, a reviewer that ends in error, the reviewers swapped
-// in its group, and a wait for a run's journal to hold so many lines.
+// in its group, the same reviewers called one after the other, and a wait for a run's journal to hold so many lines.
 //
 // The harness script is `.sail/fake/harness.json`, read afresh by every session, so a resume in another process takes
 // the delays as they are written by then.
@@ -29,8 +29,6 @@ export const REVIEW_KEYS = REVIEWERS.map((name) => `${name}#1`);
  * clock, its six reviewers journaled in the order they completed. It started before every other recorded run.
  */
 export const FAKE_4_ID = 'FAKE-4-01M348XP801GH3GKJT2MNM2NR9';
-/** The delays `harness.json` gives the reviewers, in that order: the first declared ends last. */
-export const REVIEW_DELAYS = [600, 500, 400, 300, 200, 100];
 
 const agentStage = (name: string) => `// ${name}: one of trio's agents. It reads the brief and says its name.
 import { agent, file, z } from 'sail';
@@ -194,6 +192,20 @@ export function swapReviewers(sail: string): void {
     'workflows/review/workflow.ts',
     REVIEWER_LIST,
     'const reviewers = [architecture, style, sideEffects, performance, security, coverage];',
+  );
+}
+
+/** The review workflow's group, as the fixture writes it. */
+export const REVIEWER_GROUP =
+  '  const results = await run.all(reviewers.map((reviewer) => [reviewer, { brief }] as const));';
+
+/** Makes the review workflow in the copy `sail` call its six reviewers one after the other, in the order declared. */
+export function sequenceReviewers(sail: string): void {
+  edit(
+    sail,
+    'workflows/review/workflow.ts',
+    REVIEWER_GROUP,
+    '  const results = [await run.stage(style, { brief }), await run.stage(architecture, { brief }), await run.stage(sideEffects, { brief }), await run.stage(performance, { brief }), await run.stage(security, { brief }), await run.stage(coverage, { brief })];',
   );
 }
 
