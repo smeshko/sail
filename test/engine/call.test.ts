@@ -1844,3 +1844,23 @@ test('a call of a harness without the resume capability, with no resumePrompt, o
     expect(shaped.requests[0]?.prompt).not.toContain('Pass again.');
   });
 });
+
+test('a resumable try that is not kept, blocked here, has its session forgotten once it ends', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    writeFileSync(join(repo.dir, '.sail', 'stages', 'spec', 'resume.md'), 'Pass again.\n');
+    const harness = failingResumes([{ outcome: 'blocked', reason: 'no ticket text' }]);
+    const sessions = createSessionKeeper();
+    const { result } = await runCall(
+      s.request(specStep({ resumePrompt: './resume.md' }), harness, {
+        agent: { harness, model: MODEL, conventions: [], sessions, resumable: true },
+      }),
+    );
+    expect({
+      outcome: result.outcome,
+      resumable: harness.requests[0]?.resumable,
+      kept: sessions.all(),
+      forgotten: harness.forgotten,
+    }).toEqual({ outcome: 'blocked', resumable: true, kept: [], forgotten: ['fake-session-spec-1'] });
+  });
+});

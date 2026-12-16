@@ -680,6 +680,18 @@ export async function runAgentTries(
     if (offered !== undefined && kept?.sessionId !== offered.sessionId) {
       await agent.harness.forget?.({ sessionId: offered.sessionId, cwd: request.workspace });
     }
+    // A session persisted for a later pass that is not kept is deleted too: nothing else would remove its transcript.
+    const persisted = (ran.record.harness as { sessionId?: string } | undefined)?.sessionId;
+    if (
+      resumableCall &&
+      current === 0 &&
+      found === undefined &&
+      kept === undefined &&
+      persisted !== undefined &&
+      persisted !== offered?.sessionId
+    ) {
+      await agent.harness.forget?.({ sessionId: persisted, cwd: request.workspace });
+    }
     // A resumed try that failed before any turn is followed by one fresh try with the full prompt.
     if (
       resumed &&
