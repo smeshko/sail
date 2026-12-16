@@ -67,6 +67,17 @@ A chore's pull request is labelled `review-light`, which the light review takes;
 Always said in full, since a bare "route" is a workflow's move after a call.
 _Avoid_: route (alone), lane, track, path
 
+**Split**:
+The groom action that divides a ticket too large for one pull request into two to five slices, which groom's judge proposes and the workflow files.
+Groom's act stage files each slice, relates it to the original, blocks it by the slice before it, and blocks the original by the last; the original then ends `manual`, with no plan, and a person closes it once the chain is done.
+The workflow holds back a split of under two or over five slices, of a started ticket or an epic, of a slice, a second one in a run, and one beside a merge, a cancel or a duplicate.
+_Avoid_: breakdown, decomposition, child tickets
+
+**Slice**:
+One ticket a split files: its own title, scope and acceptance criteria, labelled `groom` with the original's type, platform and source labels, and a description ending `Split from <KEY> (slice <i> of <n>) by sail run <run id>.`
+That line tells a run's own slices from another run's, and groom never splits a slice again, nor merges it with, or marks it a duplicate of, its origin or another slice of the same split.
+_Avoid_: child ticket, sub-ticket, part
+
 **Prerequisite**:
 A ticket the ticket system says blocks another, reported by TicketSource's `get` with the state it is in now.
 It is *open* while that state is not completed or canceled, and also when the source can't read it.
