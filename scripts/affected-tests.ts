@@ -175,16 +175,30 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
     const [, dir, name] = path.split('/');
     if (dir === 'workflows' && name) workflows.add(name);
   }
-  const reached = new Map<string, Set<string>>();
-  /** Every `.sail/` file workflow `name` reaches: its own, what they import, lib files they name, and whole shared stages. */
-  const reach = (name: string): Set<string> => {
+  /** Whether `segments` name the lib at `lib`, as the tail of its path from `.sail`, as in `lib/play.sh` or `rulings.mjs`. */
+  const namesLib = (segments: readonly string[], lib: string): boolean => {
+    if (!lib.startsWith('.sail/lib/')) return false;
+    const parts = lib.split('/').slice(1);
+    return segments.length <= parts.length && segments.every((s, i) => parts[parts.length - segments.length + i] === s);
+  };
+  type Reach = { files: Set<string>; named: string[][] };
+  const reached = new Map<string, Reach>();
+  /**
+   * Every `.sail/` file workflow `name` reaches: its own, what they import, lib files they name, and whole shared stages,
+   * with the names its files give. An import of a file that is gone is kept by its path, so a deleted file a workflow
+   * still reaches is placed with it.
+   */
+  const reach = (name: string): Reach => {
     const cached = reached.get(name);
     if (cached) return cached;
     const seen = new Set<string>();
+    const named: string[][] = [];
     const queue: string[] = [];
     const add = (path: string) => {
       const folder = stageFolder(path);
-      for (const file of folder ? [...sail.keys()].filter((next) => next.startsWith(folder)) : [path]) {
+      const files = folder ? [...sail.keys()].filter((next) => next.startsWith(folder)) : [path];
+      if (!files.some((file) => sail.has(file))) seen.add(path);
+      for (const file of files) {
         if (sail.has(file) && !seen.has(file)) {
           seen.add(file);
           queue.push(file);
@@ -196,19 +210,22 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
       const edges = sail.get(file);
       for (const next of edges?.imports ?? []) add(next);
       for (const segments of edges?.named ?? []) {
-        for (const lib of sail.keys()) {
-          if (!lib.startsWith('.sail/lib/')) continue;
-          const parts = lib.split('/').slice(1);
-          if (
-            segments.length <= parts.length &&
-            segments.every((s, i) => parts[parts.length - segments.length + i] === s)
-          )
-            add(lib);
-        }
+        named.push(segments);
+        for (const lib of sail.keys()) if (namesLib(segments, lib)) add(lib);
       }
     }
-    reached.set(name, seen);
-    return seen;
+    const found = { files: seen, named };
+    reached.set(name, found);
+    return found;
+  };
+  /** Whether workflow `name` reaches `target`, a file that may be gone: by its path, its import, its stage or its lib name. */
+  const reaches = (name: string, target: string): boolean => {
+    const { files, named } = reach(name);
+    const imported = [target, target.replace(/\.ts$/, ''), target.replace(/\/index\.ts$/, '')];
+    if (imported.some((path) => files.has(path))) return true;
+    const folder = stageFolder(target);
+    if (folder && [...files].some((file) => file.startsWith(folder))) return true;
+    return named.some((segments) => namesLib(segments, target));
   };
 
   const tests = [...graph.keys()].filter(isTest);
@@ -258,15 +275,9 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
       for (const test of copiers) found.add(test);
       return [...found];
     }
-    const targets = new Set([path]);
-    const folder = stageFolder(path);
-    if (folder) for (const file of sail.keys()) if (file.startsWith(folder)) targets.add(file);
     const owners = new Set<string>(dir === 'workflows' && name && path.split('/').length > 3 ? [name] : []);
-    for (const workflow of workflows) if ([...reach(workflow)].some((file) => targets.has(file))) owners.add(workflow);
-    for (const workflow of owners) {
-      if (!workflows.has(workflow)) continue;
-      for (const test of copiers) if (runs(test, workflow)) found.add(test);
-    }
+    for (const workflow of workflows) if (reaches(workflow, path)) owners.add(workflow);
+    for (const workflow of owners) for (const test of copiers) if (runs(test, workflow)) found.add(test);
     return [...found];
   };
 }

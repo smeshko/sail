@@ -254,6 +254,28 @@ test('a deleted .sail/ file is placed by its path', async () => {
   expect(await select('.sail/stages/shared/gone.sh')).toEqual(some('test/groom-run.test.ts'));
 });
 
+test('a deleted lib, shared stage or workflow a workflow or test still names selects their run tests', async () => {
+  /** The tests selected when `gone` is deleted from TREE and so changed. */
+  const deleted = (...gone: string[]) =>
+    withTempRepo((repo) => {
+      writeTree(repo.dir, Object.fromEntries(Object.entries(TREE).filter(([path]) => !gone.includes(path))));
+      return selectTests(repo.dir, gone);
+    });
+  expect(await deleted('.sail/lib/perm.ts')).toEqual(some('test/groom-run.test.ts'));
+  expect(await deleted('.sail/lib/named.mjs')).toEqual(some('test/groom-run.test.ts'));
+  expect(await deleted('.sail/lib/play.sh')).toEqual(some('test/review-run.test.ts'));
+  expect(await deleted('.sail/stages/shared/stage.ts', '.sail/stages/shared/run.sh')).toEqual(
+    some('test/groom-run.test.ts'),
+  );
+  expect(
+    await deleted(
+      '.sail/workflows/review/workflow.ts',
+      '.sail/workflows/review/stages/01-r/stage.ts',
+      '.sail/workflows/review/stages/01-r/run.sh',
+    ),
+  ).toEqual(some('test/review-run.test.ts'));
+});
+
 test('a .sail/ change beside a src change selects both changes tests', async () => {
   expect(await select('.sail/lib/unused.mjs', 'src/engine/a.ts')).toEqual(
     some('test/sail/unused.test.ts', 'test/engine/a.test.ts', 'test/engine/dynamic.test.ts'),
