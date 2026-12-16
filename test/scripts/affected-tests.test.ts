@@ -406,6 +406,19 @@ test("on this checkout factory's and chore's workflows select their own run test
   expect(chore.filter((path) => [...GROOM_RUNS, ...REVIEW_RUNS].includes(path))).toEqual([]);
 });
 
+test("on this checkout any .sail/ code selects the test that runs sail check on it, and a prompt doesn't", () => {
+  const own = 'test/sail/own-check.test.ts';
+  for (const path of [
+    '.sail/workflows/bug-finder/stages/01-open-tickets/stage.ts',
+    '.sail/workflows/review/workflow.ts',
+    '.sail/stages/merge/merge.mjs',
+    '.sail/lib/duplicates.mjs',
+    '.sail/project.yaml',
+  ])
+    expect({ path, tests: selected(path) }).toEqual({ path, tests: expect.arrayContaining([own]) });
+  expect(selected('src/engine/port-calls.ts')).not.toContain(own);
+});
+
 test('on this checkout a prompt selects nothing', () => {
   expect(selected('.sail/workflows/review/stages/06-review-architecture/prompt.md')).toEqual([]);
 });

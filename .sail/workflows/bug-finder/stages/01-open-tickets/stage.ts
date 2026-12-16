@@ -7,7 +7,8 @@ export const OpenTickets = z.object({ own: z.number().int(), total: z.number().i
 
 export const openTickets = script('open-tickets', {
   run: './run.sh',
-  ports: ['ticket-source'],
+  // The stage asks no Jev, but `lib/duplicates.mjs`, which lists the tickets, also holds a Jev call.
+  ports: ['ticket-source', 'jev'],
   produces: { 'open-tickets.md': 'file' },
   output: OpenTickets,
   exitCodes: { passed: [0], failed: [] },
