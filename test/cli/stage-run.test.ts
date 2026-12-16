@@ -703,6 +703,11 @@ test.each<[string, Change, string]>([
     "stage 'spec' sets systemMode 'replace' with no system",
   ],
   [
+    'a memory that is no lowercase name',
+    (sail) => edit(sail, `${SPEC_STAGE}/stage.ts`, "model: 'deep'", "model: 'deep', memory: '../x'"),
+    "stage 'spec' sets memory '../x'",
+  ],
+  [
     'a harness whose credential is not set',
     (sail) => edit(sail, 'project.yaml', 'harness: { use: fake }', 'harness: { use: ./adapters/echo-harness.ts }'),
     'ECHO_HARNESS_TOKEN',

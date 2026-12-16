@@ -215,6 +215,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
     triage,
     brief,
     requirements: reading.requirements,
+    diff: run.intake.files['diff.patch'],
     findings: { findings },
     evidence: {
       validation: validated.output,

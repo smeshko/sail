@@ -90,6 +90,12 @@ test('gate paths with non-ASCII and control characters are named verbatim', asyn
   });
 });
 
+test('a path under .sail/memory/ is a gate file, so a pull request that changes an entry is handed to a human', () => {
+  expect(lib.isGateFile('.sail/memory/review.yaml')).toBe(true);
+  expect(lib.isGateFile('.sail/memory/groom.yaml')).toBe(true);
+  expect(lib.isGateFile('.sail/memories/review.yaml')).toBe(false);
+});
+
 test('ignore files and nested Biome configs are gate files at any depth', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);

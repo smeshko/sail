@@ -5,6 +5,7 @@ import {
   buildRoster,
   effortProblems,
   harnessesReached,
+  memoryProblems,
   modelProblems,
   origin,
   systemProblems,
@@ -579,4 +580,53 @@ test("the roster records the price of a step's alias, in a flat entry and a step
   expect(entryOf(agent('priced', { ...base, model: 'deep' }), config)).toMatchObject({ price });
   expect(entryOf(agent('plain', base), config)).not.toHaveProperty('price');
   expect(entryOf(two, config)?.steps?.map((step) => step.price)).toEqual([price, undefined]);
+});
+
+const memoryAgent = (name: string, memory?: unknown) =>
+  agent(name, {
+    prompt: './p.md',
+    output: Out,
+    permissions,
+    budget,
+    ...(memory === undefined ? {} : { memory: memory as string }),
+  });
+
+test('memoryProblems names the stage for each memory that is no lowercase name, and is empty for a good name or none', () => {
+  const found = (memory?: unknown) => memoryProblems(loadedOf([memoryAgent('plan', memory)]));
+  expect(found('../x')).toEqual([
+    "stage 'plan' sets memory '../x', which is not a lowercase name of letters, digits and hyphens",
+  ]);
+  expect(found('')).toEqual([
+    "stage 'plan' sets memory '', which is not a lowercase name of letters, digits and hyphens",
+  ]);
+  expect(found(3)).toEqual([
+    "stage 'plan' sets memory '3', which is not a lowercase name of letters, digits and hyphens",
+  ]);
+  expect(found('Review')).toHaveLength(1);
+  expect(found('review')).toEqual([]);
+  expect(found('review-2')).toEqual([]);
+  expect(found()).toEqual([]);
+});
+
+test('a bad memory on a step of a multi-step stage names the stage and the step, and on an intake step the intake', () => {
+  const lint = script('lint', { run: './r.sh', output: Out });
+  const two = stage('two', { output: Out, steps: [lint, memoryAgent('first', 'a b')] });
+  const brief = intake('brief', { accepts: ['ticket'], output: Out, steps: [memoryAgent('write', '')] });
+  const own = { definition: brief, path: '/r/.sail/workflows/unit/intake.ts', module: { Out, brief } };
+  const why = 'which is not a lowercase name of letters, digits and hyphens';
+  expect(memoryProblems(loadedOf([two], { Out }, own))).toEqual([
+    `intake 'brief' sets memory '', ${why}`,
+    `stage 'two' step 'first' sets memory 'a b', ${why}`,
+  ]);
+});
+
+test('an agent step records the memory it names, and one that names none records no memory key', () => {
+  const named = memoryAgent('named', 'review');
+  const plain = memoryAgent('plain');
+  const multi = stage('multi', { output: Out, steps: [memoryAgent('first', 'groom'), plain] });
+  expect(entryOf(named)).toMatchObject({ memory: 'review' });
+  expect(entryOf(plain)).not.toHaveProperty('memory');
+  const steps = entryOf(multi)?.steps;
+  expect(steps?.[0]?.memory).toBe('groom');
+  expect(steps?.[1]).not.toHaveProperty('memory');
 });

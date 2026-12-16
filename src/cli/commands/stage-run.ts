@@ -21,7 +21,7 @@ import { aliasOf, type ProjectConfig, readConfig, settingsOf } from '../../engin
 import { loadStageFile, stageFileProblem, stageFolder } from '../../engine/definitions';
 import { systemKeepAwake } from '../../engine/keep-awake';
 import { pricedHarness } from '../../engine/price';
-import { effortProblemsOf, modelProblemsOf, systemProblemsOf } from '../../engine/roster';
+import { effortProblemsOf, memoryProblemsOf, modelProblemsOf, systemProblemsOf } from '../../engine/roster';
 import { runsDir } from '../../engine/run-dir';
 import { newRunId } from '../../engine/run-id';
 import { findSailDir } from '../../engine/sail-dir';
@@ -90,6 +90,7 @@ async function executionOf(
     ...modelProblemsOf(`stage '${definition.name}'`, definition, config),
     ...effortProblemsOf(`stage '${definition.name}'`, definition),
     ...systemProblemsOf(`stage '${definition.name}'`, definition),
+    ...memoryProblemsOf(`stage '${definition.name}'`, definition),
   ];
   if (undefinedAlias.length > 0) return { refused: undefinedAlias.join('\n') };
   const steps: readonly Step[] = definition.kind === 'stage' ? definition.steps : [definition];

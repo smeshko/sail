@@ -692,3 +692,13 @@ test('a valid settings.json passes check', async () => {
     expect((await runCaptured(['check'], repo.dir)).code).toBe(EXIT_OK);
   });
 });
+
+test('check refuses a stage whose memory is no lowercase name, naming the stage and the value', async () => {
+  await withTempRepo(async (repo) => {
+    const stage = join(copyFixture(repo.dir), ...SPEC_STAGE_FILE);
+    writeFileSync(stage, readFileSync(stage, 'utf8').replace("model: 'deep',", "model: 'deep', memory: '../x',"));
+    const { code, stdout, stderr } = await runCaptured(['check'], repo.dir);
+    expect({ code, stdout }).toEqual({ code: EXIT_REFUSED, stdout: '' });
+    expect(stderr).toContain("stage 'spec' sets memory '../x'");
+  });
+});

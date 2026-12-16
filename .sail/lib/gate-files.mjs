@@ -57,8 +57,10 @@ export const GUARD_CODE_DIRS = [
   '.sail/stages/sync-base/',
   '.sail/stages/resolve-conflicts/',
 ];
-// Every file in these folders.
+// Every file in these folders. An entry of a memory steers the agent that loads it, so a change to one is a person's to
+// merge (ADW-610).
 export const GUARD_DIRS = [
+  '.sail/memory/',
   '.sail/workflows/review-light/',
   '.sail/stages/merge/',
   '.sail/stages/hand-over/',
