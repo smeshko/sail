@@ -177,3 +177,18 @@ test('an abort that comes while the session runs reaches the inner harness throu
   await pending;
   expect(innerAborted).toBe(true);
 });
+
+test("forget passes through to the inner harness's, and a harness without one gets none", async () => {
+  const forgotten: string[] = [];
+  const inner: Harness = {
+    ...fake(1, {}),
+    forget: async ({ sessionId }) => {
+      forgotten.push(sessionId);
+    },
+  };
+  await pricedHarness(inner, PRICE).forget?.({ sessionId: 'abc', cwd: '/work' });
+  expect({ forgotten, bare: pricedHarness(fake(1, {}), PRICE).forget }).toEqual({
+    forgotten: ['abc'],
+    bare: undefined,
+  });
+});
