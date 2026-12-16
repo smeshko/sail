@@ -61,19 +61,19 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
 
 - Type: `feature`, `bug`, `refactoring`
 - Platform: `core`, `cli`, `dashboard`
-- Source: `dogfooding`, `code-review`, `field-report`, `bug-finder` (the bug finder workflow puts it on the tickets it files and counts its open ones)
+- Source: `dogfooding`, `code-review`, `field-report`, `bug-finder` (that workflow's own)
 - `groom` goes on every ticket filed into the backlog, as sail's follow-up filing does. The groom workflow judges the
   ticket, then plans one worth doing: it attaches `plan.md` and puts `planned` and `factory` on, or puts
   `open-questions` on. Groom names a ticket route first (`.sail/workflows/groom/ticket-routes.json`): a ticket that is
-  prose only gets `chore` and no plan, any other `planned` and `factory`. A ticket that is real work but not the factory's (no code change, a measurement or walkthrough,
-  another repository) gets `manual`: it is never planned, and waits on a person. Once a person answers in the description's `## Rulings` section, `groom` goes back on.
+  prose only gets `chore`, a small bug in one named place `hotfix`, both with no plan, and any other `planned` and
+  `factory`. A ticket that is real work but not the factory's (no code change, a measurement or walkthrough, another
+  repository) gets `manual`: it is never planned, and waits on a person. Once a person answers in the description's `## Rulings` section, `groom` goes back on.
   A ticket too large for one pull request is split into flat tickets, each labelled `groom`, related to the original
   and blocked by the one before it; the original gets `manual`, is blocked by the last slice, and a person closes it.
-- `chore` starts the chore workflow on a ticket groom routed there, with no plan: it writes a prose-only change. Its pull
-  request is labelled `review-light`, which starts the light review, where `factory` starts the full one.
-- `hotfix` starts the hotfix workflow on a ticket groom routed there, with no plan: it scouts the cause, builds a test
-  and the smallest fix, and checks the ship criteria. Its pull request carries `review-light` and `hotfix`, or is a draft
-  with no label, for a person.
+- `chore` starts the chore workflow, which writes a prose-only change. Its pull request is labelled `review-light`, which
+  starts the light review, where `factory` starts the full one.
+- `hotfix` starts the hotfix workflow: it scouts the cause, builds a test and the smallest fix, and checks the ship
+  criteria. Its pull request carries `review-light` and `hotfix`, or is a draft with no label, for a person.
 - `factory` starts the factory on the plan groom attached last. A ticket with no plan attached fails the run: put
   `groom` on it instead.
 - `needs-human` is what a hand-over leaves on a ticket or pull request. The scheduled `triage` workflow comments its cause
