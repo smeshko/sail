@@ -514,7 +514,8 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
               },
               model: agent.model,
               ...(agent.effort === undefined ? {} : { effort: agent.effort }),
-              permissions: step.permissions,
+              // Read-only: the step's files are checked and hashed, and the engine writes the proposal itself.
+              permissions: { ...step.permissions, write: [], commands: [], tools: [] },
             },
             keepsSession,
           });

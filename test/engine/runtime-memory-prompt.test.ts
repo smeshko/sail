@@ -212,6 +212,19 @@ test("the summary's entry for the call holds the step's figures and the memory p
   });
 }, 90_000);
 
+test('the memory request is sent read-only: no write globs and no commands', async () => {
+  await withTempRepo(async (repo) => {
+    demo(repo.dir, { entry: ENTRY });
+    const spy = fresh();
+    await started(repo.dir, spy);
+    const asked = spy.requests.filter((request) => request.key === 'spec#1');
+    expect(asked[0]?.permissions.write.length).toBeGreaterThan(0);
+    expect(asked[1]?.permissions.write).toEqual([]);
+    expect(asked[1]?.permissions.commands).toEqual([]);
+    expect(asked[1]?.permissions.read).toEqual(asked[0]?.permissions.read as string[]);
+  });
+}, 90_000);
+
 test('a try that ends blocked forgets the session it kept for the memory prompt', async () => {
   await withTempRepo(async (repo) => {
     demo(repo.dir, { entry: ENTRY });
