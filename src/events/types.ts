@@ -226,6 +226,8 @@ interface Payloads {
     system?: { path: string; mode: SystemMode };
     /** The step's memory: its name, its file relative to the workspace and the ids of the entries loaded. */
     memory?: { name: string; path: string; loaded: string[] };
+    /** The key of the call whose session this try resumes, sent the step's resume prompt. */
+    resumes?: string;
   };
   'script:exec': {
     key: string;

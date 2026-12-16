@@ -98,6 +98,11 @@ export interface AgentOptions<C extends Consumes, P extends AgentProduces, O ext
    */
   readonly systemMode?: SystemMode;
   /**
+   * A file for a resumed session, relative to the stage directory: what a later pass of a `resume` loop is sent in
+   * place of `prompt`, rendered with the call's bindings. Only a step that names one is resumed.
+   */
+  readonly resumePrompt?: string;
+  /**
    * The name of a memory, `.sail/memory/<name>.yaml`: the entries of it that match the call are loaded into its prompt.
    * Lowercase letters, digits and hyphens.
    */

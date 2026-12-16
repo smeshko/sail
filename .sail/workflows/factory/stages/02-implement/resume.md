@@ -1,0 +1,27 @@
+Your last pass didn't hold. You are in the session that made it: the plan and your work on it are above, and the
+commits of that pass are on the branch.
+{{#if feedback}}
+{{#if feedback.validation}}
+
+## The last pass failed validation
+
+`$STAGE_IN/feedback.json` holds, under `validation`, what validation found: paths left uncommitted, and how
+`bun run gate` ended, each failing test named with its error. Fix what it reports first, in commits of their own
+(`fix(<scope>): …`), then carry on with any task not yet committed.
+{{/if}}
+{{#if feedback.tasks}}
+
+## The last pass left tasks unimplemented
+
+Validation passed, but a check of the branch against the plan found tasks it doesn't implement.
+`$STAGE_IN/feedback.json` holds, under `tasks`, each task with whether it is implemented and what is missing. Implement
+each missing task, or the part of it that is missing, test first, in a commit of its own.
+{{/if}}
+{{/if}}
+
+Keep one commit per task that changes a file, never amending or rewriting an earlier commit. Run `bun run typecheck`
+and `bun run lint` and the test files you touch by name, never the whole suite or `bun run gate`.
+
+Then describe the whole branch again: write `$STAGE_OUT/pr-body.md` afresh, with the same sections as before, covering
+every commit in `git log origin/staging..HEAD`, and submit again with the tasks' commits and evidence, the pull
+request's `title` and `followUps`.

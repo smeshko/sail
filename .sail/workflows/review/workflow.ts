@@ -36,7 +36,7 @@ export default workflow(
   'review',
   {
     intake: pr,
-    version: 17,
+    version: 18,
     settings: Settings,
     watch: { every: '5m' },
     // Two pull requests at a time, though each merge moves the base the other is being reviewed against.

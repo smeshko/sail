@@ -282,6 +282,7 @@ export function recordingHarness(inner: Harness, options: RecordingOptions): Har
   return {
     name: inner.name,
     capabilities: () => inner.capabilities(),
+    ...(inner.forget === undefined ? {} : { forget: (session) => inner.forget?.(session) ?? Promise.resolve() }),
     async run(request) {
       const { STAGE_IN: stageIn, STAGE_OUT: out } = request.env;
       const events: HarnessEvent[] = [];

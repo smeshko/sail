@@ -22,6 +22,7 @@ import { type CallRequest, callProblems, runCall } from '../../src/engine/call';
 import { callPaths, nextTry } from '../../src/engine/call-dir';
 import type { ContractError } from '../../src/engine/contract';
 import { formatIssue, validateDocument } from '../../src/engine/schemas';
+import { createSessionKeeper } from '../../src/engine/sessions';
 import { createBus } from '../../src/events/bus';
 import { createEventsFile, EVENTS_FILE, ndjsonConsumer, nextSeq, readEvents } from '../../src/events/consumers/ndjson';
 import { summarize } from '../../src/events/summary';
@@ -532,6 +533,7 @@ interface SpecOptions {
   onInvalidOutput?: 'retry-once' | 'fail';
   prompt?: string;
   maxTurns?: number;
+  resumePrompt?: string;
 }
 
 /** The `spec` step: it reads a brief, writes `spec.md` and submits a summary. */
@@ -1736,5 +1738,129 @@ test('a corrective try after a backup try runs on the backup', async () => {
       first: first.harness.requests.length,
       backup: backup.harness.requests.map((request) => request.try),
     }).toEqual({ outcome: 'done', first: 1, backup: [2, 3] });
+  });
+});
+
+// A loop's later pass resumes the session the previous pass kept (ADW-605); a resumed try the harness fails before any
+// turn is followed by one fresh try.
+
+/** The fake harness, failing every request that resumes a session with a harness error before any turn. */
+function failingResumes(answers: ScriptedAnswer[]): ReturnType<typeof recording> & { forgotten: string[] } {
+  const inner = createFakeHarness({ script: { spec: answers } });
+  const forgotten: string[] = [];
+  const wrapped: Harness = {
+    ...inner,
+    run: async (request) =>
+      request.resume === undefined
+        ? inner.run(request)
+        : {
+            outcome: 'error',
+            message: 'no conversation found',
+            reason: 'harness',
+            sessionId: request.resume.sessionId,
+            usage: { costUsd: 0 },
+            transcript: '',
+            raw: null,
+          },
+  };
+  const recorded = recording(wrapped);
+  return Object.assign(recorded, {
+    forgotten,
+    forget: async ({ sessionId }: { sessionId: string }) => {
+      forgotten.push(sessionId);
+    },
+  });
+}
+
+test('a resumed try the harness fails before any turn is followed by one fresh try, the call ends done, and two tries are on disk', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    writeFileSync(join(repo.dir, '.sail', 'stages', 'spec', 'resume.md'), 'Pass again.\n');
+    const harness = failingResumes([submits(SPEC, 0.5), submits(SPEC, 0.25)]);
+    const sessions = createSessionKeeper();
+    const step = specStep({ resumePrompt: './resume.md' });
+    const first = await runCall(
+      s.request(step, harness, { agent: { harness, model: MODEL, conventions: [], sessions, resumable: true } }),
+    );
+    expect(first.result.outcome).toBe('done');
+    expect(sessions.kept('spec#1')?.sessionId).toBe('fake-session-spec-1');
+    const second = await runCall(
+      s.request(step, harness, {
+        call: 2,
+        agent: { harness, model: MODEL, conventions: [], sessions, resumable: true, resumes: 'spec#1' },
+      }),
+    );
+    expect({
+      outcome: second.result.outcome,
+      resumes: harness.requests.map((request) => request.resume?.sessionId ?? null),
+      prompts: harness.requests.map((request) => request.prompt.includes('Pass again.')),
+      tries: [existsSync(s.dir(1, 2)), existsSync(join(s.dir(1, 2), 'try-2'))],
+      kept: sessions.all().map(([key]) => key),
+      forgotten: harness.forgotten,
+    }).toEqual({
+      outcome: 'done',
+      resumes: [null, 'fake-session-spec-1', null],
+      prompts: [false, true, false],
+      tries: [true, true],
+      kept: ['spec#2'],
+      forgotten: ['fake-session-spec-1'],
+    });
+  });
+});
+
+test('a call of a harness without the resume capability, with no resumePrompt, or with a kept session of another shape starts fresh and keeps nothing', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    writeFileSync(join(repo.dir, '.sail', 'stages', 'spec', 'resume.md'), 'Pass again.\n');
+    const sessions = createSessionKeeper();
+    const inner = createFakeHarness({ script: { spec: [submits(SPEC, 0.5)] } });
+    const plain = recording({ ...inner, capabilities: () => ({ ...inner.capabilities(), resume: false }) });
+    const asked = { sessions, resumable: true as const };
+    await runCall(
+      s.request(specStep({ resumePrompt: './resume.md' }), plain, {
+        agent: { harness: plain, model: MODEL, conventions: [], ...asked },
+      }),
+    );
+    const bare = fake([submits(SPEC, 0.5)]);
+    await runCall(s.request(specStep(), bare, { agent: { harness: bare, model: MODEL, conventions: [], ...asked } }));
+    expect(sessions.all()).toEqual([]);
+    expect([plain.requests[0]?.resumable, bare.requests[0]?.resumable]).toEqual([undefined, undefined]);
+
+    sessions.keep('spec#0', {
+      sessionId: 'other',
+      shape: 'another',
+      spent: { costUsd: 1 },
+      harness: bare,
+      cwd: repo.dir,
+    });
+    const shaped = fake([submits(SPEC, 0.5)]);
+    await runCall(
+      s.request(specStep({ resumePrompt: './resume.md' }), shaped, {
+        call: 2,
+        agent: { harness: shaped, model: MODEL, conventions: [], ...asked, resumes: 'spec#0' },
+      }),
+    );
+    expect(shaped.requests[0]?.resume).toBeUndefined();
+    expect(shaped.requests[0]?.prompt).not.toContain('Pass again.');
+  });
+});
+
+test('a resumable try that is not kept, blocked here, has its session forgotten once it ends', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    writeFileSync(join(repo.dir, '.sail', 'stages', 'spec', 'resume.md'), 'Pass again.\n');
+    const harness = failingResumes([{ outcome: 'blocked', reason: 'no ticket text' }]);
+    const sessions = createSessionKeeper();
+    const { result } = await runCall(
+      s.request(specStep({ resumePrompt: './resume.md' }), harness, {
+        agent: { harness, model: MODEL, conventions: [], sessions, resumable: true },
+      }),
+    );
+    expect({
+      outcome: result.outcome,
+      resumable: harness.requests[0]?.resumable,
+      kept: sessions.all(),
+      forgotten: harness.forgotten,
+    }).toEqual({ outcome: 'blocked', resumable: true, kept: [], forgotten: ['fake-session-spec-1'] });
   });
 });

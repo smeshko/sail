@@ -284,7 +284,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
       : null;
   let before = { ids: new Set(targets.map((target) => target.id)), failed: failure(validated) };
   if (!resolved) {
-    for (const iteration of run.loop('fix', { max: FIX_PASSES, feedback: FixFeedback })) {
+    for (const iteration of run.loop('fix', { max: FIX_PASSES, feedback: FixFeedback, resume: true })) {
       const round = rounds.length + 1;
       const fixed = await run.stage(fix, {
         requirements: reading.requirements,

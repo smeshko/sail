@@ -6,6 +6,8 @@ import { Findings, Fixed, FixFeedback } from '../../lib/review/schemas';
 
 export const fix = agent('fix', {
   prompt: './prompt.md',
+  // A later pass of the fix loop continues the previous pass's session and is sent this, not the whole prompt.
+  resumePrompt: './resume.md',
   consumes: {
     requirements: file('requirements.md'),
     findings: value(Findings),

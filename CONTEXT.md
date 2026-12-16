@@ -163,7 +163,7 @@ What a step is. v1 ships two kinds: `agent` and `script`. Kinds belong to steps;
 _Avoid_: type, mode, flavour
 
 **Agent step**:
-A step a harness runs. It has a prompt, an optional system file, an optional memory, the workspace, permissions, a budget, an optional `effort`, and a schema the agent submits its output against.
+A step a harness runs. It has a prompt, an optional system file, an optional memory, the workspace, permissions, a budget, an optional `effort`, an optional resume prompt, and a schema the agent submits its output against.
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
@@ -211,6 +211,7 @@ One execution of a call's body, in a directory of its own, whose `out/` is its `
 A call has a later try when a resume runs it again after an interruption, and one corrective try when the engine rejects what an agent step handed in: invalid output, a missing declared file or a failed validator.
 A corrective try's prompt ends with the problems of the try it corrects.
 A call also has a later try on each backup of its model alias after a try ends in the usage limit, a new session from the step's start, which its start event, result and summary mark as a backup.
+A first try of a call in a loop that resumes may continue a resumed session, which it records as `resumes`; a resumed try that fails before any turn is followed by one fresh try.
 A try belongs to a call's body, or to one step of a multi-step call: a step's later try sits in that step's own directory, and the call keeps one `out/`.
 _Avoid_: attempt, retry (as a noun)
 
@@ -220,6 +221,7 @@ _Avoid_: id, path, name
 
 **Loop**:
 A named, bounded repetition in a workflow, such as implement, test, implement again. Its iterations carry feedback forward.
+A loop declared with `resume` lets a stage's call continue the session of its call in the previous pass.
 _Avoid_: cycle, retry loop, while; and "loop" for a watched workflow
 
 **Iteration**:
@@ -297,9 +299,15 @@ An agent step's instructions, rendered with the step's bindings.
 The engine appends both shared fragments, about untrusted input and submitting, and hands the repository's conventions to the harness apart from the prompt.
 The harness puts them in the session's system prompt after its own static text, so sessions with the same conventions and tools share it.
 A step's system file goes there too, after them or in place of the harness's own text.
+A resumed session is sent the resume prompt in its place.
 `prompt.md` records the conventions and the prompt together.
 A harness ends the prompt it sends a session with the call's own values, under "Where you work".
 _Avoid_: instructions file; "system prompt" for the prompt (it names the harness's own session text, where the conventions go)
+
+**Resume prompt**:
+The file an agent step's `resumePrompt` names, relative to its stage directory, rendered with the call's bindings and sent to a resumed session in place of the prompt.
+Only a step that names one is resumed.
+_Avoid_: follow-up prompt, feedback prompt
 
 **Fragment**:
 A piece of prompt text sail appends to every agent step's prompt: one about untrusted input, one about submitting. Each is a built-in that a repository may shadow.
@@ -319,7 +327,13 @@ _Avoid_: finish, return, report, done tool
 
 **Session**:
 What the harness starts for one try of an agent step: the agent works in turns until it submits, is blocked or fails, and the session ends once, with its usage. The harness names it with a session id. A try that fails before the harness is called has no session.
+A later call's try may resume it, as a resumed session.
 _Avoid_: conversation, thread, chat, run (the workflow's word)
+
+**Resumed session**:
+A session a loop's later pass continues, in the same process, sent the step's resume prompt in place of its prompt.
+It reads its prefix from the prompt cache, and the harness reports only what the resumed pass spent.
+_Avoid_: continued session, warm session, thread
 
 **Transcript**:
 What was said in a session, as the harness returns it. The engine keeps it as `session.log` beside the try's result.
@@ -453,6 +467,7 @@ _Avoid_: paused run, frozen run
 
 **Resume**:
 Continuing a suspended or interrupted run from its journal. Every journaled call is replayed, and the first one that is not journaled runs. A resume runs the run's own copy of `.sail/` in its `definition/`, never the checkout's, so a workflow edited since the run started changes nothing for it.
+A resume of the run keeps no session in memory, so every session it starts is fresh, as a seeded run's and a watcher's resume do.
 _Avoid_: restart, rerun, retry, continue
 
 **Raise**:
@@ -754,6 +769,7 @@ _Avoid_: base sha, review sha
 **Harness**:
 The port that runs an agent step: a session with tools, permissions enforced on every tool call, a way to submit output, and mandatory usage reporting.
 A step runs on the config's default harness, or on the named harness its model alias names, and the harness composes the session's system prompt from its own text, sail's text, the conventions and the step's system file. v1 adapters: Claude Code, and pi, whose providers include non-Anthropic and local models.
+It may declare the optional `resume` capability, which lets a request resume a session an earlier one left resumable, and `forget`, which discards what such a session kept.
 _Avoid_: agent provider, runner, executor, model
 
 **Jev port**:

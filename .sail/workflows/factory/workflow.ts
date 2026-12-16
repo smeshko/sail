@@ -28,7 +28,7 @@ export default workflow(
   'factory',
   {
     intake: ticket,
-    version: 13,
+    version: 14,
     settings: Settings,
     watch: { every: '5m' },
     // Two at a time: their broad test runs take turns on the machine's gate lock (ADW-443). Without it, two factory runs
@@ -67,7 +67,7 @@ export default workflow(
       followUps: z.infer<typeof Implemented>['followUps'];
     } | null = null;
     let passes = 0;
-    for (const iteration of run.loop('implement', { max: IMPLEMENT_PASSES, feedback: PassFeedback })) {
+    for (const iteration of run.loop('implement', { max: IMPLEMENT_PASSES, feedback: PassFeedback, resume: true })) {
       passes++;
       const impl = await run.stage(implement, { plan: planFile, commit, feedback: iteration.previous });
       if (impl.outcome === 'blocked') return handOff(`implement blocked: ${impl.reason}`);

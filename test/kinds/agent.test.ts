@@ -70,6 +70,7 @@ type Options = Partial<
     | 'system'
     | 'systemMode'
     | 'memory'
+    | 'resumePrompt'
   >
 >;
 
@@ -568,6 +569,7 @@ test('a done session gives its output and the hashes of its files, and records i
   const prompt = { path: '01-spec/call-1/prompt.md', untrusted: 0, fragments: BUILTIN, conventions: ['AGENTS.md'] };
   expect(run).toEqual({
     outcome: 'done',
+    session: { sessionId: 'session-7', shape: expect.stringMatching(/^[0-9a-f]{64}$/) },
     output: VALID,
     files: { 'spec.md': { path: '01-spec/call-1/out/spec.md', bytes: 7, sha256: sha256('# Spec\n') } },
     errors: [],
@@ -1327,4 +1329,94 @@ test('a memory file that is missing ends the try as not_started with no session 
   expect(run.outcome).toBe('error');
   expect(run.errors).toEqual([{ reason: 'not_started', message: expect.stringContaining('.sail/memory/review.yaml') }]);
   expect([unread.requests, s.events, s.read('session.log')]).toEqual([[], [], '']);
+});
+
+/** The resume a try is given: the session of `spec#0`, shaped as `step`'s own, unless `shape` says otherwise. */
+async function resumeOf(step: AgentStep) {
+  const probe = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const first = await agentKind.run(step, probe.context(harness, { resumable: true }));
+  return { shape: first.session?.shape ?? '', first, harness };
+}
+
+const RESUME = 'Pass again: fix what failed.\n';
+
+test('a try given resume on a step with a resumePrompt sends the rendered resume file, resumes the session, and records it', async () => {
+  const step = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(step);
+  const s = setup(step);
+  write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const resume = { from: 'spec#0', sessionId: 'session-7', spent: { costUsd: 0.5 }, shape };
+  const run = await agentKind.run(step, s.context(harness, { resume }));
+  const request = harness.requests[0];
+  expect(run.outcome).toBe('done');
+  expect(request?.prompt).toContain('Pass again: fix what failed.');
+  expect(request?.prompt).not.toContain('Write the spec.');
+  expect(request?.resume).toEqual({ sessionId: 'session-7', spent: { costUsd: 0.5 } });
+  expect(s.read('prompt.md')).toContain('Pass again: fix what failed.');
+  expect(s.read('prompt.md')).not.toContain('Write the spec.');
+  const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+  expect(rendered && 'resumes' in rendered && rendered.resumes).toBe('spec#0');
+  expect(run.record.harness).toMatchObject({ resumes: 'spec#0' });
+});
+
+test('a try that may not resume sends the full prompt and no resume: no resumePrompt, another shape, or a corrective try', async () => {
+  const withResume = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(withResume);
+  const given = { from: 'spec#0', sessionId: 'session-7', spent: { costUsd: 0.5 }, shape };
+  const cases: [string, AgentStep, Partial<AgentTry>][] = [
+    ['no resumePrompt', spec(), { resume: given }],
+    ['another shape', withResume, { resume: { ...given, shape: 'other' } }],
+    ['a corrective try', withResume, { resume: given, validationTry: 2 }],
+  ];
+  for (const [name, step, change] of cases) {
+    const s = setup(step);
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+    const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+    await agentKind.run(step, s.context(harness, change));
+    expect({ name, request: harness.requests[0] }).toEqual({
+      name,
+      request: expect.not.objectContaining({ resume: expect.anything() }),
+    });
+    expect(harness.requests[0]?.prompt).toContain('Write the spec.');
+    const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+    expect(rendered).not.toHaveProperty('resumes');
+  }
+});
+
+test('resumable reaches the request only for a step with a resumePrompt, and a done try returns its session', async () => {
+  const plain = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const withoutRun = await agentKind.run(spec(), setup(spec()).context(plain, { resumable: true }));
+  expect(plain.requests[0]).not.toHaveProperty('resumable');
+  const step = spec({ resumePrompt: './resume.md' });
+  const resumable = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const run = await agentKind.run(step, setup(step).context(resumable, { resumable: true }));
+  expect(resumable.requests[0]?.resumable).toBe(true);
+  expect(run.session).toEqual({ sessionId: 'session-7', shape: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(withoutRun.session?.sessionId).toBe('session-7');
+});
+
+test('a resume prompt that is missing ends the try as not_started', async () => {
+  const step = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(step);
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID) });
+  const run = await agentKind.run(
+    step,
+    s.context(harness, { resume: { from: 'spec#0', sessionId: 'x', spent: { costUsd: 0 }, shape } }),
+  );
+  expect({ outcome: run.outcome, reasons: run.errors.map((e) => e.reason), asked: harness.requests.length }).toEqual({
+    outcome: 'error',
+    reasons: ['not_started'],
+    asked: 0,
+  });
+});
+
+test('problems() reports an empty and an absolute resumePrompt, and accepts a relative one', () => {
+  expect(agentKind.problems(spec({ resumePrompt: '' }))).toEqual(["resumePrompt must be a non-empty path: ''"]);
+  expect(agentKind.problems(spec({ resumePrompt: '/etc/x.md' }))).toEqual([
+    "resumePrompt must be relative to the stage directory: '/etc/x.md'",
+  ]);
+  expect(agentKind.problems(spec({ resumePrompt: './resume.md' }))).toEqual([]);
 });

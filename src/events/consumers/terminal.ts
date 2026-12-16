@@ -253,6 +253,8 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
   function shows(event: SailEvent): boolean {
     if (isReported(event.type) || (isEnd(event) && event.outcome === 'error')) return true;
     if (isRunBudget(event)) return level >= LEVEL.normal;
+    // A try that resumes a session says so at normal; any other prompt is trace's.
+    if (event.type === 'prompt:rendered' && event.resumes !== undefined) return level >= LEVEL.normal;
     return level >= LEVEL[SHOWN_FROM[event.type] ?? 'trace'];
   }
 
@@ -417,6 +419,10 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
         const outcome = event.outcome === undefined ? '' : ` → ${event.outcome}`;
         return [detail(event.key, `exit ${event.code}${outcome} · ${duration}`)];
       }
+      case 'prompt:rendered':
+        return event.resumes === undefined
+          ? otherLines(event)
+          : [detail(undefined, `${event.key} resumes the session of ${event.resumes}`)];
       case 'step:stalled':
         return [[column(event.key), '    ', ['yellow', `stalled · no event for ${formatDuration(event.idleMs)}`]]];
       case 'step:queued':

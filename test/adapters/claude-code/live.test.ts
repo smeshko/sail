@@ -79,6 +79,26 @@ describe.skipIf(!LIVE)('claude-code live', () => {
     },
   }));
 
+  test('a resumable session is resumed, reads its prefix from the cache and costs less than the first session', async () => {
+    const adapter = createClaudeCodeHarness({ env: env() });
+    // One workspace for both, as in a run: Claude Code keeps a session's transcript under the folder it ran in.
+    const opening = request('Read README.md, then submit done with a one-sentence summary.', { resumable: true });
+    const first = await adapter.run(opening);
+    expect(first.outcome).toBe('done');
+    const second = await adapter.run({
+      ...request('Now submit done again with the same summary.', {
+        cwd: opening.cwd,
+        resume: { sessionId: first.sessionId, spent: first.usage },
+      }),
+    });
+    await adapter.forget?.({ sessionId: first.sessionId, cwd: opening.cwd });
+    expect({ outcome: second.outcome, cacheRead: (second.usage.cacheReadTokens ?? 0) > 0 }).toEqual({
+      outcome: 'done',
+      cacheRead: true,
+    });
+    expect(second.usage.costUsd).toBeLessThan(first.usage.costUsd);
+  });
+
   /** `sail FAKE-1 --until spec` in a copy of the fixture on the real claude-code, with `extra` in the environment. */
   async function specRun(extra: Record<string, string> = {}) {
     return withTempRepo(async (repo) => {

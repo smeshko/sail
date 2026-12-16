@@ -46,6 +46,7 @@ export function pricedHarness(inner: Harness, price: ModelPrice): Harness {
   return {
     name: inner.name,
     capabilities: () => inner.capabilities(),
+    ...(inner.forget === undefined ? {} : { forget: (session) => inner.forget?.(session) ?? Promise.resolve() }),
     async run(request: HarnessRequest): Promise<HarnessResult> {
       const limit = request.budget.maxUsd;
       const own = new AbortController();

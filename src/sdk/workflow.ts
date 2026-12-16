@@ -168,6 +168,11 @@ export interface Iteration<Out = undefined, In = Out> {
 export interface LoopOptions {
   /** The most passes the loop makes. */
   readonly max: number;
+  /**
+   * Lets a stage's call continue the session of its call in the previous pass, in the same process. Off by default.
+   * Only an agent step that declares a `resumePrompt` is resumed.
+   */
+  readonly resume?: boolean;
 }
 
 export interface Run<I extends z.ZodType = z.ZodType, P extends Produces = Produces, S = undefined> {

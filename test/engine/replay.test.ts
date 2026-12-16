@@ -1277,3 +1277,89 @@ test('a journal line without bindings keeps the key-only check, whatever the wor
   expect(outcomes).toEqual(['passed', 'passed']);
   expect(end).toMatchObject({ kind: 'call', call: { key: 'tests#1' } });
 });
+
+/** What a pending call says about resuming, or the whole end when it isn't a call. */
+const resumeOf = (end: ReplayEnd) =>
+  end.kind === 'call' ? { resumable: end.call.resumable, resumes: end.call.resumes } : end;
+
+/** A workflow whose loop runs `implement` once per pass, failing each pass. */
+const resumingBody =
+  (options: { resume?: boolean }): Body =>
+  async (run) => {
+    for (const iteration of run.loop('work', { max: 4, feedback: Report, ...options })) {
+      const r = await run.stage(implement);
+      iteration.fail(r.output);
+    }
+  };
+
+test.each([
+  [0, { resumable: true as const, resumes: undefined }],
+  [1, { resumable: true as const, resumes: 'implement#1' }],
+  [2, { resumable: true as const, resumes: 'implement#2' }],
+])(
+  'in a loop with resume, the pending call after %i journaled passes marks what it may resume',
+  async (journaled, expected) => {
+    const entries = Array.from({ length: journaled }, (_, i) =>
+      entry(`implement#${i + 1}`, 'passed', { output: { ok: false } }),
+    );
+    expect(resumeOf(await replayed(resumingBody({ resume: true }), entries))).toEqual(expected);
+  },
+);
+
+test('without resume a pending call has neither resumable nor resumes', async () => {
+  const entries = [entry('implement#1', 'passed', { output: { ok: false } })];
+  expect(resumeOf(await replayed(resumingBody({}), entries))).toEqual({ resumable: undefined, resumes: undefined });
+  expect(resumeOf(await replayed(resumingBody({ resume: false }), entries))).toEqual({
+    resumable: undefined,
+    resumes: undefined,
+  });
+});
+
+test('a stage called twice in a pass: its first call resumes the previous last call, its second resumes none', async () => {
+  const body: Body = async (run) => {
+    for (const iteration of run.loop('work', { max: 4, feedback: Report, resume: true })) {
+      await run.stage(implement);
+      const r = await run.stage(implement);
+      iteration.fail(r.output);
+    }
+  };
+  const output = { output: { ok: false } };
+  const first = [entry('implement#1', 'passed', output), entry('implement#2', 'passed', output)];
+  expect(resumeOf(await replayed(body, first))).toEqual({ resumable: true, resumes: 'implement#2' });
+  expect(resumeOf(await replayed(body, [...first, entry('implement#3', 'passed', output)]))).toEqual({
+    resumable: true,
+    resumes: undefined,
+  });
+});
+
+test("a stage the previous pass didn't call, and a group's member, resume none", async () => {
+  const output = { output: { ok: false } };
+  const fresh: Body = async (run) => {
+    for (const iteration of run.loop('work', { max: 4, feedback: Report, resume: true })) {
+      await run.stage(a);
+      const r = await run.stage(iteration.previous === undefined ? tests : implement);
+      iteration.fail(r.output);
+    }
+  };
+  const entries = [entry('a#1', 'passed', output), entry('tests#1', 'passed', output), entry('a#2', 'passed', output)];
+  expect(resumeOf(await replayed(fresh, entries))).toEqual({ resumable: true, resumes: undefined });
+
+  const grouped: Body = async (run) => {
+    for (const iteration of run.loop('work', { max: 4, feedback: Report, resume: true })) {
+      const [r] = await run.all([[implement], [tests]] as const);
+      iteration.fail(r.output);
+    }
+  };
+  const end = await replayed(grouped);
+  expect(end.kind === 'group' ? end.calls.map((call) => [call.resumable, call.resumes]) : end).toEqual([
+    [undefined, undefined],
+    [undefined, undefined],
+  ]);
+});
+
+test('a resume that is no boolean fails the run, naming the loop', async () => {
+  const end = await replayed(async (run) => {
+    for (const _ of run.loop('work', { max: 2, resume: 'yes' as never })) break;
+  });
+  expect(end).toEqual(failed('workflow_failed', 'loop "work" needs a resume that is true or false'));
+});

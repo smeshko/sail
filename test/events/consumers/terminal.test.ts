@@ -1524,3 +1524,20 @@ test('a start line of a try on a backup ends with · backup after its harness, a
     '▶ tests · agent · claude-sonnet-5',
   ]);
 });
+
+test('a prompt that resumes a session prints which call it resumes at normal, and a prompt that does not prints nothing there', () => {
+  const rendered: NewEvent = {
+    type: 'prompt:rendered',
+    key: 'work#2',
+    try: 1,
+    path: '01-work/call-2/prompt.md',
+    untrusted: 0,
+    fragments: [],
+    conventions: [],
+  };
+  const w = 12;
+  const resumed = render(stream([{ ...rendered, resumes: 'work#1' } as NewEvent]), 'normal');
+  expect(resumed).toBe(view(detail('', 'work#2 resumes the session of work#1', w)));
+  expect(render(stream([rendered]), 'normal')).toBe('');
+  expect(render(stream([rendered]), 'trace')).toContain('prompt:rendered');
+});
