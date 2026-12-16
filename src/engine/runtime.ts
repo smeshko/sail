@@ -308,7 +308,8 @@ function entryFrom(
  *
  * An entry or step with `backups` also gets them, each on its harness and with its harness key, and the run's view of
  * the machine's usage-limit holds: a try that hits the limit holds its key, as a hold lasts until its reset, or 15
- * minutes after `now` when the provider gave none.
+ * minutes after `now` when the provider gave none. A backup that lacks its login or credential, as the run's adapters
+ * say, is one a call skips.
  */
 function executionOf(
   opened: OpenedRun,
@@ -337,6 +338,9 @@ function executionOf(
       model,
       ...(harness === undefined ? {} : { harnessName: harness }),
       key: keyOf(harness, model),
+      ...(opened.missingCredential === undefined
+        ? {}
+        : { missing: () => (opened.missingCredential as NonNullable<OpenedRun['missingCredential']>)(harness, model) }),
     }));
   const machine = machineDir(process.env);
   const limits: UsageLimits = {

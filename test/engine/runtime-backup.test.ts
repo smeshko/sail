@@ -397,3 +397,101 @@ test('a limited call whose alias has no backups names its harness key on run:sus
     ).toEqual([{ stopReason: 'usage_limit', key: 'spec#1', resetsAt: RESETS_AT, harnessKey: 'fake:first' }]);
   });
 });
+
+/**
+ * The fixture with both aliases backed up on harness `second`, whose model `no-login-model` has no login, and when
+ * `working` also on `third`, which runs `backup-model`. The first model of `spec#1` hits the usage limit.
+ */
+function loginlessBackup(repoDir: string, working: boolean): void {
+  const sail = copyFixture(repoDir);
+  const third = working ? ', third: { use: fake, account: third, script: ./fake/third.json }' : '';
+  edit(
+    sail,
+    'project.yaml',
+    '  workspace: { use: fake }\n',
+    `  workspace: { use: fake }\n  harnesses: { second: { use: fake, account: second, script: ./fake/second.json, unavailable: { no-login-model: credential } }${third} }\n`,
+  );
+  const targets = `[{ harness: second, model: no-login-model }${working ? ', { harness: third, model: backup-model }' : ''}]`;
+  edit(
+    sail,
+    'project.yaml',
+    'models: { default: claude-sonnet-5, deep: claude-opus-5-5 }',
+    `models:\n  default: { model: claude-sonnet-5, backups: ${targets} }\n  deep: { model: claude-opus-5-5, backups: ${targets} }`,
+  );
+  const script = scriptIn(repoDir);
+  writeFileSync(scriptPath(repoDir, 'second.json'), JSON.stringify(script));
+  writeFileSync(scriptPath(repoDir, 'third.json'), JSON.stringify(script));
+  script['spec#1'] = [LIMIT, ...(script['spec#1'] ?? script.spec ?? [])];
+  writeHarnessScript(repoDir, script);
+}
+
+const skippedIn = (dir: string) =>
+  readEvents(dir).flatMap((event) =>
+    event.type === 'backup:skipped'
+      ? [{ key: event.key, model: event.model, harness: event.harness, reason: event.reason }]
+      : [],
+  );
+
+test('a limited call skips a backup with no login, holds only the first key, and completes on the next backup', async () => {
+  await withTempRepo(async (repo) => {
+    loginlessBackup(repo.dir, true);
+    const end = await ran(repo.dir);
+    const names = readEvents(end.dir).flatMap((event) =>
+      event.type === 'stage:start' && event.key === 'spec#1' ? [event.model] : [],
+    );
+    expect({
+      status: end.status,
+      skipped: skippedIn(end.dir).filter((event) => event.key === 'spec#1'),
+      spec: summarized(end.dir, 'spec#1'),
+      ranOnLoginless: names.includes('no-login-model'),
+      holds: readdirSync(holdsDir(machine)),
+      suspended: readEvents(end.dir).some((event) => event.type === 'run:suspended'),
+      issues: issuesOf(end.dir),
+    }).toEqual({
+      status: 'completed',
+      skipped: [
+        {
+          key: 'spec#1',
+          model: 'no-login-model',
+          harness: 'second',
+          reason: 'no login for no-login-model: run sail login fake',
+        },
+      ],
+      spec: [
+        { try: 1, model: 'claude-opus-5-5', harness: undefined, backup: undefined },
+        { try: 2, model: 'backup-model', harness: 'third', backup: true },
+      ],
+      ranOnLoginless: false,
+      holds: ['fake.json'],
+      suspended: false,
+      issues: [],
+    });
+  });
+});
+
+test('with no other backup the run suspends with usage_limit as an alias without backups does, one try, one skip', async () => {
+  await withTempRepo(async (repo) => {
+    loginlessBackup(repo.dir, false);
+    const end = await ran(repo.dir);
+    const suspended = readEvents(end.dir).flatMap((event) =>
+      event.type === 'run:suspended'
+        ? [{ stopReason: event.stopReason, key: 'key' in event ? event.key : undefined }]
+        : [],
+    );
+    expect({
+      status: end.status,
+      stopReason: end.stopReason,
+      suspended,
+      skipped: skippedIn(end.dir).map((event) => event.key),
+      spec: summarized(end.dir, 'spec#1'),
+      issues: issuesOf(end.dir),
+    }).toEqual({
+      status: 'suspended',
+      stopReason: 'usage_limit',
+      suspended: [{ stopReason: 'usage_limit', key: 'spec#1' }],
+      skipped: ['spec#1'],
+      spec: [{ try: 1, model: 'claude-opus-5-5', harness: undefined, backup: undefined }],
+      issues: [],
+    });
+  });
+});

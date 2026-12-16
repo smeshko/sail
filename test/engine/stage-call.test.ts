@@ -946,3 +946,39 @@ test("a step that hits the usage limit is retried on its own backup: its step:st
     });
   });
 });
+
+test('a step whose backup lacks a login skips it with a backup:skipped event on the step key, and the call ends on the usage-limit result', async () => {
+  await withTempRepo(async (repo) => {
+    const s = setup(repo, [{ outcome: 'error', reason: 'usage_limit', message: 'limit' }]);
+    const backup = recording(createFakeHarness({ script: { 'publish/describe': [DESCRIBED] } }));
+    const { result } = await runStageCall(
+      s.request(publish, {
+        agent: {
+          harness: s.harness,
+          model: MODEL,
+          models: { describe: MODEL },
+          conventions: [],
+          limits: { held: () => false, limited: () => undefined },
+          stepBackups: {
+            describe: {
+              key: 'main',
+              backups: [{ harness: backup, model: 'backup-model', key: 'second', missing: async () => 'no login' }],
+            },
+          },
+        },
+      }),
+      publish,
+    );
+    expect({
+      outcome: result.outcome,
+      skipped: s.events.flatMap((event) =>
+        event.type === 'backup:skipped' ? [{ key: event.key, model: event.model, reason: event.reason }] : [],
+      ),
+      starts: s.events.filter((event) => event.type === 'step:start' && event.key.endsWith('describe')).length,
+    }).toEqual({
+      outcome: 'error',
+      skipped: [{ key: 'publish#1/describe', model: 'backup-model', reason: 'no login' }],
+      starts: 1,
+    });
+  });
+});

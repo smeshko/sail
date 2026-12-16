@@ -242,6 +242,7 @@ const PASSED_OVER = new Set([
   'prompt:rendered',
   'output:validated',
   'run:keep_awake',
+  'backup:skipped',
   'workflow:route',
   'workspace:leased',
   'workspace:lease_released',

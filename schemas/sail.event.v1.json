@@ -22,6 +22,7 @@
         "step:end",
         "step:queued",
         "step:stalled",
+        "backup:skipped",
         "loop:iteration",
         "loop:exit",
         "all:start",
@@ -149,6 +150,10 @@
     {
       "if": { "properties": { "type": { "const": "step:stalled" } }, "required": ["type"] },
       "then": { "$ref": "#/$defs/stepStalled" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "backup:skipped" } }, "required": ["type"] },
+      "then": { "$ref": "#/$defs/backupSkipped" }
     },
     {
       "if": { "properties": { "type": { "const": "loop:iteration" } }, "required": ["type"] },
@@ -1074,6 +1079,18 @@
           "else": { "properties": { "errors": false } }
         }
       ],
+      "unevaluatedProperties": false
+    },
+    "backupSkipped": {
+      "description": "a call that reached a backup of its model alias with no login or credential went on without it",
+      "type": "object",
+      "$ref": "#/$defs/callEnvelope",
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "harness": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 }
+      },
+      "required": ["model", "reason"],
       "unevaluatedProperties": false
     },
     "stepQueued": {
