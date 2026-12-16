@@ -630,5 +630,63 @@
         "costUsd": 0.6
       }
     }
+  ],
+  "find-bugs": [
+    {
+      "outcome": "done",
+      "output": {
+        "candidates": [
+          {
+            "title": "The play helper reads its seed without checking the seed file exists",
+            "description": "`.sail/lib/play.mjs` reads the seeded report and fails with an unhelpful error when the file is missing.",
+            "trigger": "`sail run --workflow bug-finder` in a repository whose seed file was deleted",
+            "evidence": [
+              {
+                "file": ".sail/lib/play.mjs",
+                "line": 1,
+                "shows": "the seed is read with no existence check"
+              }
+            ]
+          }
+        ]
+      },
+      "messages": ["Read the focus files and found one candidate."],
+      "turns": 14,
+      "usage": {
+        "inputTokens": 3000,
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 1000,
+        "outputTokens": 600,
+        "costUsd": 0.9
+      }
+    }
+  ],
+  "select-bug": [
+    {
+      "outcome": "done",
+      "output": {
+        "judged": [
+          {
+            "candidate": 0,
+            "real": true,
+            "shown": true,
+            "reached": true,
+            "uncovered": true,
+            "worth": true,
+            "why": "the cited line shows it and no open ticket covers it"
+          }
+        ],
+        "selected": 0
+      },
+      "messages": ["Judged the one candidate against the rubric."],
+      "turns": 5,
+      "usage": {
+        "inputTokens": 3000,
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 1000,
+        "outputTokens": 600,
+        "costUsd": 0.3
+      }
+    }
   ]
 }
