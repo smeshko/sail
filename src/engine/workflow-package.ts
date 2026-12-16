@@ -96,3 +96,29 @@ export function copyWorkflowPackage(runDir: string, pkg: Pick<WorkflowPackage, '
 export function packageOption(resolved: { package?: WorkflowPackage }): { package?: WorkflowPackage } {
   return resolved.package === undefined ? {} : { package: resolved.package };
 }
+
+/**
+ * The workflow package of a run being resumed, from the run's own copy in `definition/.sail-package/` and never the
+ * path on the machine. A header without `workflowPackage` resolves none, whatever the copy's `project.yaml` says. A copy
+ * that is missing, or that holds another name or version than the header records, is a refusal.
+ */
+export function resolveRunPackage(
+  runDir: string,
+  runId: string,
+  recorded: { name: string; version: string } | undefined,
+): { package?: WorkflowPackage } | { refused: string } {
+  if (recorded === undefined) return {};
+  const copy = join(runDir, DEFINITION_DIR, PACKAGE_COPY);
+  const label = `${recorded.name}@${recorded.version}`;
+  if (!existsSync(join(copy, 'package.json'))) {
+    return { refused: `run ${runId} has no copy of workflow package ${label} in definition/: it can't be resumed` };
+  }
+  const resolved = resolveWorkflowPackage({ workflowPackage: { path: copy, version: recorded.version } }, runDir, {
+    copy,
+  });
+  if ('refused' in resolved) return { refused: `run ${runId}: ${resolved.refused}` };
+  if (resolved.package?.name !== recorded.name) {
+    return { refused: `run ${runId}: its copy of the workflow package is ${resolved.package?.name}, not ${label}` };
+  }
+  return resolved;
+}

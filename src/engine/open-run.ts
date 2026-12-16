@@ -109,7 +109,7 @@ import { findSailDir } from './sail-dir';
 import { formatIssue } from './schemas';
 import { type ResolvedSource, resolveSource } from './source';
 import { watchLabel } from './watchable';
-import { copyWorkflowPackage, packageOption, resolveWorkflowPackage } from './workflow-package';
+import { copyWorkflowPackage, packageOption, resolveRunPackage, resolveWorkflowPackage } from './workflow-package';
 
 /** The realpaths of the `.sail/` directories a run has been opened from in this process. */
 const claimed = new Set<string>();
@@ -1051,7 +1051,9 @@ export async function reopenRun(options: ReopenRunOptions): Promise<OpenedRun | 
   const changed = changedAdapters(run.header, options.adapters.entries, named.entries);
   if (changed.length > 0) return { refused: `run ${runId} can't resume on different adapters:\n${changed.join('\n')}` };
   claim(found.dir);
-  const loaded = await loadWorkflow(found.dir, run.header.workflow.name);
+  const workflowPackage = resolveRunPackage(run.dir, runId, run.header.workflowPackage);
+  if ('refused' in workflowPackage) return workflowPackage;
+  const loaded = await loadWorkflow(found.dir, run.header.workflow.name, packageOption(workflowPackage));
   if ('refused' in loaded) return loaded;
   const taken = intakeNameTaken(loaded, found.dir);
   if (taken !== undefined) return { refused: taken };

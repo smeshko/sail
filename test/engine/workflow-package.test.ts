@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerSail } from '../../src/engine/definitions';
-import { registerWorkflowPackage, resolveWorkflowPackage } from '../../src/engine/workflow-package';
+import {
+  copyWorkflowPackage,
+  registerWorkflowPackage,
+  resolveRunPackage,
+  resolveWorkflowPackage,
+} from '../../src/engine/workflow-package';
 import { copyPackageRepo } from '../helpers/package-repo';
 import { withTempRepo } from '../helpers/temp-repo';
 
@@ -126,4 +131,41 @@ test('registering a package again is a no-op, and a name with another directory 
       `workflow package '${name}' is already registered from ${packageDir}`,
     );
   });
+});
+
+test("resolveRunPackage reads the run's copy, and refuses a missing copy, another version and another name", () => {
+  const runDir = root();
+  const copy = join(runDir, 'definition', '.sail-package');
+  mkdirSync(copy, { recursive: true });
+  expect(resolveRunPackage(runDir, 'r1', undefined)).toEqual({});
+  expect(resolveRunPackage(runDir, 'r1', { name: 'a', version: '1.0.0' })).toEqual({
+    refused: "run r1 has no copy of workflow package a@1.0.0 in definition/: it can't be resumed",
+  });
+  writeFileSync(join(copy, 'package.json'), '{"name":"a","version":"1.0.0"}');
+  expect(resolveRunPackage(runDir, 'r1', { name: 'a', version: '1.0.0' })).toEqual({
+    package: { name: 'a', version: '1.0.0', dir: realpathSync(copy) },
+  });
+  expect(resolveRunPackage(runDir, 'r1', { name: 'a', version: '2.0.0' })).toEqual({
+    refused: expect.stringContaining('run r1: workflowPackage:'),
+  });
+  expect(resolveRunPackage(runDir, 'r1', { name: 'b', version: '1.0.0' })).toEqual({
+    refused: 'run r1: its copy of the workflow package is a, not b@1.0.0',
+  });
+});
+
+test('copyWorkflowPackage copies the package without node_modules and .git', () => {
+  const runDir = root();
+  const pkg = pkgWith('{"name":"a","version":"1.0.0"}');
+  for (const skipped of ['node_modules', '.git']) {
+    mkdirSync(join(pkg, skipped));
+    writeFileSync(join(pkg, skipped, 'x'), 'x');
+  }
+  mkdirSync(join(pkg, 'stages'));
+  writeFileSync(join(pkg, 'stages', 'y.ts'), 'y');
+  copyWorkflowPackage(runDir, { dir: pkg });
+  const copied = join(runDir, 'definition', '.sail-package');
+  expect([...new Bun.Glob('**/*').scanSync({ cwd: copied, dot: true })].sort()).toEqual([
+    'package.json',
+    'stages/y.ts',
+  ]);
 });
