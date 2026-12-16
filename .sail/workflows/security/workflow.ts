@@ -1,9 +1,10 @@
 // security: a scheduled workflow that checks a rotating part of the code against the cookbook's vulnerability classes.
 // Route: pick-areas (fails the run on a broken cookbook) → check-class, once per class in one group → confirm-finding,
 // once per candidate in one group, at most MAX_CONFIRMS → the shared file-follow-ups (with something confirmed), each
-// finding a bug with no pull request → record-coverage. A check or a confirmation that ends in error
-// is handed back, not the run's failure: the run fails only when pick-areas does or no class could be checked. The
-// result lists what was confirmed, what was dropped with the confirmer's reason, and what was deferred.
+// finding a bug with no pull request → record-coverage, only when every class was checked and every candidate taken
+// answered. A check or a confirmation that ends in error is handed back, not the run's failure: the run fails only when
+// pick-areas does, no class could be checked or every ticket was refused. The result lists what was confirmed, what was
+// dropped with the confirmer's reason, what was left unconfirmed by an error, and what was deferred.
 import { workflow, type z } from 'sail';
 import { scheduled } from 'sail/intakes';
 import { type FollowUp, fileFollowUps } from '../../stages/file-follow-ups/stage';
@@ -85,15 +86,17 @@ export default workflow(
           );
     const confirmed: z.infer<typeof Finding>[] = [];
     const dropped: { title: string; reason: string }[] = [];
+    // A confirmation that ended in error or blocked refuted nothing: its candidate is unconfirmed, not dropped.
+    const unconfirmed: { title: string; reason: string }[] = [];
     taken.forEach((each, index) => {
       const answer = confirmations[index];
       if (answer?.outcome === 'done' && answer.output.confirmed)
         confirmed.push({ classId: each.klass.id, ...each.candidate, reason: answer.output.reason });
       else if (answer?.outcome === 'done') dropped.push({ title: each.candidate.title, reason: answer.output.reason });
       else
-        dropped.push({
+        unconfirmed.push({
           title: each.candidate.title,
-          reason: `not confirmed: ${answer?.outcome === 'error' ? answer.reason : (answer?.outcome ?? 'no answer')}`,
+          reason: answer?.outcome === undefined ? 'no answer' : `${answer.outcome}: ${answer.reason}`,
         });
     });
 
@@ -112,8 +115,13 @@ export default workflow(
     if (filing !== null && filing.output.filed.length === 0 && refused !== undefined)
       return run.fail(`no ticket was filed: ${refused.error.split('\n')[0]}`);
 
-    const recorded = await run.stage(recordCoverage, { areas, known });
-    if (recorded.outcome !== 'passed') return run.fail(`record-coverage: ${recorded.outcome}`);
+    // A class left unchecked or a candidate left unconfirmed, as by a provider that could not be reached, leaves the
+    // areas unrecorded: the next run picks them again, rather than the rotation moving on past what wasn't looked at.
+    const complete = unchecked.length === 0 && unconfirmed.length === 0;
+    if (complete) {
+      const recorded = await run.stage(recordCoverage, { areas, known });
+      if (recorded.outcome !== 'passed') return run.fail(`record-coverage: ${recorded.outcome}`);
+    }
 
     return {
       dueAt: run.input.dueAt,
@@ -122,7 +130,9 @@ export default workflow(
       unchecked,
       confirmed,
       dropped,
+      unconfirmed,
       deferred,
+      recorded: complete,
       filed: filing?.output.filed ?? [],
       skipped: filing?.output.skipped ?? [],
       noted: filing?.output.noted ?? [],

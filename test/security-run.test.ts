@@ -138,6 +138,9 @@ test('every class check in error fails the run and writes no record; one in erro
     securityRepo(repo, (sail) => seedHarness(sail, 'check-class#3', [INVALID]));
     expect((await security(repo)).code).toBe(EXIT_OK);
     expect(resultOf(lastRun(repo.dir)).unchecked).toEqual(['permissions']);
+    // An unchecked class leaves the areas unrecorded, so the next run checks them again.
+    expect(keysOf(lastRun(repo.dir))).not.toContain('record-coverage#1');
+    expect(existsSync(join(repo.dir, '.sail-runs', 'security-coverage.json'))).toBe(false);
   });
 }, 120_000);
 
@@ -197,6 +200,23 @@ test('the rejected candidate files no ticket and is listed as dropped', async ()
     await security(repo);
     expect(ticketsOf(repo.dir).some((ticket) => ticket.title === SECOND)).toBe(false);
     expect((resultOf(lastRun(repo.dir)).dropped as { title: string }[]).map((each) => each.title)).toEqual([SECOND]);
+  });
+}, 120_000);
+
+test('a confirmation in error leaves its candidate unconfirmed, not dropped, and records no coverage', async () => {
+  await withTempRepo(async (repo) => {
+    securityRepo(repo, (sail) =>
+      seedHarness(sail, 'confirm-finding#1', [
+        { outcome: 'done', output: { confirmed: 'x' }, messages: ['x'], turns: 1 },
+      ]),
+    );
+    expect((await security(repo)).code).toBe(EXIT_OK);
+    const dir = lastRun(repo.dir);
+    const result = resultOf(dir);
+    expect((result.unconfirmed as { title: string }[]).map((each) => each.title)).toEqual([FIRST]);
+    expect((result.dropped as { title: string }[]).map((each) => each.title)).toEqual([SECOND]);
+    expect(keysOf(dir)).not.toContain('record-coverage#1');
+    expect(existsSync(join(repo.dir, '.sail-runs', 'security-coverage.json'))).toBe(false);
   });
 }, 120_000);
 
