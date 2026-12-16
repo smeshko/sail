@@ -61,3 +61,24 @@ export const Filed = z.object({
   unjudged: z.array(z.string()),
   failed: z.array(z.object({ package: z.string(), error: z.string() })),
 });
+
+/** dependency-watch's numbers, `settings.json` beside its workflow. */
+export const Settings = z
+  .object({
+    /** The most fixes one run hands reach, worst first. */
+    maxJudged: z.number().int().min(1),
+    /** How many days an unreachable verdict is remembered. */
+    verdictDays: z.number().min(1),
+  })
+  .strict();
+
+/** What the select stage chose: the fixes to judge, the packages left out and why the verdicts file stood as it did. */
+export const Selected = z.object({
+  fixes: z.array(Fix),
+  /** Fixes whose every advisory has a fresh unreachable verdict. */
+  remembered: z.array(z.string()),
+  /** Fixes past `maxJudged`: a later run judges them. */
+  deferred: z.array(z.string()),
+  verdicts: z.enum(['read', 'missing', 'unreadable']),
+  error: z.string().nullable(),
+});
