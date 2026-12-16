@@ -233,6 +233,8 @@ export const ReviewRecord = z.object({
       }),
     )
     .optional(),
+  /** The replay of a changed review prompt or settings file: its scores, or why there is none. The report shows it; no route reads it. */
+  replay: Replayed.optional(),
   /** What the reviewers named below medium, three at most each: listed in the report, neither judged nor fixed. */
   nits: z.array(Nit.extend({ lens: Lens })),
 });

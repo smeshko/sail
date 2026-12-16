@@ -162,3 +162,14 @@ export function conventionsOf(dir: string, key: string): unknown {
   const event = readEvents(dir).find((candidate) => candidate.type === 'prompt:rendered' && candidate.key === key);
   return (event as { conventions?: string[] } | undefined)?.conventions;
 }
+
+/** Seeds the replay stage's reports by call: each a script's exit code and its output. */
+export function seedReplay(repo: TempRepo, reports: { exit: number; output: object }[]): void {
+  writeFileSync(join(repo.dir, '.sail', 'fake', 'scripts', 'replay.json'), JSON.stringify(reports));
+}
+
+/** The text of the `REVIEW.md` the report call wrote. */
+export function reviewMarkdown(dir: string): string {
+  const folder = readdirSync(dir).find((entry) => entry.endsWith('-report')) ?? '';
+  return readFileSync(join(dir, folder, 'call-1', 'out', 'REVIEW.md'), 'utf8');
+}

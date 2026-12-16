@@ -1,6 +1,7 @@
 // Formats the ReviewRecord in $INPUT_RECORD as REVIEW.md, the full report, and comments it on the pull request as
 // COMMENT.md: the same text when it fits 60,000 bytes, a shortened one otherwise that names REVIEW.md in this run's output.
 // The criteria the judge answered (`record.criteria`) are listed under `### Criteria`, one row each, cut at level 3 and counted at level 4.
+// A replay of a changed review prompt or settings file (`record.replay`) is shown under `### Replay`: its scores for the base and the changed definition and which dropped, or why there is no clean replay; one line at level 4. It never changes `mergeable`.
 // The reviewers' nits (`record.nits`, below medium, neither judged nor fixed) are listed under `### Nits`.
 // Then, when findings are
 // still open or a review was too thin to trust, swaps the designation label in $INPUT_LABEL for needs-human. Prints
@@ -158,6 +159,31 @@ function build(level) {
       lines.push('| Criterion | File | Verdict | Evidence |', '|---|---|---|---|');
       for (const each of answered)
         lines.push(`| ${cell(each.id)} | ${cell(each.file)} | ${each.verdict} | ${cell(text(each.evidence))} |`);
+    }
+  }
+  const replayed = record.replay;
+  if (replayed !== undefined) {
+    lines.push('', '### Replay', '');
+    const dropped = replayed.dropped ?? [];
+    const money = (n) => `$${n.toFixed(2)}`;
+    if (!replayed.clean || replayed.base === null || replayed.changed === null) {
+      lines.push(`No clean replay: ${text(replayed.reason ?? 'no reason given')}.`);
+    } else if (level >= 4) {
+      lines.push(dropped.length === 0 ? 'No score dropped.' : `Dropped: ${dropped.join(', ')}.`);
+    } else {
+      lines.push(`Started by ${replayed.paths.map((path) => `\`${path}\``).join(', ')}.`, '');
+      const rows = [
+        ['agreement', replayed.base.agreement.toFixed(2), replayed.changed.agreement.toFixed(2)],
+        ['pass rate', replayed.base.passRate.toFixed(2), replayed.changed.passRate.toFixed(2)],
+        ['$ per run', money(replayed.base.costPerRun), money(replayed.changed.costPerRun)],
+      ];
+      lines.push('| Score | Base | Changed | |', '|---|---|---|---|');
+      for (const [name, was, now] of rows)
+        lines.push(`| ${name} | ${was} | ${now} | ${dropped.includes(name) ? 'dropped' : 'held'} |`);
+      lines.push('', dropped.length === 0 ? 'No score dropped.' : `Dropped: ${dropped.join(', ')}.`);
+      lines.push(
+        `$ per run may rise ${replayed.costMarginPercent}% before it counts as dropped; the replays spent ${replayed.spentUsd === null ? 'an unknown amount' : money(replayed.spentUsd)} of a ${money(replayed.capUsd)} cap.`,
+      );
     }
   }
   if (nits.length > 0) {

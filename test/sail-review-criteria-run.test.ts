@@ -91,13 +91,13 @@ test('a criteria file that repeats an id ends the run at criteria#1, before vali
   });
 }, 120_000);
 
-test('the run header records review at version 19', async () => {
+test('the run header records review at version 20', async () => {
   await withTempRepo(async (repo) => {
     setUp(repo);
     oneRound(repo);
     const { dir } = await review(repo);
     const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
-    expect(header.workflow.version).toBe(19);
+    expect(header.workflow.version).toBe(20);
   });
 }, 120_000);
 
