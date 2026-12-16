@@ -15,7 +15,8 @@
 // comment names its route too. The act step applies what
 // the workflow lets through, attaches the plan, comments the report, takes the `groom` label off and puts `groomed` (an
 // action ended the ticket), `open-questions` (a person must answer, then put `groom` back), `chore` (a ticket route with no
-// plan) or `planned` and `factory` (the plan-driven route) on,
+// plan) or `planned` and `factory` (the plan-driven route) on, or `manual` for a ticket the judge splits: act files its
+// slices as tickets of their own, each related to it and blocked by the one before, and it waits on the last, with no plan,
 // so the watcher grooms each ticket once and the factory implements the plan. A stage that ends blocked hands the ticket
 // to a person instead (the hand-over-ticket stage): the `groom` label comes off and `needs-human` goes on, with the
 // state left alone. Composition only: every contract lives on its stage.
@@ -148,7 +149,7 @@ function heldCancel(context: Context): string | undefined {
  * never for a kept ticket, and one `merge` and one `labels` apply per run. An `edit` that names nothing to change is reported. A relation of any kind (`related`, `blocks`, `blocked_by`) is applied only to one of `others`,
  * never to `ticketKey` itself: the judge and the checks read the ticket's text, which can name any key. A planned ticket
  * is also blocked by the open planned ticket whose plan shares a file with its own, which the workflow adds after the
- * plan is written, under the same rule.
+ * plan is written, under the same rule. A `split` is kept aside and applied last; it ends the run `manual`, with no plan.
  */
 function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<typeof Verdict> {
   const { ticketKey, others, kept, findings, settings } = context;
@@ -156,6 +157,8 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
   const reported: string[] = [];
   /** Why the ticket is gone once an action ends it. */
   let ended: string | undefined;
+  /** The split kept: it applies last, after every other action. */
+  let split: Extract<Action, { kind: 'split' }> | undefined;
   for (const action of decision.actions) {
     if (action.kind === 'edit') {
       if (action.title === undefined && action.description === undefined) {
@@ -185,6 +188,10 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       } else {
         reported.push(`cancel (${held})`);
       }
+      continue;
+    }
+    if (action.kind === 'split') {
+      split = action;
       continue;
     }
     if (action.kind === 'merge') {
@@ -233,7 +240,8 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
     }
   }
   // An ending action wins over a manual ruling applied before it.
-  const ruled = ended === undefined && apply.some((each) => each.kind === 'manual');
+  if (split !== undefined) apply.push(split);
+  const ruled = ended === undefined && apply.some((each) => each.kind === 'manual' || each.kind === 'split');
   if (ended !== undefined && apply.some((each) => each.kind === 'manual')) {
     reported.push(`manual (${ended})`);
     for (let index = apply.length - 1; index >= 0; index--) if (apply[index]?.kind === 'manual') apply.splice(index, 1);
@@ -275,7 +283,7 @@ export default workflow(
   'groom',
   {
     intake: readTicket,
-    version: 8,
+    version: 9,
     settings: Settings,
     watch: { every: '15m', label: LABEL },
     // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:

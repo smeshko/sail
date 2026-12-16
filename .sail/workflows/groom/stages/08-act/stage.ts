@@ -4,7 +4,8 @@
 // designation label off last, so the watcher grooms a ticket once. It makes no claim, only the actions it is given (the
 // plan is attached and the report posted once per run, and the label swap is tried three times, a second apart): a
 // `cancel` moves the ticket to canceled, a `duplicate` relates it as one, which cancels it, and a `merge` rewrites the
-// surviving ticket's description and marks each absorbed ticket a duplicate of it. The attached plan.md ends with its
+// surviving ticket's description and marks each absorbed ticket a duplicate of it, and a `split` files each slice as a
+// ticket of its own, relates it to this one, blocks each by the one before it and this one by the last. The attached plan.md ends with its
 // AttachedPlan trailer, the factory's way back to the plan.
 import { file, script, value, z } from 'sail';
 import { Acted, Verdict } from '../../schemas';

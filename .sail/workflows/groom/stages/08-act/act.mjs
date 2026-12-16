@@ -12,7 +12,11 @@
 // this run's title is not attached again. An action
 // the port refuses is listed as failed and stops nothing. The comment goes before the labels, so a run that fails before
 // the end leaves the ticket designated. A `related` the port kept as `blocks` is listed with the block. Every action sets a whole value (a description, a state, a relation, a label), so
-// a retry that applies it again changes nothing. Prints the Acted.
+// a retry that applies it again changes nothing. A `split` files each slice with `create` (the designation label, the
+// original's type, platform and source labels, and a body ending with the line `Split from <KEY> (slice <i> of <n>) by
+// sail run <RUN_ID>.`), relates each to the original, blocks each by the slice before it and the original by the last. It
+// runs after the other actions, and a failure of it stops the step, so the original keeps its label and gets no report.
+// Prints the Acted.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -119,9 +123,48 @@ function apply(action) {
   return `${action.kind} ${other}`;
 }
 
+/** The tickets a `split` filed, in order. */
+const filed = [];
+
+/** A slice's description: its scope, what done means, and the line that names its origin. */
+function sliceBody(slice, index, count) {
+  const done = slice.acceptance.map((each) => `- ${each}`).join('\n');
+  const origin = `Split from ${ticketKey} (slice ${index + 1} of ${count}) by sail run ${process.env.RUN_ID}.`;
+  return `${slice.description.trimEnd()}\n\n## Done when\n\n${done}\n\n${origin}\n`;
+}
+
+/** Files the slices of a split, relates and chains them, and blocks the original by the last: what it did. */
+function split(action) {
+  const carried = port(['ticket-source', 'get', ticketKey]).labels;
+  const labels = [
+    label,
+    ...Object.values(GROUPS)
+      .flat()
+      .filter((name) => carried.includes(name)),
+  ];
+  const count = action.slices.length;
+  for (const [index, slice] of action.slices.entries()) {
+    const bodyFile = join(scratch, `slice-${index + 1}.md`);
+    writeFileSync(bodyFile, sliceBody(slice, index, count));
+    const args = ['ticket-source', 'create', '--title', slice.title, '--body-file', bodyFile];
+    for (const name of labels) args.push('--label', name);
+    const created = port(args);
+    filed.push({ ticketKey: created.ticketKey, url: created.url, title: slice.title });
+  }
+  for (const slice of filed) port(['ticket-source', 'relate', slice.ticketKey, '--kind', 'related', '--to', ticketKey]);
+  for (const [index, slice] of filed.entries()) {
+    const previous = filed[index - 1];
+    if (previous !== undefined)
+      port(['ticket-source', 'relate', previous.ticketKey, '--kind', 'blocks', '--to', slice.ticketKey]);
+  }
+  const last = filed.at(-1);
+  port(['ticket-source', 'relate', last.ticketKey, '--kind', 'blocks', '--to', ticketKey]);
+  return `split into ${filed.map((each) => each.ticketKey).join(', ')} (${action.reason})`;
+}
+
 /** The action as the Actions section names it before it is applied. */
 function named(action) {
-  if (['edit', 'cancel', 'labels', 'manual'].includes(action.kind)) return action.kind;
+  if (['edit', 'cancel', 'labels', 'manual', 'split'].includes(action.kind)) return action.kind;
   if (action.kind === 'merge') return `merge ${action.absorb.join(', ')} into ${action.into}`;
   return `${action.kind} ${action.kind === 'duplicate' ? action.of : action.to}`;
 }
@@ -129,6 +172,11 @@ function named(action) {
 const applied = [];
 const failed = [];
 for (const action of verdict.apply) {
+  // A split that fails stops the step: the original keeps its label, since no slice carries its work.
+  if (action.kind === 'split') {
+    applied.push(split(action));
+    continue;
+  }
   try {
     applied.push(apply(action));
   } catch (error) {
@@ -269,5 +317,6 @@ console.log(
     unlabelled: !relabelled.labels.includes(label),
     labelled: outcomeLabels,
     attached,
+    filed,
   }),
 );
