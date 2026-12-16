@@ -20,6 +20,7 @@ import { aliasOf, readConfig, settingsOf } from '../src/engine/config';
 import { loadStageFile } from '../src/engine/definitions';
 import { readJournal } from '../src/engine/journal';
 import { systemKeepAwake } from '../src/engine/keep-awake';
+import { loadWorkflow } from '../src/engine/load-workflow';
 import { suppliedFrom } from '../src/engine/recorded-call';
 import { credentialValues, redactor } from '../src/engine/redact';
 import { readRunHeader } from '../src/engine/run-header';
@@ -27,6 +28,7 @@ import { newRunId } from '../src/engine/run-id';
 import { findSailDir } from '../src/engine/sail-dir';
 import { formatIssue } from '../src/engine/schemas';
 import { runTrial, type SideInput, sideExecution } from '../src/engine/trial';
+import { packageOption, resolveWorkflowPackage } from '../src/engine/workflow-package';
 import type { Harness } from '../src/ports/harness';
 import type { AgentStep, ScriptStep } from '../src/sdk/steps';
 
@@ -130,6 +132,22 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
   if ('issues' in adapters) return cannot(adapters.issues.map(formatIssue).join('; '));
   const workspace = adapters.ports.workspace;
 
+  const loadedSettings = new Map<string, { settings: Record<string, unknown>; file: string } | { refused: string }>();
+  const workflowSettings = async (name: string) => {
+    const known = loadedSettings.get(name);
+    if (known !== undefined) return known;
+    const pkg = resolveWorkflowPackage(config, root);
+    const loaded = 'refused' in pkg ? pkg : await loadWorkflow(sailDir, name, packageOption(pkg));
+    const read =
+      'refused' in loaded
+        ? loaded
+        : loaded.settings === undefined || loaded.settingsFile === undefined
+          ? { refused: `the workflow '${name}' declares no settings` }
+          : { settings: loaded.settings, file: loaded.settingsFile };
+    loadedSettings.set(name, read);
+    return read;
+  };
+
   // Every entry is made ready before anything runs, so one that can't be replayed costs nothing.
   const ready: Ready[] = [];
   for (const entry of entries) {
@@ -149,12 +167,10 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
     if (supplied === undefined || 'patch' in supplied)
       return cannot(`${entry.id}: its recorded in/ holds a non-empty patch`);
     if (entry.settings !== undefined) {
-      const file = join(sailDir, 'workflows', entry.workflow, 'settings.json');
-      if (!existsSync(file))
-        return cannot(
-          `${entry.id}: ${entry.workflow} has no settings.json to read ${Object.keys(entry.settings).join(', ')} from`,
-        );
-      const settings = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      // The settings a run of the workflow gets: its settings.json checked against its declared schema, defaults applied.
+      const read = await workflowSettings(entry.workflow);
+      if ('refused' in read) return cannot(`${entry.id}: ${read.refused}`);
+      const { settings, file } = read;
       for (const [binding, keys] of Object.entries(entry.settings)) {
         const missing = keys.filter((key) => !(key in settings));
         if (missing.length > 0)

@@ -24,6 +24,14 @@ export const gate = script('gate', {
   output: z.object({ verdict: z.enum(['over', 'under']) }),
 });
 `;
+const CHECK = `import { workflow, z } from 'sail';
+import { ticket } from 'sail/intakes';
+export default workflow(
+  'check',
+  { intake: ticket, version: 1, settings: z.object({ cut: z.number().max(1).default(0.5) }) },
+  async () => 'done',
+);
+`;
 const GATE_RUN = `#!/bin/bash
 cut=$(tr -d ' \\n' < "$INPUT_THRESHOLDS" | sed 's/.*"cut":\\([0-9.]*\\).*/\\1/')
 score=$(cat "$INPUT_SCORE")
@@ -57,6 +65,7 @@ async function inWorld(body: (world: World) => Promise<void>): Promise<void> {
     write(join(sail, 'stages', 'gate', 'stage.ts'), GATE);
     write(join(sail, 'stages', 'gate', 'run.sh'), GATE_RUN);
     chmodSync(join(sail, 'stages', 'gate', 'run.sh'), 0o755);
+    write(join(sail, 'workflows', 'check', 'workflow.ts'), CHECK);
     write(join(sail, 'workflows', 'check', 'settings.json'), JSON.stringify({ cut: 0.5 }));
     const commit = repo.git('rev-parse', 'HEAD');
     const set = join(sail, 'replay');
@@ -165,6 +174,30 @@ test('a threshold raised past the recorded score makes the gate trial differ and
     expect(lines).toContain('agreement 1/2 (50%)');
     expect(lines).toContain('pass rate 2/2 (100%)');
     expect(lines.at(-1)).toBe('replay: clean');
+  });
+}, 120_000);
+
+test('a settings.json the workflow schema refuses, or that is no JSON, ends cannot finish with nothing run', async () => {
+  await inWorld(async (world) => {
+    const settings = join(world.sail, 'workflows', 'check', 'settings.json');
+    for (const text of [JSON.stringify({ cut: 5 }), '{ "cut": 0.5, }']) {
+      writeFileSync(settings, text);
+      const { code, lines } = await world.run();
+      expect(code).toBe(1);
+      expect(lines.at(-1)).toStartWith('replay: not clean: cannot finish: pr-1-gate-1');
+      expect(lines.at(-1)).toContain('settings.json');
+      expect(trialDirs(world.repo)).toEqual([]);
+    }
+  });
+}, 120_000);
+
+test("a key settings.json leaves out takes the schema's default, as a run gets it", async () => {
+  await inWorld(async (world) => {
+    writeFileSync(join(world.sail, 'workflows', 'check', 'settings.json'), '{}');
+    const { code, lines } = await world.run();
+    expect(lines).toContain('pr-1-gate-1 passed $0.0000 agrees');
+    expect(lines.at(-1)).toBe('replay: clean');
+    expect(code).toBe(0);
   });
 }, 120_000);
 
