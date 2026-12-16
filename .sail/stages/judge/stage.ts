@@ -19,6 +19,8 @@ export const judge = agent('judge', {
   output: Judgement,
   model: 'frontier',
   memory: 'review',
+  // The product's rules are in `.sail/product-vision.md`: a finding that contradicts one is real.
+  conventions: ['AGENTS.md', '.sail/product-vision.md'],
   permissions: reader,
   // The cap stops a session gone wrong: a large pull request's judgment spent $6 while working (ADW-533).
   budget: { maxTurns: 60, maxUsd: 15, maxMinutes: 60 },

@@ -18,6 +18,8 @@ overrule Jev, after reading its code; omitting it keeps Jev's verdict. Spend you
 
 ## 1. Check each finding before you decide on it
 
+The product's rules are in the conventions, as `.sail/product-vision.md`: a finding that contradicts one is real.
+
 Reviewers overreach, and two lenses often report one problem. For each finding in `judge`, and any Jev-decided finding
 you consider overruling, read the code it points at and confirm it is real: the trigger exists, and what it says goes
 wrong does. You need not inspect the code for Jev decisions you keep. Merge duplicates: decide the first, and drop the

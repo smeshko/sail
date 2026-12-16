@@ -86,3 +86,19 @@ test('the run header records review at version 19', async () => {
     expect(header.workflow.version).toBe(19);
   });
 }, 120_000);
+
+test("the judge's prompt holds the product vision as a convention, and a reviewer's does not", async () => {
+  await withTempRepo(async (repo) => {
+    setUp(repo);
+    oneRound(repo);
+    const { dir } = await review(repo);
+    const prompt = (stage: string) => {
+      const folder = readdirSync(dir).find((entry) => entry.endsWith(`-${stage}`)) ?? '';
+      return readFileSync(join(dir, folder, 'call-1', 'prompt.md'), 'utf8');
+    };
+    const heading = '## Repository conventions: .sail/product-vision.md';
+    const vision = readFileSync(join(repo.dir, '.sail', 'product-vision.md'), 'utf8').trim();
+    expect(prompt('judge')).toContain(`${heading}\n\n${vision}`);
+    expect(prompt('review-bugs')).not.toContain(heading);
+  });
+}, 120_000);

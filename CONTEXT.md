@@ -671,6 +671,11 @@ A malformed file, or an id two files hold, ends the stage in `error`.
 It is not a gate file.
 _Avoid_: rule file, checklist, expertise (alone)
 
+**Product vision**:
+`.sail/product-vision.md`: the product-level rules a person writes, loaded whole as a convention by review's judge and groom's plan stage.
+A finding that contradicts one is real, and a plan stays within them.
+_Avoid_: mission, roadmap
+
 **Redaction**:
 Masking credential-named values of at least eight characters from the run's environment and those sail filled from a credential source, their parts and URL userinfo, raw, URL-encoded and in base64, as `[redacted]` in the run header, events, summary, journal, results, completed script logs, port events and transcripts, and the terminal view.
 Produced files, prompts and bindings are not masked, nor are live script logs before the process ends.

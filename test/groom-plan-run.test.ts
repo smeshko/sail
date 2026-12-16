@@ -3,7 +3,7 @@
 // `test/groom-*-run.test.ts`, which share `test/helpers/groom-fixture.ts`.
 // This part covers planning, the plan's attachment and the overlap between plans.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { EXIT_OK, EXIT_WAITING } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
@@ -52,11 +52,27 @@ test('groom plans a ticket with no open question: attaches plan.md with its trai
         .slice(5),
     ).toEqual(['ticket-route#1', 'decide#1', 'plan#1', 'overlap#1', 'act#1']);
     const planned = readEvents(dir).find((event) => event.type === 'prompt:rendered' && event.key === 'plan#1');
-    expect((planned as { conventions?: string[] } | undefined)?.conventions).toEqual(['AGENTS.md', 'CONTEXT.md']);
+    expect((planned as { conventions?: string[] } | undefined)?.conventions).toEqual([
+      'AGENTS.md',
+      'CONTEXT.md',
+      '.sail/product-vision.md',
+    ]);
     expect(JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')).stages.plan.conventions).toEqual([
       'AGENTS.md',
       'CONTEXT.md',
+      '.sail/product-vision.md',
     ]);
+    // The plan's prompt holds the product vision whole, after AGENTS.md and CONTEXT.md; decide's does not.
+    const promptOf = (stage: string) => {
+      const folder = readdirSync(dir).find((name) => name.endsWith(`-${stage}`)) ?? `missing-${stage}`;
+      return readFileSync(join(dir, folder, 'call-1', 'prompt.md'), 'utf8');
+    };
+    const plan = promptOf('plan');
+    const heading = '## Repository conventions: .sail/product-vision.md';
+    expect(plan).toContain(heading);
+    expect(plan.indexOf('## Repository conventions: CONTEXT.md')).toBeLessThan(plan.indexOf(heading));
+    expect(plan).toContain(readFileSync(join(repo.dir, '.sail', 'product-vision.md'), 'utf8').trim());
+    expect(promptOf('decide')).not.toContain(heading);
     // The planner plans the ticket as the applied actions leave it: here, the judge's title edit.
     const actions = JSON.parse(readFileSync(join(dir, '07-plan', 'call-1', 'in', 'actions.json'), 'utf8'));
     expect(actions).toEqual([{ kind: 'edit', title: NEW_TITLE }]);
