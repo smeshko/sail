@@ -266,6 +266,8 @@ test("the review's modules, scripts and shared stages are gate files", () => {
     '.sail/stages/sync-base/sync.mjs',
     '.sail/stages/push/run.sh',
     '.sail/stages/validate/stage.ts',
+    '.sail/stages/propose-memory/stage.ts',
+    '.sail/stages/propose-memory/propose.mjs',
     '.sail/stages/file-follow-ups/file.mjs',
     '.sail/lib/permissions.ts',
     '.sail/lib/jev-check.mjs',

@@ -54,6 +54,7 @@ export const GUARD_CODE_DIRS = [
   '.sail/stages/review-bugs/',
   '.sail/stages/jev-triage/',
   '.sail/stages/judge/',
+  '.sail/stages/propose-memory/',
   '.sail/stages/criteria/',
   '.sail/stages/fix/',
   '.sail/stages/jev-fix/',
