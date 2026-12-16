@@ -1,0 +1,639 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index ae6f2089..feff6977 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -31,7 +31,10 @@ Bun `>=1.4.2` is the only runtime. No command needs Node.
+   that reach it through imports or a path they name, such as a helper or a fixture, at the fewest steps that reach any.
+   The tests further out are CI's. A change to `package.json`, `bun.lock`, `bunfig.toml`, `tsconfig.json`, `scripts/test.ts`, `test/setup.ts`
+   or the coverage census, or a branch with no merge-base, affects every test, and the gate leaves those to CI. A
+-  prose-only change runs none.
++  prose-only change runs none. A change under sail's own `.sail/` selects a union instead: a workflow's file the tests
++  that run that workflow (they name `'--workflow', '<name>'` and copy `.sail/` through `test/helpers/own-sail.ts`), a
++  shared stage or lib those of the workflows that reach it, each also its own unit test, a `.md` none, and any other
++  `.sail/` file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`.
+ - `bun run types`: regenerates `types/`, the SDK's committed declarations. Run it after changing `src/sdk`: `verify`
+   fails while they're stale.
+ - `bun run golden`: regenerates the golden run in `test/fixtures/runs/` and the four views in `test/fixtures/terminal/`
+diff --git a/scripts/affected-tests.ts b/scripts/affected-tests.ts
+index 63678f4c..c8b96ce9 100644
+--- a/scripts/affected-tests.ts
++++ b/scripts/affected-tests.ts
+@@ -5,6 +5,13 @@
+ // `join(dir, '..', 'fixtures', 'runs')` or the CLI they spawn, at the fewest steps that reach any. The tests further
+ // out, which reach it only through the modules between, are left to CI.
+ //
++// A change under sail's own `.sail/` takes a union instead, since the nearest unit test would hide the run tests behind
++// it: a file under `.sail/workflows/<name>/` selects the tests that run workflow `<name>`; one under `.sail/stages/` or
++// `.sail/lib/` selects those of the workflows that reach it, through imports and lib names read from `.sail/` itself;
++// each also selects the tests that import it or name it by its path from `.sail` (its unit test). A `.md` selects none,
++// and any other file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`. A test runs workflow `<name>`
++// when its helper closure copies `.sail/` (OWN_COPY) and names `'--workflow', '<name>'`.
++//
+ //   bun scripts/affected-tests.ts           runs the selected tests, or every test when it can't narrow
+ //   bun scripts/affected-tests.ts --list    prints the selection, one test file per line
+ //   --base <ref>                            the base branch, `origin/staging` by default
+@@ -26,12 +33,12 @@ export const EVERYTHING = [
+ ];
+ 
+ /**
+- * Changes no test reads: prose, CI and hook config, the linter's config, which `bun run lint` checks, and sail's own
+- * `.sail/`, which `sail check` checks. The tests' repositories live under test/fixtures/.
++ * Changes no test reads: prose, CI and hook config, the linter's config, which `bun run lint` checks, and the prompts
++ * and templates under sail's own `.sail/`, which agents read. The tests' repositories live under test/fixtures/.
+  */
+ const UNTESTED = [
+   /^docs\//,
+-  /^\.sail\//,
++  /^\.sail\/.*\.md$/,
+   /^\.github\//,
+   /^\.githooks\//,
+   /^[^/]+\.md$/,
+@@ -44,6 +51,9 @@ const UNTESTED = [
+ const CODE = ['src', 'scripts', 'test', 'bin'];
+ const TESTED = [...CODE, 'schemas', 'types'];
+ 
++/** The helper that copies the checkout's own `.sail/`: a test whose helpers reach it runs sail's own workflows. */
++const OWN_COPY = 'test/helpers/own-sail.ts';
++
+ /** The tsconfig paths a repository's `.sail/` code and the type tests import sail through. */
+ const ALIASES: Record<string, string> = { sail: 'src/sdk/index.ts', 'sail/intakes': 'src/sdk/intakes.ts' };
+ 
+@@ -123,11 +133,144 @@ function readGraph(root: string): Map<string, { imports: string[]; named: string
+   return graph;
+ }
+ 
++type Edges = { imports: string[]; named: string[][] };
++
++/** The files of sail's own `.sail/` at `root` but its prose and declarations, with the edges read from its code. */
++function readSail(root: string): Map<string, Edges> {
++  const files = new Map<string, Edges>();
++  if (!existsSync(join(root, '.sail'))) return files;
++  const exists = (path: string) => existsSync(join(root, path)) && statSync(join(root, path)).isFile();
++  for (const name of new Bun.Glob('**/*').scanSync({ cwd: join(root, '.sail') })) {
++    const path = `.sail/${name}`;
++    if (path.endsWith('.md') || path.endsWith('.d.ts') || name.split('/').includes('node_modules')) continue;
++    if (!/\.(?:ts|mjs|sh)$/.test(path)) {
++      files.set(path, { imports: [], named: [] });
++      continue;
++    }
++    const text = readFileSync(join(root, path), 'utf8');
++    const imports = path.endsWith('.sh') ? [] : importsOf(path, text, exists);
++    files.set(path, { imports, named: pathsNamedIn(text) });
++  }
++  return files;
++}
++
++/** The `.sail/stages/<stage>/` folder of a path, or undefined outside a shared stage. */
++function stageFolder(path: string): string | undefined {
++  const [sail, stages, stage, ...rest] = path.split('/');
++  return sail === '.sail' && stages === 'stages' && stage && rest.length > 0 ? `.sail/stages/${stage}/` : undefined;
++}
++
++/** A path cut to its stage folder when it is inside one, as segments, so a stage's files share one name. */
++function cutToStage(parts: readonly string[]): string[] {
++  const at = parts.indexOf('stages');
++  return at !== -1 && parts.length > at + 2 ? parts.slice(0, at + 2) : [...parts];
++}
++
++/** The tests that select for changes under sail's own `.sail/`, read from the graph of `root`. */
++function sailSelector(root: string, graph: Map<string, Edges>) {
++  const sail = readSail(root);
++  const workflows = new Set<string>();
++  for (const path of sail.keys()) {
++    const [, dir, name] = path.split('/');
++    if (dir === 'workflows' && name) workflows.add(name);
++  }
++  const reached = new Map<string, Set<string>>();
++  /** Every `.sail/` file workflow `name` reaches: its own, what they import, lib files they name, and whole shared stages. */
++  const reach = (name: string): Set<string> => {
++    const cached = reached.get(name);
++    if (cached) return cached;
++    const seen = new Set<string>();
++    const queue: string[] = [];
++    const add = (path: string) => {
++      const folder = stageFolder(path);
++      for (const file of folder ? [...sail.keys()].filter((next) => next.startsWith(folder)) : [path]) {
++        if (sail.has(file) && !seen.has(file)) {
++          seen.add(file);
++          queue.push(file);
++        }
++      }
++    };
++    for (const path of sail.keys()) if (path.startsWith(`.sail/workflows/${name}/`)) add(path);
++    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
++      const edges = sail.get(file);
++      for (const next of edges?.imports ?? []) add(next);
++      for (const segments of edges?.named ?? []) {
++        for (const lib of sail.keys()) {
++          if (!lib.startsWith('.sail/lib/')) continue;
++          const parts = lib.split('/').slice(1);
++          if (
++            segments.length <= parts.length &&
++            segments.every((s, i) => parts[parts.length - segments.length + i] === s)
++          )
++            add(lib);
++        }
++      }
++    }
++    reached.set(name, seen);
++    return seen;
++  };
++
++  const tests = [...graph.keys()].filter(isTest);
++  const closure = (test: string): Set<string> => {
++    const seen = new Set([test]);
++    for (const file of seen) {
++      for (const next of graph.get(file)?.imports ?? []) {
++        if (next.startsWith('test/') && !isTest(next) && graph.has(next)) seen.add(next);
++      }
++    }
++    return seen;
++  };
++  const closures = new Map(tests.map((test) => [test, closure(test)]));
++  const copiers = tests.filter((test) => closures.get(test)?.has(OWN_COPY));
++  const runs = (test: string, workflow: string): boolean =>
++    [...(closures.get(test) ?? [])].some((file) =>
++      (graph.get(file)?.named ?? []).some((segments) =>
++        segments.some((segment, at) => segment === '--workflow' && segments[at + 1] === workflow),
++      ),
++    );
++
++  /** The tests that import `path` or name it by a path from `.sail` of two or more segments, a stage by its folder. */
++  const direct = (path: string): string[] => {
++    const parts = cutToStage(path.split('/'));
++    return tests.filter((test) => {
++      const edges = graph.get(test);
++      if (edges?.imports.includes(path)) return true;
++      return (edges?.named ?? []).some((segments) => {
++        if (segments[0] !== '.sail' || segments.length < 3) return false;
++        const cut = cutToStage(segments);
++        return cut.length <= parts.length && cut.every((segment, at) => parts[at] === segment);
++      });
++    });
++  };
++
++  return (path: string): string[] => {
++    if (sail.size === 0) return [];
++    const found = new Set(direct(path));
++    const [, dir, name] = path.split('/');
++    if (dir !== 'workflows' && dir !== 'stages' && dir !== 'lib') {
++      for (const test of copiers) found.add(test);
++      return [...found];
++    }
++    const targets = new Set([path]);
++    const folder = stageFolder(path);
++    if (folder) for (const file of sail.keys()) if (file.startsWith(folder)) targets.add(file);
++    const owners = new Set<string>(dir === 'workflows' && name && path.split('/').length > 3 ? [name] : []);
++    for (const workflow of workflows) if ([...reach(workflow)].some((file) => targets.has(file))) owners.add(workflow);
++    for (const workflow of owners) {
++      if (!workflows.has(workflow)) continue;
++      for (const test of copiers) if (runs(test, workflow)) found.add(test);
++    }
++    return [...found];
++  };
++}
++
+ /** The test files of the checkout at `root` that `changed` affects, or every test when a change reaches them all. */
+ export function selectTests(root: string, changed: readonly string[]): Selection {
+   const everything = changed.find((path) => EVERYTHING.includes(path));
+   if (everything) return { kind: 'all', reason: `${everything} changed` };
+-  const relevant = changed.filter((path) => !UNTESTED.some((pattern) => pattern.test(path)));
++  const placed = changed.filter((path) => !UNTESTED.some((pattern) => pattern.test(path)));
++  const ownSail = placed.filter((path) => path.startsWith('.sail/'));
++  const relevant = placed.filter((path) => !path.startsWith('.sail/'));
+   const unplaced = relevant.find((path) => !TESTED.includes(path.split('/')[0] ?? ''));
+   if (unplaced) return { kind: 'all', reason: `${unplaced} changed, and no rule says which tests it reaches` };
+ 
+@@ -148,6 +291,10 @@ export function selectTests(root: string, changed: readonly string[]): Selection
+     return found;
+   };
+   const tests = new Set<string>();
++  if (ownSail.length > 0) {
++    const select = sailSelector(root, graph);
++    for (const path of ownSail) for (const test of select(path)) tests.add(test);
++  }
+   for (const path of relevant) {
+     // Walk out from the change a step at a time, and stop at the first step that holds a test. A helper or a type-test
+     // case also selects the tests beside it, which may read it without importing it, and the walk goes on past them.
+diff --git a/test/chore-run.test.ts b/test/chore-run.test.ts
+index bfc9faf5..331fb158 100644
+--- a/test/chore-run.test.ts
++++ b/test/chore-run.test.ts
+@@ -7,8 +7,7 @@ import { join } from 'node:path';
+ import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
+ import { readJournal } from '../src/engine/journal';
+ import { patchTicket, seedHarness } from './helpers/fixture';
+-import { fakeTicket, onlyRun } from './helpers/groom-fixture';
+-import { writeOwnSail } from './helpers/own-sail';
++import { fakeTicket, onlyRun, writeOwnSail } from './helpers/own-sail';
+ import { runCaptured } from './helpers/run-captured';
+ import { type TempRepo, withTempRepo } from './helpers/temp-repo';
+ 
+diff --git a/test/factory-run.test.ts b/test/factory-run.test.ts
+index bc194fa2..a169a666 100644
+--- a/test/factory-run.test.ts
++++ b/test/factory-run.test.ts
+@@ -9,13 +9,12 @@ import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
+ import { readJournal } from '../src/engine/journal';
+ import { readStatus } from '../src/engine/run-dir';
+ import { readEvents } from '../src/events/consumers/ndjson';
+-import { fakeTicket, onlyRun } from './helpers/groom-fixture';
+-import { nouls, OWN_SAIL, writeOwnSail } from './helpers/own-sail';
++import { fakeTicket, nouls, OWN_SAIL, onlyRun, writeOwnSail } from './helpers/own-sail';
+ import { runCaptured } from './helpers/run-captured';
+ import { sail } from './helpers/sail-process';
+ import { type TempRepo, withTempRepo } from './helpers/temp-repo';
+ 
+-const RUN = ['FAKE-1'];
++const RUN = ['FAKE-1', '--workflow', 'factory'];
+ 
+ /** `sail FAKE-1` in `repo`: its exit code and stderr, and the keys its journal holds. */
+ async function factory(repo: TempRepo): Promise<{ code: number; stderr: string; keys: string[]; dir: string }> {
+diff --git a/test/file-follow-ups-run.test.ts b/test/file-follow-ups-run.test.ts
+index d6409c77..b043c699 100644
+--- a/test/file-follow-ups-run.test.ts
++++ b/test/file-follow-ups-run.test.ts
+@@ -6,13 +6,14 @@ import { join } from 'node:path';
+ import { EXIT_OK } from '../src/cli/exit-codes';
+ import { readEvents } from '../src/events/consumers/ndjson';
+ import { edit, seedHarness } from './helpers/fixture';
+-import { fakeTicket, onlyRun } from './helpers/groom-fixture';
+-import { nouls, OWN_SAIL, writeOwnSail } from './helpers/own-sail';
++import { fakeTicket, nouls, OWN_SAIL, onlyRun, writeOwnSail } from './helpers/own-sail';
+ import { runCaptured } from './helpers/run-captured';
+ import { type TempRepo, withTempRepo } from './helpers/temp-repo';
+ 
+ type FollowUp = { title: string; description: string; type: string; trigger: string };
+ 
++const RUN = ['FAKE-1', '--workflow', 'factory'];
++
+ const harness = () => JSON.parse(readFileSync(join(OWN_SAIL, 'fake', 'harness.json'), 'utf8'));
+ 
+ /** The committed Jev seed, every follow-up question answered as `overrides` says. */
+@@ -175,7 +176,7 @@ const follow = (title: string, type: string): FollowUp => ({
+ test("the factory files its one follow-up Jev finds new, with how it's reached and its labels, and lists it on the pull request", async () => {
+   await withTempRepo(async (repo) => {
+     setUp(repo, { jev: jevSeed() });
+-    const { code, stderr } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++    const { code, stderr } = await runCaptured(RUN, repo.dir, { env: repo.env });
+     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+ 
+     const output = filedOutput(onlyRun(repo.dir));
+@@ -231,7 +232,7 @@ export default { create(_options, context) {
+       edit(sailDir, 'project.yaml', 'jev: { use: fake, seed: ./fake/jev.json }', 'jev: { use: ./record-jev.ts }');
+       repo.git('add', '.sail/fake/tickets.json', '.sail/record-jev.ts', '.sail/project.yaml');
+       repo.git('commit', '-m', 'seed many open tickets and record Jev requests');
+-      const { code, stderr } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++      const { code, stderr } = await runCaptured(RUN, repo.dir, { env: repo.env });
+       expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+       const dir = onlyRun(repo.dir);
+       const output = filedOutput(dir);
+@@ -278,7 +279,7 @@ export default { create(_options, context) {
+ test('a follow-up Jev answers at 0.8 or more as an open ticket is commented on that ticket, not filed', async () => {
+   await withTempRepo(async (repo) => {
+     setUp(repo, { jev: jevSeed({ 'follow-up-1:FAKE-2': 0.8 }) });
+-    const { code } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++    const { code } = await runCaptured(RUN, repo.dir, { env: repo.env });
+     expect(code).toBe(EXIT_OK);
+ 
+     const output = filedOutput(onlyRun(repo.dir));
+@@ -315,7 +316,7 @@ test('of three follow-ups the bug and the first other are filed, and the third i
+       }),
+       followUps,
+     });
+-    const { code } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++    const { code } = await runCaptured(RUN, repo.dir, { env: repo.env });
+     expect(code).toBe(EXIT_OK);
+ 
+     const output = filedOutput(onlyRun(repo.dir));
+@@ -337,7 +338,7 @@ test('two follow-ups Jev answers as the same work file one ticket, the second sk
+         'follow-up-2:follow-up-1': 0.9,
+       }),
+     });
+-    const { code } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++    const { code } = await runCaptured(RUN, repo.dir, { env: repo.env });
+     expect(code).toBe(EXIT_OK);
+     const output = filedOutput(onlyRun(repo.dir));
+     expect(output.filed.map((each: { ticketKey: string }) => each.ticketKey)).toEqual(['FAKE-3']);
+@@ -363,7 +364,7 @@ test('a duplicate does not take a filing slot, and an open ticket wins over a ba
+         'follow-up-3:follow-up-2': 0,
+       }),
+     });
+-    const { code } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++    const { code } = await runCaptured(RUN, repo.dir, { env: repo.env });
+     expect(code).toBe(EXIT_OK);
+     const output = filedOutput(onlyRun(repo.dir));
+     expect(output.filed.map((each: { title: string }) => each.title)).toEqual(['First', 'Last']);
+@@ -375,7 +376,7 @@ test('a duplicate does not take a filing slot, and an open ticket wins over a ba
+ test('when Jev fails, the follow-ups are filed unchecked, and the pull request says so', async () => {
+   await withTempRepo(async (repo) => {
+     setUp(repo, { jev: { ...jevSeed(), error: { status: 500 } } });
+-    const { code } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++    const { code } = await runCaptured(RUN, repo.dir, { env: repo.env });
+     expect(code).toBe(EXIT_OK);
+     const output = filedOutput(onlyRun(repo.dir));
+     expect(output.filed.map((each: { ticketKey: string }) => each.ticketKey)).toEqual(['FAKE-3']);
+@@ -387,7 +388,7 @@ test('when Jev fails, the follow-ups are filed unchecked, and the pull request s
+ test('with no Jev to ask, the follow-ups are filed unchecked, and the pull request says so', async () => {
+   await withTempRepo(async (repo) => {
+     setUp(repo, {});
+-    const { code } = await runCaptured(['FAKE-1'], repo.dir, { env: repo.env });
++    const { code } = await runCaptured(RUN, repo.dir, { env: repo.env });
+     expect(code).toBe(EXIT_OK);
+ 
+     const output = filedOutput(onlyRun(repo.dir));
+diff --git a/test/helpers/groom-fixture.ts b/test/helpers/groom-fixture.ts
+index 4c15d81f..0d273496 100644
+--- a/test/helpers/groom-fixture.ts
++++ b/test/helpers/groom-fixture.ts
+@@ -1,12 +1,15 @@
+ // sail's own `.sail/` in a temporary repository, every port on its fake, so `sail FAKE-2 --workflow groom` runs the
+ // committed groom workflow end to end.
+-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
++import { readFileSync, writeFileSync } from 'node:fs';
+ import { join } from 'node:path';
+ import { readJournal } from '../../src/engine/journal';
+ import { readEvents } from '../../src/events/consumers/ndjson';
+-import type { Ticket } from '../../src/ports/types';
+ import { seedHarness } from './fixture';
+-import { OWN_SAIL, writeOwnSail } from './own-sail';
++import { fakeTicket, OWN_SAIL, onlyRun, writeOwnSail } from './own-sail';
++
++// The helpers any fake repository's tests use live in own-sail; the groom tests keep importing them from here.
++export { fakeTicket, onlyRun };
++
+ import type { TempRepo } from './temp-repo';
+ 
+ /**
+@@ -21,24 +24,6 @@ export function writeGroomRepo(repo: TempRepo, options: { jev?: object | false }
+   return writeOwnSail(repo, jev === undefined ? {} : { jev });
+ }
+ 
+-/** The ticket as the fake holds it after a run: its state file, or the seed while nothing has changed it. */
+-export function fakeTicket(repoDir: string, ticketKey: string): Ticket {
+-  const state = join(repoDir, '.sail-runs', 'fake', 'tickets.json');
+-  const path = existsSync(state) ? state : join(repoDir, '.sail', 'fake', 'tickets.json');
+-  const world = JSON.parse(readFileSync(path, 'utf8')) as { tickets: Ticket[] };
+-  const found = world.tickets.find((ticket) => ticket.ticketKey === ticketKey);
+-  if (found === undefined) throw new Error(`no ticket ${ticketKey} in ${path}`);
+-  return found;
+-}
+-
+-/** The directory of the repository's only run. */
+-export function onlyRun(repoDir: string): string {
+-  const runs = join(repoDir, '.sail-runs');
+-  const ids = readdirSync(runs).filter((name) => name !== 'fake' && name !== 'queue' && name !== 'watcher');
+-  if (ids.length !== 1) throw new Error(`expected one run in ${runs}, found ${ids.join(', ')}`);
+-  return join(runs, ids[0] as string);
+-}
+-
+ export const GROOM_RUN = ['FAKE-2', '--workflow', 'groom'];
+ 
+ export const NEW_TITLE = "Show the run's total cost in sail show's footer";
+diff --git a/test/helpers/own-review.ts b/test/helpers/own-review.ts
+index d238dd0c..04725b81 100644
+--- a/test/helpers/own-review.ts
++++ b/test/helpers/own-review.ts
+@@ -5,8 +5,7 @@ import { join } from 'node:path';
+ import { readJournal } from '../../src/engine/journal';
+ import { readEvents } from '../../src/events/consumers/ndjson';
+ import { seedHarness } from './fixture';
+-import { onlyRun } from './groom-fixture';
+-import { nouls, writeOwnSail } from './own-sail';
++import { nouls, onlyRun, writeOwnSail } from './own-sail';
+ import { runCaptured } from './run-captured';
+ import type { TempRepo } from './temp-repo';
+ 
+diff --git a/test/helpers/own-sail.ts b/test/helpers/own-sail.ts
+index 7284ef4b..af2d8539 100644
+--- a/test/helpers/own-sail.ts
++++ b/test/helpers/own-sail.ts
+@@ -1,8 +1,9 @@
+ // sail's own `.sail/` in a temporary repository, every port on its fake, so `sail FAKE-1` and `sail '#7' --workflow
+ // review` run the committed workflows end to end. A Jev seed adds the fake Jev, which a repository leaves out until it
+ // has one to ask.
+-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
++import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { join } from 'node:path';
++import type { Ticket } from '../../src/ports/types';
+ import type { TempRepo } from './temp-repo';
+ 
+ export const OWN_SAIL = join(import.meta.dir, '..', '..', '.sail');
+@@ -51,3 +52,21 @@ export function writeOwnSail(
+   repo.git('commit', '-m', 'add sail');
+   return sail;
+ }
++
++/** The ticket as the fake holds it after a run: its state file, or the seed while nothing has changed it. */
++export function fakeTicket(repoDir: string, ticketKey: string): Ticket {
++  const state = join(repoDir, '.sail-runs', 'fake', 'tickets.json');
++  const path = existsSync(state) ? state : join(repoDir, '.sail', 'fake', 'tickets.json');
++  const world = JSON.parse(readFileSync(path, 'utf8')) as { tickets: Ticket[] };
++  const found = world.tickets.find((ticket) => ticket.ticketKey === ticketKey);
++  if (found === undefined) throw new Error(`no ticket ${ticketKey} in ${path}`);
++  return found;
++}
++
++/** The directory of the repository's only run. */
++export function onlyRun(repoDir: string): string {
++  const runs = join(repoDir, '.sail-runs');
++  const ids = readdirSync(runs).filter((name) => name !== 'fake' && name !== 'queue' && name !== 'watcher');
++  if (ids.length !== 1) throw new Error(`expected one run in ${runs}, found ${ids.join(', ')}`);
++  return join(runs, ids[0] as string);
++}
+diff --git a/test/scripts/affected-tests.test.ts b/test/scripts/affected-tests.test.ts
+index a2483993..22b81d12 100644
+--- a/test/scripts/affected-tests.test.ts
++++ b/test/scripts/affected-tests.test.ts
+@@ -2,7 +2,7 @@
+ // from a small checkout written into a temp repository: a src module and its importers, a spawned CLI, a helper,
+ // fixtures, a schema and an asset.
+ import { expect, test } from 'bun:test';
+-import { mkdirSync, writeFileSync } from 'node:fs';
++import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { dirname, join } from 'node:path';
+ import {
+   affectedTests,
+@@ -52,6 +52,36 @@ const TREE: Record<string, string> = {
+   'test/fixtures/runs/r1/run.json': '{}\n',
+   'test/fixtures/repo/.sail/project.yaml': 'name: fixture\n',
+   'test/fixtures/repo/.sail/stage.test.ts': "import { x } from 'sail';\n",
++  // sail's own .sail/: two workflows, a private and a shared stage, and libs reached by import, path, bare name or not at all.
++  '.sail/project.yaml': 'name: sail\n',
++  '.sail/fake/harness.json': '{}\n',
++  '.sail/workflows/groom/workflow.ts':
++    "import './stages/01-a/stage';\nimport '../../stages/shared/stage';\nimport '../../lib/perm';\n",
++  '.sail/workflows/groom/stages/01-a/stage.ts': 'export const a = 1;\n',
++  '.sail/workflows/groom/stages/01-a/run.sh': 'echo a\n',
++  '.sail/workflows/groom/stages/01-a/a.mjs': "const f = join(libDir, 'named.mjs');\n",
++  '.sail/workflows/groom/stages/01-a/prompt.md': '# a\n',
++  '.sail/workflows/review/workflow.ts': "import './stages/01-r/stage';\n",
++  '.sail/workflows/review/stages/01-r/stage.ts': 'export {};\n',
++  '.sail/workflows/review/stages/01-r/run.sh': 'exec "$dir/lib/play.sh"\n',
++  '.sail/stages/shared/stage.ts': 'export {};\n',
++  '.sail/stages/shared/run.sh': 'echo shared\n',
++  '.sail/lib/perm.ts': 'export const p = 1;\n',
++  '.sail/lib/named.mjs': 'export {};\n',
++  '.sail/lib/play.sh': 'echo play\n',
++  '.sail/lib/unused.mjs': 'export {};\n',
++  'test/helpers/own-sail.ts': 'export const copy = 1;\n',
++  'test/helpers/groom-fixture.ts':
++    "import { copy } from './own-sail';\nexport const GROOM_RUN = ['FAKE-2', '--workflow', 'groom'];\n",
++  'test/groom-run.test.ts': "import { GROOM_RUN } from './helpers/groom-fixture';\n",
++  'test/review-run.test.ts':
++    "import { copy } from './helpers/own-sail';\nconst RUN = ['#7', '--workflow', 'review'];\n",
++  'test/fixture-groom.test.ts': "const RUN = ['--workflow', 'groom'];\n",
++  'test/sail/a.test.ts':
++    "import { copy } from '../helpers/own-sail';\nconst RUN_SH = join(dir, '.sail', 'workflows', 'groom', 'stages', '01-a', 'run.sh');\n",
++  'test/sail/unused.test.ts': "const LIB = '.sail/lib/unused.mjs';\n",
++  'test/engine/temp.test.ts':
++    "const a = join(dir, 'workflows', 'groom');\nconst b = join(dir, '.sail', 'project.yaml');\n",
+ };
+ 
+ function writeTree(dir: string, files: Record<string, string> = TREE): void {
+@@ -151,7 +181,9 @@ test('a changed fixture widens to the tests that name its path, and fixture code
+   expect(await select('test/fixtures/runs/r1/run.json')).toEqual(
+     some('test/engine/fixtures-root.test.ts', 'test/runs.test.ts'),
+   );
+-  expect(await select('test/fixtures/repo/.sail/project.yaml')).toEqual(some('test/engine/fixtures-root.test.ts'));
++  expect(await select('test/fixtures/repo/.sail/project.yaml')).toEqual(
++    some('test/engine/fixtures-root.test.ts', 'test/engine/temp.test.ts'),
++  );
+ });
+ 
+ test('the sail alias reaches the SDK, and a changed test selects itself', async () => {
+@@ -167,11 +199,50 @@ test('prose, CI and hook changes select no test', async () => {
+   ).toEqual(some());
+ });
+ 
+-test("sail's own .sail/ selects no test, while the fixture repository's .sail/ still reaches the tests naming it", async () => {
+-  expect(await select('.sail/project.yaml', '.sail/workflows/factory/workflow.ts', '.sail/fake/harness.json')).toEqual(
+-    some(),
++test("a file under .sail/workflows/<name>/ selects the tests that run that workflow, not another's", async () => {
++  expect(await select('.sail/workflows/groom/workflow.ts')).toEqual(some('test/groom-run.test.ts'));
++  expect(await select('.sail/workflows/review/workflow.ts')).toEqual(some('test/review-run.test.ts'));
++});
++
++test("a private stage's file also selects the unit test that names its folder", async () => {
++  const groom = some('test/groom-run.test.ts', 'test/sail/a.test.ts');
++  expect(await select('.sail/workflows/groom/stages/01-a/a.mjs')).toEqual(groom);
++  expect(await select('.sail/workflows/groom/stages/01-a/run.sh')).toEqual(groom);
++});
++
++test('a shared stage or lib selects the tests of the workflows that reach it, by import, path or bare name', async () => {
++  expect(await select('.sail/stages/shared/run.sh')).toEqual(some('test/groom-run.test.ts'));
++  expect(await select('.sail/lib/perm.ts')).toEqual(some('test/groom-run.test.ts'));
++  expect(await select('.sail/lib/named.mjs')).toEqual(some('test/groom-run.test.ts'));
++  expect(await select('.sail/lib/play.sh')).toEqual(some('test/review-run.test.ts'));
++});
++
++test('a lib no workflow reaches selects its own unit test alone', async () => {
++  expect(await select('.sail/lib/unused.mjs')).toEqual(some('test/sail/unused.test.ts'));
++});
++
++test('project.yaml and fake/ select every test that copies .sail/', async () => {
++  const copiers = some('test/groom-run.test.ts', 'test/review-run.test.ts', 'test/sail/a.test.ts');
++  expect(await select('.sail/project.yaml')).toEqual(copiers);
++  expect(await select('.sail/fake/harness.json')).toEqual(copiers);
++});
++
++test('a .md under .sail/ selects nothing, and no .sail/ path selects every test', async () => {
++  expect(await select('.sail/workflows/groom/stages/01-a/prompt.md')).toEqual(some());
++  for (const path of ['.sail/project.yaml', '.sail/lib/play.sh', '.sail/new-top-level.json']) {
++    expect((await select(path)).kind).toBe('some');
++  }
++});
++
++test('a deleted .sail/ file is placed by its path', async () => {
++  expect(await select('.sail/workflows/groom/gone.ts')).toEqual(some('test/groom-run.test.ts'));
++  expect(await select('.sail/stages/shared/gone.sh')).toEqual(some('test/groom-run.test.ts'));
++});
++
++test('a .sail/ change beside a src change selects both changes tests', async () => {
++  expect(await select('.sail/lib/unused.mjs', 'src/engine/a.ts')).toEqual(
++    some('test/sail/unused.test.ts', 'test/engine/a.test.ts', 'test/engine/dynamic.test.ts'),
+   );
+-  expect(await select('test/fixtures/repo/.sail/project.yaml')).not.toEqual(some());
+ });
+ 
+ test('a toolchain change, or one no rule places, selects every test', async () => {
+@@ -260,3 +331,79 @@ test('describe says why every test runs or is left to CI, how many were selected
+   expect(describe(some('test/a.test.ts', 'test/b.test.ts'), {})).toBe('affected tests: 2 files');
+   expect(describe(some(), {})).toBe('affected tests: none, so the test step is skipped');
+ });
++
++// The same selection on this checkout, compared against globs so a new test file needs no edit here.
++const CHECKOUT = join(import.meta.dir, '..', '..');
++const glob = (pattern: string) => [...new Bun.Glob(pattern).scanSync({ cwd: CHECKOUT })].sort();
++const selected = (...changed: string[]): readonly string[] => {
++  const selection = selectTests(CHECKOUT, changed);
++  if (selection.kind !== 'some') throw new Error(`expected some tests: ${selection.reason}`);
++  return selection.tests;
++};
++const GROOM_RUNS = glob('test/groom-*-run.test.ts');
++const REVIEW_RUNS = glob('test/sail-review-*-run.test.ts');
++
++test("on this checkout groom's workflow selects the groom run tests, and no other workflow's", () => {
++  const tests = selected('.sail/workflows/groom/workflow.ts');
++  expect(GROOM_RUNS.length).toBeGreaterThan(0);
++  expect(tests).toEqual(expect.arrayContaining(GROOM_RUNS));
++  expect(tests.filter((path) => REVIEW_RUNS.includes(path))).toEqual([]);
++  expect(tests).not.toContain('test/chore-run.test.ts');
++  expect(tests).not.toContain('test/file-follow-ups-run.test.ts');
++});
++
++test('on this checkout the shared merge stage selects the review run tests and its unit test, no groom run test', () => {
++  const tests = selected('.sail/stages/merge/merge.mjs');
++  expect(REVIEW_RUNS.length).toBeGreaterThan(0);
++  expect(tests).toEqual(expect.arrayContaining([...REVIEW_RUNS, 'test/sail/merge.test.ts']));
++  expect(tests.filter((path) => GROOM_RUNS.includes(path))).toEqual([]);
++});
++
++test("on this checkout factory's and chore's workflows select their own run tests", () => {
++  const factory = selected('.sail/workflows/factory/workflow.ts');
++  expect(factory).toEqual(expect.arrayContaining(['test/factory-run.test.ts', 'test/file-follow-ups-run.test.ts']));
++  expect(factory).not.toContain('test/chore-run.test.ts');
++  expect(factory.filter((path) => [...GROOM_RUNS, ...REVIEW_RUNS].includes(path))).toEqual([]);
++  const chore = selected('.sail/workflows/chore/workflow.ts');
++  expect(chore).toContain('test/chore-run.test.ts');
++  expect(chore.filter((path) => [...GROOM_RUNS, ...REVIEW_RUNS].includes(path))).toEqual([]);
++});
++
++test('on this checkout a prompt selects nothing', () => {
++  expect(selected('.sail/workflows/review/stages/06-review-architecture/prompt.md')).toEqual([]);
++});
++
++test('on this checkout a lib or shared stage selects the run tests of each workflow that reaches it', () => {
++  expect(selected('.sail/lib/rulings.mjs')).toEqual(
++    expect.arrayContaining([...GROOM_RUNS, 'test/sail/rulings.test.ts']),
++  );
++  expect(selected('.sail/lib/overlap.mjs')).toEqual(expect.arrayContaining(GROOM_RUNS));
++  const play = selected('.sail/lib/play.sh');
++  expect(play).toEqual(expect.arrayContaining(['test/chore-run.test.ts', 'test/factory-run.test.ts', ...REVIEW_RUNS]));
++  expect(selected('.sail/stages/open/run.sh')).toEqual(
++    expect.arrayContaining(['test/factory-run.test.ts', 'test/chore-run.test.ts', 'test/sail/open.test.ts']),
++  );
++});
++
++test('on this checkout project.yaml selects every test that copies .sail/', () => {
++  const tests = selected('.sail/project.yaml');
++  expect(tests).toEqual(
++    expect.arrayContaining([...GROOM_RUNS, ...REVIEW_RUNS, 'test/chore-run.test.ts', 'test/factory-run.test.ts']),
++  );
++});
++
++test('on this checkout every run test names a workflow and every lib is reached by one', () => {
++  const copiers = glob('test/*-run.test.ts').filter((path) =>
++    /helpers\/(?:own-sail|own-review|groom-fixture)'/.test(readFileSync(join(CHECKOUT, path), 'utf8')),
++  );
++  expect(copiers.length).toBeGreaterThan(0);
++  const workflows = glob('.sail/workflows/*/workflow.ts').map((path) => path.split('/')[2] as string);
++  const runs = new Set(workflows.flatMap((name) => selected(`.sail/workflows/${name}/workflow.ts`)));
++  expect(copiers.filter((path) => !runs.has(path))).toEqual([]);
++  const libs = glob('.sail/lib/**/*').filter(
++    (path) => !path.endsWith('.md') && !['.sail/lib/demo.mjs', '.sail/lib/demo.sh'].includes(path),
++  );
++  expect(libs.length).toBeGreaterThan(0);
++  const unreached = libs.filter((lib) => !selected(lib).some((path) => copiers.includes(path)));
++  expect(unreached).toEqual([]);
++});

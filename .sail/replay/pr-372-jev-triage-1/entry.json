@@ -1,0 +1,21 @@
+{
+  "stage": "jev-triage",
+  "origin": ".sail/stages/jev-triage",
+  "workflow": "review",
+  "kind": "script",
+  "runId": "pr-372-01M9Y7MCX7Q5A2NNMT0DKFP1A7",
+  "key": "jev-triage#1",
+  "call": 1,
+  "commit": "236630cb5b68721b3f8c846d1a7e6b1c66993b42",
+  "recorded": {
+    "outcome": "passed",
+    "costUsd": 0
+  },
+  "settings": {
+    "thresholds": [
+      "triageYes",
+      "triageNo",
+      "triageChoice"
+    ]
+  }
+}

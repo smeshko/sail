@@ -1,0 +1,15 @@
+{
+  "fixes": [
+    {
+      "finding": "R1",
+      "commit": "22a9fb0b",
+      "note": "cloneIdentity now reads the clone's config with a small non-interactive git spawn owned by src/engine/git-env.ts, so the engine no longer imports the workspace adapter and the import cycle is gone; the existing cloneIdentity and agent tests pass (one timing test in agent.test.ts failed once under parallel load and passed on its own and on a rerun of the file)."
+    },
+    {
+      "finding": "R2",
+      "commit": "d689f8af",
+      "note": "whereYouWork now leaves GIT_CEILING_DIRECTORIES out of the prompt's \"Where you work\" lines, while sessionEnv still passes it to the session; a regression test in test/adapters/claude-code/harness.test.ts failed before the fix and passes after it."
+    }
+  ],
+  "body": null
+}

@@ -1,0 +1,45 @@
+{
+  "outcome": "passed",
+  "output": {
+    "asked": true,
+    "note": "Jev triaged the cited findings.",
+    "thresholds": {
+      "supported": 0.9,
+      "unsupported": 0.1,
+      "verdict": 0.9
+    },
+    "answers": [
+      {
+        "id": "R1",
+        "supported": 0.61,
+        "verdict": "fix",
+        "confidence": 0.76
+      },
+      {
+        "id": "R2",
+        "supported": 0.63,
+        "verdict": "fix",
+        "confidence": 0.64
+      },
+      {
+        "id": "R3",
+        "supported": 0.41,
+        "verdict": "fix",
+        "confidence": 0.09
+      },
+      {
+        "id": "R4",
+        "supported": 0.68,
+        "verdict": "fix",
+        "confidence": 0.34
+      }
+    ],
+    "decided": [],
+    "judge": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ]
+  }
+}

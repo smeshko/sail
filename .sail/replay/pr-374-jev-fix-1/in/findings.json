@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "scripts/affected-tests.ts",
+      "title": "A change to review-light's own files selects no test that runs review-light",
+      "detail": "`runs()` (scripts/affected-tests.ts:225-230) counts a test as running workflow `<name>` only when `'--workflow'` and `'<name>'` are adjacent string literals in its helper closure. The one test that runs review-light, test/sail-review-light-run.test.ts, passes it through a constant: `const LIGHT = 'review-light'` (line 15), `review(repo, LIGHT)`, and `['#7', '--workflow', LIGHT]` (line 140). test/helpers/own-review.ts:111 is `['#7', '--workflow', workflow]`. No file under test/ holds the literal pair for review-light.\n\nSo for `.sail/workflows/review-light/workflow.ts`, `settings.json` or `stages/02-reroute/*`, `owners` is `{review-light}` and no copier matches. The selection is only what `direct()` finds: test/sail/gate-files.test.ts, which lists those paths as data (lines 222, 271-274), and test/sail/prose-changes.test.ts for the 01-prose-changes stage. A broken review-light workflow still fails first in CI, which is the gap this change closes for the other workflows.\n\nThe pin test does not catch it. 'every run test names a workflow and every lib is reached by one' (test/scripts/affected-tests.test.ts) checks each run test against the union over all workflows, and sail-review-light-run is in that union through own-review.ts's `RUN = ['#7', '--workflow', 'review']`. The brief and the grooming report also count four workflows; `.sail/workflows/` holds six (bug-finder, chore, factory, groom, review, review-light).\n\nFix: have the light test name the pair as literals (for example a `LIGHT_RUN = ['#7', '--workflow', 'review-light']` it passes on), and make the pin test assert per workflow that its selection holds a run test, not only that each run test is in some workflow's selection.",
+      "about": "change",
+      "id": "R1",
+      "source": "architecture"
+    },
+    {
+      "severity": "medium",
+      "file": "scripts/affected-tests.ts",
+      "title": "A unit test that names its `.sail/` file through a constant is not selected for it",
+      "detail": "`direct()` (scripts/affected-tests.ts:238-242) accepts a named path only when its first segment is the literal `.sail` and it has three or more segments. Unit tests that build the path from a constant holding the `.sail` directory fall outside it.\n\n- test/sail/ticket-routes.test.ts:32-33: `const SAIL = join(ROOT, '.sail')`, then `import(join(SAIL, 'lib', 'ticket-routes.mjs'))`. The segments are `['lib','ticket-routes.mjs']`, so a change to `.sail/lib/ticket-routes.mjs` selects the groom run tests but not this file's own unit test. The test copies `.sail/` but names no `--workflow groom`, so it is not picked up as a groom test either.\n- test/sail/memory.test.ts:11,33: `join(SAIL, 'memory')`. A change to `.sail/memory/*.yaml` selects every copier, but this test does not import own-sail, so the one test that reads the memory files is left out.\n\nThe ticket asks for a stage or lib's 'own unit test under test/sail/'. Both misses are silent, and the real-checkout cases pin only rulings, merge and open.\n\nFix: either name the paths from `.sail` in those two tests, or let `direct` also accept a two-or-more-segment name from a test under test/sail/ that matches the path after `.sail/`. Then add a real-checkout case asserting every test/sail/*.test.ts is selected by at least one `.sail/` path.",
+      "id": "R3",
+      "source": "bugs"
+    },
+    {
+      "severity": "medium",
+      "file": "scripts/affected-tests.ts",
+      "title": "A deleted lib, shared stage or workflow that is still referenced selects no run test",
+      "detail": "`reach()` records an edge only when the target exists: `add` drops any path not in `sail` (scripts/affected-tests.ts:187). When `.sail/lib/x.mjs` is deleted or renamed (the diff uses `--no-renames`) and a stage still imports or names it, the importer's edge to the missing file is discarded, `targets = {'.sail/lib/x.mjs'}` meets no workflow's reach at :258, and the selector returns only `direct(path)`.\n\nThat is exactly the change that breaks a workflow at run time: an `.mjs` loaded by `await import(join(libDir, 'x.mjs'))` is not caught by the typecheck. The same holds for a shared stage whose whole folder is removed. At :260 `if (!workflows.has(workflow)) continue` also drops a workflow whose last file was deleted, so its run tests are not selected.\n\nThe PR's 'a deleted .sail/ file is placed by its path' case covers only a file inside a workflow or stage folder that still exists.\n\nFix: keep imports and lib names of missing targets in the reach, so a dangling reference still ties the workflow to the deleted path, and drop the `workflows.has` guard so tests that name a removed workflow still run.",
+      "id": "R4",
+      "source": "bugs"
+    }
+  ]
+}

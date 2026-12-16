@@ -1,0 +1,23 @@
+{
+  "outcome": "done",
+  "output": {
+    "items": [
+      {
+        "finding": "R1",
+        "resolved": true,
+        "detail": "The review-light run test now passes LIGHT_RUN, whose `--workflow` and `review-light` are adjacent string literals. The selector's `runs()` can read that pair. The pin test now asserts per workflow that its selection holds a run copier, and it asserts that review-light's selection contains test/sail-review-light-run.test.ts. Before the fix that per-workflow assertion would have failed for review-light. I read the diff and did not run the tests."
+      },
+      {
+        "finding": "R3",
+        "resolved": true,
+        "detail": "`direct()` now accepts a name of two or more segments from a test under test/sail/. It prefixes `.sail` when the name leaves it out. memory.test.ts now names '.sail', 'memory'. A temp-tree test pins routes.test.ts (names its file from a constant) and the memory case. A real-checkout test asserts that ticket-routes.test.ts and memory.test.ts are selected, and that every test/sail/*.test.ts is reached by some .sail/ path. Without the fix those cases fail."
+      },
+      {
+        "finding": "R4",
+        "resolved": true,
+        "detail": "`reach()` now keeps an import of a missing file by its path and records the lib names its files give. A new `reaches()` matches a deleted target by path, by import, by shared-stage folder or by lib name. The `workflows.has` guard is gone. A new temp-tree test deletes a lib (imported and named), a shared stage and a whole workflow, and expects the run tests to be selected. Without the fix the selector would return only the `direct()` hits."
+      }
+    ],
+    "findings": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "fixes": [
+    {
+      "finding": "R1",
+      "commit": "3b9e6d91",
+      "note": "The review-light run test now passes `['#7', '--workflow', 'review-light']` as literals, so the selector can read them. The real-checkout pin now checks that every workflow's selection holds a run test, and it failed on review-light before the fix."
+    },
+    {
+      "finding": "R3",
+      "commit": "55a89e0a",
+      "note": "`direct()` now accepts, from a test under test/sail/, a name of two or more segments counted from `.sail`, whether or not it spells out the leading `.sail`. memory.test.ts now names `'.sail', 'memory'`, and new temp-tree and real-checkout cases pin ticket-routes.test.ts and memory.test.ts."
+    },
+    {
+      "finding": "R4",
+      "commit": "6b24607b",
+      "note": "A workflow's reach now keeps imports of files that no longer exist and the lib names its files give, and the `workflows.has` guard is gone. A deleted lib (imported or named), a removed shared stage or a removed workflow now selects its run tests, as a new temp-tree case shows."
+    }
+  ],
+  "body": null
+}

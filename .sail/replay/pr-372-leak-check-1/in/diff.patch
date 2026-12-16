@@ -1,0 +1,597 @@
+diff --git a/CONTEXT.md b/CONTEXT.md
+index b26653b7..e7f4a4d1 100644
+--- a/CONTEXT.md
++++ b/CONTEXT.md
+@@ -672,8 +672,16 @@ _Avoid_: scrubbing, censoring, sanitising
+ The environment a script step runs with: the allowlist's names that are no credential, `SSH_AUTH_SOCK`, sail's own `SAIL_*` settings, git's identity and the preamble (which sets `TMPDIR`, `TMP` and `TEMP` to its try's scratch folder), plus the variables its `env` names and those the adapters of the ports its `ports` names require.
+ Its `script:exec` lists the names it was given, never their values.
+ A step in the clone keeps git's repository variables too.
++It always holds `GIT_CEILING_DIRECTORIES`, the git ceiling, which `script:exec` leaves out of its list.
+ _Avoid_: inherited environment, env passthrough
+ 
++**Git ceiling**:
++The run directory, which sail puts first in the `GIT_CEILING_DIRECTORIES` of every step's environment, script and agent alike, before the caller's own value.
++Git started in a call's folders (`$STAGE_IN`, `$STAGE_OUT`, `$TMPDIR`) stops there instead of walking up into the clone and its config.
++The workspace and a repository made under `$STAGE_OUT` are below it and work.
++An agent step whose session leaves the clone's local `user.name` or `user.email` changed is reported as a `git:identity_changed` event, and nothing is put back.
++_Avoid_: git guard, repository fence
++
+ **Guardrail**:
+ Any limit the engine enforces on a run: permissions, budgets, untrusted-input wrapping, the designation label. Guardrails are enforced by code, never requested in a prompt.
+ _Avoid_: policy, safety prompt, rule
+diff --git a/schemas/sail.event.v1.json b/schemas/sail.event.v1.json
+index 81d551e8..4929b8d4 100644
+--- a/schemas/sail.event.v1.json
++++ b/schemas/sail.event.v1.json
+@@ -35,6 +35,7 @@
+         "tool:start",
+         "tool:end",
+         "permission:denied",
++        "git:identity_changed",
+         "script:exec",
+         "script:exit",
+         "input:materialised",
+@@ -344,6 +345,10 @@
+       "if": { "properties": { "type": { "const": "permission:denied" } }, "required": ["type"] },
+       "then": { "$ref": "#/$defs/permissionDenied" }
+     },
++    {
++      "if": { "properties": { "type": { "const": "git:identity_changed" } }, "required": ["type"] },
++      "then": { "$ref": "#/$defs/gitIdentityChanged" }
++    },
+     {
+       "if": { "properties": { "type": { "const": "usage:update" } }, "required": ["type"] },
+       "then": { "$ref": "#/$defs/usageUpdate" }
+@@ -536,6 +541,26 @@
+       },
+       "additionalProperties": false
+     },
++    "gitIdentityChanged": {
++      "type": "object",
++      "properties": {
++        "seq": true,
++        "ts": true,
++        "type": true,
++        "runId": true,
++        "key": { "type": "string", "pattern": "^[a-z0-9-]+#[0-9]+(/[a-z0-9-]+)?$" },
++        "try": { "type": "integer", "minimum": 1 },
++        "before": { "$ref": "#/$defs/gitIdentity" },
++        "after": { "$ref": "#/$defs/gitIdentity" }
++      },
++      "required": ["key", "try", "before", "after"],
++      "additionalProperties": false
++    },
++    "gitIdentity": {
++      "type": "object",
++      "properties": { "name": { "type": "string" }, "email": { "type": "string" } },
++      "additionalProperties": false
++    },
+     "stepStalled": {
+       "type": "object",
+       "properties": {
+diff --git a/src/engine/git-env.ts b/src/engine/git-env.ts
+index 614e349b..cafac34f 100644
+--- a/src/engine/git-env.ts
++++ b/src/engine/git-env.ts
+@@ -4,6 +4,11 @@
+ // clone, its index and HEAD included, whatever directory that git runs in. The Workspace adapters' git, the fake code
+ // host's git and every script step outside the clone go without them. A stage run in isolation keeps them, since it
+ // runs in the clone.
++//
++// It also builds the git ceiling a step's git starts under, so it stops at the run directory.
++
++import { realpathSync } from 'node:fs';
++import { gitAsync } from '../adapters/workspace/git';
+ 
+ const REPOSITORY_VARIABLES: ReadonlySet<string> = new Set([
+   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+@@ -38,3 +43,55 @@ export function withoutRepositoryVariables(env: Readonly<Record<string, string |
+     ),
+   );
+ }
++
++/** The variable git reads as a list of directories it never walks up into. */
++export const GIT_CEILING = 'GIT_CEILING_DIRECTORIES';
++
++/**
++ * The value of `GIT_CEILING_DIRECTORIES` for a step: the run directory first, resolved so git compares the same
++ * physical path (an empty entry in the caller's list would otherwise stop git resolving the entries after it), then the
++ * caller's own value. Git started in a call's folders stops there instead of reaching the clone; the workspace and a
++ * repository made below the run directory are unaffected.
++ */
++export function gitCeiling(runDir: string, env: Readonly<Record<string, string | undefined>>): string {
++  let resolved = runDir;
++  try {
++    resolved = realpathSync(runDir);
++  } catch {
++    // A run directory that can't be resolved is used as given.
++  }
++  const own = env[GIT_CEILING];
++  return own === undefined || own === '' ? resolved : `${resolved}:${own}`;
++}
++
++/** The clone's local git identity: each value is left out when unset. */
++export interface GitIdentity {
++  name?: string;
++  email?: string;
++}
++
++/**
++ * The clone's local `user.name` and `user.email`, read in `cwd` (in a worktree, `--local` is the clone's shared
++ * `.git/config`), without blocking this process, so parallel calls overlap. `undefined` when `cwd` is no repository, so nothing can be compared.
++ */
++export async function cloneIdentity(
++  cwd: string,
++  env: Readonly<Record<string, string | undefined>>,
++): Promise<GitIdentity | undefined> {
++  const read = await gitAsync(
++    cwd,
++    ['config', '--local', '--get-regexp', '^user\\.(name|email)$'],
++    withoutRepositoryVariables(env),
++  );
++  if (read.code === 1) return {};
++  if (read.code !== 0) return undefined;
++  const identity: GitIdentity = {};
++  for (const line of read.stdout.split('\n')) {
++    const space = line.indexOf(' ');
++    const key = space < 0 ? line : line.slice(0, space);
++    const value = space < 0 ? '' : line.slice(space + 1);
++    if (key === 'user.name') identity.name = value;
++    else if (key === 'user.email') identity.email = value;
++  }
++  return identity;
++}
+diff --git a/src/events/consumers/terminal.ts b/src/events/consumers/terminal.ts
+index 142c5eed..e7f46d90 100644
+--- a/src/events/consumers/terminal.ts
++++ b/src/events/consumers/terminal.ts
+@@ -53,6 +53,7 @@ const SHOWN_FROM: Partial<Record<EventType, Verbosity>> = {
+   'step:end': 'normal',
+   'step:queued': 'normal',
+   'step:stalled': 'normal',
++  'git:identity_changed': 'normal',
+   'loop:iteration': 'normal',
+   'loop:exit': 'normal',
+   'all:start': 'normal',
+@@ -425,6 +426,13 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
+           : [detail(undefined, `${event.key} resumes the session of ${event.resumes}`)];
+       case 'step:stalled':
+         return [[column(event.key), '    ', ['yellow', `stalled · no event for ${formatDuration(event.idleMs)}`]]];
++      case 'git:identity_changed': {
++        const shown = (value: string | undefined) => (value === undefined ? 'unset' : `'${value}'`);
++        const changes = (['name', 'email'] as const)
++          .filter((field) => event.before[field] !== event.after[field])
++          .map((field) => `user.${field} ${shown(event.before[field])} → ${shown(event.after[field])}`);
++        return [[column(event.key), '    ', ['yellow', `git identity changed · ${changes.join(' · ')}`]]];
++      }
+       case 'step:queued':
+         return [
+           detail(
+diff --git a/src/events/types.ts b/src/events/types.ts
+index 66cb7897..b379ea5e 100644
+--- a/src/events/types.ts
++++ b/src/events/types.ts
+@@ -42,6 +42,7 @@ export const EVENT_TYPES = [
+   'tool:start',
+   'tool:end',
+   'permission:denied',
++  'git:identity_changed',
+   'script:exec',
+   'script:exit',
+   'input:materialised',
+@@ -308,6 +309,16 @@ interface Payloads {
+     permissions: Partial<Permissions>;
+     reason: string;
+   };
++  /**
++   * The clone's local `user.name` or `user.email` differs after an agent step's session. Nothing is put back, and the
++   * step and the run go on: a person decides whether the change was theirs.
++   */
++  'git:identity_changed': {
++    key: string;
++    try: number;
++    before: { name?: string; email?: string };
++    after: { name?: string; email?: string };
++  };
+   /** Cumulative within its session: the last one before the session's end is what the session spent. */
+   'usage:update': {
+     key: string;
+diff --git a/src/kinds/agent.ts b/src/kinds/agent.ts
+index 3907d0d2..2bd49645 100644
+--- a/src/kinds/agent.ts
++++ b/src/kinds/agent.ts
+@@ -13,6 +13,7 @@ import { runRelative, stageOut, writeOwnFile } from '../engine/call-dir';
+ import { systemClock } from '../engine/clock';
+ import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
+ import { documentProblems, renderDocuments, validateDocuments } from '../engine/documents';
++import { cloneIdentity, GIT_CEILING, gitCeiling } from '../engine/git-env';
+ import { preamble } from '../engine/preamble';
+ import { sessionShape } from '../engine/sessions';
+ import type { CallEmit } from '../events/types';
+@@ -345,6 +346,8 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
+       replace: true,
+     });
+     if (!templates.ok) return unstarted(templates.message);
++    // Read before the prompt is rendered, which arms the stall timer: the git spawn must not eat into the session's silence.
++    const identityBefore = await cloneIdentity(context.workspace, context.env ?? process.env);
+     const promptPath = join(context.paths.dir, 'prompt.md');
+     writeFileSync(promptPath, prompt.text);
+     const rendered = {
+@@ -370,8 +373,12 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
+       ...(prompt.conventionsText === undefined ? {} : { conventions: prompt.conventionsText }),
+       ...(prompt.system === undefined ? {} : { system: { text: prompt.system.text, mode: prompt.system.mode } }),
+       cwd: context.workspace,
+-      // The preamble alone: what sail's own process inherited, credentials included, is not the session's to read.
+-      env: Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),
++      // The preamble and the git ceiling: what sail's own process inherited, credentials included, is not the
++      // session's to read.
++      env: {
++        ...Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),
++        [GIT_CEILING]: gitCeiling(context.runDir, context.env ?? process.env),
++      },
+       model: agent.model,
+       ...(agent.effort === undefined ? {} : { effort: agent.effort }),
+       permissions: step.permissions,
+@@ -382,6 +389,14 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
+       ...(context.signal === undefined ? {} : { signal: context.signal }),
+       onEvent,
+     });
++    // A session that leaves the clone's git identity changed is reported, whatever its outcome. Nothing is put back.
++    const identityAfter = await cloneIdentity(context.workspace, context.env ?? process.env);
++    if (
++      identityBefore !== undefined &&
++      identityAfter !== undefined &&
++      (identityBefore.name !== identityAfter.name || identityBefore.email !== identityAfter.email)
++    )
++      emit({ type: 'git:identity_changed', try: context.try, before: identityBefore, after: identityAfter });
+ 
+     // What the harness returned is the authority on its session, and what its events said stands in where it gave none:
+     // a session that reported what it had spent, and then failed to return, still spent it.
+diff --git a/src/kinds/script.ts b/src/kinds/script.ts
+index d680048a..5ca6dd36 100644
+--- a/src/kinds/script.ts
++++ b/src/kinds/script.ts
+@@ -25,7 +25,7 @@ import { systemClock } from '../engine/clock';
+ import type { Port } from '../engine/config';
+ import { type ContractError, producesProblems, recordFiles, validateOutput } from '../engine/contract';
+ import { scriptEnv } from '../engine/env-allowlist';
+-import { repositoryVariables } from '../engine/git-env';
++import { GIT_CEILING, gitCeiling, repositoryVariables } from '../engine/git-env';
+ import { PORT_EVENTS_FILE, readPortEvents } from '../engine/port-events';
+ import { preamble } from '../engine/preamble';
+ import { runProcess } from '../engine/process';
+@@ -317,6 +317,7 @@ async function runScript(step: ScriptStep, context: StepContext): Promise<StepRu
+       ...inherited,
+       PATH: shimsFirst(`${BIN_DIR}${delimiter}${inherited.PATH ?? SYSTEM_PATH}`),
+       SAIL_BUN: process.execPath,
++      [GIT_CEILING]: gitCeiling(context.runDir, source),
+       SAIL_PORTS: (step.ports ?? []).join(','),
+       ...Object.fromEntries(variables.map(({ name, value }) => [name, value])),
+     },
+diff --git a/src/ports/harness.ts b/src/ports/harness.ts
+index 6e9dfe58..45610cb8 100644
+--- a/src/ports/harness.ts
++++ b/src/ports/harness.ts
+@@ -38,7 +38,7 @@ export interface HarnessRequest {
+    */
+   readonly system?: { readonly text: string; readonly mode: SystemMode };
+   readonly cwd: string;
+-  /** The call's preamble: `STAGE_IN`, `STAGE_OUT` and `INPUT_*`. */
++  /** The call's preamble (`STAGE_IN`, `STAGE_OUT` and `INPUT_*`) and its git ceiling, `GIT_CEILING_DIRECTORIES`. */
+   readonly env: Readonly<Record<string, string>>;
+   readonly model: string;
+   /** The reasoning effort to run the session at. Left out, the harness's own default. */
+diff --git a/test/engine/git-env.test.ts b/test/engine/git-env.test.ts
+new file mode 100644
+index 00000000..2a3066de
+--- /dev/null
++++ b/test/engine/git-env.test.ts
+@@ -0,0 +1,62 @@
++import { afterEach, expect, test } from 'bun:test';
++import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { cloneIdentity, gitCeiling } from '../../src/engine/git-env';
++import { withTempRepo } from '../helpers/temp-repo';
++
++const dirs: string[] = [];
++afterEach(() => {
++  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
++});
++
++function folder(): string {
++  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'sail-git-env-')));
++  dirs.push(dir);
++  return dir;
++}
++
++test('gitCeiling is the run directory alone when the caller set no ceiling or an empty one', () => {
++  const dir = folder();
++  expect(gitCeiling(dir, {})).toBe(dir);
++  expect(gitCeiling(dir, { GIT_CEILING_DIRECTORIES: '' })).toBe(dir);
++  expect(gitCeiling(dir, { GIT_CEILING_DIRECTORIES: undefined })).toBe(dir);
++});
++
++test("gitCeiling keeps the caller's value after the run directory, a leading empty entry included", () => {
++  const dir = folder();
++  expect(gitCeiling(dir, { GIT_CEILING_DIRECTORIES: '/caller/ceiling' })).toBe(`${dir}:/caller/ceiling`);
++  expect(gitCeiling(dir, { GIT_CEILING_DIRECTORIES: ':/a:/b' })).toBe(`${dir}::/a:/b`);
++});
++
++test('gitCeiling resolves a symlinked run directory, as git compares physical paths', () => {
++  const dir = folder();
++  mkdirSync(join(dir, 'real'));
++  symlinkSync(join(dir, 'real'), join(dir, 'link'));
++  expect(gitCeiling(join(dir, 'link'), {})).toBe(join(dir, 'real'));
++});
++
++test("gitCeiling gives a run directory that doesn't exist as it was given", () => {
++  const dir = join(folder(), 'missing');
++  expect(gitCeiling(dir, {})).toBe(dir);
++});
++
++test('cloneIdentity is empty with none set, and reads both values once set, from the clone or a worktree of it', async () => {
++  await withTempRepo(async (repo) => {
++    const worktree = join(folder(), 'wt');
++    repo.git('worktree', 'add', '--detach', worktree);
++    expect(await cloneIdentity(repo.dir, repo.env)).toEqual({});
++    repo.git('config', '--local', 'user.name', 'Ada');
++    repo.git('config', '--local', 'user.email', 'ada@example.com');
++    expect(await cloneIdentity(repo.dir, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
++    expect(await cloneIdentity(worktree, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
++    repo.git('config', '--local', '--unset', 'user.name');
++    expect(await cloneIdentity(repo.dir, repo.env)).toEqual({ email: 'ada@example.com' });
++  });
++});
++
++test('cloneIdentity is undefined in a folder that is no repository', async () => {
++  await withTempRepo(async (repo) => {
++    expect(await cloneIdentity(folder(), repo.env)).toBeUndefined();
++  });
++});
+diff --git a/test/engine/schemas.test.ts b/test/engine/schemas.test.ts
+index 2949c202..b3ff81c0 100644
+--- a/test/engine/schemas.test.ts
++++ b/test/engine/schemas.test.ts
+@@ -564,6 +564,13 @@ const AGENT: NewEvent[] = [
+     permissions: { commands: ['bun test*', 'git add *', 'git commit *', 'git diff *'] },
+     reason: "'git push origin HEAD' matches none of the step's commands",
+   },
++  {
++    type: 'git:identity_changed',
++    key: 'implement#1',
++    try: 1,
++    before: { name: 'Ada', email: 'ada@example.com' },
++    after: { name: 'Ada', email: 'd@e.x' },
++  },
+   usageUpdate,
+   { type: 'budget:warning', key: SPEC, budget: 'usd', limit: 2, used: 1.6 },
+   { type: 'budget:exceeded', key: SPEC, budget: 'turns', limit: 40, used: 40 },
+diff --git a/test/events/consumers/terminal.test.ts b/test/events/consumers/terminal.test.ts
+index 2633e9ba..771c20aa 100644
+--- a/test/events/consumers/terminal.test.ts
++++ b/test/events/consumers/terminal.test.ts
+@@ -663,6 +663,10 @@ test('at trace, an event of every type prints a line of its own', () => {
+       { type: 'step:stalled', key: 'spec#1', idleMs: 1200, since: '2026-10-27T09:00:00.000Z' },
+       detail('spec#1', 'stalled · no event for 1.2s', w),
+     ],
++    [
++      { type: 'git:identity_changed', key: 'spec#1', try: 1, before: { email: 'a@b.c' }, after: { email: 'd@e.x' } },
++      detail('spec#1', "git identity changed · user.email 'a@b.c' → 'd@e.x'", w),
++    ],
+     [
+       { type: 'intake:start', key: 'intake#1', intake: 'ticket', kind: 'script', origin: 'builtin', consumed: {} },
+       head('intake#1', '▶ intake ticket · script', w),
+@@ -1051,6 +1055,26 @@ test('stalled steps print at normal but not quiet', () => {
+   expect(render(events, 'quiet')).toBe('');
+ });
+ 
++test('a changed git identity prints at normal, naming only what changed and unset for a missing value, and not at quiet', () => {
++  const events = stream([
++    {
++      type: 'git:identity_changed',
++      key: 'spec#1',
++      try: 1,
++      before: { name: 'Ada', email: 'ada@example.com' },
++      after: { name: 'Ada', email: 'd@e.x' },
++    },
++    { type: 'git:identity_changed', key: 'spec#2', try: 1, before: {}, after: { name: 'd' } },
++  ]);
++  expect(render(events, 'normal')).toBe(
++    view(
++      detail('spec#1', "git identity changed · user.email 'ada@example.com' → 'd@e.x'"),
++      detail('spec#2', "git identity changed · user.name unset → 'd'"),
++    ),
++  );
++  expect(render(events, 'quiet')).toBe('');
++});
++
+ test('verbose leaves the cwd off a command run in the workspace, and routes to the end or a fail', () => {
+   const events = stream([
+     { type: 'script:exec', key: 'tests#1', command: '.sail/stages/tests/run.sh', cwd: '.', envKeys: ['RUN_ID'] },
+diff --git a/test/events/types.test.ts b/test/events/types.test.ts
+index 4ed8b102..a7e5053c 100644
+--- a/test/events/types.test.ts
++++ b/test/events/types.test.ts
+@@ -23,8 +23,9 @@ function typeEnum(schema: unknown): unknown {
+   return undefined;
+ }
+ 
+-test("EVENT_TYPES holds a run's 66 types, error:consumer, error:port, prompt:rendered, run:suspended, run:keep_awake, budget:raised, step:queued, ticket:created, ticket:attached, ticket:downloaded, ticket:labelled, ticket:unlabelled, ticket:related, ticket:edited, jev:asked, codehost:checks_rerun and codehost:pr_updated included", () => {
+-  expect(EVENT_TYPES).toHaveLength(66);
++test("EVENT_TYPES holds a run's 67 types, error:consumer, error:port, prompt:rendered, run:suspended, run:keep_awake, budget:raised, step:queued, ticket:created, ticket:attached, ticket:downloaded, ticket:labelled, ticket:unlabelled, ticket:related, ticket:edited, jev:asked, codehost:checks_rerun and codehost:pr_updated included", () => {
++  expect(EVENT_TYPES).toHaveLength(67);
++  expect(EVENT_TYPES.indexOf('git:identity_changed')).toBe(EVENT_TYPES.indexOf('permission:denied') + 1);
+   expect(EVENT_TYPES.indexOf('step:stalled')).toBe(EVENT_TYPES.indexOf('step:queued') + 1);
+   const types: readonly string[] = EVENT_TYPES;
+   expect(types.indexOf('run:suspended')).toBe(types.indexOf('run:end') + 1);
+diff --git a/test/kinds/agent.test.ts b/test/kinds/agent.test.ts
+index 87e2c59a..f75d3c7a 100644
+--- a/test/kinds/agent.test.ts
++++ b/test/kinds/agent.test.ts
+@@ -18,6 +18,7 @@ import { FEEDBACK_SOURCE } from '../../src/engine/agent-prompt';
+ import { materialisePrepared, type PreparedBindings, prepareBindings, type Supplied } from '../../src/engine/bindings';
+ import { type CallPaths, callPaths, createCallDir, stepPaths } from '../../src/engine/call-dir';
+ import type { ContractError } from '../../src/engine/contract';
++import { gitCeiling } from '../../src/engine/git-env';
+ import { redactor } from '../../src/engine/redact';
+ import { buildResult } from '../../src/engine/result';
+ import { formatIssue, validateDocument } from '../../src/engine/schemas';
+@@ -39,6 +40,7 @@ import {
+   z,
+ } from '../../src/sdk/index';
+ import { type Recorded, recording, scripted, throwing } from '../helpers/scripted-harness';
++import { withTempRepo } from '../helpers/temp-repo';
+ 
+ const dirs: string[] = [];
+ afterEach(() => {
+@@ -377,7 +379,7 @@ test('problems() reports a produced name that is not plain, a budget out of rang
+   ]);
+ });
+ 
+-test('the harness receives the rendered prompt with its feedback, the preamble alone as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
++test('the harness receives the rendered prompt with its feedback, the preamble and the git ceiling as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
+   // A transform and a refinement: the schema the agent submits against is the input's, and says nothing of either.
+   const Submission = z.object({
+     summary: z.string().max(400),
+@@ -416,6 +418,7 @@ test('the harness receives the rendered prompt with its feedback, the preamble a
+       TMP: join(dir, 'tmp'),
+       TEMP: join(dir, 'tmp'),
+       INPUT_BRIEF: join(dir, 'in', 'brief.md'),
++      GIT_CEILING_DIRECTORIES: join(s.workspace, '.sail-runs', RUN_ID),
+     },
+     model: MODEL,
+     permissions,
+@@ -1420,3 +1423,75 @@ test('problems() reports an empty and an absolute resumePrompt, and accepts a re
+   ]);
+   expect(agentKind.problems(spec({ resumePrompt: './resume.md' }))).toEqual([]);
+ });
++
++test("the harness request's env carries the git ceiling: the run directory first, then the caller's own value", async () => {
++  const step = spec();
++  const s = setup(step);
++  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
++  const context = s.context(harness);
++  await agentKind.run(step, { ...context, env: { GIT_CEILING_DIRECTORIES: '/caller/ceiling' } });
++  const expected = `${join(s.workspace, '.sail-runs', RUN_ID)}:/caller/ceiling`;
++  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(expected);
++  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(
++    gitCeiling(context.runDir, { GIT_CEILING_DIRECTORIES: '/caller/ceiling' }),
++  );
++});
++
++/** A harness whose session runs `change` in `cwd` before it answers. */
++function changing(cwd: string, change: (cwd: string) => void): Recorded {
++  const inner = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
++  return {
++    ...inner,
++    run: async (request) => {
++      change(cwd);
++      return inner.run(request);
++    },
++  };
++}
++
++async function inClone(
++  change: (repo: { dir: string; git: (...args: string[]) => string }) => void,
++): Promise<{ events: CallEvent[]; outcome: string }> {
++  let result: { events: CallEvent[]; outcome: string } | undefined;
++  await withTempRepo(async (repo) => {
++    const step = spec();
++    const s = setup(step);
++    const worktree = join(repo.dir, '.sail-runs', 'wt');
++    repo.git('config', '--local', 'user.name', 'Ada');
++    repo.git('config', '--local', 'user.email', 'ada@example.com');
++    repo.git('worktree', 'add', '--detach', worktree);
++    const harness = changing(worktree, () => change(repo));
++    const run = await agentKind.run(step, { ...s.context(harness), workspace: worktree, env: repo.env });
++    result = { events: s.events, outcome: run.outcome };
++  });
++  return result as { events: CallEvent[]; outcome: string };
++}
++
++test("an agent step whose session changes the clone's git email emits one git:identity_changed, and still ends done", async () => {
++  const { events, outcome } = await inClone((repo) => repo.git('config', '--local', 'user.email', 'd@e.x'));
++  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([
++    {
++      type: 'git:identity_changed',
++      try: 1,
++      before: { name: 'Ada', email: 'ada@example.com' },
++      after: { name: 'Ada', email: 'd@e.x' },
++    },
++  ]);
++  expect(outcome).toBe('done');
++});
++
++test('an agent step that leaves the clone identity alone emits no git:identity_changed', async () => {
++  const { events, outcome } = await inClone(() => {});
++  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
++  expect(outcome).toBe('done');
++});
++
++test('an agent step whose workspace is no git repository emits no git:identity_changed', async () => {
++  const step = spec();
++  const s = setup(step);
++  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
++  await withTempRepo(async (repo) => {
++    await agentKind.run(step, { ...s.context(harness), env: repo.env });
++  });
++  expect(s.events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
++});
+diff --git a/test/kinds/script.test.ts b/test/kinds/script.test.ts
+index 93952611..3b41c470 100644
+--- a/test/kinds/script.test.ts
++++ b/test/kinds/script.test.ts
+@@ -1509,3 +1509,52 @@ test("SAIL_PORTS holds the step's ports comma-joined, and is empty for a step wi
+   expect((await read([])).output).toEqual({ ports: '' });
+   expect((await read(['ticket-source', 'codehost'])).output).toEqual({ ports: 'ticket-source,codehost' });
+ });
++
++test("a script step's git stops at the run directory: it can't reach the clone from $STAGE_OUT, and the workspace and a repository under $STAGE_OUT still work", async () => {
++  await withTempRepo(async (repo) => {
++    const s = setup();
++    const runDir = join(repo.dir, '.sail-runs', RUN_ID);
++    const workspace = join(runDir, 'workspace');
++    repo.git('worktree', 'add', '--detach', workspace);
++    mkdirSync(join(workspace, 'sub'));
++    const paths = callPaths(runDir, 0, 'tests', 1);
++    createCallDir(paths);
++    s.run(
++      [
++        'mkdir "$STAGE_OUT/not-a-repo"',
++        'git -C "$STAGE_OUT/not-a-repo" config user.email x@example.com >/dev/null 2>&1; config=$?',
++        'git -C "$WORKSPACE" status >/dev/null 2>&1; status=$?',
++        'git -C "$WORKSPACE/sub" status >/dev/null 2>&1; sub=$?',
++        'git init -q "$STAGE_OUT/demo" >/dev/null 2>&1; echo hi > "$STAGE_OUT/demo/f"',
++        'git -C "$STAGE_OUT/demo" add -A >/dev/null 2>&1',
++        'git -C "$STAGE_OUT/demo" -c user.name=demo -c user.email=demo@example.com commit -q -m demo >/dev/null 2>&1; commit=$?',
++        'echo "{\\"config\\":$config,\\"status\\":$status,\\"sub\\":$sub,\\"commit\\":$commit,\\"ceiling\\":\\"$GIT_CEILING_DIRECTORIES\\"}"',
++      ].join('\n'),
++    );
++    const before = readFileSync(join(repo.dir, '.git', 'config'), 'utf8');
++    const step = script('tests', {
++      run: './run.sh',
++      output: z.object({
++        config: z.number(),
++        status: z.number(),
++        sub: z.number(),
++        commit: z.number(),
++        ceiling: z.string(),
++      }),
++    });
++    const run = await scriptKind.run(step, {
++      ...s.context,
++      runDir,
++      workspace,
++      root: repo.dir,
++      paths,
++      env: { ...repo.env, GIT_CEILING_DIRECTORIES: '/caller/ceiling' },
++    });
++    const output = run.output as { config: number; status: number; sub: number; commit: number; ceiling: string };
++    expect(output.config).not.toBe(0);
++    expect(readFileSync(join(repo.dir, '.git', 'config'), 'utf8')).toBe(before);
++    expect([output.status, output.sub, output.commit]).toEqual([0, 0, 0]);
++    expect(output.ceiling).toBe(`${realpathSync(runDir)}:/caller/ceiling`);
++    expect(Object.keys(run.record.env as object)).not.toContain('GIT_CEILING_DIRECTORIES');
++  });
++});
