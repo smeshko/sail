@@ -13,6 +13,7 @@ import { runRelative, stageOut, writeOwnFile } from '../engine/call-dir';
 import { systemClock } from '../engine/clock';
 import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
 import { documentProblems, renderDocuments, validateDocuments } from '../engine/documents';
+import { GIT_CEILING, gitCeiling } from '../engine/git-env';
 import { preamble } from '../engine/preamble';
 import { sessionShape } from '../engine/sessions';
 import type { CallEmit } from '../events/types';
@@ -370,8 +371,12 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       ...(prompt.conventionsText === undefined ? {} : { conventions: prompt.conventionsText }),
       ...(prompt.system === undefined ? {} : { system: { text: prompt.system.text, mode: prompt.system.mode } }),
       cwd: context.workspace,
-      // The preamble alone: what sail's own process inherited, credentials included, is not the session's to read.
-      env: Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),
+      // The preamble and the git ceiling: what sail's own process inherited, credentials included, is not the
+      // session's to read.
+      env: {
+        ...Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),
+        [GIT_CEILING]: gitCeiling(context.runDir, context.env ?? process.env),
+      },
       model: agent.model,
       ...(agent.effort === undefined ? {} : { effort: agent.effort }),
       permissions: step.permissions,

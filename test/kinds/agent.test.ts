@@ -18,6 +18,7 @@ import { FEEDBACK_SOURCE } from '../../src/engine/agent-prompt';
 import { materialisePrepared, type PreparedBindings, prepareBindings, type Supplied } from '../../src/engine/bindings';
 import { type CallPaths, callPaths, createCallDir, stepPaths } from '../../src/engine/call-dir';
 import type { ContractError } from '../../src/engine/contract';
+import { gitCeiling } from '../../src/engine/git-env';
 import { redactor } from '../../src/engine/redact';
 import { buildResult } from '../../src/engine/result';
 import { formatIssue, validateDocument } from '../../src/engine/schemas';
@@ -377,7 +378,7 @@ test('problems() reports a produced name that is not plain, a budget out of rang
   ]);
 });
 
-test('the harness receives the rendered prompt with its feedback, the preamble alone as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
+test('the harness receives the rendered prompt with its feedback, the preamble and the git ceiling as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
   // A transform and a refinement: the schema the agent submits against is the input's, and says nothing of either.
   const Submission = z.object({
     summary: z.string().max(400),
@@ -416,6 +417,7 @@ test('the harness receives the rendered prompt with its feedback, the preamble a
       TMP: join(dir, 'tmp'),
       TEMP: join(dir, 'tmp'),
       INPUT_BRIEF: join(dir, 'in', 'brief.md'),
+      GIT_CEILING_DIRECTORIES: join(s.workspace, '.sail-runs', RUN_ID),
     },
     model: MODEL,
     permissions,
@@ -1419,4 +1421,17 @@ test('problems() reports an empty and an absolute resumePrompt, and accepts a re
     "resumePrompt must be relative to the stage directory: '/etc/x.md'",
   ]);
   expect(agentKind.problems(spec({ resumePrompt: './resume.md' }))).toEqual([]);
+});
+
+test("the harness request's env carries the git ceiling: the run directory first, then the caller's own value", async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const context = s.context(harness);
+  await agentKind.run(step, { ...context, env: { GIT_CEILING_DIRECTORIES: '/caller/ceiling' } });
+  const expected = `${join(s.workspace, '.sail-runs', RUN_ID)}:/caller/ceiling`;
+  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(expected);
+  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(
+    gitCeiling(context.runDir, { GIT_CEILING_DIRECTORIES: '/caller/ceiling' }),
+  );
 });

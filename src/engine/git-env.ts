@@ -4,6 +4,10 @@
 // clone, its index and HEAD included, whatever directory that git runs in. The Workspace adapters' git, the fake code
 // host's git and every script step outside the clone go without them. A stage run in isolation keeps them, since it
 // runs in the clone.
+//
+// It also builds the git ceiling a step's git starts under, so it stops at the run directory.
+
+import { realpathSync } from 'node:fs';
 
 const REPOSITORY_VARIABLES: ReadonlySet<string> = new Set([
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
@@ -37,4 +41,24 @@ export function withoutRepositoryVariables(env: Readonly<Record<string, string |
       (entry): entry is [string, string] => entry[1] !== undefined && !REPOSITORY_VARIABLES.has(entry[0]),
     ),
   );
+}
+
+/** The variable git reads as a list of directories it never walks up into. */
+export const GIT_CEILING = 'GIT_CEILING_DIRECTORIES';
+
+/**
+ * The value of `GIT_CEILING_DIRECTORIES` for a step: the run directory first, resolved so git compares the same
+ * physical path (an empty entry in the caller's list would otherwise stop git resolving the entries after it), then the
+ * caller's own value. Git started in a call's folders stops there instead of reaching the clone; the workspace and a
+ * repository made below the run directory are unaffected.
+ */
+export function gitCeiling(runDir: string, env: Readonly<Record<string, string | undefined>>): string {
+  let resolved = runDir;
+  try {
+    resolved = realpathSync(runDir);
+  } catch {
+    // A run directory that can't be resolved is used as given.
+  }
+  const own = env[GIT_CEILING];
+  return own === undefined || own === '' ? resolved : `${resolved}:${own}`;
 }

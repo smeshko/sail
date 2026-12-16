@@ -25,7 +25,7 @@ import { systemClock } from '../engine/clock';
 import type { Port } from '../engine/config';
 import { type ContractError, producesProblems, recordFiles, validateOutput } from '../engine/contract';
 import { scriptEnv } from '../engine/env-allowlist';
-import { repositoryVariables } from '../engine/git-env';
+import { GIT_CEILING, gitCeiling, repositoryVariables } from '../engine/git-env';
 import { PORT_EVENTS_FILE, readPortEvents } from '../engine/port-events';
 import { preamble } from '../engine/preamble';
 import { runProcess } from '../engine/process';
@@ -317,6 +317,7 @@ async function runScript(step: ScriptStep, context: StepContext): Promise<StepRu
       ...inherited,
       PATH: shimsFirst(`${BIN_DIR}${delimiter}${inherited.PATH ?? SYSTEM_PATH}`),
       SAIL_BUN: process.execPath,
+      [GIT_CEILING]: gitCeiling(context.runDir, source),
       SAIL_PORTS: (step.ports ?? []).join(','),
       ...Object.fromEntries(variables.map(({ name, value }) => [name, value])),
     },
