@@ -16,6 +16,7 @@
 // A pull request that changes a gate file is handed to a human before any merge.
 // The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
 // Composition only: the body is review() in .sail/lib/review/review.ts, shared with review-light; every contract lives on its stage, and every check that needs no judgment is a script.
+// A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report.
 import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
 import { review } from '../../lib/review/review';
@@ -36,7 +37,7 @@ export default workflow(
   'review',
   {
     intake: pr,
-    version: 19,
+    version: 20,
     settings: Settings,
     watch: { every: '5m' },
     // Two pull requests at a time, though each merge moves the base the other is being reviewed against.

@@ -14,6 +14,7 @@
 // request to a human; so does one a stage blocked, which also puts needs-human on, since no run of it would get further.
 // A pull request that changes a gate file is handed to a human before any merge, and the caller's `beforeMerge` may end
 // the run first. The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
+// A pull request that changes a review prompt or review settings file has the replay set scored under the base definition and the changed one, and the report shows both; it changes no merge or hand-over.
 // The criteria stage picks the criteria files the change's paths match; the judge answers each by id and a failed one is a finding `K<n>` sent to fix. Every contract lives on its stage, and every check that needs no judgment is a script.
 import type { Result, Run, StageDefinition, z } from 'sail';
 import type { pr } from 'sail/intakes';
@@ -32,14 +33,25 @@ import { leakCheck } from '../../stages/leak-check/stage';
 import { merge } from '../../stages/merge/stage';
 import { proposeMemory } from '../../stages/propose-memory/stage';
 import { push } from '../../stages/push/stage';
+import { replayChanges } from '../../stages/replay-changes/stage';
 import { report } from '../../stages/report/stage';
 import { requirements } from '../../stages/requirements/stage';
 import { resolveConflicts } from '../../stages/resolve-conflicts/stage';
+import { setReplay } from '../../stages/set-replay/stage';
 import { syncBase } from '../../stages/sync-base/stage';
 import { updateDescription } from '../../stages/update-description/stage';
 import { redTests, validate } from '../../stages/validate/stage';
 import type { reviewer } from './reviewer';
-import type { Demonstrated, Judgement, Lens, NumberedFinding, Reviewed, ReviewRecord, Triaged } from './schemas';
+import type {
+  Demonstrated,
+  Judgement,
+  Lens,
+  NumberedFinding,
+  Replayed,
+  Reviewed,
+  ReviewRecord,
+  Triaged,
+} from './schemas';
 import { FixFeedback, type Settings } from './schemas';
 
 /** The judge's reason for a skipped demonstration: a fixed sentence, since the body's own words are untrusted input. */
@@ -418,6 +430,27 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   if (ticketKey !== undefined && options.attachDemonstration !== undefined) {
     await options.attachDemonstration(demonstration, ticketKey, pullRequest);
   }
+  // A changed review prompt or review settings file is replayed once, on the head pushed above, and the scores go to the
+  // report. Nothing below reads them: a replay never changes a merge or a hand-over.
+  const changes = await run.stage(replayChanges, { base });
+  let replayed: z.infer<typeof Replayed> | undefined;
+  if (changes.output.paths.length > 0) {
+    const scored = await run.stage(setReplay, { changes: changes.output }, { onError: 'return' });
+    replayed =
+      scored.outcome === 'error'
+        ? {
+            paths: changes.output.paths,
+            clean: false,
+            reason: `the set-replay stage ended in error: ${scored.reason}`,
+            base: null,
+            changed: null,
+            dropped: [],
+            costMarginPercent: 0,
+            capUsd: 0,
+            spentUsd: null,
+          }
+        : scored.output;
+  }
   await run.stage(report, {
     record: {
       findings,
@@ -437,6 +470,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
       jevIncomplete: [{ stage: 'leak-check', jev: leaks.output.jev }].flatMap(({ stage, jev }) =>
         jev.failed ? [{ stage, note: jev.note }] : [],
       ),
+      ...(replayed === undefined ? {} : { replay: replayed }),
     },
     pr: pullRequest,
     label: options.label,

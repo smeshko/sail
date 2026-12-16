@@ -29,6 +29,7 @@ interface Record {
   nits: Nit[];
   jevIncomplete?: { stage: string; note: string }[];
   criteria?: { id: string; file: string; rule: string; verdict: string; evidence: string }[];
+  replay?: object;
 }
 
 const LIMIT = 60_000;
@@ -403,4 +404,75 @@ test('a record too long for a comment posts a Criteria section of one line namin
   expect(size(result.comment)).toBeLessThanOrEqual(LIMIT);
   expect(result.comment).toContain('2 criteria: 1 pass, 1 fail (start-paths-covered)');
   expect(result.full).toContain('| start-paths-covered |');
+});
+
+const replayed = (changed: { agreement: number; passRate: number; costPerRun: number }, dropped: string[]) => ({
+  paths: ['.sail/stages/review-bugs/prompt.md'],
+  clean: true,
+  reason: null,
+  base: { agreement: 0.9, passRate: 0.8, costPerRun: 0.4 },
+  changed,
+  dropped,
+  costMarginPercent: 20,
+  capUsd: 10,
+  spentUsd: 3.2,
+});
+
+test('a record with a clean replay lists the three scores for the base and the changed definition', async () => {
+  const value = record([bug(1)], () => 'fix');
+  value.replay = replayed({ agreement: 0.9, passRate: 0.8, costPerRun: 0.44 }, []);
+  const result = await report(value);
+  for (const text of [result.full, result.comment]) {
+    expect(text).toContain('### Replay');
+    expect(text).toContain('Started by `.sail/stages/review-bugs/prompt.md`.');
+    expect(text).toContain('| agreement | 0.90 | 0.90 | held |');
+    expect(text).toContain('| pass rate | 0.80 | 0.80 | held |');
+    expect(text).toContain('| $ per run | $0.40 | $0.44 | held |');
+    expect(text).toContain('No score dropped.');
+    expect(text).toContain('the replays spent $3.20 of a $10.00 cap.');
+  }
+});
+
+test('a replay with a dropped score names it, and the report still counts the review mergeable', async () => {
+  const value = record([bug(1)], () => 'fix');
+  value.replay = replayed({ agreement: 0.85, passRate: 0.8, costPerRun: 0.4 }, ['agreement']);
+  const result = await report(value);
+  expect(result.full).toContain('| agreement | 0.90 | 0.85 | dropped |');
+  expect(result.full).toContain('Dropped: agreement.');
+  expect(result.stdout).toContain('"unlabelled":false');
+});
+
+test('a replay that is not clean says why and shows no scores', async () => {
+  const value = record([bug(1)], () => 'fix');
+  value.replay = {
+    ...replayed({ agreement: 0, passRate: 0, costPerRun: 0 }, []),
+    clean: false,
+    reason: 'the replay passed its cap of $10.00',
+    base: null,
+    changed: null,
+    spentUsd: null,
+  } as never;
+  const result = await report(value);
+  expect(result.full).toContain('### Replay');
+  expect(result.full).toContain('No clean replay: the replay passed its cap of $10.00.');
+  expect(result.full).not.toContain('| agreement |');
+});
+
+test('a record with no replay has no Replay section', async () => {
+  expect((await report(record([bug(1)], () => 'fix'))).full).not.toContain('Replay');
+});
+
+test('a record too long for a comment posts a Replay section of one line', async () => {
+  const long = 'x'.repeat(200_000);
+  const findings = Array.from({ length: 4000 }, (_, i) => bug(i + 1, long));
+  const value = record(
+    findings,
+    () => 'fix',
+    findings.map((finding) => finding.id),
+  );
+  value.replay = replayed({ agreement: 0.85, passRate: 0.8, costPerRun: 0.4 }, ['agreement']);
+  const result = await report(value);
+  expect(size(result.comment)).toBeLessThanOrEqual(LIMIT);
+  expect(result.comment).toContain('### Replay\n\nDropped: agreement.');
+  expect(result.comment).not.toContain('| agreement |');
 });

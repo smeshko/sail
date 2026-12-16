@@ -47,6 +47,7 @@ test('a prose-only pull request is merged by the conventions reviewer and the ju
       'jev-triage#1',
       'judge#1',
       'push#1',
+      'replay-changes#1',
       'report#1',
       'prose-changes#2',
       'gate-files#1',
