@@ -36,6 +36,8 @@ interface TicketSeed {
   state?: string;
   comments?: string[];
   description?: string;
+  /** Its `get` fails, as a provider error on one ticket does. */
+  unreadable?: boolean;
 }
 interface RunSeed {
   id: string;
@@ -50,7 +52,12 @@ interface RunSeed {
 
 /** Runs pick on the seeds: its exit code, printed output, trail and the stderr. */
 async function pick(
-  seed: { tickets?: TicketSeed[]; prs?: { number: number; comments?: string[] }[]; runs?: RunSeed[]; fail?: string },
+  seed: {
+    tickets?: TicketSeed[];
+    prs?: { number: number; comments?: string[]; unreadable?: boolean }[];
+    runs?: RunSeed[];
+    fail?: string;
+  },
   config: 'run' | 'checkout' = 'run',
 ) {
   return await withTempRepo((repo) => {
@@ -74,6 +81,7 @@ async function pick(
     }));
     writeFileSync(join(stub, 'tickets.json'), JSON.stringify(listed));
     for (const [i, t] of tickets.entries()) {
+      if (t.unreadable) continue;
       const comments = (t.comments ?? []).map((body) => ({ author: 'someone', body }));
       writeFileSync(join(stub, `ticket-${t.key}.json`), JSON.stringify({ ...listed[i], comments }));
     }
@@ -92,6 +100,7 @@ async function pick(
     }));
     writeFileSync(join(stub, 'prs.json'), JSON.stringify(listedPrs));
     for (const [i, p] of prs.entries()) {
+      if (p.unreadable) continue;
       const comments = (p.comments ?? []).map((body) => ({ author: 'someone', body }));
       writeFileSync(
         join(stub, `pr-${p.number}.json`),
@@ -333,4 +342,22 @@ test('a list that fails exits 1', async () => {
   const result = await pick({ tickets: [{ key: 'FAKE-1' }], fail: 'list' });
   expect(result.code).toBe(1);
   expect(result.stderr).toContain('provider down');
+});
+
+test('a ticket or pull request that cannot be read is skipped, said on stderr, and the others are still picked', async () => {
+  const result = await pick({
+    tickets: [{ key: 'FAKE-1', unreadable: true }, { key: 'FAKE-2' }],
+    prs: [{ number: 5, unreadable: true }, { number: 6 }],
+    runs: [
+      ticketRun('FAKE-1', ULID_A),
+      ticketRun('FAKE-2', ULID_C),
+      { id: `pr-5-${ULID_A}`, source: { kind: 'pr', number: 5 } },
+      { id: `pr-6-${ULID_B}`, source: { kind: 'pr', number: 6 } },
+    ],
+  });
+  expect(result.code).toBe(0);
+  expect(result.stderr).toContain('skipping ticket FAKE-1');
+  expect(result.stderr).toContain('skipping pull request 5');
+  expect(result.printed.waiting).toBe(2);
+  expect(result.printed.item.ref).toBe('6');
 });
