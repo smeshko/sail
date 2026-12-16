@@ -9,6 +9,11 @@ const RUN = 'FAKE-7-01M0000000000000000000000A';
 const TRAIL = 'implement#1: error\n  harness: the provider answered 529 overloaded\n';
 
 const STUB = `#!/bin/sh
+if [ "$3" = get ] || [ "$3" = get-pull-request ]; then
+  [ -n "$STUB_FAIL_GET" ] && { echo "get refused" >&2; exit 1; }
+  if [ -n "$STUB_ITEM" ]; then echo "$STUB_ITEM"; else echo '{"labels":["needs-human"],"state":{"type":"started"}}'; fi
+  exit 0
+fi
 echo "$*" >> "$CALLS"
 if [ "$3" = comment ]; then
   cp "$6" "$CALLS.body"
@@ -110,7 +115,9 @@ test('a transient failure that may be requeued comments, then swaps the labels a
 });
 
 test('a ticket already unstarted is requeued with no update call', async () => {
-  const result = await act(ticket({ stateType: 'unstarted' }), diagnosis('transient'));
+  const result = await act(ticket({ stateType: 'unstarted' }), diagnosis('transient'), {
+    STUB_ITEM: JSON.stringify({ labels: ['needs-human'], state: { type: 'unstarted' } }),
+  });
   expect(result.calls.length).toBe(3);
   expect(result.calls.some((c) => c.includes(' update '))).toBe(false);
 });
@@ -202,4 +209,31 @@ test('an update that fails puts the labels back as they were before the correcti
   expect(result.body).toContain('`needs-human` is back on');
   expect(result.body).toContain('requeued=false -->');
   expect(result.printed.requeued).toBe(false);
+});
+
+test.each([
+  ['ticket', ticket(), 'ticket-source'],
+  ['pr', pr(), 'codehost'],
+])('on a %s no longer at needs-human when act reads it, nothing is posted or changed', async (_kind, item) => {
+  const result = await act(item, diagnosis('transient'), {
+    STUB_ITEM: JSON.stringify({ labels: ['factory'], state: { type: 'unstarted' } }),
+  });
+  expect(result.code).toBe(0);
+  expect(result.calls).toEqual([]);
+  expect(result.printed).toEqual({ commented: false, requeued: false, why: 'needs-human is no longer on it' });
+});
+
+test('a ticket a person already moved to unstarted, as act reads it, is requeued with no update call', async () => {
+  const result = await act(ticket({ stateType: 'started' }), diagnosis('transient'), {
+    STUB_ITEM: JSON.stringify({ labels: ['needs-human'], state: { type: 'unstarted' } }),
+  });
+  expect(result.calls.some((c) => c.includes(' update '))).toBe(false);
+  expect(result.printed.requeued).toBe(true);
+});
+
+test('an item act cannot read exits 1 with nothing posted', async () => {
+  const result = await act(ticket(), diagnosis('transient'), { STUB_FAIL_GET: '1' });
+  expect(result.code).toBe(1);
+  expect(result.calls).toEqual([]);
+  expect(result.stderr).toContain('get refused');
 });

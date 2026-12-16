@@ -1,4 +1,5 @@
-// Posts triage's comment on the item in $INPUT_ITEM with `sail port <port> comment`, then, when decide() allows it,
+// Reads the item in $INPUT_ITEM again and, when `needs-human` is no longer on it, does nothing. Otherwise posts
+// triage's comment on it with `sail port <port> comment`, then, when decide() allows it,
 // requeues: add-label for the designation label, remove-label for needs-human and, for a ticket not yet unstarted,
 // update --state unstarted. A comment that fails exits 1 with nothing else done. A requeue call that fails stops the
 // requeue: what it changed is put back, so the item is at needs-human as before, a correcting comment says what failed
@@ -22,6 +23,23 @@ function port(args) {
   process.stderr.write(`${why}\n`);
   return why;
 }
+
+// The item as it is now, not as pick read it before diagnose ran: a person may have taken it back in the meantime.
+const read = spawnSync('sail', ['port', portName, item.kind === 'ticket' ? 'get' : 'get-pull-request', item.ref], {
+  encoding: 'utf8',
+  maxBuffer: 64 * 1024 * 1024,
+});
+if (read.status !== 0) {
+  process.stderr.write(`sail port ${portName} get ${item.ref}: ${(read.stderr || `exit ${read.status}`).trim()}\n`);
+  console.log(JSON.stringify({ commented: false, requeued: false, why: 'the item could not be read' }));
+  process.exit(1);
+}
+const now = JSON.parse(read.stdout.trim().split('\n').at(-1));
+if (!(now.labels ?? []).includes(NEEDS_HUMAN)) {
+  console.log(JSON.stringify({ commented: false, requeued: false, why: `${NEEDS_HUMAN} is no longer on it` }));
+  process.exit(0);
+}
+if (item.kind === 'ticket') item.stateType = now.state?.type ?? item.stateType;
 
 const decision = decide({ item, diagnosis, trail });
 const body = join(process.env.STAGE_OUT, 'triage.md');
