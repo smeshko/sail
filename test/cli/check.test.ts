@@ -793,3 +793,49 @@ test("check --list lists the package's stage a workflow reaches", async () => {
     expect(stdout).toMatch(/shared\n\s+hello\s+script/);
   });
 });
+
+/** `sail check` in a copy of the fixture whose fake harness is `harness`, with a second fake harness holding `backup`. */
+async function checkedWithBackup(harness: string, unavailable: string) {
+  return await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    const project = join(sail, 'project.yaml');
+    const second = `{ use: fake, account: second, script: ./fake/second.json, unavailable: { backup-model: ${unavailable} } }`;
+    writeFileSync(
+      project,
+      readFileSync(project, 'utf8')
+        .replace('  harness: { use: fake }\n', `  harness: ${harness}\n  harnesses: { second: ${second} }\n`)
+        .replace(
+          'models: { default: claude-sonnet-5, deep: claude-opus-5-5 }',
+          'models: { default: { model: claude-sonnet-5, backups: [{ harness: second, model: backup-model }] }, deep: claude-opus-5-5 }',
+        ),
+    );
+    return await runCaptured(['check'], repo.dir);
+  });
+}
+
+test('a backup that only lacks a login is a warning on stderr, and the check exits 0 with its checked line', async () => {
+  const { code, stdout, stderr } = await checkedWithBackup('{ use: fake }', 'credential');
+  expect({ code, checked: stdout.includes('checked:'), stderr }).toEqual({
+    code: EXIT_OK,
+    checked: true,
+    stderr:
+      'warning: .sail/project.yaml  /models/default/backups/0 backup-model on second (fake): no login for backup-model: run sail login fake: a call that reaches this backup skips it\n',
+  });
+});
+
+test('a backup whose model is unknown is still refused, with no warning line', async () => {
+  const { code, stderr } = await checkedWithBackup('{ use: fake }', 'model');
+  expect({ code, stderr }).toEqual({
+    code: EXIT_REFUSED,
+    stderr: '.sail/project.yaml  /models/default/backups/0 backup-model on second (fake): no model backup-model\n',
+  });
+});
+
+test('a first model that lacks a login is refused', async () => {
+  const { code, stderr } = await checkedWithBackup(
+    '{ use: fake, unavailable: { claude-sonnet-5: credential } }',
+    'model',
+  );
+  expect(code).toBe(EXIT_REFUSED);
+  expect(stderr).toContain('/models/default claude-sonnet-5 on fake: no login for claude-sonnet-5');
+});

@@ -193,7 +193,7 @@ export function configChecker(io: Io, sailDir: string): () => Promise<string | u
     const issues =
       'issues' in config
         ? config.issues
-        : await checkModelAliases({ sailDir, config, builtins: BUILTINS, env: io.env ?? process.env });
+        : (await checkModelAliases({ sailDir, config, builtins: BUILTINS, env: io.env ?? process.env })).issues;
     const problem = issues.length === 0 ? undefined : issues.map((issue) => formatIssue({ ...issue, file })).join('; ');
     seen = { text, problem };
     return problem;

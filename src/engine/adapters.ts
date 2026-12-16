@@ -9,6 +9,7 @@ import {
   type AdapterOptions,
   type Builtins,
   type Env,
+  type ModelProblem,
   PORT_CAPABILITIES,
   PORT_OPERATIONS,
   type PortAdapters,
@@ -471,37 +472,41 @@ async function resolveHarnesses(
  * Every model alias whose harness can't run its model, as an issue at `/models/<alias>`: each harness the aliases
  * route to, the default one or a named one, is asked for the model ids it is routed, the way a session would find
  * them. A harness that can't be found, or whose definition has no `checkModels()`, is the run's to refuse.
+ * A problem a login or credential would fix (`missing: 'credential'`) at a backup is a warning instead, at
+ * `/models/<alias>/backups/<n>`: a call that reaches the backup skips it.
  */
 export async function checkModelAliases(
   options: Pick<ResolveOptions<Port>, 'sailDir' | 'config' | 'builtins' | 'env'>,
-): Promise<SchemaIssue[]> {
+): Promise<{ issues: SchemaIssue[]; warnings: SchemaIssue[] }> {
   const { config } = options;
   const harnesses = new Set(
     Object.keys(config.models).flatMap((alias) => (targetsOf(config, alias) ?? []).map((target) => target.harness)),
   );
   const issues: SchemaIssue[] = [];
+  const warnings: SchemaIssue[] = [];
   for (const name of harnesses) {
     const adapter = name === undefined ? config.adapters.harness : config.adapters.harnesses?.[name];
     if (adapter === undefined) continue;
     const found = await find('harness', adapter.use, options);
     if (typeof found === 'string' || found.definition.checkModels === undefined) continue;
     const { use: _use, ...rest } = adapter;
-    let problems: readonly { model: string; problem: string }[];
+    let problems: readonly ModelProblem[];
     try {
       problems = await found.definition.checkModels(rest, options.env, modelsOf(config, name));
     } catch (error) {
       problems = modelsOf(config, name).map((model) => ({ model, problem: `checkModels() failed: ${message(error)}` }));
     }
-    for (const { model, problem } of problems) {
+    for (const { model, problem, missing } of problems) {
       for (const alias of Object.keys(config.models)) {
         (targetsOf(config, alias) ?? []).forEach((target, index) => {
           if (target.model !== model || target.harness !== name) return;
           const on = name === undefined ? adapter.use : `${name} (${adapter.use})`;
           const path = index === 0 ? `/models/${alias}` : `/models/${alias}/backups/${index - 1}`;
-          issues.push({ path, message: `${model} on ${on}: ${problem}` });
+          const found = { path, message: `${model} on ${on}: ${problem}` };
+          (missing === 'credential' && index > 0 ? warnings : issues).push(found);
         });
       }
     }
   }
-  return issues;
+  return { issues, warnings };
 }

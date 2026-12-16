@@ -975,8 +975,14 @@ test('a model alias whose harness cannot run its model is an issue at /models/<a
     },
     { codex: { use: 'second' } },
   );
-  const issues = await checkModelAliases({ sailDir, config, builtins: { ...BUILTINS, ...builtins }, env: {} });
-  expect({ issues, asked, options }).toEqual({
+  const { issues, warnings } = await checkModelAliases({
+    sailDir,
+    config,
+    builtins: { ...BUILTINS, ...builtins },
+    env: {},
+  });
+  expect({ issues, warnings, asked, options }).toEqual({
+    warnings: [],
     issues: [
       { path: '/models/deep', message: 'typo-1 on checked: no model typo-1' },
       { path: '/models/also', message: 'typo-1 on checked: no model typo-1' },
@@ -1001,8 +1007,14 @@ test('a backup whose harness cannot run its model is an issue at /models/<alias>
     { default: { model: 'good-1', backups: ['typo-1', { harness: 'codex', model: 'typo-2' }] } },
     { codex: { use: 'second' } },
   );
-  const issues = await checkModelAliases({ sailDir, config, builtins: { ...BUILTINS, ...builtins }, env: {} });
-  expect({ issues, asked }).toEqual({
+  const { issues, warnings } = await checkModelAliases({
+    sailDir,
+    config,
+    builtins: { ...BUILTINS, ...builtins },
+    env: {},
+  });
+  expect({ issues, warnings, asked }).toEqual({
+    warnings: [],
     issues: [
       { path: '/models/default/backups/0', message: 'typo-1 on checked: no model typo-1' },
       { path: '/models/default/backups/1', message: 'typo-2 on codex (second): no model typo-2' },
@@ -1031,7 +1043,47 @@ test('a harness with no checkModels(), or one the config does not name, is left 
   expect([
     await checkModelAliases({ sailDir, config: quiet, builtins: all, env: {} }),
     await checkModelAliases({ sailDir, config: broken, builtins: all, env: {} }),
-  ]).toEqual([[], [{ path: '/models/deep', message: 'm on b (broken): checkModels() failed: catalog down' }]]);
+  ]).toEqual([
+    { issues: [], warnings: [] },
+    {
+      issues: [{ path: '/models/deep', message: 'm on b (broken): checkModels() failed: catalog down' }],
+      warnings: [],
+    },
+  ]);
+});
+
+test('a problem marked missing a credential is a warning at a backup and an issue at a first model; an unmarked one at a backup is an issue', async () => {
+  const { sailDir } = repo();
+  const marked = ['cred-1', 'cred-2'];
+  const builtins = {
+    ...builtin('checked', 'harness', {
+      create: () => stubAdapter('harness'),
+      checkModels: async (_given: object, _env: Env, models: readonly string[]) =>
+        models.flatMap((model) =>
+          marked.includes(model)
+            ? [{ model, problem: `no login for ${model}`, missing: 'credential' as const }]
+            : model === 'typo-1'
+              ? [{ model, problem: `no model ${model}` }]
+              : [],
+        ),
+    }),
+  } as Builtins;
+  const config = aliased({
+    default: { model: 'good-1', backups: ['cred-1', 'typo-1'] },
+    first: { model: 'cred-2', backups: ['good-1'] },
+    both: { model: 'cred-1', backups: ['cred-2'] },
+  });
+  expect(await checkModelAliases({ sailDir, config, builtins: { ...BUILTINS, ...builtins }, env: {} })).toEqual({
+    issues: [
+      { path: '/models/both', message: 'cred-1 on checked: no login for cred-1' },
+      { path: '/models/default/backups/1', message: 'typo-1 on checked: no model typo-1' },
+      { path: '/models/first', message: 'cred-2 on checked: no login for cred-2' },
+    ],
+    warnings: [
+      { path: '/models/default/backups/0', message: 'cred-1 on checked: no login for cred-1' },
+      { path: '/models/both/backups/0', message: 'cred-2 on checked: no login for cred-2' },
+    ],
+  });
 });
 
 test("with a root apart from sailDir, an adapter is handed that root and its runs directory, while a module path still loads from sailDir's copy", async () => {
