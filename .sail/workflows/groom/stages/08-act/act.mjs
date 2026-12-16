@@ -316,7 +316,7 @@ function planned() {
 }
 
 const routed = verdict.route === undefined ? '' : `${routeSection(verdict.route).join('\n')}\n\n`;
-/** A held plan: the blockers its plan waits on, and the marker triage's regroom stage reads back. */
+/** A held plan: the open prerequisites its plan waits on, and the marker triage's regroom stage reads back. */
 const waitsOn = verdict.waitsOn ?? [];
 const waits =
   waitsOn.length === 0

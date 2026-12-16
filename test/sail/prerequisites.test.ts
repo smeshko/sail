@@ -34,7 +34,7 @@ test('openPrerequisites of a ticket with no prerequisites is empty', () => {
   expect(openPrerequisites({})).toEqual([]);
 });
 
-test('waitingOnText names an unreadable blocker as such', () => {
+test('waitingOnText names an unreadable prerequisite as such', () => {
   expect(waitingOnText([pre('A-3', 'started'), pre('A-5')])).toEqual(['A-3', 'A-5 (unreadable)']);
 });
 

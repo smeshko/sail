@@ -14,7 +14,7 @@ import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 const RUN = ['FAKE-2', '--workflow', 'groom'];
 
 /** A groom repository whose judge asks no question and whose Jev routes FAKE-2 to `factory`, blocked by FAKE-1. */
-function blockedRepo(repo: TempRepo, blocker: Record<string, unknown>): string {
+function blockedRepo(repo: TempRepo, prerequisite: Record<string, unknown>): string {
   const seed = JSON.parse(readFileSync(join(import.meta.dir, '..', '.sail', 'fake', 'jev.json'), 'utf8')) as {
     answers: Record<string, unknown>;
   };
@@ -26,7 +26,7 @@ function blockedRepo(repo: TempRepo, blocker: Record<string, unknown>): string {
   answer.output.questions = [];
   seedHarness(sailDir, 'decide', [answer]);
   patchTicket(sailDir, 'FAKE-2', { prerequisites: ['FAKE-1'] });
-  patchTicket(sailDir, 'FAKE-1', blocker);
+  patchTicket(sailDir, 'FAKE-1', prerequisite);
   repo.git('add', '.sail/fake');
   repo.git('commit', '-q', '-m', 'seed');
   return sailDir;
@@ -41,7 +41,7 @@ async function groom(repo: TempRepo): Promise<string> {
   return onlyRun(repo.dir);
 }
 
-test('a ticket an open prerequisite blocks is judged, then ends groomed with no plan and a comment naming the blocker', async () => {
+test('a ticket an open prerequisite blocks is judged, then ends groomed with no plan and a comment naming the prerequisite', async () => {
   await withTempRepo(async (repo) => {
     blockedRepo(repo, { state: { type: 'unstarted', name: 'Todo' } });
     const dir = await groom(repo);
@@ -112,7 +112,7 @@ const triageRuns = (repo: TempRepo) =>
     .map((name) => join(repo.dir, '.sail-runs', name));
 const regroomed = (dir: string) => readJournal(dir).entries.find((entry) => entry.key === 'regroom#1')?.output;
 
-test('triage leaves a held ticket whose blocker is open, gives groom back once it is done, and groom then plans it', async () => {
+test('triage leaves a held ticket whose prerequisite is open, gives groom back once it is done, and groom then plans it', async () => {
   await withTempRepo(async (repo) => {
     blockedRepo(repo, { state: { type: 'unstarted', name: 'Todo' } });
     await groom(repo);

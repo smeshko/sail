@@ -69,8 +69,8 @@ _Avoid_: route (alone), lane, track, path
 
 **Held plan**:
 The plan groom withholds from a ticket on the plan-driven ticket route while a prerequisite of it is open.
-Groom still judges the ticket, then ends it `groomed` with no plan attached, and its comment names the blockers under `## Waits on` and ends with the hidden `<!-- sail:groom-waits KEY… -->` line.
-The scheduled `triage` workflow's `regroom` stage reads that line from the latest groom comment, and once every blocker is done puts `groom` back and takes `groomed` off, so groom plans the ticket against the code its blockers changed.
+Groom still judges the ticket, then ends it `groomed` with no plan attached, and its comment names the open prerequisites under `## Waits on` and ends with the hidden `<!-- sail:groom-waits KEY… -->` line.
+The scheduled `triage` workflow's `regroom` stage reads that line from the latest groom comment, and once every prerequisite is done puts `groom` back and takes `groomed` off, so groom plans the ticket against the code its prerequisites changed.
 A `groomed` ticket whose latest groom comment has no such line was ended by an action, and regroom leaves it alone.
 _Avoid_: blocked plan, deferred plan
 
