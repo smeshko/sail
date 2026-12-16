@@ -1,9 +1,11 @@
 // Scores the replay set under the run's own definition and under it with the changed files laid over it, and prints the
-// Replayed value. Everything the replay loads comes from the run's own `.sail/` beside `$SAIL_CONFIG`; the pull request
-// contributes only the named files, read from its head with `git show`. Any failure ends as a replay that is not clean.
+// Replayed value. Everything the replay loads comes from the run's own `.sail/` beside `$SAIL_CONFIG` and from sail's own
+// package, the one whose `bin/sail` the engine puts on a script step's PATH: the scoring command, the engine it imports
+// and its dependencies. The pull request contributes only the named files, read from its head with `git show`, and
+// nothing of the workspace is run. Any failure ends as a replay that is not clean.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 
 const sailDir = dirname(process.env.SAIL_CONFIG);
 const lib = join(sailDir, 'lib');
@@ -13,13 +15,26 @@ const limits = JSON.parse(readFileSync(join(lib, 'review', 'replay-limits.json')
 const { paths } = JSON.parse(readFileSync(process.env.INPUT_CHANGES, 'utf8'));
 const tmp = process.env.TMPDIR ?? '/tmp';
 const bun = process.env.SAIL_BUN ?? 'bun';
-const command = process.env.SAIL_REPLAY_SET ?? resolve('scripts/replay-set.ts');
+
+/** sail's own package root: the parent of the first `bin/` on the PATH holding `sail`. A relative entry, which would
+ * resolve in the workspace, is passed over. */
+function sailRoot() {
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!isAbsolute(dir) || !existsSync(join(dir, 'sail'))) continue;
+    return dirname(dirname(realpathSync(join(dir, 'sail'))));
+  }
+  return null;
+}
+const sailPackage = sailRoot();
+const override = process.env.SAIL_REPLAY_SET || null;
+const command = override ?? (sailPackage === null ? null : join(sailPackage, 'scripts', 'replay-set.ts'));
 
 function git(...args) {
   return spawnSync('git', args, { encoding: 'utf8' });
 }
 
-/** A repository root holding `definition` as its `.sail/`, with the workspace's objects, so the set's commits resolve. */
+/** A repository root holding `definition` as its `.sail/`, with the workspace's objects, so the set's commits resolve,
+ * and sail's own package files, never the workspace's. */
 function rootOf(name, definition, cap) {
   const root = join(tmp, name);
   mkdirSync(root, { recursive: true });
@@ -28,7 +43,8 @@ function rootOf(name, definition, cap) {
   mkdirSync(join(root, '.git', 'objects', 'info'), { recursive: true });
   writeFileSync(join(root, '.git', 'objects', 'info', 'alternates'), `${objects}\n`);
   for (const entry of ['package.json', 'tsconfig.json', 'node_modules', 'bun.lock', 'scripts'])
-    if (existsSync(resolve(entry))) symlinkSync(resolve(entry), join(root, entry));
+    if (sailPackage !== null && existsSync(join(sailPackage, entry)))
+      symlinkSync(join(sailPackage, entry), join(root, entry));
   definition(join(root, '.sail'));
   const capFile = join(root, '.sail', 'replay', 'cap.json');
   if (existsSync(capFile)) {
@@ -39,12 +55,13 @@ function rootOf(name, definition, cap) {
 }
 
 /**
- * The one function that runs the scoring command (`bun scripts/replay-set.ts`) in `root`: its three score lines and the
+ * The one function that runs the scoring command (`bun scripts/replay-set.ts`) in `at`: its three score lines and the
  * dollars of its trials, or a throw with its message when it ends not clean.
  */
-function score(root) {
-  if (!existsSync(command)) throw new Error(`the scoring command ${command} is not in the workspace`);
-  const ran = spawnSync(bun, [command], { cwd: root, encoding: 'utf8', env: process.env });
+function score(at) {
+  if (command === null) throw new Error('there is no sail on the PATH to take the scoring command from');
+  if (!existsSync(command)) throw new Error(`the scoring command ${command} is missing`);
+  const ran = spawnSync(bun, [command], { cwd: at, encoding: 'utf8', env: process.env });
   const lines = (ran.stdout ?? '').split('\n').filter(Boolean);
   if (ran.status !== 0 || lines.at(-1) !== 'replay: clean') {
     const last = lines.filter((line) => line.startsWith('replay: not clean')).at(-1);

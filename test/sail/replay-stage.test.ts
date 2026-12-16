@@ -130,6 +130,48 @@ test('the base replay runs under the cap and the changed one under what is left 
   });
 });
 
+test('the scoring command is sail’s own, from the sail on the PATH, never the workspace’s', async () => {
+  await withTempRepo((repo) => {
+    writeOwnSail(repo);
+    const config = definition(repo);
+    // The pull request's head carries a scoring command of its own, which must never run.
+    mkdirSync(join(repo.dir, 'scripts'), { recursive: true });
+    const planted = join(repo.home, 'planted.log');
+    writeFileSync(
+      join(repo.dir, 'scripts/replay-set.ts'),
+      `require('node:fs').writeFileSync(${JSON.stringify(planted)}, 'ran');console.log('replay: clean');\n`,
+    );
+    repo.git('add', 'scripts/replay-set.ts');
+    head(repo);
+    // sail's own package: its bin/sail is what the engine puts on a script step's PATH.
+    const sail = join(repo.home, 'sail-package');
+    mkdirSync(join(sail, 'bin'), { recursive: true });
+    mkdirSync(join(sail, 'scripts'), { recursive: true });
+    writeFileSync(join(sail, 'bin/sail'), '#!/bin/sh\n', { mode: 0o755 });
+    writeFileSync(join(sail, 'scripts/replay-set.ts'), COMMAND);
+    const run = stage(repo, config, [PROMPT], {
+      SAIL_REPLAY_SET: '',
+      PATH: `relative/bin:${join(sail, 'bin')}:${repo.env.PATH}`,
+    });
+    expect(existsSync(planted)).toBe(false);
+    expect(run.output.clean).toBe(true);
+    expect(run.output.dropped).toEqual(['agreement']);
+  });
+});
+
+test('with no sail on the PATH the replay is not clean, and the workspace’s command does not run', async () => {
+  await withTempRepo((repo) => {
+    writeOwnSail(repo);
+    const config = definition(repo);
+    mkdirSync(join(repo.dir, 'scripts'), { recursive: true });
+    writeFileSync(join(repo.dir, 'scripts/replay-set.ts'), "console.log('replay: clean');\n");
+    head(repo);
+    const run = stage(repo, config, [PROMPT], { SAIL_REPLAY_SET: '', PATH: '/usr/bin:/bin' });
+    expect(run.output.clean).toBe(false);
+    expect(run.output.reason).toContain('no sail on the PATH');
+  });
+});
+
 test('a replay set the command cannot score is not clean, with the reason and no scores', async () => {
   await withTempRepo((repo) => {
     writeOwnSail(repo);
@@ -138,7 +180,7 @@ test('a replay set the command cannot score is not clean, with the reason and no
     const run = stage(repo, config, [PROMPT], { SAIL_REPLAY_SET: join(repo.home, 'missing.mjs') });
     expect(run.code).toBe(0);
     expect(run.output.clean).toBe(false);
-    expect(run.output.reason).toContain('missing.mjs is not in the workspace');
+    expect(run.output.reason).toContain('missing.mjs is missing');
     expect(run.output.base).toBeNull();
     expect(run.output.changed).toBeNull();
   });
