@@ -223,6 +223,25 @@ test('a session that spends past what is left of the cap ends passed the cap wit
   });
 }, 120_000);
 
+test('a corrected agent call counts every try it spent, so its first try cannot pass the cap unseen', async () => {
+  await inWorld(async (world) => {
+    world.cap(1.05);
+    write(
+      join(world.sail, 'fake', 'harness.json'),
+      JSON.stringify({
+        'judge#1': [
+          { outcome: 'done', output: { verdict: 'meh' }, usage: { costUsd: 1 } },
+          { outcome: 'done', output: { verdict: 'ok' }, usage: { costUsd: 0.1 } },
+        ],
+      }),
+    );
+    const { code, lines } = await world.run();
+    expect(lines).toContain('pr-1-judge-1 done $1.1000 agrees');
+    expect(lines.at(-1)).toStartWith('replay: not clean: passed the cap');
+    expect(code).toBe(1);
+  });
+}, 120_000);
+
 test('a trial that ends error ends cannot finish naming the entry', async () => {
   await inWorld(async (world) => {
     world.harness({ outcome: 'error', message: 'the model is down' });

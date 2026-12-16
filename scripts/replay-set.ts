@@ -8,7 +8,7 @@
 // `src/`, and a lib under `.sail/lib/` must be reached by a workflow's run test. All are gate files with the set.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import { BUILTINS } from '../src/adapters/index';
 import { portVariableResolver, resolveAdapters } from '../src/engine/adapters';
@@ -16,6 +16,7 @@ import { agreementKey, agrees } from '../src/engine/agreement';
 import type { Supplied } from '../src/engine/bindings';
 import type { AgentExecution } from '../src/engine/call';
 import { asStep, callProblems } from '../src/engine/call';
+import { isTryName } from '../src/engine/call-dir';
 import { aliasOf, readConfig, settingsOf } from '../src/engine/config';
 import { loadStageFile } from '../src/engine/definitions';
 import { readJournal } from '../src/engine/journal';
@@ -99,6 +100,27 @@ interface Ready {
 
 const errorsOf = (result: Record<string, unknown>): { reason?: string; message?: string }[] =>
   Array.isArray(result.errors) ? (result.errors as { reason?: string; message?: string }[]) : [];
+
+const costOf = (result: Record<string, unknown>): number =>
+  (result.usage as { costUsd?: number } | undefined)?.costUsd ?? 0;
+
+/**
+ * What every try of a trial's call spent: a corrected agent call writes one `result.json` per try, in `call-N/` and its
+ * `try-M/`, and returns only the last.
+ */
+function triedCost(callDir: string | undefined, last: Record<string, unknown>): number {
+  if (callDir === undefined) return costOf(last);
+  const dir = isTryName(basename(callDir)) ? dirname(callDir) : callDir;
+  const files = [
+    join(dir, 'result.json'),
+    ...readdirSync(dir)
+      .filter(isTryName)
+      .map((name) => join(dir, name, 'result.json')),
+  ];
+  const read = files.filter((file) => existsSync(file));
+  if (read.length === 0) return costOf(last);
+  return read.reduce((sum, file) => sum + costOf(JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>), 0);
+}
 
 /** Replays the set at `<root>/.sail/replay/` and prints the result. 0 when clean, 1 when not. */
 export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
@@ -281,7 +303,7 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
         }
         if (controller.signal.aborted) return cannot(`${entry.id}: the replay was interrupted`);
         const outcome = String(ran.result.outcome);
-        const costUsd = (ran.result.usage as { costUsd?: number } | undefined)?.costUsd ?? 0;
+        const costUsd = triedCost(ran.callDir, ran.result);
         spent += costUsd;
         const key = agreementKey(one.schema, ran.result.output);
         const wanted = agreementKey(one.schema, entry.expected.output);
