@@ -80,6 +80,7 @@ export default workflow(
         ...impl.output.tasks.filter((task) => task.commit === null).map(({ id, evidence }) => ({ id, evidence })),
       ];
       let v = await run.stage(validate);
+      if (v.outcome === 'failed' && v.output.baseRed) return run.fail(`staging is red: ${redTests(v.output)}`);
       // A gate stopped at its time limit with nothing that is the change's, no failure judged `change` and nothing
       // uncommitted, is validated once more in this pass: another implement pass would fix nothing. A second one fails.
       if (v.outcome === 'failed' && timedOutAlone(v.output)) {
