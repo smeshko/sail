@@ -944,7 +944,10 @@ _Avoid_: cron workflow, periodic job
 
 **Dependency watch**:
 sail's own scheduled workflow, `dependency-watch`, which once a day audits `bun.lock` against the security advisories with `bun audit`.
-It judges whether sail reaches each advisory's vulnerable code, and files one ticket per reachable fix with `bug`, `core` and `groom`, at most two a run, worst severity first.
+A transitive package's fix is named by the family of direct dependencies that brings it in, which `bun.lock` gives, and a *trial update* of that family comes before any judgment.
+An advisory no trial update clears is filed nowhere and is remembered with the versions tried; a trial that fails files nothing for its family.
+It judges whether sail reaches each advisory's vulnerable code, and files one ticket per direct dependency family to update or per vulnerable direct package, with `bug`, `core` and `groom`, at most two a run, worst severity first.
+A verdict says whether the code was `traced`: an unreachable one that was not counts as reachable, unless it rests on a platform sail doesn't run on, since sail runs on macOS and Linux only.
 It skips an advisory a ticket of any state already names, and ends completed when the advisory feed can't be read or holds nothing new.
 A run judges at most five fixes, worst severity first and direct dependencies before transitive ones, and the rest wait for a later tick.
 An unreachable verdict is remembered for 30 days by package, advisory id and pinned versions, in the clone's runs folder, outside git.

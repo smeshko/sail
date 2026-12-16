@@ -78,7 +78,7 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
   `groom` on it instead.
 - `needs-human` is what a hand-over leaves on a ticket or pull request. The scheduled `triage` workflow comments its cause
   and next step once per stop, and requeues it once when its last run failed on something transient.
-- The `dependency-watch` workflow files a ticket per reachable vulnerable package, at most two a run, labelled `bug`,
+- The `dependency-watch` workflow files a ticket per direct dependency to update, or per vulnerable direct package, at most two a run, labelled `bug`,
   `core` and `groom`. A person merges its bump, because `package.json` and `bun.lock` are gate files.
 
 ## Vocabulary
