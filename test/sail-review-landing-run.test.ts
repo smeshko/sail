@@ -37,7 +37,7 @@ test('a pull request that changes a gate file is handed to a human before any me
 
 test('a pull request that changes the gate-file guard is handed to a human before any merge', async () => {
   await withTempRepo(async (repo) => {
-    const guard = '.sail/workflows/review/stages/22-gate-files/gate-files.mjs';
+    const guard = '.sail/stages/gate-files/gate-files.mjs';
     const answers = seed() as { answers: Record<string, unknown> };
     answers.answers['leak-3'] = { type: 'noul', noul: 0 };
     setUp(repo, answers, guard);
@@ -53,7 +53,7 @@ test('a pull request that changes the gate-file guard is handed to a human befor
 
 test("a pull request that changes the review's schemas is handed to a human before any merge", async () => {
   await withTempRepo(async (repo) => {
-    const schemas = '.sail/workflows/review/schemas.ts';
+    const schemas = '.sail/lib/review/schemas.ts';
     const answers = seed() as { answers: Record<string, unknown> };
     answers.answers['leak-3'] = { type: 'noul', noul: 0 };
     setUp(repo, answers, schemas);

@@ -546,7 +546,7 @@ test('an implement pass that submits without pr-body.md gets a corrective try, a
   });
 }, 120_000);
 
-type OpenedPr = { number: number; title: string; body: string };
+type OpenedPr = { number: number; title: string; body: string; labels: string[] };
 const prsIn = (path: string): OpenedPr[] => JSON.parse(readFileSync(path, 'utf8')).pullRequests;
 
 /** The pull requests the run opened: the committed seed holds one of its own, with the seeded title. */
@@ -566,6 +566,7 @@ test("a factory run makes no describe call and opens the pull request with imple
     const opened = openedBy(repo);
     expect(opened.map((pr) => pr.title)).toEqual([seed.output.title]);
     expect(opened[0]?.body).toBe(seed.files['pr-body.md']);
+    expect(opened[0]?.labels).toEqual(['factory']);
     for (const heading of ['## Summary', '## Changes', '## Testing', '## Demonstration']) {
       expect(opened[0]?.body).toContain(`${heading}\n`);
     }

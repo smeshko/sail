@@ -2,10 +2,6 @@
 // says there is no surface, and hands the section's first paragraph on as the reason nothing was shown. The text is the
 // author's: the ticket comment shows it, and the judge reads NO_SURFACE in its place.
 
-/** The judge's reason for a skipped demonstration: a fixed sentence, since the body's own words are untrusted input. */
-export const NO_SURFACE =
-  "Not started: the pull request body's Demonstration section says there is no surface. Its words are in the brief.";
-
 /** The most of the section's text the reason keeps. */
 const MAX = 300;
 

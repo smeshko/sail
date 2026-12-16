@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withTempRepo } from '../helpers/temp-repo';
 
-const SCRIPT = join(import.meta.dir, '..', '..', '.sail', 'workflows', 'review', 'stages', '01-commits', 'commits.mjs');
+const SCRIPT = join(import.meta.dir, '..', '..', '.sail', 'stages', 'commits', 'commits.mjs');
 
 /** Runs the script in `cwd` with `base` as `$INPUT_BASE` and a fresh `$STAGE_OUT`. */
 function runScript(cwd: string, env: Record<string, string | undefined>, base: string, tmp: string) {

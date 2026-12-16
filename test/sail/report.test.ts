@@ -85,11 +85,20 @@ function record(
 }
 
 /** Runs the stage on `value`: its exit code, stdout, the files it left in `$STAGE_OUT` and the port calls it made. */
-async function report(value: Record) {
+async function report(value: Record, inRun?: { events: object[]; deeper?: boolean }) {
   return await withTempRepo((repo) => {
-    const out = join(repo.home, 'out');
+    // In a run directory the stage's output folder is `<run>/<NN>-report/call-1/out`, one level deeper for a later try.
+    const run = join(repo.home, 'run');
+    const out =
+      inRun === undefined
+        ? join(repo.home, 'out')
+        : join(run, '07-report', 'call-1', ...(inRun.deeper ? ['try-2'] : []), 'out');
     const stageIn = join(repo.home, 'in');
-    mkdirSync(out);
+    mkdirSync(out, { recursive: true });
+    if (inRun !== undefined) {
+      writeFileSync(join(run, 'run.json'), '{}');
+      writeFileSync(join(run, 'events.ndjson'), `${inRun.events.map((event) => JSON.stringify(event)).join('\n')}\n`);
+    }
     mkdirSync(stageIn);
     const files = {
       INPUT_RECORD: join(stageIn, 'record.json'),
@@ -104,7 +113,7 @@ async function report(value: Record) {
     const calls = join(repo.home, 'calls.txt');
     writeFileSync(join(bin, 'sail'), `#!/bin/sh\necho "$*" >> '${calls}'\n`);
     chmodSync(join(bin, 'sail'), 0o755);
-    const child = Bun.spawnSync([join(import.meta.dir, '../../.sail/workflows/review/stages/17-report/run.sh')], {
+    const child = Bun.spawnSync([join(import.meta.dir, '../../.sail/stages/report/run.sh')], {
       cwd: repo.dir,
       env: {
         ...repo.env,
@@ -297,4 +306,55 @@ test('jevIncomplete entries with two notes print two lines, and none prints no l
     'Jev check incomplete (jev-triage): two.',
   ]);
   expect((await report(record([], () => 'drop'))).comment).not.toContain('Jev check incomplete');
+});
+
+const session = (key: string, costUsd: number) => ({
+  type: 'harness:session_end',
+  key,
+  outcome: 'done',
+  turns: 1,
+  toolCalls: 0,
+  denials: 0,
+  usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, costUsd },
+});
+const EVENTS = [
+  { type: 'run:start' },
+  session('review-conventions#1', 0.4),
+  { type: 'script:exit', key: 'validate#1', usage: { costUsd: 99 } },
+  session('judge#1', 0.02),
+];
+
+test('the comment and REVIEW.md state what the run spent on agent sessions up to the report', async () => {
+  const result = await report(
+    record([], () => 'drop'),
+    { events: EVENTS },
+  );
+  expect(result.code).toBe(0);
+  expect(result.full).toContain("This review's agent sessions cost $0.42 up to this report (run ADW-9-RUN).");
+  expect(result.comment).toContain("This review's agent sessions cost $0.42 up to this report (run ADW-9-RUN).");
+});
+
+test('a later try, whose output folder is one level deeper, still finds the run directory', async () => {
+  const result = await report(
+    record([], () => 'drop'),
+    { events: EVENTS, deeper: true },
+  );
+  expect(result.full).toContain('cost $0.42 up to this report');
+});
+
+test('a report outside a run directory writes no cost line and passes', async () => {
+  const result = await report(record([], () => 'drop'));
+  expect(result.code).toBe(0);
+  expect(result.full).not.toContain('up to this report');
+  expect(result.comment).not.toContain('agent sessions cost');
+});
+
+test('a shortened comment keeps the cost line', async () => {
+  const findings = Array.from({ length: 3990 }, (_, i) => leak(i + 1));
+  const result = await report(
+    record(findings, () => 'drop'),
+    { events: EVENTS },
+  );
+  expect(result.comment).toContain('This report was shortened');
+  expect(result.comment).toContain('cost $0.42 up to this report');
 });

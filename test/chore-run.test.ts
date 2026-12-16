@@ -49,11 +49,13 @@ test('a chore run writes, checks prose, validates twice as the seed drives it, a
     expect(feedback).toMatchObject({ ok: false, verify: { ok: false } });
 
     const { pullRequests } = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8')) as {
-      pullRequests: { body: string; title: string }[];
+      pullRequests: { body: string; title: string; labels: string[] }[];
     };
     const opened = pullRequests.filter((pr) => pr.body.includes('Surface: none'));
     expect(opened).toHaveLength(1);
     expect(opened[0]?.title).toBe('docs(sail): say how the cost total is read (FAKE-2)');
+    // The light review takes the chore's pull request, and the full review does not.
+    expect(opened[0]?.labels).toEqual(['review-light']);
     expect(fakeTicket(repo.dir, 'FAKE-2').state.type).toBe('started');
   });
 }, 120_000);
