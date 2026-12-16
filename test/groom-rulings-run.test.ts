@@ -47,6 +47,7 @@ function ruledRepo(repo: TempRepo, options: { jev?: object | false; comments?: b
 
 const keysOf = (dir: string) => readJournal(dir).entries.map((entry) => entry.key);
 const CHECKS = ['duplicates#1', 'worth#1', 'questions#1'];
+const JEV_KEYS = ['jev-worth#1', 'jev-questions#1', 'jev-settled#1'];
 
 async function groom(repo: TempRepo): Promise<string> {
   const { code, stderr } = await runCaptured(RUN, repo.dir, { env: repo.env });
@@ -67,7 +68,7 @@ test('a ruled ticket whose earlier question Jev finds answered skips the three c
     const dir = await groom(repo);
     const keys = keysOf(dir);
     expect(keys.slice(0, 5)).toEqual(['intake#1', 'rulings#1', 'ticket-route#1', 'decide#1', 'act#1']);
-    for (const key of CHECKS) expect(keys).not.toContain(key);
+    for (const key of [...CHECKS, ...JEV_KEYS]) expect(keys).not.toContain(key);
     expect(readJournal(dir).entries.find((entry) => entry.key === 'rulings#1')?.output).toMatchObject({
       skip: true,
       asked: true,

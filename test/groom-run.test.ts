@@ -40,8 +40,16 @@ test('a groom run on fakes reads FAKE-2 unclaimed, comments the report and swaps
     const keys = readJournal(dir).entries.map((entry) => entry.key);
     expect(keys[0]).toBe('intake#1');
     expect(keys[1]).toBe('rulings#1');
-    expect(keys.slice(2, 4).sort()).toEqual(['duplicates#1', 'worth#1']);
-    expect(keys.slice(4)).toEqual(['questions#1', 'ticket-route#1', 'decide#1', 'act#1']);
+    expect(keys.slice(2, 4).sort()).toEqual(['duplicates#1', 'jev-worth#1']);
+    expect(keys.slice(4)).toEqual([
+      'worth#1',
+      'jev-questions#1',
+      'questions#1',
+      'ticket-route#1',
+      'decide#1',
+      'jev-settled#1',
+      'act#1',
+    ]);
     expect(keys).not.toContain('staleness#1');
     expect(duplicatesCall(dir).output).toEqual({
       candidates: [{ ticketKey: 'FAKE-1', confidence: 0.6, why: 'ranked 1 of 1 by Jev, score 0.60' }],
@@ -316,7 +324,7 @@ test("groom's checkers and decide get AGENTS.md alone as conventions", async () 
 
     const dir = onlyRun(repo.dir);
     const promptOf = (stage: string) => {
-      const folder = readdirSync(dir).find((name) => name.endsWith(`-${stage}`));
+      const folder = readdirSync(dir).find((name) => new RegExp(`^\\d+-${stage}$`).test(name));
       return readFileSync(join(dir, folder ?? `missing-${stage}`, 'call-1', 'prompt.md'), 'utf8');
     };
     for (const stage of ['worth', 'questions']) {

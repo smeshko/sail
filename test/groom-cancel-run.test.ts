@@ -163,6 +163,7 @@ test("the repository's groom settings.json holds the values the constants had", 
     ruledYes: 0.6,
     rankLimit: 3,
     rankFloor: 0.05,
+    jevFirst: { settle: false, keep: 0.8, stale: 0.2, none: 0.8 },
   });
 });
 

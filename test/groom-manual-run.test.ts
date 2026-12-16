@@ -57,7 +57,14 @@ test('groom rules a ticket manual: labels it manual, plans nothing, and still ap
 
     const dir = onlyRun(repo.dir);
     const keys = readJournal(dir).entries.map((entry) => entry.key);
-    expect(keys.slice(5)).toEqual(['ticket-route#1', 'decide#1', 'act#1']);
+    expect(keys.slice(5)).toEqual([
+      'jev-questions#1',
+      'questions#1',
+      'ticket-route#1',
+      'decide#1',
+      'jev-settled#1',
+      'act#1',
+    ]);
     const ticket = fakeTicket(repo.dir, 'FAKE-2');
     expect(ticket.labels).toEqual(['manual']);
     expect(ticket.attachments).toEqual([]);

@@ -31,6 +31,18 @@
     "ticket-route:chore": {
       "type": "noul",
       "noul": 0.1
+    },
+    "worth-keep": {
+      "type": "noul",
+      "noul": 0.9
+    },
+    "worth-stale": {
+      "type": "noul",
+      "noul": 0.05
+    },
+    "questions-none": {
+      "type": "noul",
+      "noul": 0.9
     }
   }
 }

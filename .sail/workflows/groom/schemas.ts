@@ -1,7 +1,7 @@
 // groom's contracts, shared by its intake, stages and workflow: the ticket it reads, what each check finds, what the
 // judge decides, what the planner wrote, which ticket's plan overlaps it, what the act step did, and whether the
 // rulings stage found the ticket's rulings to answer every earlier open question (Ruled), and which ticket route Jev
-// named for it (TicketRouted).
+// named for it (TicketRouted), whether Jev's answers would settle the worth or questions check (JevFirst), and the record of them beside the agents' verdicts (Settled).
 import { untrusted, z } from 'sail';
 import { PlanOutput } from '../../lib/plan';
 
@@ -47,6 +47,19 @@ export const TicketRouted = z.object({
   ),
   answers: z.array(z.object({ id: z.string(), yes: z.number() })),
   route: z.object({ route: z.string(), reason: z.string(), yes: z.number().nullable() }).nullable(),
+});
+
+/**
+ * What Jev answered when asked whether it could settle a check before its agent: `asked` says whether it was reached,
+ * `note` why not, `thresholds` the cut-offs in force, `answers` its probability of yes for each question, and `settles`
+ * whether those answers clear the thresholds.
+ */
+export const JevFirst = z.object({
+  asked: z.boolean(),
+  note: z.string(),
+  thresholds: z.record(z.string(), z.number()),
+  answers: z.array(z.object({ id: z.string(), yes: z.number() })),
+  settles: z.boolean(),
 });
 
 /** The open tickets Jev ranks closest to the groomed one, each with its score. */
@@ -234,5 +247,50 @@ export const Settings = z
     rankLimit: z.number().int().positive(),
     /** The lowest score the duplicates check names a ticket at, from the same measurement. */
     rankFloor: Confidence,
+    /**
+     * Asking Jev first in the worth and questions checks. Both checks always ask Jev (the jev-worth and jev-questions
+     * stages), and the jev-settled stage records what Jev would have settled and whether each agent agreed. While
+     * `settle` is false both agents still run and findings are their outputs, so Jev's answers cannot move a verdict.
+     * With `settle` true, a check Jev settles runs no agent: Jev settles only a clear keep that is not stale
+     * (`worth-keep` at least `keep`, `worth-stale` at most `stale`) and a clear "no question is open" (`questions-none`
+     * at least `none`), never a cancel, a stale verdict or a merge. The thresholds are provisional: a person measures
+     * them from the `jev-settled` records of live runs before setting `settle` to true.
+     */
+    jevFirst: z.object({ settle: z.boolean(), keep: Confidence, stale: Confidence, none: Confidence }).strict(),
   })
   .strict();
+
+/** What the worth agent said, as the record keeps it: its verdict, its confidence and whether it called the ticket stale. */
+export const WorthAgent = z.object({ verdict: z.enum(['keep', 'cancel']), confidence: z.number(), stale: z.boolean() });
+
+/** What the questions agent said, as the record keeps it: how many questions it listed. */
+export const QuestionsAgent = z.object({ questions: z.number() });
+
+/**
+ * What the jev-settled stage takes for each check: Jev's `JevFirst` and the agent's verdict, null when the agent did not
+ * run because Jev settled the check. `questions` is null itself when the questions check did not run.
+ */
+export const SettledWorthInput = z.object({ jev: JevFirst, agent: WorthAgent.nullable() });
+export const SettledQuestionsInput = z.object({ jev: JevFirst, agent: QuestionsAgent.nullable() });
+
+/**
+ * One check in the record: Jev's `JevFirst` fields, `settled` (Jev settled it and no agent ran), the `agent`'s verdict
+ * or null, and `agreed`: whether the agent agreed with a Jev that would have settled it, null when Jev would not have,
+ * was not asked, or no agent ran.
+ */
+const checked = <A extends z.ZodType>(agent: A) =>
+  JevFirst.extend({ settled: z.boolean(), agent: agent.nullable(), agreed: z.boolean().nullable() });
+
+/**
+ * What a groom run records of asking Jev first: `settle` is the workflow's setting, `wouldSettle` how many checks Jev's
+ * answers would have settled, `settled` how many it did (always 0 while the setting is off), `confirmed` how many
+ * questions the judge confirmed, and each check, the questions one null when that check did not run.
+ */
+export const Settled = z.object({
+  settle: z.boolean(),
+  wouldSettle: z.number(),
+  settled: z.number(),
+  confirmed: z.number(),
+  worth: checked(WorthAgent),
+  questions: checked(QuestionsAgent).nullable(),
+});

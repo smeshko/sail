@@ -2,7 +2,9 @@
 // a claim, so it stays where it is unless groom cancels it, merges it into another, or marks it a duplicate. Two agent
 // checks and a Jev ranking look at it (duplicates and worth at once, worth also asking whether it is stale; then open
 // questions, only when worth keeps the ticket; none of the three runs on a ticket whose `## Rulings` answer every open
-// question the last grooming asked, as the rulings stage finds by asking Jev); a judge writes the report, chooses actions
+// question the last grooming asked, as the rulings stage finds by asking Jev; Jev is also asked first in the worth and
+// questions checks, in shadow mode: the jev-settled stage records what it would have settled and whether each agent
+// agreed, and the agents still run unless the settings' `jevFirst.settle` is on); a judge writes the report, chooses actions
 // from a fixed set and confirms the open questions. A ticket that survives them with none open is planned, as the
 // factory's plan stage did, and a plan that leaves no question open is attached to the ticket. Before it is, the overlap
 // stage reads the plans of the other open `planned` tickets, and the ticket is blocked by the one whose plan changes a
@@ -20,12 +22,24 @@
 import { workflow, type z } from 'sail';
 import { handOverTicket } from '../../stages/hand-over-ticket/stage';
 import { readTicket } from './intake';
-import { type Decision, type Findings, Settings, type TicketRouted, type Verdict } from './schemas';
+import {
+  type Decision,
+  type Findings,
+  Settings,
+  type SettledQuestionsInput,
+  type SettledWorthInput,
+  type TicketRouted,
+  type Verdict,
+  type Worth,
+} from './schemas';
 import { rulings } from './stages/00-rulings/stage';
 import { duplicates } from './stages/01-duplicates/stage';
+import { jevWorth } from './stages/02-jev-worth/stage';
 import { worth } from './stages/02-worth/stage';
+import { jevQuestions } from './stages/04-jev-questions/stage';
 import { questions } from './stages/04-questions/stage';
 import { decide } from './stages/05-decide/stage';
+import { jevSettled } from './stages/05-jev-settled/stage';
 import { ticketRoute } from './stages/05-ticket-route/stage';
 import { plan } from './stages/06-plan/stage';
 import { overlap } from './stages/07-overlap/stage';
@@ -261,7 +275,7 @@ export default workflow(
   'groom',
   {
     intake: readTicket,
-    version: 7,
+    version: 8,
     settings: Settings,
     watch: { every: '15m', label: LABEL },
     // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:
@@ -282,42 +296,79 @@ export default workflow(
     };
 
     const { settings } = run;
+    const { jevFirst } = settings;
     const ruled = await run.stage(rulings, {
       ticket: run.intake.files['ticket.json'],
       thresholds: { ruledYes: settings.ruledYes },
     });
     let findings: z.infer<typeof Findings> = SKIPPED;
+    // What the jev-settled stage records: set only when the checks ran, the questions one only when worth kept the ticket.
+    let jevOnWorthChecked: z.infer<typeof SettledWorthInput> | null = null;
+    let jevOnQuestions: z.infer<typeof SettledQuestionsInput> | null = null;
     if (!ruled.output.skip) {
-      const [dup, earned] = await run.all([
+      const ticket = run.intake.files['ticket.json'];
+      const [dup, jevOnWorth] = await run.all([
         [
           duplicates,
           {
-            ticket: run.intake.files['ticket.json'],
+            ticket,
             others: run.intake.files['others.json'],
             thresholds: { rankLimit: settings.rankLimit, rankFloor: settings.rankFloor },
           },
         ],
-        [worth, { brief, others }],
+        [jevWorth, { ticket, thresholds: { keep: jevFirst.keep, stale: jevFirst.stale } }],
       ]);
-      if (earned.outcome === 'blocked') return handOff(`worth blocked: ${earned.reason}`);
+      // With the setting on, a clear keep Jev settles needs no worth agent and has no merge candidates.
+      let earned: z.infer<typeof Worth>;
+      let worthAgent: z.infer<typeof Worth> | null = null;
+      if (jevFirst.settle && jevOnWorth.output.settles) {
+        const [keepYes, staleYes] = jevOnWorth.output.answers.map((each) => each.yes);
+        earned = {
+          verdict: 'keep',
+          confidence: keepYes ?? 0,
+          why: `Jev settled the worth check: keep at ${keepYes}, stale at ${staleYes}. The worth agent did not run.`,
+          merges: [],
+          stale: false,
+          staleEvidence: '',
+        };
+      } else {
+        const asked = await run.stage(worth, { brief, others });
+        if (asked.outcome === 'blocked') return handOff(`worth blocked: ${asked.reason}`);
+        earned = worthAgent = asked.output;
+      }
 
       // A ticket worth would cancel needs no questions asked of it: decide sees none.
       let open: z.infer<typeof Findings>['questions'] = { questions: [] };
-      if (earned.output.verdict === 'keep') {
-        const asked = await run.stage(questions, { brief, others });
-        if (asked.outcome === 'blocked') return handOff(`questions blocked: ${asked.reason}`);
-        open = asked.output;
+      if (earned.verdict === 'keep') {
+        const jev = await run.stage(jevQuestions, { ticket, thresholds: { none: jevFirst.none } });
+        let agent: { questions: number } | null = null;
+        if (!(jevFirst.settle && jev.output.settles)) {
+          const asked = await run.stage(questions, { brief, others });
+          if (asked.outcome === 'blocked') return handOff(`questions blocked: ${asked.reason}`);
+          open = asked.output;
+          agent = { questions: open.questions.length };
+        }
+        jevOnQuestions = { jev: jev.output, agent };
       }
+      jevOnWorthChecked = { jev: jevOnWorth.output, agent: worthAgent };
 
       findings = {
         duplicates: dup.output,
-        worth: earned.output,
+        worth: earned,
         questions: open,
       };
     }
     const routed = await run.stage(ticketRoute, { ticket: run.intake.files['ticket.json'] });
     const decided = await run.stage(decide, { brief, others, findings, routes: routed.output });
     if (decided.outcome === 'blocked') return handOff(`decide blocked: ${decided.reason}`);
+    if (jevOnWorthChecked !== null) {
+      await run.stage(jevSettled, {
+        settle: jevFirst.settle,
+        worth: jevOnWorthChecked,
+        questions: jevOnQuestions,
+        confirmed: decided.output.questions.length,
+      });
+    }
     const report = decided.files['report.md'];
     const verdict = limit(decided.output, {
       findings,
