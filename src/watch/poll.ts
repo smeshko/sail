@@ -16,12 +16,13 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { type ProjectConfig, readConfig } from '../engine/config';
 import { type LoadedWorkflow, loadWorkflow } from '../engine/load-workflow';
 import { runsDir } from '../engine/run-dir';
 import { parseEvery, pollKind, watchLabel, watchProblem } from '../engine/watchable';
+import { packageOption, resolveWorkflowPackage } from '../engine/workflow-package';
 import type { QueueEvent } from '../events/types';
 import type { CodeHost } from '../ports/code-host';
 import { PortError } from '../ports/errors';
@@ -54,7 +55,8 @@ export interface WatchDeclaration {
 }
 
 /** The parts of the config a watch declaration reads: with no `models` or `adapters`, it reaches no harness key. */
-export type WatchConfig = Pick<ProjectConfig, 'label'> & Partial<Pick<ProjectConfig, 'models' | 'adapters'>>;
+export type WatchConfig = Pick<ProjectConfig, 'label'> &
+  Partial<Pick<ProjectConfig, 'models' | 'adapters' | 'workflowPackage'>>;
 
 /** One watched workflow, ready to poll. */
 export interface WatchTarget extends WatchDeclaration {
@@ -68,12 +70,16 @@ export interface ReadWatchOptions {
   config: WatchConfig;
   /** The workflow's name. */
   name: string;
+  /** The repository's root, which a relative workflow package path resolves against. `dirname(sailDir)` when left out. */
+  root?: string;
 }
 
 /** Loads workflow `name` and reads its watch declaration. A workflow that won't load, or isn't watched, refuses. */
 export async function readWatch(options: ReadWatchOptions): Promise<WatchDeclaration | { refused: string }> {
   const { sailDir, name } = options;
-  const loaded = await loadWorkflow(sailDir, name);
+  const workflowPackage = resolveWorkflowPackage(options.config, options.root ?? dirname(sailDir));
+  if ('refused' in workflowPackage) return workflowPackage;
+  const loaded = await loadWorkflow(sailDir, name, packageOption(workflowPackage));
   if ('refused' in loaded) return loaded;
   return declaration(name, loaded, options.config);
 }
@@ -116,8 +122,11 @@ function declaration(
 export async function readWatches(options: {
   sailDir: string;
   config: WatchConfig;
+  root?: string;
 }): Promise<{ watches: WatchDeclaration[] } | { refused: string }> {
   const { sailDir, config } = options;
+  const workflowPackage = resolveWorkflowPackage(config, options.root ?? dirname(sailDir));
+  if ('refused' in workflowPackage) return workflowPackage;
   const root = join(sailDir, 'workflows');
   const names = existsSync(root)
     ? readdirSync(root, { withFileTypes: true })
@@ -127,7 +136,7 @@ export async function readWatches(options: {
     : [];
   const watches: WatchDeclaration[] = [];
   for (const name of names) {
-    const loaded = await loadWorkflow(sailDir, name);
+    const loaded = await loadWorkflow(sailDir, name, packageOption(workflowPackage));
     if ('refused' in loaded) return loaded;
     if (loaded.workflow.watch === undefined && loaded.workflow.schedule === undefined) continue;
     const watch = declaration(name, loaded, config);
@@ -172,6 +181,8 @@ function hashTree(dir: string): string {
 export function committedWatches(options: {
   workspace: Pick<WorkspacePort, 'readTree'>;
   tmp?: string;
+  /** The clone's root, which a relative workflow package path resolves against. */
+  root?: string;
 }): CommittedWatches {
   const { workspace } = options;
   type Loaded = {
@@ -230,7 +241,12 @@ export function committedWatches(options: {
       if ('refused' in tree) return tree;
       let watch = tree.watches.get(name);
       if (watch === undefined) {
-        const read = await readWatch({ sailDir: tree.sailDir, config: tree.config, name });
+        const read = await readWatch({
+          sailDir: tree.sailDir,
+          config: tree.config,
+          name,
+          ...(options.root === undefined ? {} : { root: options.root }),
+        });
         watch = 'refused' in read ? { refused: `${read.refused} ${tree.where}` } : read;
         tree.watches.set(name, watch);
       }

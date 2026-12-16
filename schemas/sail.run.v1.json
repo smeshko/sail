@@ -119,6 +119,16 @@
       "pattern": "^[0-9a-f]{40}$",
       "description": "the commit whose .sail/ the run's definitions were read from; absent for a run on the clone's .sail/"
     },
+    "workflowPackage": {
+      "type": "object",
+      "description": "the workflow package the run started with; absent when the repository names none",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      },
+      "required": ["name", "version"],
+      "additionalProperties": false
+    },
     "settings": {
       "type": "object",
       "description": "the workflow's settings.json as its schema parsed it when the run started; absent for a workflow that declares none"

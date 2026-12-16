@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import type { ProjectConfig } from './config';
+import { DEFINITION_DIR, PACKAGE_COPY } from './run-dir';
 
-/** The directory inside a run's `definition/` that holds its copy of the workflow package. */
-export const PACKAGE_COPY = '.sail-package';
+export { PACKAGE_COPY };
 
 /** A workflow package as resolved from disk: its npm name, its version and its absolute directory. */
 export interface WorkflowPackage {
@@ -25,7 +25,9 @@ export function resolveWorkflowPackage(
 ): { package?: WorkflowPackage } | { refused: string } {
   const wanted = config.workflowPackage;
   if (wanted === undefined) return {};
-  const dir = options.copy === undefined ? resolve(root, wanted.path) : resolve(options.copy);
+  const given = options.copy === undefined ? resolve(root, wanted.path) : resolve(options.copy);
+  // The real path, as `tsc` reports a file of the package.
+  const dir = existsSync(given) ? realpathSync(given) : given;
   const refuse = (why: string): { refused: string } => ({ refused: `workflowPackage: ${dir} ${why}` });
   if (!existsSync(dir)) return refuse('does not exist');
   if (!statSync(dir).isDirectory()) return refuse('is not a directory');
@@ -79,4 +81,18 @@ export function registerWorkflowPackage(pkg: WorkflowPackage): void {
     },
   });
   registered.set(pkg.name, pkg.dir);
+}
+
+/** Copies the package, less `node_modules` and `.git`, into `<runDir>/definition/.sail-package/`, where the run reads it. */
+export function copyWorkflowPackage(runDir: string, pkg: Pick<WorkflowPackage, 'dir'>): void {
+  cpSync(pkg.dir, join(runDir, DEFINITION_DIR, PACKAGE_COPY), {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: (source) => !['node_modules', '.git'].includes(basename(source)),
+  });
+}
+
+/** The `loadWorkflow()` option for a resolved package: none when the repository names none. */
+export function packageOption(resolved: { package?: WorkflowPackage }): { package?: WorkflowPackage } {
+  return resolved.package === undefined ? {} : { package: resolved.package };
 }

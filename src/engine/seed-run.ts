@@ -82,6 +82,7 @@ import {
   writeRunHeader,
 } from './run-header';
 import { isRunIdOf, newRunId } from './run-id';
+import { copyWorkflowPackage, packageOption, resolveWorkflowPackage } from './workflow-package';
 
 export interface SeededRunOptions {
   secrets?: readonly string[];
@@ -257,7 +258,9 @@ export async function openSeededRun(options: SeededRunOptions): Promise<OpenedRu
   }
   const unmarked = unmarkedRefusal(fromRun, source.header, 'seed a run');
   if (unmarked !== undefined) return { refused: unmarked };
-  const loaded = await loadWorkflow(found.dir, source.header.workflow.name);
+  const workflowPackage = resolveWorkflowPackage(config, dirname(found.dir));
+  if ('refused' in workflowPackage) return workflowPackage;
+  const loaded = await loadWorkflow(found.dir, source.header.workflow.name, packageOption(workflowPackage));
   if ('refused' in loaded) return loaded;
   const models = [
     ...modelProblems(loaded, config),
@@ -354,7 +357,10 @@ export async function openSeededRun(options: SeededRunOptions): Promise<OpenedRu
       ...(options.fromBase === true ? {} : { carry: { runId: fromRun, runDir: source.dir } }),
       signal: options.signal,
       // A fresh copy, not the source run's: the seeded run is a new run of the workflow as it reads now.
-      copy: (runDir) => copyDefinitions(runDir, root, found.dir, conventionPaths(config, unopened)),
+      copy: (runDir) => {
+        copyDefinitions(runDir, root, found.dir, conventionPaths(config, unopened));
+        if (loaded.package !== undefined) copyWorkflowPackage(runDir, loaded.package);
+      },
     });
   });
   if ('refused' in opened) return opened;

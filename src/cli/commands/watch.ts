@@ -38,7 +38,7 @@
 // `sail queue` shares the live watcher's lookup and the wait for a command to be taken: `findWatcher()` and `taken()`.
 // The set read back from the queue streams is `liveSet()`, which the dashboard shares too.
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { BUILTINS } from '../../adapters/index';
 import { isAlive as processIsAlive } from '../../adapters/leases';
 import { checkModelAliases } from '../../engine/adapters';
@@ -287,6 +287,7 @@ export function watchCommand(deps: WatchDeps = {}): Command {
     if (problem !== undefined) return refuse(problem);
     const committed = committedWatches({
       workspace: project.adapters.ports.workspace,
+      root: dirname(sailDir),
       ...(deps.tmp === undefined ? {} : { tmp: deps.tmp }),
     });
     let stopChange: (() => void) | undefined;

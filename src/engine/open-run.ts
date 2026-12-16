@@ -109,6 +109,7 @@ import { findSailDir } from './sail-dir';
 import { formatIssue } from './schemas';
 import { type ResolvedSource, resolveSource } from './source';
 import { watchLabel } from './watchable';
+import { copyWorkflowPackage, packageOption, resolveWorkflowPackage } from './workflow-package';
 
 /** The realpaths of the `.sail/` directories a run has been opened from in this process. */
 const claimed = new Set<string>();
@@ -564,7 +565,9 @@ export async function preflightRun(options: OpenRunOptions): Promise<Preflight |
   const { config } = found;
   const homeDir = home?.dir ?? found.dir;
   claim(found.dir);
-  const loaded = await loadWorkflow(found.dir, workflow);
+  const workflowPackage = resolveWorkflowPackage(config, dirname(homeDir));
+  if ('refused' in workflowPackage) return workflowPackage;
+  const loaded = await loadWorkflow(found.dir, workflow, packageOption(workflowPackage));
   if ('refused' in loaded) return loaded;
   const models = [
     ...modelProblems(loaded, config),
@@ -806,6 +809,7 @@ export async function openRun(options: OpenRunOptions): Promise<OpenedRun | Refu
               verbatimSymlinks: true,
             });
           }
+          if (loaded.package !== undefined) copyWorkflowPackage(runDir, loaded.package);
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
           throw new Error(`run ${runId}'s directory was not written: ${why}`, { cause: error });

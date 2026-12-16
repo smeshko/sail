@@ -9,7 +9,7 @@
 // Ctrl-C or SIGTERM stops the running call and suspends the run, as during `sail <ticket>`. One seen before the run is
 // opened is a refusal: nothing was written.
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isPlainName } from '../../engine/call-dir';
 import { systemKeepAwake } from '../../engine/keep-awake';
 import { findWorkflowFile } from '../../engine/load-workflow';
@@ -17,6 +17,7 @@ import { credentialValues } from '../../engine/redact';
 import { runsDir } from '../../engine/run-dir';
 import { RUN_HEADER_FILE, readRunHeader } from '../../engine/run-header';
 import { runSeededWorkflow } from '../../engine/runtime';
+import { resolveWorkflowPackage } from '../../engine/workflow-package';
 import type { ExitCode } from '../exit-codes';
 import type { Io, Parsed } from '../index';
 import { registerRepository } from '../registration';
@@ -62,7 +63,16 @@ export async function fromRun(args: Parsed, io: Io): Promise<ExitCode> {
   if (named !== undefined) {
     const workflowFile = findWorkflowFile(project.sailDir, named);
     if ('refused' in workflowFile) return refuse(workflowFile.refused);
-    const typed = await typecheckWorkflow(io, COMMAND, project.sailDir, workflowFile.file);
+    const workflowPackage = resolveWorkflowPackage(project.config, dirname(project.sailDir));
+    if ('refused' in workflowPackage) return refuse(workflowPackage.refused);
+    const typed = await typecheckWorkflow(
+      io,
+      COMMAND,
+      project.sailDir,
+      workflowFile.file,
+      undefined,
+      workflowPackage.package,
+    );
     if (typed !== undefined) return typed;
   }
 

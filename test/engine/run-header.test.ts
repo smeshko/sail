@@ -89,6 +89,7 @@ test("a new run's header carries layout 3, right after its run id, and validates
   const header = await fixtureHeader();
   expect(header.layout).toBe(3);
   expect(Object.keys(header).slice(0, 3)).toEqual(['schema', 'runId', 'layout']);
+  expect('workflowPackage' in header).toBe(false);
   expect(validateRunHeader(header)).toEqual([]);
 });
 

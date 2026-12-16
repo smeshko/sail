@@ -49,6 +49,8 @@ export interface RunHeader {
   };
   intake: IntakeEntry;
   stages: Record<string, RosterEntry>;
+  /** The workflow package the run started with: its name and version. Absent when the repository names none. */
+  workflowPackage?: { name: string; version: string };
   budget?: { maxUsd?: number; maxMinutes?: number };
   startedAt: string;
   /** The commit whose `.sail/` the run's definitions were read from. Absent for a run on the clone's `.sail/`. */
@@ -180,6 +182,9 @@ export function buildRunHeader(fields: HeaderFields): RunHeader {
     adapters: { ...adapters, ...(named === undefined || Object.keys(named).length === 0 ? {} : { harnesses: named }) },
     intake,
     stages,
+    ...(loaded.package === undefined
+      ? {}
+      : { workflowPackage: { name: loaded.package.name, version: loaded.package.version } }),
     ...(budget === undefined ? {} : { budget }),
     startedAt: now.toISOString(),
     ...(fields.definitionsSha === undefined ? {} : { definitionsSha: fields.definitionsSha }),

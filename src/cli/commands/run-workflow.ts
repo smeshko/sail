@@ -48,7 +48,8 @@ import { type RunEnd, runWorkflow } from '../../engine/runtime';
 import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
 import { newerSailRefusal, sailPackageName } from '../../engine/sdk-version';
-import { typecheck } from '../../engine/typecheck';
+import { type PackagePaths, typecheck } from '../../engine/typecheck';
+import { resolveWorkflowPackage } from '../../engine/workflow-package';
 import { type TerminalConsumer, terminalConsumer, type Verbosity } from '../../events/consumers/terminal';
 import type { ProviderEmit, SailEvent } from '../../events/types';
 import type { Harness } from '../../ports/harness';
@@ -204,9 +205,12 @@ export async function typecheckWorkflow(
   sailDir: string,
   workflowFile: string,
   newer?: { sdk: string; sha: string; clone: string },
+  workflowPackage?: PackagePaths,
 ): Promise<ExitCode | undefined> {
+  const packaged = workflowPackage === undefined ? {} : { package: workflowPackage };
   const types = await typecheck(sailDir, {
     files: [workflowFile],
+    ...packaged,
     ...(io.tsc === undefined ? {} : { tsc: io.tsc }),
   });
   if ('internal' in types) {
@@ -218,6 +222,7 @@ export async function typecheckWorkflow(
   if (newer !== undefined) {
     const own = await typecheck(sailDir, {
       files: [workflowFile],
+      ...packaged,
       sdk: newer.sdk,
       ...(io.tsc === undefined ? {} : { tsc: io.tsc }),
     });
@@ -402,7 +407,16 @@ async function startRun(
     committed?.sdk === undefined
       ? undefined
       : { sdk: committed.sdk, sha: committed.definitions.sha, clone: dirname(clone.sailDir) };
-  const typed = await typecheckWorkflow(io, command, project.sailDir, workflowFile.file, newer);
+  const workflowPackage = resolveWorkflowPackage(project.config, dirname(clone.sailDir));
+  if ('refused' in workflowPackage) return refuse(workflowPackage.refused);
+  const typed = await typecheckWorkflow(
+    io,
+    command,
+    project.sailDir,
+    workflowFile.file,
+    newer,
+    workflowPackage.package,
+  );
   if (typed !== undefined) return typed;
   if (dry) {
     const force = args.values.force === true;

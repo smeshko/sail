@@ -487,7 +487,7 @@
       "properties": { "key": true },
       "required": ["key"]
     },
-    "origin": { "type": "string", "pattern": "^(builtin|repo:.+)$" },
+    "origin": { "type": "string", "pattern": "^(builtin|repo:.+|package:.+)$" },
     "outcome": { "enum": ["passed", "failed", "done", "blocked", "error"] },
     "resultPath": { "description": "relative to the run directory", "type": "string" },
     "consumed": {

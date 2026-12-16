@@ -401,7 +401,7 @@ How a repository customises sail. A definition with the same name as a built-in 
 _Avoid_: override, extend, inherit, stacking
 
 **Origin**:
-Where a definition used by a run came from: built-in, or a path in the repository. It is recorded in the roster so a run is explainable after the repository changes.
+Where a definition used by a run came from: built-in, a path in the repository (`repo:<path>`), or a path in its workflow package (`package:<name>/<path>`). It is recorded in the roster so a run is explainable after the repository changes.
 _Avoid_: source, provenance, tier, layer
 
 **Roster**:
@@ -567,11 +567,11 @@ Always the git branch, such as the one a run's workspace sits on. A workflow's r
 _Avoid_: using "branch" for a route or a fork in the workflow
 
 **Run directory**:
-Everything a run wrote: the run header, the journal, the events, the summary, `definition/`, a copy of the whole `.sail/` and its conventions as the run started (a dispatched run's from the default branch's commit, any other's from the checkout), which its calls and every resume read from, and one directory per call holding the engine's records of it (result, logs, prompt, transcript, later tries) beside an `out/` with the files it produced.
+Everything a run wrote: the run header, the journal, the events, the summary, `definition/`, a copy of the whole `.sail/` and its conventions as the run started (a dispatched run's from the default branch's commit, any other's from the checkout), which its calls and every resume read from, `definition/.sail-package/`, a copy of the workflow package when the repository names one, and one directory per call holding the engine's records of it (result, logs, prompt, transcript, later tries) beside an `out/` with the files it produced.
 _Avoid_: run folder, output directory, artifacts
 
 **Run header**:
-What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, and the versions and adapters in use.
+What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, the workflow package's name and version when the repository names one, and the versions and adapters in use.
 A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
 _Avoid_: manifest, metadata, config snapshot
 

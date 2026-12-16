@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { registerSail } from '../../src/engine/definitions';
 import { registerWorkflowPackage, resolveWorkflowPackage } from '../../src/engine/workflow-package';
 import { copyPackageRepo } from '../helpers/package-repo';
@@ -99,7 +99,7 @@ test('another version is refused naming both versions and the path', () => {
 test('the copy option reads that directory, not the path', () => {
   const copy = pkgWith('{"name":"copied","version":"1.0.0"}');
   const result = resolveWorkflowPackage({ workflowPackage: { path: '/gone', version: '1.0.0' } }, '/x', { copy });
-  expect(result).toEqual({ package: { name: 'copied', version: '1.0.0', dir: resolve(copy) } });
+  expect(result).toEqual({ package: { name: 'copied', version: '1.0.0', dir: realpathSync(copy) } });
 });
 
 test('a module imported as <name>/stages/hello/stage.ts is the module imported by its absolute path', async () => {
