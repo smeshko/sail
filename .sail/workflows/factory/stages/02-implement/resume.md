@@ -8,6 +8,8 @@ commits of that pass are on the branch.
 `$STAGE_IN/feedback.json` holds, under `validation`, what validation found: paths left uncommitted, and how
 `bun run gate` ended, each failing test named with its error. Fix what it reports first, in commits of their own
 (`fix(<scope>): …`), then carry on with any task not yet committed.
+When `validation.verify.timedOut` is true, the gate was stopped at its time limit: fix the failures judged `change`, and
+the tests after the stop never ran.
 {{/if}}
 {{#if feedback.tasks}}
 
