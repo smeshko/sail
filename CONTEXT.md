@@ -958,7 +958,7 @@ _Avoid_: dependabot, audit bot, security scan
 
 **Trial update**:
 The `dependency-watch` workflow's try of a direct dependency's update, on a copy of `package.json` and `bun.lock` in the scratch folder, so nothing is installed and the checkout is not touched.
-For a family of direct dependencies it runs `bun add --exact --lockfile-only --ignore-scripts <direct dependency>@latest` for each, then `bun audit` again.
+For a family of direct dependencies it runs one `bun add --exact --lockfile-only --ignore-scripts` naming every dependency of the family as `<direct dependency>@latest`, so one that fails fails the family's trial, then `bun audit` again.
 The advisories the second audit lacks are *cleared* by the update, and those it holds that the first lacked are *added*.
 _Avoid_: dry update, test bump, simulation
 
