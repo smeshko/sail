@@ -39,10 +39,9 @@ test('a prose-only pull request is merged by the conventions reviewer and the ju
     expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
     expect(keys.slice(0, 2)).toEqual(['intake#1', 'prose-changes#1']);
     const group = ['validate#1', 'leak-check#1', 'review-conventions#1'];
-    expect(keys.slice(2, 4).sort()).toEqual(['commits#1', 'requirements#1']);
-    expect([...keys.slice(4, 7)].sort()).toEqual([...group].sort());
-    expect(keys.slice(7)).toEqual([
-      'criteria#1',
+    expect(keys.slice(2, 5).sort()).toEqual(['commits#1', 'criteria#1', 'requirements#1']);
+    expect([...keys.slice(5, 8)].sort()).toEqual([...group].sort());
+    expect(keys.slice(8)).toEqual([
       'jev-triage#1',
       'judge#1',
       'push#1',

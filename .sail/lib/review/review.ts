@@ -95,6 +95,9 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const reading = { brief, requirements: req.files['requirements.md'], base };
   // The reviewers have no shell: the commit log is written for them here, and the patch is the intake's.
   const log = await run.stage(commits, { base });
+  // The criteria files whose paths this change touches, and the criteria marked always: the judge answers each by id.
+  // Picked before anything that costs: a malformed criteria file ends the run here, not after the reviewers have run.
+  const picked = await run.stage(criteria, { base });
   const reviewing = {
     brief,
     requirements: req.files['requirements.md'],
@@ -202,8 +205,6 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   // A skip reaches it as NO_SURFACE: the body's words are untrusted, and the brief holds them wrapped.
   // The judge decides what each finding becomes, and which reviews it can't trust. It runs with no findings too: a
   // clean review is only as good as what its coverage says it checked.
-  // The criteria files whose paths this change touches, and the criteria marked always: the judge answers each by id.
-  const picked = await run.stage(criteria, { base });
   const triaged = await run.stage(jevTriage, {
     findings: { findings },
     diff: run.intake.files['diff.patch'],

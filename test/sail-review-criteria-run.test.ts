@@ -1,7 +1,7 @@
 // sail's own `review` workflow, end to end on the fakes: the criteria its judge answers by id. The other parts are the `test/sail-review-*-run.test.ts` files, which share `test/helpers/own-review.ts`.
 // A pull request that adds `schemas/sail.demo.v1.json` picks the `on-disk-clean-break` criterion; the judge's seeded answer decides its verdict, and a pick the judge leaves unanswered fails the run.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readEvents } from '../src/events/consumers/ndjson';
 import { seedHarness } from './helpers/fixture';
@@ -21,14 +21,15 @@ function schemaChange(repo: TempRepo, criteria?: { id: string; verdict: string; 
   oneRound(repo, ['K1']);
 }
 
-test('a review of a change that matches no criteria file runs criteria before jev-triage, and the judge follows it', async () => {
+test('a review of a change that matches no criteria file runs criteria before validation, and the judge after jev-triage', async () => {
   await withTempRepo(async (repo) => {
     setUp(repo);
     oneRound(repo);
     const { code, keys, dir } = await review(repo);
     expect(code).toBe(0);
-    const at = keys.indexOf('criteria#1');
-    expect(keys.slice(at, at + 3)).toEqual(['criteria#1', 'jev-triage#1', 'judge#1']);
+    expect(keys.indexOf('criteria#1')).toBeLessThan(keys.indexOf('validate#1'));
+    const at = keys.indexOf('jev-triage#1');
+    expect(keys.slice(at, at + 2)).toEqual(['jev-triage#1', 'judge#1']);
     expect(callInput(dir, 'judge', 'criteria')).toEqual({ changed: 1, files: [], criteria: [] });
   });
 }, 120_000);
@@ -75,6 +76,18 @@ test('a judge that leaves a picked criterion unanswered fails the run, naming th
     expect(code).toBe(1);
     const ended = readEvents(dir).find((event) => event.type === 'run:end');
     expect(JSON.stringify(ended)).toContain(`judge left criterion ${ID} without a verdict`);
+  });
+}, 120_000);
+
+test('a criteria file that repeats an id ends the run at criteria#1, before validation and any reviewer has run', async () => {
+  await withTempRepo(async (repo) => {
+    setUp(repo);
+    const shipped = readFileSync(join(repo.dir, '.sail', 'expertise', 'on-disk-state.md'), 'utf8');
+    writeFileSync(join(repo.dir, '.sail', 'expertise', 'repeat.md'), shipped);
+    const { code, keys, dir } = await review(repo);
+    expect(code).toBe(1);
+    expect(readdirSync(dir).some((entry) => entry.endsWith('-criteria'))).toBe(true);
+    expect(keys).toEqual(['intake#1', 'requirements#1', 'commits#1', 'criteria#1']);
   });
 }, 120_000);
 

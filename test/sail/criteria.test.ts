@@ -1,6 +1,6 @@
 // The review's criteria stage picks the criteria files whose paths a pull request changes, on the run's own `.sail/`.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -212,4 +212,13 @@ test('the two shipped files parse, with unique kebab-case ids and paths that sti
   expect(lib.pickCriteria(files, ['src/engine/journal.ts'], lib.matches).criteria.map((c) => c.id)).toEqual([
     'on-disk-clean-break',
   ]);
+});
+
+test('every file under .sail/expertise parses, and no id is held twice', () => {
+  const dir = join(ROOT, '.sail', 'expertise');
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => lib.parseCriteriaFile(readFileSync(join(dir, name), 'utf8'), `.sail/expertise/${name}`));
+  expect(files.length).toBeGreaterThan(0);
+  expect(() => lib.pickCriteria(files, [], lib.matches)).not.toThrow();
 });
