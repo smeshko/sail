@@ -9,7 +9,8 @@
 // without it, as scripts/test.ts lets any such run, and so do its reruns. A selection that can't be read takes the lock.
 // The lock is lib/gate-lock.mjs's, and a broad validate's gate and reruns carry its pid in SAIL_GATE_LOCK_HOLDER, so the
 // test launcher knows the lock it finds is validate's own.
-// A gate that outlasts GATE_SECONDS is stopped and fails the validation, so a hung gate never holds the lock for good.
+// A gate that outlasts GATE_SECONDS is stopped and fails the validation, marked timed out, so a hung gate never holds the
+// lock for good. The tests it failed before the stop are judged like an exit-1 gate's, and the validation never passes.
 // A failing test is judged before it goes back to the implementer: one that passes when it runs again, by name, is
 // flaky, and one that also fails on the branch's merge-base is the base's. Failures that are all flaky pass; failures that are
 // all the base's, or flaky, set baseRed, which ends the run instead of another pass: no change of the branch fixes it.
@@ -107,15 +108,11 @@ function gate() {
     }, GATE_SECONDS * 1000);
     child.stdout.on('data', pass);
     child.stderr.on('data', pass);
-    child.on('error', (error) => resolve({ code: null, log: `${error.message}\n` }));
+    child.on('error', (error) => resolve({ code: null, log: `${error.message}\n`, timedOut: false }));
     child.on('close', (code) => {
       clearTimeout(timer);
       const log = Buffer.concat(chunks).toString('utf8');
-      resolve(
-        late
-          ? { code: null, log: `${log}\nvalidate: the gate outlasted ${GATE_SECONDS} s and was stopped\n` }
-          : { code, log },
-      );
+      resolve(late ? { code: null, log, timedOut: true } : { code, log, timedOut: false });
     });
   });
 }
@@ -164,8 +161,10 @@ if (light) {
   holderEnv = { ...process.env, [HOLDER_ENV]: String(process.pid) };
   await lock({ label: 'validate', waiting: (dir) => `waiting for the validation in ${dir}` });
 }
-const { code, log } = await gate();
-const failing = code === 1 ? failingTests(log) : [];
+const { code, log, timedOut } = await gate();
+const timeoutLine = `validate: the gate outlasted ${GATE_SECONDS} s and was stopped`;
+if (timedOut) process.stderr.write(`\n${timeoutLine}\n`);
+const failing = code === 1 || timedOut ? failingTests(log) : [];
 const judged = failing.length > 0 ? await classify(failing) : [];
 const flaky = judged.filter((each) => each.verdict === 'flaky');
 const red = judged.filter((each) => each.verdict === 'base');
@@ -184,7 +183,8 @@ const verdicts = [
 const verify = {
   ok: code === 0,
   exitCode: code ?? -1,
-  tail: [verdicts, failures(log) ?? tail(log)].filter(Boolean).join('\n\n'),
+  timedOut,
+  tail: [timedOut ? timeoutLine : '', verdicts, failures(log) ?? tail(log)].filter(Boolean).join('\n\n'),
   failures: judged,
 };
 // Failures that are all flaky pass the validation; failures that are all the base's, or flaky, are staging's to fix.
@@ -263,7 +263,7 @@ async function classify(failing) {
   }
 }
 
-const ok = uncommitted.length === 0 && (verify.ok || onlyFlaky);
+const ok = uncommitted.length === 0 && !timedOut && (verify.ok || onlyFlaky);
 if (ok && head) appendFileSync(validated, `${head}\n`);
 console.log(JSON.stringify({ ok, uncommitted, verify, baseRed }));
 process.exit(ok ? 0 : 1);
