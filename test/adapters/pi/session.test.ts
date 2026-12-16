@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
 import type { ExtensionHost } from '../../../src/adapters/pi/gate';
+import { MissingCredential } from '../../../src/adapters/pi/login';
 import { createBashRunner } from '../../../src/adapters/pi/process';
 import { createPiSession, type PiSessionParams } from '../../../src/adapters/pi/session';
 import { submitTool } from '../../../src/adapters/pi/submission';
@@ -95,11 +96,13 @@ test("a provider's catalog that cannot be fetched leaves its model refused by na
     createPiSession(params({ model: 'groq/served-only', catalogBaseUrl: 'http://127.0.0.1:1' })),
   );
   expect(String(error)).toBe('Error: no model groq/served-only');
+  expect(error).not.toBeInstanceOf(MissingCredential);
 });
 
 test('a provider whose key is not set is refused naming the variable', async () => {
   const error = await rejection(createPiSession(params({ env: {} })));
   expect(String(error)).toBe('Error: needs GROQ_API_KEY, which is not set');
+  expect(error).toBeInstanceOf(MissingCredential);
 });
 
 test('an openai-codex model needs no variable but a Codex login in the keychain, and is refused without one', async () => {
@@ -108,6 +111,7 @@ test('an openai-codex model needs no variable but a Codex login in the keychain,
     const keychain = fakeKeychain(dir);
     const codex = params({ model: 'openai-codex/gpt-6.1-sol', env: keychain.env });
     const none = await rejection(createPiSession(codex));
+    expect(none).toBeInstanceOf(MissingCredential);
     keychain.hold({ type: 'oauth', access: codexJwt('acct'), refresh: 'r', expires: Date.now() + 3_600_000 });
     const session = await createPiSession(codex);
     const made = session.sessionId !== '';

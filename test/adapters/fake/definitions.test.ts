@@ -177,7 +177,7 @@ test('BUILTINS holds the fake for every port, each a definition with create alon
   expect(Object.fromEntries(definitions)).toEqual({
     ticketSource: ['create'],
     codeHost: ['create'],
-    harness: ['create'],
+    harness: ['checkModels', 'create'],
     workspace: ['create'],
     jev: ['create'],
   });
@@ -279,5 +279,16 @@ test('the harness fake takes an account option, and still refuses an unknown opt
     expect((await fakeAdapters.harness.create({ account: 'second' }, ctx)).name).toBe('fake');
     expect(() => fakeAdapters.harness.create({ account: '' }, ctx)).toThrow('account');
     expect(() => fakeAdapters.harness.create({ acount: 'x' }, ctx)).toThrow('acount');
+  });
+});
+
+test('the harness fake takes an unavailable option, and checkModels() marks a credential problem and not a model one', async () => {
+  await withTempRepo(async (repo) => {
+    const options = { unavailable: { a: 'credential', b: 'model' } } as const;
+    await fakeAdapters.harness.create(options, context(repo));
+    expect(await fakeAdapters.harness.checkModels?.(options, {}, ['a', 'b', 'c'])).toEqual([
+      { model: 'a', problem: 'no login for a: run sail login fake', missing: 'credential' },
+      { model: 'b', problem: 'no model b' },
+    ]);
   });
 });

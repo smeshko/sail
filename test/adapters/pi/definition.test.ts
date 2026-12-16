@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test';
 import { BUILTINS } from '../../../src/adapters';
 import { checkModels, PI_VERSION, piAdapters, requires } from '../../../src/adapters/pi/index';
+import { MissingCredential } from '../../../src/adapters/pi/login';
 import { caught } from '../../helpers/ports';
 
 test('requires() names the provider’s key variable, one of two for anthropic, and nothing for a keyless provider', () => {
@@ -76,5 +77,16 @@ test("checkModels() refuses each model pi can't find, with why, finding each the
 test("the definition's checkModels() asks pi's own runtime, which refuses a model with no provider before any fetch", async () => {
   expect(await piAdapters.harness.checkModels?.({}, {}, ['no-slash'])).toEqual([
     { model: 'no-slash', problem: 'no model no-slash' },
+  ]);
+});
+
+test('checkModels() marks a problem a login or credential would fix, and no other', async () => {
+  const find = async (params: { model: string }) => {
+    if (params.model === 'a') throw new MissingCredential('no Codex login in the keychain: run sail login codex');
+    throw new Error(`no model ${params.model}`);
+  };
+  expect(await checkModels({}, {}, ['a', 'b'], find)).toEqual([
+    { model: 'a', problem: 'no Codex login in the keychain: run sail login codex', missing: 'credential' },
+    { model: 'b', problem: 'no model b' },
   ]);
 });

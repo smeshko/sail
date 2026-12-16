@@ -3,7 +3,14 @@
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import type { Port } from '../../engine/config';
-import type { AdapterContext, AdapterDefinition, AdapterOptions, Env, PortAdapters } from '../../ports/adapter';
+import type {
+  AdapterContext,
+  AdapterDefinition,
+  AdapterOptions,
+  Env,
+  ModelProblem,
+  PortAdapters,
+} from '../../ports/adapter';
 import { createFakeCodeHost } from './code-host';
 import { createFakeHarness } from './harness';
 import { createFakeJev } from './jev';
@@ -24,6 +31,8 @@ function parse<S extends z.ZodRawShape>(port: Port, shape: S, options: AdapterOp
 function definedEnv(env: Env): Record<string, string> {
   return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
+
+const UnavailableModels = z.record(z.string(), z.enum(['credential', 'model']));
 
 const provider = (context: AdapterContext) => ({
   ...(context.emit === undefined ? {} : { emit: context.emit }),
@@ -69,6 +78,17 @@ export const fakeAdapters: { [P in Port]: AdapterDefinition<PortAdapters[P]> } =
     },
   },
   harness: {
+    async checkModels(options, _env, models) {
+      const parsed = z.object({ unavailable: UnavailableModels.optional() }).safeParse(options);
+      const unavailable = parsed.success ? (parsed.data.unavailable ?? {}) : {};
+      return models.flatMap((model): ModelProblem[] => {
+        const why = unavailable[model];
+        if (why === 'credential') {
+          return [{ model, problem: `no login for ${model}: run sail login fake`, missing: 'credential' }];
+        }
+        return why === 'model' ? [{ model, problem: `no model ${model}` }] : [];
+      });
+    },
     create(options, context) {
       const shape = {
         script: z.string().optional(),
@@ -76,6 +96,8 @@ export const fakeAdapters: { [P in Port]: AdapterDefinition<PortAdapters[P]> } =
         onPromptMismatch: z.enum(['fail', 'warn']).optional(),
         // Names the account the harness stands for: it makes its harness key `fake:<account>`, and nothing else.
         account: z.string().min(1).optional(),
+        // The models `checkModels()` says it can't run: for want of a login, or because there is none such.
+        unavailable: UnavailableModels.optional(),
       };
       const { script, playback, onPromptMismatch } = parse('harness', shape, options);
       if (playback !== undefined && script !== undefined) {
