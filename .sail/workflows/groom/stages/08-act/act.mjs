@@ -96,9 +96,11 @@ function apply(action) {
   }
   if (action.kind === 'labels') {
     const chosen = [action.set.type, action.set.platform, action.set.source].filter((name) => name !== undefined);
-    // Linear lets a ticket carry one label of each group, so the group's others come off first.
+    // Linear lets a ticket carry one label of each group, so the group's others it carries come off first. A label the
+    // ticket lacks is left alone: Linear refuses to remove a label the team has none of, such as a new source label.
+    const carried = port(['ticket-source', 'get', ticketKey]).labels;
     for (const name of Object.values(GROUPS).flat()) {
-      if (!chosen.includes(name)) port(['ticket-source', 'remove-label', ticketKey, name]);
+      if (!chosen.includes(name) && carried.includes(name)) port(['ticket-source', 'remove-label', ticketKey, name]);
     }
     for (const name of chosen) port(['ticket-source', 'add-label', ticketKey, name]);
     return `labels ${chosen.join(', ')}`;

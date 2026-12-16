@@ -179,3 +179,27 @@ test("groom keeps bug-finder as a source label: a labels action naming it takes 
     expect(labelEvents(repo.dir, 'ticket:unlabelled').sort()).toEqual(['dogfooding', 'groom']);
   });
 }, 120_000);
+
+test('groom sets labels on a team that has no bug-finder label: it removes only the labels the ticket carries', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = writeGroomRepo(repo);
+    const team = ['groom', 'feature', 'bug', 'refactoring', 'core', 'cli', 'dashboard', 'dogfooding', 'code-review'];
+    const more = ['field-report', 'epic', 'open-questions', 'groomed', 'manual', 'planned', 'factory', 'chore'];
+    edit(
+      sailDir,
+      'fake/tickets.json',
+      '{\n  "tickets": [',
+      `{\n  "labels": ${JSON.stringify([...team, ...more])},\n  "tickets": [`,
+    );
+    edit(sailDir, 'fake/tickets.json', '"labels": ["groom"]', '"labels": ["groom", "bug", "core", "dogfooding"]');
+    repo.git('commit', '-am', 'the team has no bug-finder label');
+    reseed(sailDir, 'decide', (output) => {
+      output.actions = [{ kind: 'labels', set: { type: 'feature', platform: 'cli', source: 'code-review' } }];
+    });
+    const { code, stderr } = await runCaptured(GROOM_RUN, repo.dir, { env: repo.env });
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels.sort()).toEqual(['cli', 'code-review', 'feature', 'open-questions']);
+    expect(lastComment(repo.dir)).toContain('- applied: labels feature, cli, code-review');
+  });
+}, 120_000);
