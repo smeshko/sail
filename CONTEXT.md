@@ -845,6 +845,7 @@ _Avoid_: limit, quota, cap, allowance
 The provider refusing more sessions until a reset time.
 A harness reports it as the error reason `usage_limit`, with `resetsAt` when the provider says when.
 It is a limit on the account, not a budget of the run.
+A limit the provider gives for one model holds that model's model key, and an account's, or one the harness cannot place, holds the harness key.
 A try that hits it on an alias with backups holds its key machine-wide in `holds/`, as the watcher does, and the call goes on at once on the next backup with no hold and with its login or credential.
 With no backup left the run suspends and waits for the earliest reset among its alias's keys, which `run:suspended` names with that key.
 A watcher that finds one holds every watched workflow on the machine that reaches the same harness key, in `holds/` in the machine directory, not only the workflow whose run hit it, unless each alias that reaches the key has a backup on a key with no hold.
@@ -854,8 +855,14 @@ _Avoid_: rate limit, quota, session limit
 The account a usage limit counts against, named by the adapter a call's harness ran on, and for pi by its provider too: `claude-code`, `pi:openai-codex`, `pi:github-copilot`.
 A suspended call's key comes from its run header and roster, and a workflow reaches the keys of its agent steps' model aliases.
 A call the roster can't place has the default harness's key.
+A limit that names one model holds its model key instead.
 The fake harness's key is `fake`, or `fake:<account>` when its `account` option is set, so two fake harnesses can stand for two accounts.
 _Avoid_: harness name, account id
+
+**Model key**:
+`<harness key>:<model>`, the key a usage limit that names one model holds, such as `claude-code:claude-fable-5-2`.
+The harness reports the limit's scope; a target is held while its model key or its harness key is held, and releasing a harness key releases its model keys.
+_Avoid_: model hold, model lock
 
 ### Ports
 
