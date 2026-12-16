@@ -45,18 +45,18 @@ test('cloneIdentity is empty with none set, and reads both values once set, from
   await withTempRepo(async (repo) => {
     const worktree = join(folder(), 'wt');
     repo.git('worktree', 'add', '--detach', worktree);
-    expect(cloneIdentity(repo.dir, repo.env)).toEqual({});
+    expect(await cloneIdentity(repo.dir, repo.env)).toEqual({});
     repo.git('config', '--local', 'user.name', 'Ada');
     repo.git('config', '--local', 'user.email', 'ada@example.com');
-    expect(cloneIdentity(repo.dir, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
-    expect(cloneIdentity(worktree, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
+    expect(await cloneIdentity(repo.dir, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
+    expect(await cloneIdentity(worktree, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
     repo.git('config', '--local', '--unset', 'user.name');
-    expect(cloneIdentity(repo.dir, repo.env)).toEqual({ email: 'ada@example.com' });
+    expect(await cloneIdentity(repo.dir, repo.env)).toEqual({ email: 'ada@example.com' });
   });
 });
 
 test('cloneIdentity is undefined in a folder that is no repository', async () => {
   await withTempRepo(async (repo) => {
-    expect(cloneIdentity(folder(), repo.env)).toBeUndefined();
+    expect(await cloneIdentity(folder(), repo.env)).toBeUndefined();
   });
 });

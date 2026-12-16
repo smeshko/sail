@@ -8,7 +8,7 @@
 // It also builds the git ceiling a step's git starts under, so it stops at the run directory.
 
 import { realpathSync } from 'node:fs';
-import { gitSync } from '../adapters/workspace/git';
+import { gitAsync } from '../adapters/workspace/git';
 
 const REPOSITORY_VARIABLES: ReadonlySet<string> = new Set([
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
@@ -72,10 +72,13 @@ export interface GitIdentity {
 
 /**
  * The clone's local `user.name` and `user.email`, read in `cwd` (in a worktree, `--local` is the clone's shared
- * `.git/config`). `undefined` when `cwd` is no repository, so nothing can be compared.
+ * `.git/config`), without blocking this process, so parallel calls overlap. `undefined` when `cwd` is no repository, so nothing can be compared.
  */
-export function cloneIdentity(cwd: string, env: Readonly<Record<string, string | undefined>>): GitIdentity | undefined {
-  const read = gitSync(
+export async function cloneIdentity(
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<GitIdentity | undefined> {
+  const read = await gitAsync(
     cwd,
     ['config', '--local', '--get-regexp', '^user\\.(name|email)$'],
     withoutRepositoryVariables(env),

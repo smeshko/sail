@@ -346,6 +346,8 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       replace: true,
     });
     if (!templates.ok) return unstarted(templates.message);
+    // Read before the prompt is rendered, which arms the stall timer: the git spawn must not eat into the session's silence.
+    const identityBefore = await cloneIdentity(context.workspace, context.env ?? process.env);
     const promptPath = join(context.paths.dir, 'prompt.md');
     writeFileSync(promptPath, prompt.text);
     const rendered = {
@@ -364,7 +366,6 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     });
 
     const { seen, onEvent } = listen(emit);
-    const identityBefore = cloneIdentity(context.workspace, context.env ?? process.env);
     const { result, reasonless, broken, reported } = await ask(agent.harness, {
       key,
       try: context.try,
@@ -389,7 +390,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       onEvent,
     });
     // A session that leaves the clone's git identity changed is reported, whatever its outcome. Nothing is put back.
-    const identityAfter = cloneIdentity(context.workspace, context.env ?? process.env);
+    const identityAfter = await cloneIdentity(context.workspace, context.env ?? process.env);
     if (
       identityBefore !== undefined &&
       identityAfter !== undefined &&
