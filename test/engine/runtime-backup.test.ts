@@ -620,3 +620,35 @@ test('a usage limit with no scope holds the whole harness, so a backup on the sa
     }).toEqual({ status: 'suspended', stopReason: 'usage_limit', spec: 1, account: RESETS_AT, model: undefined });
   });
 });
+
+/** The fixture backed up on `second`, spec#1's first model limited with `first`, and its backup limited with `backup`. */
+async function bothLimited(repoDir: string, first: ScriptedAnswer, backup: ScriptedAnswer) {
+  backedUp(repoDir, []);
+  const script = scriptIn(repoDir);
+  script['spec#1'] = [first, ...(script['spec#1'] ?? script.spec ?? [])];
+  writeHarnessScript(repoDir, script);
+  const second = scriptIn(repoDir, 'second.json');
+  second['spec#1'] = [backup];
+  writeFileSync(scriptPath(repoDir, 'second.json'), JSON.stringify(second));
+  const end = await ran(repoDir);
+  const suspended = readEvents(end.dir).find((event) => event.type === 'run:suspended');
+  if (suspended?.type !== 'run:suspended') throw new Error('no run:suspended');
+  const { type: _t, seq: _s, ts: _ts, runId: _r, ...rest } = suspended;
+  return rest;
+}
+
+const ALL_KEYS = ['fake:claude-opus-5-5', 'fake', 'fake:second:backup-model', 'fake:second'];
+
+test("run:suspended names a held model key though the hold that ends first is another target's harness key (review R2)", async () => {
+  await withTempRepo(async (repo) => {
+    expect(
+      await bothLimited(repo.dir, { ...LIMIT, scope: 'model' }, { ...LIMIT, resetsAt: T1 } as ScriptedAnswer),
+    ).toEqual({
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: T1,
+      harnessKey: 'fake:second',
+      harnessKeys: ALL_KEYS,
+    });
+  });
+});

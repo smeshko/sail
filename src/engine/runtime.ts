@@ -775,9 +775,9 @@ async function drive(
       return held === undefined ? [] : [{ ...held, model: held.hold.model }];
     });
     const [soonest] = holds.sort((a, b) => Date.parse(a.hold.until) - Date.parse(b.hold.until));
-    // The model keys are named once a model is held: a release of either level lets the run go on.
+    // The model keys are named once any target's model is held: a release of either level lets the run go on.
     const keys =
-      scope === 'model' || soonest?.model !== undefined
+      scope === 'model' || holds.some((held) => held.model !== undefined)
         ? [...new Set(targets.flatMap((target) => [modelKey(target.key, target.model), target.key]))]
         : accountKeys;
     if (soonest === undefined) {
