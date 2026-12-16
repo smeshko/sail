@@ -12,9 +12,6 @@ import { pathToFileURL } from 'node:url';
 
 const { ticketKey } = JSON.parse(readFileSync(process.env.INPUT_SOURCE, 'utf8'));
 const out = process.env.STAGE_OUT;
-const { openPrerequisites, waitingOnText } = await import(
-  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'prerequisites.mjs')).href
-);
 
 /** Runs `sail port …` with `input` on stdin: its stdout, or a failed step. */
 function port(args, input, maxBuffer) {
@@ -44,6 +41,9 @@ const open = [
   ...json(['ticket-source', 'list', '--state', 'unstarted']),
   ...json(['ticket-source', 'list', '--state', 'started']),
 ].filter((other) => other.ticketKey !== ticketKey);
+const { openPrerequisites, waitingOnText } = await import(
+  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'prerequisites.mjs')).href
+);
 writeFileSync(join(out, 'ticket.json'), `${JSON.stringify(ticket, null, 2)}\n`);
 
 const passages = [];
