@@ -31,7 +31,10 @@ Bun `>=1.4.2` is the only runtime. No command needs Node.
   that reach it through imports or a path they name, such as a helper or a fixture, at the fewest steps that reach any.
   The tests further out are CI's. A change to `package.json`, `bun.lock`, `bunfig.toml`, `tsconfig.json`, `scripts/test.ts`, `test/setup.ts`
   or the coverage census, or a branch with no merge-base, affects every test, and the gate leaves those to CI. A
-  prose-only change runs none.
+  prose-only change runs none. A change under sail's own `.sail/` selects a union instead: a workflow's file the tests
+  that run that workflow (they name `'--workflow', '<name>'` and copy `.sail/` through `test/helpers/own-sail.ts`), a
+  shared stage or lib those of the workflows that reach it, each also its own unit test, a `.md` none, and any other
+  `.sail/` file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`.
 - `bun run types`: regenerates `types/`, the SDK's committed declarations. Run it after changing `src/sdk`: `verify`
   fails while they're stale.
 - `bun run golden`: regenerates the golden run in `test/fixtures/runs/` and the four views in `test/fixtures/terminal/`
