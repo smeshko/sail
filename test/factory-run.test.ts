@@ -701,6 +701,16 @@ test('a timed-out validation with a failure judged change goes back to implement
   });
 }, 120_000);
 
+test('a timed-out validation with uncommitted paths goes back to implement, not to validate', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('flaky', ['x']), passingReport]);
+    const { code, stderr, keys } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keys[keys.indexOf('validate#1') + 1]).toBe('implement#2');
+  });
+}, 120_000);
+
 test('a timed-out validation whose failures are red on the base fails the run as staging red, with no second validate', async () => {
   await withTempRepo(async (repo) => {
     writeOwnSail(repo);
