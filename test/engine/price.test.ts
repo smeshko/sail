@@ -1,9 +1,14 @@
 // pricedHarness(): a session's tokens recorded at an alias's price, its dollar cap enforced at that price.
 import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createClaudeCodeHarness } from '../../src/adapters/claude-code';
 import { createFakeHarness, type ScriptedAnswer } from '../../src/adapters/fake/harness';
 import { costOf, pricedHarness, UNCAPPED_USD } from '../../src/engine/price';
 import type { Harness, HarnessEvent, HarnessRequest } from '../../src/ports/harness';
 import type { HarnessResult } from '../../src/ports/types';
+import { assistantText, assistantToolUse, init, resultError, scriptedQuery } from '../helpers/claude-code';
 
 const PRICE = { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 };
 
@@ -191,4 +196,52 @@ test("forget passes through to the inner harness's, and a harness without one ge
     forgotten: ['abc'],
     bare: undefined,
   });
+});
+
+test('a claude-code session on a priced alias is cut at maxUsd by its subagents tokens alone, and interrupted while the third would still run', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sail-price-cc-'));
+  try {
+    const [cwd, stageIn, stageOut] = ['work', 'in', 'out'].map((name) => join(dir, name)) as [string, string, string];
+    for (const path of [cwd, stageIn, stageOut]) mkdirSync(path, { recursive: true });
+    const sub = (id: string, text: string) =>
+      assistantText(id, text, { usage: { input: 1_000_000 }, parent: 'task-1' });
+    const query = scriptedQuery([
+      [
+        init(),
+        assistantToolUse('m1', 'task-1', 'Task', { prompt: 'go' }),
+        sub('s1', 'Sub one.'),
+        sub('s2', 'Sub two.'),
+        { act: 'waitForInterrupt' },
+        resultError('error_during_execution', { cost: 0 }),
+      ],
+    ]);
+    const harness = pricedHarness(createClaudeCodeHarness({ env: {}, query }), PRICE);
+    const { events, result } = await run(
+      harness,
+      request(1.5, {
+        cwd,
+        env: { STAGE_IN: stageIn, STAGE_OUT: stageOut, TRY: '1' },
+        model: 'claude-opus-5-5',
+      }),
+    );
+    // The settle's updates (the open turn's close, the result's) follow the cut.
+    const cut = events.findIndex((e) => e.type === 'budget:exceeded');
+    expect(ofType(events.slice(0, cut), 'usage:update').map((e) => ({ turn: e.turn, cost: e.costUsdSoFar }))).toEqual([
+      { turn: 1, cost: 1 },
+      { turn: 1, cost: 2 },
+    ]);
+    expect(ofType(events, 'budget:exceeded')).toEqual([
+      { type: 'budget:exceeded', budget: 'usd', limit: 1.5, used: 2 },
+    ]);
+    expect(ofType(events, 'agent:message').map((e) => e.text)).toEqual(['Sub one.', 'Sub two.']);
+    expect(result).toMatchObject({
+      outcome: 'error',
+      reason: 'budget_exceeded',
+      message: 'budget exceeded: maxUsd 1.5',
+    });
+    expect(query.interrupts).toBe(1);
+    expect(ofType(events, 'harness:session_end').map((e) => e.reason)).toEqual(['budget_exceeded']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
