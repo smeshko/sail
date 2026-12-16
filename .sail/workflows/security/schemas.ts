@@ -15,3 +15,28 @@ export const Picked = z.object({
   known: z.array(z.string()),
   classes: z.array(VulnerabilityClass),
 });
+
+/** A finding a check reports, before anything confirms it. */
+export const Candidate = z.object({
+  title: z.string().max(120),
+  /** Relative to the workspace's root. */
+  file: z.string().min(1),
+  line: z.number().int().min(1),
+  description: z.string(),
+  /** How the problem is reached: the input, command or code path that triggers it. */
+  trigger: z.string().min(1),
+  fix: z.string(),
+  severity: z.enum(['high', 'medium', 'low']),
+});
+
+/** What one class's check returns: its candidates, and the areas it read. */
+export const Checked = z.object({
+  candidates: z.array(Candidate).max(5),
+  checked: z.array(z.string()),
+});
+
+/** The second agent's answer on one candidate. */
+export const Confirmation = z.object({
+  confirmed: z.boolean(),
+  reason: z.string(),
+});
