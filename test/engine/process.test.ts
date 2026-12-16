@@ -78,8 +78,9 @@ function alive(pid: number): boolean {
 }
 
 test('alive is true for a running process and false for one that exited and was never reaped', async () => {
-  // The shell starts a child, then becomes a sleep that never waits for it, so the child stays a zombie.
-  const parent = Bun.spawn(['bash', '-c', 'true & echo $!; exec sleep 30'], { stdout: 'pipe' });
+  // The shell starts a child, then becomes a sleep that never waits for it, so the child stays a zombie. The child
+  // outlives the exec: one that exits first can be reaped by bash itself, as it was on Linux in CI.
+  const parent = Bun.spawn(['bash', '-c', 'sleep 0.3 & echo $!; exec sleep 30'], { stdout: 'pipe' });
   try {
     const { value } = await parent.stdout.getReader().read();
     const zombie = Number(new TextDecoder().decode(value).trim());
@@ -87,7 +88,9 @@ test('alive is true for a running process and false for one that exited and was 
       Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(zombie)])
         .stdout.toString()
         .trim();
-    while (!state().startsWith('Z')) await Bun.sleep(20);
+    const deadline = performance.now() + 10_000;
+    while (!state().startsWith('Z') && performance.now() < deadline) await Bun.sleep(20);
+    expect(state()).toStartWith('Z');
     expect(() => process.kill(zombie, 0)).not.toThrow();
     expect({ zombie: alive(zombie), parent: alive(parent.pid) }).toEqual({ zombie: false, parent: true });
   } finally {
