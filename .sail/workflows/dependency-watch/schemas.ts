@@ -19,6 +19,8 @@ export const Fix = z.object({
   package: z.string(),
   direct: z.boolean(),
   from: z.array(z.string()),
+  /** The direct dependencies whose graph brings a vulnerable version in, empty for a direct package. */
+  via: z.array(z.string()),
   /** The highest upper bound of the advisories' ranges, null when a range has none. */
   to: z.string().nullable(),
   severity: z.string(),

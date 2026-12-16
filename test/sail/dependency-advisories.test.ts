@@ -20,6 +20,7 @@ interface Fix {
   package: string;
   direct: boolean;
   from: string[];
+  via: string[];
   to: string | null;
   severity: string;
   advisories: Advisory[];
@@ -55,6 +56,7 @@ const fix = (pkg: string, severity: string, id = `GHSA-${pkg}`): Fix => ({
   package: pkg,
   direct: true,
   from: ['1.0.0'],
+  via: [],
   to: '2.0.0',
   severity,
   advisories: [adv(pkg, id, severity, '<2.0.0')],
@@ -199,4 +201,24 @@ test('ticketOf gives the labels bug core groom and a description with every advi
 test('ticketOf names a version outside the range when to is null', () => {
   const f = { ...fix('p', 'high'), to: null };
   expect(mod.ticketOf(f, 'e', 'R').title).toBe('Update p from 1.0.0 to a version outside <2.0.0');
+});
+
+test('fixesOf gives a transitive fix its via and a direct one none', () => {
+  const nested = JSON.stringify({
+    workspaces: { '': { dependencies: { host: '1.0.0', direct: '1.0.0' } } },
+    packages: {
+      host: ['host@1.0.0', '', { dependencies: { inner: '1.0.0' } }, 'x'],
+      inner: ['inner@1.0.0', '', {}, 'x'],
+      direct: ['direct@1.0.0', '', {}, 'x'],
+      'direct/inner': ['inner@3.0.0', '', {}, 'x'],
+    },
+  });
+  const fixes = mod.fixesOf(
+    [adv('inner', 'GHSA-i', 'high', '<2.0.0'), adv('direct', 'GHSA-d', 'low', '<2.0.0')],
+    nested,
+  );
+  expect(fixes.map((f) => [f.package, f.direct, f.via])).toEqual([
+    ['inner', false, ['host']],
+    ['direct', true, []],
+  ]);
 });

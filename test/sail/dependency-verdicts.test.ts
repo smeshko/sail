@@ -11,6 +11,7 @@ interface Fix {
   package: string;
   direct: boolean;
   from: string[];
+  via: string[];
   to: string | null;
   severity: string;
   advisories: { package: string; id: string; url: string; title: string; severity: string; range: string }[];
@@ -52,6 +53,7 @@ function fix(name: string, severity = 'moderate', direct = false, from = ['1.0.0
     package: name,
     direct,
     from,
+    via: direct ? [] : ['root'],
     to: '2.0.0',
     severity,
     advisories: ids.map((id) => ({ package: name, id, url: `https://x/${id}`, title: 't', severity, range: '<2.0.0' })),

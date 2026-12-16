@@ -1,6 +1,7 @@
 // dependency-watch's pure rules: `bun audit --json` and `bun.lock` read into fixes, the advisories a ticket already
 // names, the fixes to file and a ticket's text. No spawn and no port: the stages around it do those.
 // Runs on Bun (`Bun.JSONC`, `Bun.semver`).
+import { broughtBy } from './updates.mjs';
 
 const SEVERITIES = ['critical', 'high', 'moderate', 'low'];
 export const rank = (severity) => {
@@ -100,15 +101,21 @@ export function fixesOf(advisories, lockText) {
     if (!byPackage.has(advisory.package)) byPackage.set(advisory.package, []);
     byPackage.get(advisory.package).push(advisory);
   }
+  const brought = broughtBy(lockText);
   const fixes = [];
   for (const [name, list] of byPackage) {
     const have = installed[name] ?? [];
     const hit = have.filter((version) => list.some((a) => a.range !== '' && Bun.semver.satisfies(version, a.range)));
+    const from = hit.length > 0 ? hit : have;
+    const via = direct.has(name)
+      ? []
+      : [...new Set(from.flatMap((version) => brought.get(`${name}@${version}`) ?? []))].sort();
     const bounds = list.map((a) => upperBound(a.range));
     fixes.push({
       package: name,
       direct: direct.has(name),
-      from: hit.length > 0 ? hit : have,
+      from,
+      via,
       to: bounds.some((b) => b === null)
         ? null
         : bounds.reduce((high, each) => (Bun.semver.order(each, high) > 0 ? each : high)),
