@@ -31,7 +31,7 @@ import type { TicketSource } from '../ports/ticket-source';
 import { PullRequest, Ticket } from '../ports/types';
 import type { WorkspacePort } from '../ports/workspace';
 import type { SourceKind } from '../sdk/intake';
-import { aliasKeysOf, harnessKeysOf } from './holds';
+import { aliasKeysOf, type HoldTarget, harnessKeysOf } from './holds';
 import type { Command } from './inbox';
 import { DEFAULT_QUEUE_POLICY, openQueue, type QueuePolicy, type QueueStore } from './queue-store';
 
@@ -49,7 +49,7 @@ export interface WatchDeclaration {
   /** The harness keys its agent steps reach: a usage-limit hold on one holds its dispatch. None when left out. */
   harnessKeys?: string[];
   /** The ordered keys of each agent step's model alias, its first model's then each backup's. None when left out. */
-  aliasKeys?: string[][];
+  aliasKeys?: HoldTarget[][];
   /** Its tickets don't wait on open prerequisites. */
   ignorePrerequisites?: boolean;
 }

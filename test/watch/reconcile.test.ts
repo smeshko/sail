@@ -590,6 +590,37 @@ test('a run limited on every target of its alias is resumed once any of their ke
   expect(first.kind).toBe('resume');
 });
 
+test('a run suspended on a model key is held with its model, and resumed once its harness key or its model key was released', async () => {
+  const w = world();
+  runDir(w.runsDir, 1, 'suspended', 'usage_limit');
+  const event = {
+    seq: 1,
+    ts: '2026-10-28T09:50:00.000Z',
+    runId: runIdOf(1),
+    type: 'run:suspended',
+    stopReason: 'usage_limit',
+    key: 'spec#1',
+    resetsAt: '2026-10-28T14:20:00.000Z',
+    harnessKey: 'fake:m',
+    harnessKeys: ['fake:m', 'fake'],
+    model: 'm',
+  };
+  writeFileSync(join(w.runsDir, runIdOf(1), 'events.ndjson'), `${JSON.stringify(event)}\n`);
+  const releasedOn = (released: string) => (key: string) =>
+    key === released ? Date.parse('2026-10-28T09:55:00.000Z') : undefined;
+  expect(await reconcileItem(item(1, DEAD), w.context())).toEqual({
+    kind: 'held',
+    stopReason: 'usage_limit',
+    until: '2026-10-28T14:20:00.000Z',
+    reason: 'spec#1 hit the usage limit',
+    harnessKey: 'fake:m',
+    model: 'm',
+  });
+  expect((await reconcileItem(item(1, DEAD), w.context({ releasedAt: releasedOn('other') }))).kind).toBe('held');
+  expect((await reconcileItem(item(1, DEAD), w.context({ releasedAt: releasedOn('fake') }))).kind).toBe('resume');
+  expect((await reconcileItem(item(1, DEAD), w.context({ releasedAt: releasedOn('fake:m') }))).kind).toBe('resume');
+});
+
 test.each([
   ['running', 'running', undefined],
   ['suspended interrupted', 'suspended', 'interrupted'],

@@ -17,7 +17,7 @@ import type { TicketSource } from '../../src/ports/ticket-source';
 import type { PullRequestDetails } from '../../src/ports/types';
 import type { WorkspacePort } from '../../src/ports/workspace';
 import { createDispatcher, type Settled } from '../../src/watch/dispatch';
-import { readHold, releaseHold, writeHold } from '../../src/watch/holds';
+import { type HoldTarget, readHold, releaseHold, writeHold } from '../../src/watch/holds';
 import { itemLine } from '../../src/watch/queue-commands';
 import { openQueue, type QueueStore, queueDir } from '../../src/watch/queue-store';
 import { dispatchLog, spawnResume, spawnRun } from '../../src/watch/spawn';
@@ -69,7 +69,7 @@ async function world(
     pullBlocked?: () => string | undefined;
     onHeld?: () => void;
     ignorePrerequisites?: boolean;
-    machine?: { dir: string; keys: string[]; repository: string; aliasKeys?: string[][] };
+    machine?: { dir: string; keys: string[]; repository: string; aliasKeys?: AliasKeys };
   } = {},
 ): Promise<World> {
   writeTickets(writeStub(repo.dir), designated(count));
@@ -120,12 +120,19 @@ async function world(
         : {
             machineDir: options.machine.dir,
             harnessKeys: () => options.machine?.keys ?? [],
-            ...(options.machine.aliasKeys === undefined ? {} : { aliasKeys: () => options.machine?.aliasKeys ?? [] }),
+            ...(options.machine.aliasKeys === undefined
+              ? {}
+              : { aliasKeys: () => targetsOf(options.machine?.aliasKeys ?? []) }),
             repository: options.machine.repository,
           }),
     });
   return { runs, clock, store, ticketSource, adapters, spawner, settled, errors, dispatcher };
 }
+
+/** An alias's targets: a bare string is a harness key with no model, and a target names its model. */
+type AliasKeys = (string | HoldTarget)[][];
+const targetsOf = (aliases: AliasKeys): HoldTarget[][] =>
+  aliases.map((alias) => alias.map((each) => (typeof each === 'string' ? { key: each, model: '' } : each)));
 
 const spawnedKeys = (spawner: FakeSpawner) => spawner.runs.map((run) => run.ticketKey);
 const states = (store: QueueStore) =>
@@ -2276,7 +2283,7 @@ test('a start refused as waiting after its workflow stopped ignoring prerequisit
  * Two registry entries on one machine: `a`'s dispatcher (entry `alpha`) has run FAKE-1 suspended on the usage limit of
  * `claude-code` until two hours on, and `b`'s (entry `beta`, reaching `keys`) has FAKE-3 queued. Neither has ticked since.
  */
-async function twoEntries(repo: TempRepo, keys: string[], aliasKeys?: string[][]) {
+async function twoEntries(repo: TempRepo, keys: string[], aliasKeys?: AliasKeys) {
   const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
   const w = await world(repo, 3, 2, { machine: { dir: machine, keys: ['claude-code'], repository: 'alpha' } });
   const a = w.dispatcher();
@@ -2320,7 +2327,7 @@ async function twoEntries(repo: TempRepo, keys: string[], aliasKeys?: string[][]
     isAlive: w.spawner.isAlive,
     machineDir: machine,
     harnessKeys: () => keys,
-    ...(aliasKeys === undefined ? {} : { aliasKeys: () => aliasKeys }),
+    ...(aliasKeys === undefined ? {} : { aliasKeys: () => targetsOf(aliasKeys) }),
     repository: 'beta',
   });
   const bEvents = (type: string) => queueEvents(queueDir(w.runs, 'b')).filter((event) => event.type === type);
@@ -2593,5 +2600,58 @@ test('a tick item that failed is retried as the same tick, and parked once it ha
     }
     expect(w.store.snapshot().items.map((item) => [item.state, item.attempts])).toEqual([['parked', 2]]);
     expect(w.spawner.runs.map((run) => run.tick?.dueAt)).toEqual([TICK_DUE, TICK_DUE]);
+  });
+});
+
+test('a hold on one model key holds a workflow whose alias is that model, and not one whose alias is another model of the harness; a hold on the harness key holds both', async () => {
+  const modelA = { key: 'fake', model: 'model-a' };
+  const modelB = { key: 'fake', model: 'model-b' };
+  const hold = { reason: 'x', runId: 'run-x', repository: 'gamma' };
+  const until = new Date(Date.parse(START) + 3_600_000).toISOString();
+  const run = async (alias: HoldTarget, held: 'fake:model-a' | 'fake') =>
+    withTempRepo(async (repo) => {
+      const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
+      const w = await world(repo, 1, 1, {
+        machine: { dir: machine, keys: ['fake'], repository: 'alpha', aliasKeys: [[alias]] },
+      });
+      writeHold(machine, held, { ...hold, until, ...(held === 'fake' ? {} : { model: 'model-a' }) }, w.clock());
+      await w.dispatcher().tick();
+      const result = { spawned: spawnedKeys(w.spawner), held: eventsOf(w.runs, 'queue:held').length };
+      rmSync(machine, { recursive: true, force: true });
+      return result;
+    });
+  expect({
+    otherModel: await run(modelB, 'fake:model-a'),
+    sameModel: await run(modelA, 'fake:model-a'),
+    harness: await run(modelB, 'fake'),
+  }).toEqual({
+    otherModel: { spawned: ['FAKE-1'], held: 0 },
+    sameModel: { spawned: [], held: 1 },
+    harness: { spawned: [], held: 1 },
+  });
+});
+
+test("the dispatch's mirrored hold on a model key records the model, so a release of the harness key frees the workflow", async () => {
+  await withTempRepo(async (repo) => {
+    const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
+    const alias = [{ key: 'fake', model: 'model-a' }];
+    const w = await world(repo, 1, 1, {
+      machine: { dir: machine, keys: ['fake'], repository: 'alpha', aliasKeys: [alias] },
+    });
+    const until = new Date(Date.parse(START) + 3_600_000).toISOString();
+    writeHold(
+      machine,
+      'fake:model-a',
+      { until, reason: 'x', runId: 'run-x', repository: 'gamma', model: 'model-a' },
+      w.clock(),
+    );
+    const dispatcher = w.dispatcher();
+    await dispatcher.tick();
+    expect(spawnedKeys(w.spawner)).toEqual([]);
+    w.clock.advance(1000);
+    releaseHold(machine, 'fake', w.clock());
+    await dispatcher.tick();
+    expect(spawnedKeys(w.spawner)).toEqual(['FAKE-1']);
+    rmSync(machine, { recursive: true, force: true });
   });
 });
