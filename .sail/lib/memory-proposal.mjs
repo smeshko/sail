@@ -10,13 +10,13 @@ export const SAME_ENTRY = 0.8;
 const quote = (value) => JSON.stringify(value);
 const list = (items) => `[${items.map(quote).join(', ')}]`;
 
-/** An entry as the block of a memory file's `entries` list, its strings double-quoted. */
+/** An entry as the block of a memory file's `entries` list, its strings double-quoted, its id too. */
 export function entryBlock(entry) {
   const when = [];
   if (entry.when.paths?.length) when.push(`      paths: ${list(entry.when.paths)}`);
   if (entry.when.keywords?.length) when.push(`      keywords: ${list(entry.when.keywords)}`);
   return [
-    `  - id: ${entry.id}`,
+    `  - id: ${quote(entry.id)}`,
     `    memory: ${quote(entry.memory)}`,
     `    source: ${quote(entry.source)}`,
     '    when:',

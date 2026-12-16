@@ -122,7 +122,7 @@ test('with no pull request open, the stage pushes sail/memory-review from stagin
     expect(run).toMatchObject({ code: 0, output: { outcome: 'proposed', id: 'demo-entry' } });
     expect(onBranch(repo)).toEqual(['chore(sail): propose the memory entry demo-entry']);
     expect(repo.git('diff', '--name-only', `staging..${BRANCH}`).trim()).toBe(FILE);
-    expect(memoryOn(repo, BRANCH)).toContain('id: demo-entry');
+    expect(memoryOn(repo, BRANCH)).toContain('id: "demo-entry"');
     const [pull, ...more] = memoryPulls(repo);
     expect(more).toEqual([]);
     expect(pull).toMatchObject({ base: 'staging', state: 'open' });
@@ -224,7 +224,7 @@ test('an entry with the id of one on the branch replaces it, and is not compared
     const run = propose(repo, entry('old-entry', 'Say so in the report, and cite the file.'));
     expect(run.output).toMatchObject({ outcome: 'proposed', id: 'old-entry' });
     const text = memoryOn(repo, BRANCH);
-    expect(text.match(/id: old-entry/g)).toHaveLength(1);
+    expect(text.match(/id: "?old-entry"?$/gm)).toHaveLength(1);
     expect(text).toContain('cite the file');
   });
 }, 60_000);

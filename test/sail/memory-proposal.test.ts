@@ -115,3 +115,15 @@ test.each([
   expect('entries' in read1 && read1.entries.map((each) => each.id)).toEqual(['old', 'first']);
   expect(text.startsWith(HEADER)).toBe(true);
 });
+
+test.each(['404', '1e3', 'true', 'null'])(
+  'an entry whose id YAML would read as no string (%s) still gives a file readMemory accepts, and replaces itself',
+  async (id) => {
+    const once = lib.applyEntry(`${HEADER}entries: []\n`, entry(id));
+    const twice = lib.applyEntry(once, entry(id, { memory: 'The second word.' }));
+    const read1 = await read(twice);
+    expect('entries' in read1 && read1.entries.map((each) => [each.id, each.memory])).toEqual([
+      [id, 'The second word.'],
+    ]);
+  },
+);
