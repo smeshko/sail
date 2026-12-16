@@ -659,7 +659,7 @@ _Avoid_: consumption, spend, billing, metering
 A file `bun run verify` reads: the toolchain configs, the test launcher and preload, the coverage census, the lint config and `.github/`.
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
 So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` among them.
-So is every file of `.sail/memory/`, since an entry steers the agent step that loads it.
+So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
 _Avoid_: protected file, CI file
 
@@ -674,6 +674,7 @@ _Avoid_: rule file, checklist, expertise (alone)
 **Product vision**:
 `.sail/product-vision.md`: the product-level rules a person writes, loaded whole as a convention by review's judge and groom's plan stage.
 A finding that contradicts one is real, and a plan stays within them.
+It is a gate file.
 _Avoid_: mission, roadmap
 
 **Redaction**:

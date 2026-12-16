@@ -35,6 +35,8 @@ export const GUARD_FILES = [
   '.sail/lib/play.mjs',
   '.sail/lib/prose.mjs',
   '.sail/workflows/review/workflow.ts',
+  // The owner's product rules, which the judge and groom's plan stage follow: only a person changes them (ADW-611).
+  '.sail/product-vision.md',
 ];
 // Every file in these folders but a `.md` prompt or template.
 export const GUARD_CODE_DIRS = [
