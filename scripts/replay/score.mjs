@@ -13,6 +13,16 @@ export const overEstimate = (estimated, cap) => estimated > cap;
 export const remaining = (cap, spent) => Math.max(0, cap - spent);
 
 /**
+ * The verdicts of a review stage whose output holds them only in text or numbers, which the agreement key leaves out,
+ * for expected agreement to compare too. jev-fix says every targeted finding is a clear yes, from its `clearYes`, by
+ * asking and leaving its note empty. Every other stage: none.
+ */
+export function verdicts(stage, output) {
+  if (stage !== 'jev-fix' || typeof output !== 'object' || output === null) return {};
+  return { clear: output.asked === true && output.note === '' };
+}
+
+/**
  * The three scores of `results` (`{ id, outcome, costUsd, agrees }` per trial): expected agreement, pass rate, and the
  * dollars one review run's replayed stages cost: the spend over the trials per entry and the distinct source runs.
  */

@@ -38,6 +38,7 @@ const score = (await import(join(ROOT, 'scripts', 'replay', 'score.mjs'))) as {
   formatScores(scores: Scores): string[];
   notClean(which: string, detail: string): string;
   usd(n: number): string;
+  verdicts(stage: string, output: unknown): Record<string, unknown>;
 };
 
 const entryJson = (id: string, runId = 'pr-1', costUsd = 1) => ({
@@ -198,4 +199,14 @@ test('readCap returns the cap, and names the file and the fault for a bad one', 
   expect(set.readCap(dir).problem).toBe(`${set.CAP_FILE} needs a positive maxUsd`);
   writeFileSync(join(dir, set.CAP_FILE), JSON.stringify({ maxUsd: 12 }));
   expect(set.readCap(dir)).toEqual({ maxUsd: 12 });
+});
+
+test("verdicts reads jev-fix's clear verdict from its note, and gives none for another stage", () => {
+  const asked = { asked: true, threshold: 0.8, answers: [{ id: 'R1', yes: 0.9 }] };
+  expect(score.verdicts('jev-fix', { ...asked, note: '' })).toEqual({ clear: true });
+  expect(score.verdicts('jev-fix', { ...asked, note: 'not every finding is a clear yes (from 0.95)' })).toEqual({
+    clear: false,
+  });
+  expect(score.verdicts('jev-fix', { ...asked, asked: false, note: '' })).toEqual({ clear: false });
+  expect(score.verdicts('leak-check', { note: '' })).toEqual({});
 });

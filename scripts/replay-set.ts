@@ -72,6 +72,7 @@ export interface ScoreLib {
   score(entries: Entry[], results: Result[], trials: number): Scores;
   formatScores(scores: Scores): string[];
   notClean(which: string, detail: string): string;
+  verdicts(stage: string, output: unknown): Record<string, unknown>;
   usd(n: number): string;
 }
 
@@ -140,7 +141,7 @@ function triedCost(callDir: string | undefined, last: Record<string, unknown>): 
 export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
   const { trials, env } = options;
   const [setLib, scoreLib] = [await loadSetLib(), await loadScoreLib()];
-  const { estimate, overEstimate, remaining, score, formatScores, notClean, usd } = scoreLib;
+  const { estimate, overEstimate, remaining, score, formatScores, notClean, usd, verdicts } = scoreLib;
   const notCleanEnd = (which: string, detail: string): 1 => {
     options.stdout(`${notClean(which, detail)}\n`);
     return 1;
@@ -321,7 +322,9 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
         spent += costUsd;
         const key = agreementKey(one.schema, ran.result.output);
         const wanted = agreementKey(one.schema, entry.expected.output);
-        const agreed = agrees({ outcome, key: key.key }, { outcome: entry.expected.outcome, key: wanted.key });
+        const agreed =
+          agrees({ outcome, key: key.key }, { outcome: entry.expected.outcome, key: wanted.key }) &&
+          Bun.deepEquals(verdicts(entry.stage, ran.result.output), verdicts(entry.stage, entry.expected.output));
         results.push({ id: entry.id, outcome, costUsd, agrees: agreed });
         options.stdout(`${entry.id} ${outcome} ${usd(costUsd)} ${agreed ? 'agrees' : 'differs'}\n`);
         const errors = errorsOf(ran.result);

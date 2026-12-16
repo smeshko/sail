@@ -28,7 +28,7 @@ const CHECK = `import { workflow, z } from 'sail';
 import { ticket } from 'sail/intakes';
 export default workflow(
   'check',
-  { intake: ticket, version: 1, settings: z.object({ cut: z.number().max(1).default(0.5) }) },
+  { intake: ticket, version: 1, settings: z.object({ cut: z.number().max(1).default(0.5), clearYes: z.number().default(0.5) }) },
   async () => 'done',
 );
 `;
@@ -266,6 +266,50 @@ test('a trial whose boolean verdict differs from the expected result differs', a
     const { code, lines } = await world.run();
     expect(lines).toContain('pr-1-judge-1 done $0.1000 differs');
     expect(lines).toContain('agreement 1/2 (50%)');
+    expect(code).toBe(0);
+  });
+}, 120_000);
+
+// A stage named as the review's jev-fix, whose verdict is only in its note: empty when every finding is a clear yes.
+const JEV_FIX = `import { script, value, z } from 'sail';
+export const jevFix = script('jev-fix', {
+  run: './run.sh',
+  consumes: { thresholds: value(z.object({ clearYes: z.number() })), score: value(z.number()) },
+  output: z.object({ asked: z.boolean(), note: z.string(), threshold: z.number(), answers: z.array(z.object({ id: z.string(), yes: z.number() })) }),
+});
+`;
+const JEV_FIX_RUN = `#!/bin/bash
+cut=$(tr -d ' \\n' < "$INPUT_THRESHOLDS" | sed 's/.*"clearYes":\\([0-9.]*\\).*/\\1/')
+score=$(cat "$INPUT_SCORE")
+if awk -v s="$score" -v c="$cut" 'BEGIN { exit !(s >= c) }'; then note=''; else note="not every finding is a clear yes (from $cut)"; fi
+echo "{\\"asked\\":true,\\"note\\":\\"$note\\",\\"threshold\\":$cut,\\"answers\\":[{\\"id\\":\\"R1\\",\\"yes\\":$score}]}"
+`;
+
+test("a clearYes raised past a jev-fix entry's answer flips its verdict and lowers the agreement", async () => {
+  await inWorld(async (world) => {
+    write(join(world.sail, 'stages', 'jev-fix', 'stage.ts'), JEV_FIX);
+    write(join(world.sail, 'stages', 'jev-fix', 'run.sh'), JEV_FIX_RUN);
+    chmodSync(join(world.sail, 'stages', 'jev-fix', 'run.sh'), 0o755);
+    const folder = join(world.sail, 'replay', 'pr-1-jev-fix-1');
+    write(
+      join(folder, 'entry.json'),
+      JSON.stringify({
+        ...jsonOf(join(world.sail, 'replay', 'pr-1-gate-1', 'entry.json')),
+        stage: 'jev-fix',
+        origin: '.sail/stages/jev-fix',
+        key: 'jev-fix#1',
+        settings: { thresholds: ['clearYes'] },
+      }),
+    );
+    const clear = { asked: true, note: '', threshold: 0.5, answers: [{ id: 'R1', yes: 0.6 }] };
+    write(join(folder, 'expected.json'), JSON.stringify({ outcome: 'passed', output: clear }));
+    write(join(folder, 'in', 'score.json'), '0.6');
+    const unchanged = await world.run();
+    expect(unchanged.lines).toContain('pr-1-jev-fix-1 passed $0.0000 agrees');
+    writeFileSync(join(world.sail, 'workflows', 'check', 'settings.json'), JSON.stringify({ cut: 0.5, clearYes: 0.7 }));
+    const { code, lines } = await world.run();
+    expect(lines).toContain('pr-1-jev-fix-1 passed $0.0000 differs');
+    expect(lines).toContain('agreement 2/3 (67%)');
     expect(code).toBe(0);
   });
 }, 120_000);

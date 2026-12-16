@@ -663,6 +663,7 @@ _Avoid_: replay (alone, the journal's word), benchmark run, evaluation
 **Expected agreement**:
 The share of a set replay's trials whose outcome and agreement key equal their expected result's.
 Its key also holds every boolean of the output, such as a resolved verdict, which Agreement's leaves out.
+For a stage whose verdict is only in its text, such as jev-fix's clear yes, an empty note, it also compares that verdict.
 It is not Agreement, which compares a trial with the recorded call.
 _Avoid_: accuracy, agreement (alone)
 
