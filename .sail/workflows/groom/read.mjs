@@ -3,10 +3,12 @@
 // brief.md and others.md (the other open tickets, their states, labels, titles and description excerpts), and
 // others.json, the same tickets' keys, titles and excerpts unwrapped, for a script that wraps them itself.
 // Makes no claim. Prints the GroomInput, with the other open tickets' keys, the keys groom keeps, whether a review
-// filed the ticket, and the ticket's split: the ticket it was split from and the tickets of the same split.
+// filed the ticket, the ticket's split: the ticket it was split from and the tickets of the same split, and the
+// prerequisites still open (`waitingOn`).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const { ticketKey } = JSON.parse(readFileSync(process.env.INPUT_SOURCE, 'utf8'));
 const out = process.env.STAGE_OUT;
@@ -39,6 +41,9 @@ const open = [
   ...json(['ticket-source', 'list', '--state', 'unstarted']),
   ...json(['ticket-source', 'list', '--state', 'started']),
 ].filter((other) => other.ticketKey !== ticketKey);
+const { openPrerequisites, waitingOnText } = await import(
+  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'prerequisites.mjs')).href
+);
 writeFileSync(join(out, 'ticket.json'), `${JSON.stringify(ticket, null, 2)}\n`);
 
 const passages = [];
@@ -141,5 +146,6 @@ console.log(
     kept,
     fromReview: ticket.labels.includes('code-review'),
     split: { from, family: [...new Set(family)] },
+    waitingOn: waitingOnText(openPrerequisites(ticket)),
   }),
 );

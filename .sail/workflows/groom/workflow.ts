@@ -12,7 +12,8 @@
 // than into pull requests that conflict. Before the judge, the ticket-route stage asks Jev which ticket route the ticket
 // takes (`ticket-routes.json`, in order); the judge names it only when Jev's answer isn't clear, and the catch-all
 // takes it when neither does. A route with no plan (`chore`) ends the run at act with its labels, and a planned ticket's
-// comment names its route too. The act step applies what
+// comment names its route too. A plan-driven ticket with an open prerequisite is judged but not planned: it ends
+// `groomed` with its prerequisites named, and the triage workflow puts `groom` back once they are done. The act step applies what
 // the workflow lets through, attaches the plan, comments the report, takes the `groom` label off and puts `groomed` (an
 // action ended the ticket), `open-questions` (a person must answer, then put `groom` back), `chore` (a ticket route with no
 // plan) or `planned` and `factory` (the plan-driven route) on, or `manual` for a ticket the judge splits: act files its
@@ -321,16 +322,17 @@ export default workflow(
   'groom',
   {
     intake: readTicket,
-    version: 9,
+    version: 10,
     settings: Settings,
     watch: { every: '15m', label: LABEL },
     // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:
     // lower it to 1 if that happens.
     maxConcurrentRuns: 3,
-    // A judgment of a ticket needs nothing its prerequisites would deliver, so a blocked ticket is groomed all the same.
+    // A judgment of a ticket needs nothing its prerequisites would deliver, so a ticket with an open prerequisite is judged all the same;
+    // only its plan waits, until every prerequisite is done (a held plan).
     ignorePrerequisites: true,
     description:
-      'judge a ticket for worth, staleness, merges, duplicates, labels and open questions, merge, cancel or label it, name its ticket route, then plan it for the factory unless its route needs no plan',
+      'judge a ticket for worth, staleness, merges, duplicates, labels and open questions, merge, cancel or label it, name its ticket route, then plan it for the factory unless its route needs no plan or a prerequisite is open, which holds the plan',
   },
   async (run) => {
     const brief = run.intake.files['brief.md'];
@@ -446,6 +448,22 @@ export default workflow(
         ticketKey,
         report,
         actions: { ...verdict, outcome: 'routed', route },
+        label: LABEL,
+        plan: undefined,
+      });
+      return acted.output;
+    }
+
+    // A held plan: an open prerequisite blocks the ticket, so its plan waits for the code its prerequisites change. The
+    // ticket ends `groomed` with its prerequisites named, and triage's regroom stage puts `groom` back once they are done.
+    // A `blocked_by` this run applies counts too: it names one of `others`, which are all open.
+    const added = verdict.apply.flatMap((each) => (each.kind === 'blocked_by' ? [each.to] : []));
+    const waitingOn = [...new Set([...(run.input.waitingOn ?? []), ...added])];
+    if (waitingOn.length > 0) {
+      const acted = await run.stage(act, {
+        ticketKey,
+        report,
+        actions: { ...verdict, outcome: 'groomed', route, waitsOn: waitingOn },
         label: LABEL,
         plan: undefined,
       });

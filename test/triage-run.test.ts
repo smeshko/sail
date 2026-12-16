@@ -103,7 +103,7 @@ test('with nothing at needs-human the run completes after pick#1, with no diagno
     const ran = await triage(repo);
     expect({ code: ran.code, stderr: ran.stderr }).toEqual({ code: EXIT_OK, stderr: '' });
     expect(ran.stdout).toContain('completed');
-    expect(keysOf(latestRun(repo))).toEqual(['intake#1', 'pick#1']);
+    expect(keysOf(latestRun(repo))).toEqual(['intake#1', 'regroom#1', 'pick#1']);
   });
 }, 120_000);
 
@@ -112,7 +112,7 @@ test('a seeded code diagnosis leaves a comment with the cause and the quote, and
     triageRepo(repo, 'code');
     failedRun(repo, RUN_A, 'workflow_failed');
     expect((await triage(repo)).code).toBe(EXIT_OK);
-    expect(keysOf(latestRun(repo))).toEqual(['intake#1', 'pick#1', 'diagnose#1', 'act#1']);
+    expect(keysOf(latestRun(repo))).toEqual(['intake#1', 'regroom#1', 'pick#1', 'diagnose#1', 'act#1']);
     expect(lastComment(repo)).toContain('Cause: code');
     expect(lastComment(repo)).toContain(QUOTE);
     expect(fakeTicket(repo.dir, 'FAKE-1').labels).toEqual(['needs-human']);
@@ -135,7 +135,7 @@ test('a diagnose that ends blocked fails the run with its reason, and nothing is
       stopReason: 'workflow_failed',
     });
     expect(summary.message).toContain('diagnose blocked: the trail is empty');
-    expect(keysOf(latestRun(repo))).toEqual(['intake#1', 'pick#1', 'diagnose#1']);
+    expect(keysOf(latestRun(repo))).toEqual(['intake#1', 'regroom#1', 'pick#1', 'diagnose#1']);
     const ticket = fakeTicket(repo.dir, 'FAKE-1');
     expect(ticket.labels).toEqual(['needs-human']);
     expect(ticket.comments).toEqual([]);
