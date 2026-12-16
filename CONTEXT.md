@@ -99,6 +99,12 @@ _Avoid_: quick review, chore review
 The hidden `<!-- sail:ticket KEY -->` line in a pull request's body. It names the ticket only when the head branch is that ticket's branch; a mismatch is refused, and `--force` does not override it.
 _Avoid_: ticket tag, PR link
 
+**Triage marker**:
+The hidden `<!-- sail:triage run=<run id|none> cause=<cause> requeued=<true|false> -->` line that ends the `triage` workflow's comment on an item left at `needs-human`.
+`run` is the item's last run when it was triaged, `cause` the one the diagnosis named and `requeued` whether triage put the item back.
+An item is triaged again when its last run is not the one a marker names, and a person deletes the comment to have it triaged again.
+_Avoid_: triage tag, triage label
+
 **Claim**:
 Moving a designated ticket to In Progress through TicketSource, and commenting on it with the run id.
 The intake makes it, not the start: the built-in `ticket` intake claims inside `intake#1` and records the claim in that call's `result.json`, and a repository intake claims only when a step runs `sail port ticket-source claim`.
