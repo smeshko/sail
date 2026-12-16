@@ -229,6 +229,35 @@ test('an entry with the id of one on the branch replaces it, and is not compared
   });
 }, 60_000);
 
+test('a branch left with no open pull request is continued without force: its old tip kept, staging joined, one pull request opened', async () => {
+  await withTempRepo((repo) => {
+    prepare(repo);
+    // A refused pull request's branch, from an older staging, and staging moved on since.
+    repo.git('branch', BRANCH, 'staging');
+    repo.git('worktree', 'add', '-q', '--detach', join(repo.home, 'old'), BRANCH);
+    writeFileSync(
+      join(repo.home, 'old', FILE),
+      'entries:\n  - id: "refused"\n    memory: "Refused."\n    source: "ADW-1"\n    when:\n      keywords: ["x"]\n',
+    );
+    repo.git('-C', join(repo.home, 'old'), 'commit', '-q', '-am', 'a refused entry');
+    const oldTip = repo.git('-C', join(repo.home, 'old'), 'rev-parse', 'HEAD');
+    repo.git('update-ref', `refs/heads/${BRANCH}`, oldTip);
+    repo.git('worktree', 'remove', '--force', join(repo.home, 'old'));
+    writeFileSync(join(repo.dir, 'later.txt'), 'later\n');
+    repo.git('add', 'later.txt');
+    repo.git('commit', '-q', '-m', 'staging moves on');
+    repo.git('branch', '-f', 'staging', 'HEAD');
+    const { code, output, stderr } = propose(repo, entry('fresh-entry'));
+    expect({ code, stderr: code === 0 ? '' : stderr }).toEqual({ code: 0, stderr: '' });
+    expect(output.outcome).toBe('proposed');
+    expect(repo.git('merge-base', '--is-ancestor', oldTip, BRANCH)).toBe('');
+    expect(repo.git('merge-base', '--is-ancestor', 'staging', BRANCH)).toBe('');
+    const ids = (Bun.YAML.parse(memoryOn(repo, BRANCH)) as { entries: { id: string }[] }).entries.map((e) => e.id);
+    expect(ids).toEqual(['fresh-entry']);
+    expect(memoryPulls(repo)).toHaveLength(1);
+  });
+}, 90_000);
+
 test('with an origin whose staging cannot be fetched, the stage fails rather than start the branch from HEAD', async () => {
   await withTempRepo((repo) => {
     prepare(repo);
