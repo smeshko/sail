@@ -24,7 +24,7 @@ export default workflow(
   'review-light',
   {
     intake: pr,
-    version: 1,
+    version: 2,
     settings: Settings,
     watch: { every: '5m', label: LABEL },
     maxConcurrentRuns: 2,

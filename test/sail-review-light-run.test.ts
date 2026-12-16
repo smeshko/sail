@@ -42,6 +42,7 @@ test('a prose-only pull request is merged by the conventions reviewer and the ju
     expect(keys.slice(2, 4).sort()).toEqual(['commits#1', 'requirements#1']);
     expect([...keys.slice(4, 7)].sort()).toEqual([...group].sort());
     expect(keys.slice(7)).toEqual([
+      'criteria#1',
       'jev-triage#1',
       'judge#1',
       'push#1',

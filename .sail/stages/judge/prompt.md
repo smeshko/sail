@@ -55,6 +55,15 @@ behaviour the code doesn't have, a help line that gives a wrong flag, a glossary
 A failed validation is `fix` unless the problem lies outside the change. Never `drop` a real
 problem in scope to keep the pull request moving.
 
+## Answering each criterion
+
+`$STAGE_IN/criteria.json` holds the criteria that apply to this change: those of the criteria files whose paths it
+touches, and any marked `always`. Each has an `id`, a `rule` and the `evidence` that shows it holds. For each, read the
+change against the rule and look for what the evidence asks. Submit `{ id, verdict, evidence }` in `criteria`: `pass`
+or `fail`, with what you saw, quoted. A rule the change does not engage is a `pass` whose evidence says so. A `fail`
+becomes a finding the workflow numbers and sends to the fix pass, so decide nothing for it. Answer every id: a run
+whose judge leaves one out fails. When the list is empty, submit none.
+
 ## Raising an unshown criterion
 
 Read each criterion in `evidence.json`'s demonstration with `shown: false`. Raise it only when no test the change adds
@@ -84,5 +93,5 @@ You decide only. Don't change any file.
 Submit a one-paragraph summary of the pull request's state; the thin reviews, each with its reviewer and what it left
 out, none when every review holds; and a decision for every id in `triage.json`'s `judge`, plus any Jev-decided
 finding you overrule: its id, verdict and a one-sentence rationale, and for a `ticket` the ticket, null otherwise.
-Do not restate Jev decisions you keep. Also submit `raised`, the criteria you raise as above, each with its `criterion` and
+Do not restate Jev decisions you keep. Also submit `criteria`, one answer per criterion in `criteria.json`. Also submit `raised`, the criteria you raise as above, each with its `criterion` and
 `test`; leave it out or empty when there is none.

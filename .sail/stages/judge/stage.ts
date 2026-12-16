@@ -1,9 +1,9 @@
 // judge: reads the findings of validation, the leak check and the five
 // reviewers alongside Jev's triage, deciding what it leaves open or overruling a clear decision. It names the reviews
-// too thin to trust, which stop the merge. It loads the entries of the `review` memory that match the pull request's diff and its other bindings. It reads the demonstration as evidence and may raise a criterion it didn't show. The workflow routes on its verdicts.
+// too thin to trust, which stop the merge. It loads the entries of the `review` memory that match the pull request's diff and its other bindings. It reads the demonstration as evidence and may raise a criterion it didn't show. It answers each criterion the criteria stage picked, by id. The workflow routes on its verdicts.
 import { agent, file, value } from 'sail';
 import { reader } from '../../lib/permissions';
-import { Evidence, Findings, Judgement, Triaged } from '../../lib/review/schemas';
+import { Evidence, Findings, Judgement, PickedCriteria, Triaged } from '../../lib/review/schemas';
 
 export const judge = agent('judge', {
   prompt: './prompt.md',
@@ -14,6 +14,7 @@ export const judge = agent('judge', {
     findings: value(Findings),
     evidence: value(Evidence),
     triage: value(Triaged),
+    criteria: value(PickedCriteria),
   },
   output: Judgement,
   model: 'frontier',
