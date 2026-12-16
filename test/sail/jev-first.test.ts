@@ -1,7 +1,8 @@
 // sail's own groom jev-worth, jev-questions and jev-settled stages: the requests Jev is asked, the rule that says when
 // its answers settle a check, and the stages run as scripts on the fake Jev. The helpers are `.sail/lib/jev-first.mjs`.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nouls, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -21,6 +22,7 @@ interface Lib {
   questionsRequest(ticket: object, wrapped: object): Request;
   settlesWorth(answers: Answer[], thresholds: { keep: number; stale: number }): boolean;
   settlesQuestions(answers: Answer[], thresholds: { none: number }): boolean;
+  askFirst(check: 'worth' | 'questions', options: { ticket: object; thresholds: object; out: string }): Output;
 }
 const ROOT = join(import.meta.dir, '..', '..');
 const lib = (await import(join(ROOT, '.sail', 'lib', 'jev-first.mjs'))) as Lib;
@@ -105,6 +107,53 @@ function runStage(
 const ticket = { ticketKey: 'FAKE-2', title: 'Add a flag', description: 'Add --x to sail.', comments: [] };
 const worthT = { keep: 0.8, stale: 0.2 };
 const questionsT = { none: 0.8 };
+
+/** `askFirst` in this process, with a `sail` on the PATH that wraps two passages and answers `jev ask` with `ask`. */
+function askWith(check: 'worth' | 'questions', thresholds: object, ask: string, render = `echo '["T","D"]'`) {
+  const out = mkdtempSync(join(tmpdir(), 'sail-test-jev-first-'));
+  const path = process.env.PATH;
+  try {
+    writeFileSync(
+      join(out, 'sail'),
+      `#!/bin/sh\ncase "$*" in\n  *"jev ask"*) ${ask} ;;\n  *) cat >/dev/null; ${render} ;;\nesac\n`,
+    );
+    chmodSync(join(out, 'sail'), 0o755);
+    process.env.PATH = `${out}:${path}`;
+    return lib.askFirst(check, { ticket, thresholds, out });
+  } finally {
+    process.env.PATH = path;
+    rmSync(out, { recursive: true, force: true });
+  }
+}
+/** The shell command that prints a Jev answer holding `nouls`. */
+const answering = (yes: Record<string, number>) => `echo '${JSON.stringify({ model: 'jev-1', ...nouls(yes) })}'`;
+
+test('askFirst returns the answers with whether they settle the check', () => {
+  const asked = { asked: true, note: '' };
+  expect(askWith('worth', worthT, answering({ 'worth-keep': 0.9, 'worth-stale': 0.05 }))).toEqual({
+    ...asked,
+    thresholds: worthT,
+    answers: worthAnswers(0.9, 0.05),
+    settles: true,
+  });
+  expect(askWith('questions', questionsT, answering({ 'questions-none': 0.3 }))).toEqual({
+    ...asked,
+    thresholds: questionsT,
+    answers: [{ id: 'questions-none', yes: 0.3 }],
+    settles: false,
+  });
+});
+
+test('askFirst settles nothing and says why when Jev leaves a question out, the port fails or the wrapping fails', () => {
+  const none = { asked: false, thresholds: worthT, answers: [], settles: false };
+  expect(askWith('worth', worthT, answering({ 'worth-keep': 0.9 }))).toEqual({
+    ...none,
+    note: 'Jev left worth-stale unanswered',
+  });
+  expect(askWith('worth', worthT, 'echo down >&2; exit 1')).toEqual({ ...none, note: 'down' });
+  const unwrapped = askWith('worth', worthT, 'exit 1', 'echo no-wrap >&2; exit 1');
+  expect(unwrapped).toEqual({ ...none, note: expect.stringContaining('no-wrap') });
+});
 
 test('the jev-worth stage on a Jev seeded keep 0.9 and stale 0.05 prints asked, settles, both answers and the thresholds', async () => {
   await withTempRepo(async (repo) => {
