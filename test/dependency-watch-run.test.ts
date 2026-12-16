@@ -82,7 +82,7 @@ test('an advisory a canceled ticket names is listed under ticketed and left out 
     watchRepo(repo, (sail) =>
       patchTicket(sail, 'FAKE-2', {
         state: { type: 'canceled', name: 'Canceled' },
-        description: `Bump it: ${CROSS_SPAWN}.`,
+        description: `Bump cross-spawn: ${CROSS_SPAWN}.`,
       }),
     );
     expect((await watch(repo)).code).toBe(EXIT_OK);
@@ -94,7 +94,9 @@ test('an advisory a canceled ticket names is listed under ticketed and left out 
 
 test('with both advisories ticketed the run ends completed after audit#1', async () => {
   await withTempRepo(async (repo) => {
-    watchRepo(repo, (sail) => patchTicket(sail, 'FAKE-2', { description: `${CROSS_SPAWN} and ${MINIMATCH}` }));
+    watchRepo(repo, (sail) =>
+      patchTicket(sail, 'FAKE-2', { description: `cross-spawn ${CROSS_SPAWN} and minimatch ${MINIMATCH}` }),
+    );
     expect((await watch(repo)).code).toBe(EXIT_OK);
     const dir = onlyRun(repo.dir);
     expect(keysOf(dir)).toEqual(['intake#1', 'audit#1']);

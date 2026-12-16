@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { ticketedIds, pick, ticketOf } = await import(
+const { ticketedAdvisories, pick, ticketOf } = await import(
   pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'workflows', 'dependency-watch', 'advisories.mjs')).href
 );
 
@@ -30,12 +30,12 @@ for (const state of ['unstarted', 'started', 'completed', 'canceled']) {
   tickets.push(...listed.answer);
 }
 const named = new Set(
-  ticketedIds(
+  ticketedAdvisories(
     fixes.flatMap((fix) => fix.advisories),
     tickets,
   ),
 );
-const open = fixes.filter((fix) => !fix.advisories.every((advisory) => named.has(advisory.id)));
+const open = fixes.filter((fix) => !fix.advisories.every((advisory) => named.has(advisory)));
 
 const { file, waiting, unreachable, unjudged } = pick(open, judgments, MAX_FILED);
 const filed = [];

@@ -28,7 +28,10 @@ const mod = (await import(join(DIR, 'advisories.mjs'))) as {
   readAudit(stdout: string): { reached: true; advisories: Advisory[] } | { reached: false; error: string };
   installedVersions(lock: string): Record<string, string[]>;
   directNames(lock: string): string[];
-  ticketedIds(advisories: Advisory[], tickets: { description?: string | null }[]): string[];
+  ticketedAdvisories(
+    advisories: Advisory[],
+    tickets: { title?: string | null; description?: string | null }[],
+  ): Advisory[];
   fixesOf(advisories: Advisory[], lock: string): Fix[];
   pick(
     fixes: Fix[],
@@ -125,13 +128,35 @@ test('directNames reads the dependency blocks of the root workspace', () => {
   expect(mod.directNames(lock).sort()).toEqual(['cross-spawn', 'minimatch']);
 });
 
-test('ticketedIds finds an id in a ticket description, not an id that is only a prefix of another', () => {
+test('ticketedAdvisories finds an id in a ticket naming its package, not an id that is only a prefix of another', () => {
   const a = adv('p', 'GHSA-aaaa-bbbb-cccc', 'high', '<2.0.0');
   const b = adv('p', 'GHSA-aaaa-bbbb-ccc', 'high', '<2.0.0');
   expect(
-    mod.ticketedIds([a, b], [{ description: 'Fixes GHSA-aaaa-bbbb-cccc (canceled)' }, { description: null }]),
-  ).toEqual(['GHSA-aaaa-bbbb-cccc']);
-  expect(mod.ticketedIds([b], [{ description: 'GHSA-aaaa-bbbb-cccc' }])).toEqual([]);
+    mod.ticketedAdvisories(
+      [a, b],
+      [{ description: 'Update p: GHSA-aaaa-bbbb-cccc (canceled)' }, { description: null }],
+    ),
+  ).toEqual([a]);
+  expect(mod.ticketedAdvisories([b], [{ description: 'p GHSA-aaaa-bbbb-cccc' }])).toEqual([]);
+});
+
+test('ticketedAdvisories does not count one package ticketed for a ticket about another package with the same id', () => {
+  const shared = 'GHSA-aaaa-bbbb-cccc';
+  const a = adv('alpha', shared, 'high', '<2.0.0');
+  const b = adv('beta', shared, 'high', '<2.0.0');
+  const ticket = { title: 'Update alpha from 1.0.0 to 2.0.0', description: `- Package: \`alpha\`\n- ${shared}` };
+  expect(mod.ticketedAdvisories([a, b], [ticket])).toEqual([a]);
+  expect(mod.ticketedAdvisories([adv('alpha-x', shared, 'high', '<2.0.0')], [ticket])).toEqual([]);
+});
+
+test('an advisory with no url is no advisory: readAudit leaves it out and an empty id matches no ticket', () => {
+  const read = mod.readAudit(
+    JSON.stringify({ p: [{ title: 'no url', severity: 'high', vulnerable_versions: '<2.0.0' }] }),
+  );
+  expect(read).toEqual({ reached: true, advisories: [] });
+  expect(mod.ticketedAdvisories([adv('p', '', 'high', '<2.0.0')], [{ description: '' }, { description: 'p' }])).toEqual(
+    [],
+  );
 });
 
 test('pick files the worst severity first, at most max, and waits the rest', () => {

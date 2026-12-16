@@ -12,7 +12,7 @@ const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 /** The `GHSA-…` id in an advisory's url, else the url itself. */
 const idOf = (url) => /GHSA(?:-[0-9a-z]{4}){3}/i.exec(url)?.[0] ?? url;
 
-/** The advisories `bun audit --json` printed, or why its stdout is no advisory report. */
+/** The advisories `bun audit --json` printed, but one with no url, or why its stdout is no advisory report. */
 export function readAudit(stdout) {
   let parsed;
   try {
@@ -27,6 +27,8 @@ export function readAudit(stdout) {
     if (!Array.isArray(list)) return { reached: false, error: `bun audit's entry for ${name} is no list` };
     for (const each of list) {
       const url = String(each?.url ?? '');
+      // No url, no id: nothing could ever tell whether a ticket names it.
+      if (url.trim() === '') continue;
       advisories.push({
         package: name,
         id: idOf(url),
@@ -65,15 +67,21 @@ export function directNames(lockText) {
   return [...names];
 }
 
-/** The ids of `advisories` that some ticket's description names, whatever the ticket's state. */
-export function ticketedIds(advisories, tickets) {
-  const found = new Set();
-  for (const { id } of advisories) {
-    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = new RegExp(`(?<![0-9A-Za-z-])${escaped}(?![0-9A-Za-z-])`, 'i');
-    if (tickets.some((ticket) => pattern.test(ticket.description ?? ''))) found.add(id);
-  }
-  return [...found];
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The advisories of `advisories` some ticket names, whatever its state: one whose title or description names both the
+ * advisory's package and its id, so a ticket about one package doesn't count for another package the same id covers.
+ * Returns the same objects it was given.
+ */
+export function ticketedAdvisories(advisories, tickets) {
+  const texts = tickets.map((ticket) => `${ticket.title ?? ''}\n${ticket.description ?? ''}`);
+  return advisories.filter(({ package: name, id }) => {
+    if (id === '' || name === '') return false;
+    const idPattern = new RegExp(`(?<![0-9A-Za-z-])${literal(id)}(?![0-9A-Za-z-])`, 'i');
+    const namePattern = new RegExp(`(?<![0-9A-Za-z@/._-])${literal(name)}(?![0-9A-Za-z@/_-]|\\.[0-9A-Za-z])`, 'i');
+    return texts.some((text) => idPattern.test(text) && namePattern.test(text));
+  });
 }
 
 /** The highest `<X` bound of a range, or null when it has none. */

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { readAudit, ticketedIds, fixesOf } = await import(
+const { readAudit, ticketedAdvisories, fixesOf } = await import(
   pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'workflows', 'dependency-watch', 'advisories.mjs')).href
 );
 
@@ -44,8 +44,9 @@ function allTickets() {
   return tickets;
 }
 
-const ticketed = ticketedIds(read.advisories, allTickets());
-const fresh = read.advisories.filter((advisory) => !ticketed.includes(advisory.id));
+const named = new Set(ticketedAdvisories(read.advisories, allTickets()));
+const ticketed = [...new Set([...named].map((advisory) => advisory.id))];
+const fresh = read.advisories.filter((advisory) => !named.has(advisory));
 print({
   reached: true,
   error: null,
