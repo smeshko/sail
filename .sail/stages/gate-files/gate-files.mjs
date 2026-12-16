@@ -4,7 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const { isGateFile } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib', 'gate-files.mjs'));
+const lib = join(dirname(process.env.SAIL_CONFIG), 'lib');
+const { isGateFile } = await import(join(lib, 'gate-files.mjs'));
+const { gateHandOver } = await import(join(lib, 'review', 'replay.mjs'));
 
 function git(...args) {
   const result = spawnSync('git', args, { encoding: 'utf8' });
@@ -14,6 +16,9 @@ function git(...args) {
 
 const pr = JSON.parse(readFileSync(process.env.INPUT_PR, 'utf8'));
 const headSha = readFileSync(process.env.INPUT_HEADSHA, 'utf8').trim();
+const replay = process.env.INPUT_REPLAY
+  ? JSON.parse(readFileSync(process.env.INPUT_REPLAY, 'utf8'))
+  : { head: headSha, result: null };
 const got = spawnSync('sail', ['port', 'codehost', 'get-pull-request', String(pr.number)], { encoding: 'utf8' });
 if (got.status !== 0) throw new Error(`get-pull-request: ${got.stderr.trim()}`);
 const details = JSON.parse(got.stdout.trim().split('\n').at(-1));
@@ -29,4 +34,5 @@ const diff = git('diff', '-z', '--name-only', '--no-renames', `${base}...${headS
 if (diff.code !== 0) throw new Error('diffing the pull request failed');
 const touched = diff.out.split('\0').filter(isGateFile);
 console.error(`gate files: ${touched.length}`);
-console.log(JSON.stringify({ base, touched }));
+const handOver = gateHandOver({ touched, replay: replay.result, headSha, replayedHead: replay.head });
+console.log(JSON.stringify({ base, touched, handOver }));

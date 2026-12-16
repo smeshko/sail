@@ -14,7 +14,7 @@
 // request to a human; so does one a stage blocked, which also puts needs-human on, since no run of it would get further.
 // A pull request that changes a gate file is handed to a human before any merge, and the caller's `beforeMerge` may end
 // the run first. The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
-// A pull request that changes a review prompt or review settings file has the replay set scored under the base definition and the changed one, and the report shows both; it changes no merge or hand-over.
+// A pull request that changes a review prompt or review settings file has the replay set scored under the base definition and the changed one, and the report shows both. A clean replay with no score dropped lets a change whose only gate files are review settings files merge; otherwise the replay changes no merge or hand-over.
 // The criteria stage picks the criteria files the change's paths match; the judge answers each by id and a failed one is a finding `K<n>` sent to fix. Every contract lives on its stage, and every check that needs no judgment is a script.
 import type { Result, Run, StageDefinition, z } from 'sail';
 import type { pr } from 'sail/intakes';
@@ -431,7 +431,8 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
     await options.attachDemonstration(demonstration, ticketKey, pullRequest);
   }
   // A changed review prompt or review settings file is replayed once, on the head pushed above, and the scores go to the
-  // report. Nothing below reads them: a replay never changes a merge or a hand-over.
+  // report. A replay stands in for a person only when the gate files are all review settings files, it was clean with
+  // nothing dropped, and the head is the one it ran on; the gate-files stage decides that below.
   const changes = await run.stage(replayChanges, { base });
   let replayed: z.infer<typeof Replayed> | undefined;
   if (changes.output.paths.length > 0) {
@@ -491,10 +492,12 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   for (const attempt of run.loop('land', { max: LAND_PASSES })) {
     const ended = await options.beforeMerge?.(headSha);
     if (ended !== undefined) return ended;
-    const gated = await run.stage(gateFiles, { pr: pullRequest, headSha });
-    const { touched } = gated.output;
-    if (touched.length > 0)
-      return handOff(`the pull request changes gate files: ${touched.join(', ')}; a person merges it`);
+    const gated = await run.stage(gateFiles, {
+      pr: pullRequest,
+      headSha,
+      replay: { head: pushed.output.headSha, result: replayed ?? null },
+    });
+    if (gated.output.handOver !== null) return handOff(gated.output.handOver);
     merges++;
     const merged = await run.stage(merge, {
       pr: pullRequest,

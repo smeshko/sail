@@ -8,7 +8,7 @@
 // review's own (.sail/lib/review/review.ts). Fix rounds run on the builder profile and may commit code, so the check
 // runs again on the head about to merge, before the gate-files check.
 // A pull request that changes a gate file is handed to a human before any merge, as the full review does.
-// A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report.
+// A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report; a clean one with no score dropped lets a change whose only gate files are review settings files merge.
 import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
 import { review } from '../../lib/review/review';
