@@ -27,6 +27,12 @@ export const EXCLUDED = [
     'src/engine/budget.ts',
     'src/engine/env-allowlist.ts',
     '.sail/lib/permissions.ts',
+    // The harness adapters' code that decides every tool call against a step's permissions.
+    'src/adapters/claude-code/gate.ts',
+    'src/adapters/claude-code/tool-call.ts',
+    'src/adapters/claude-code/command-check.ts',
+    'src/adapters/pi/gate.ts',
+    'src/adapters/pi/tool-call.ts',
   ].map((path) => ({ path, why: 'no change to permissions or guardrails' })),
 ];
 

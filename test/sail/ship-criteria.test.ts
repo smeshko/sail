@@ -67,6 +67,18 @@ test('shipCheck names each excluded path with the reason of its group', () => {
   }
 });
 
+test('shipCheck names each harness adapter file that decides a tool call as a guardrail', () => {
+  for (const path of [
+    'src/adapters/claude-code/gate.ts',
+    'src/adapters/claude-code/tool-call.ts',
+    'src/adapters/claude-code/command-check.ts',
+    'src/adapters/pi/gate.ts',
+    'src/adapters/pi/tool-call.ts',
+  ]) {
+    expect(lib.shipCheck([change(path)]).missed).toEqual([`no change to permissions or guardrails: ${path}`]);
+  }
+});
+
 test('shipCheck names a gate file as a gate file', () => {
   expect(lib.shipCheck([change('.github/workflows/verify.yml')]).missed).toEqual([
     'no change to a gate file: .github/workflows/verify.yml',
