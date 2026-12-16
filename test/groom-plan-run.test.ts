@@ -300,7 +300,7 @@ test.each([
   120_000,
 );
 
-test("a blocked_by the judge names and the overlap stage's for the same ticket are applied once", async () => {
+test('a blocked_by the judge names holds the plan, so no overlap stage runs and it is applied once', async () => {
   await withTempRepo(async (repo) => {
     const sailDir = writeGroomRepo(repo);
     reseed(sailDir, 'decide', (output) => {
@@ -308,7 +308,8 @@ test("a blocked_by the judge names and the overlap stage's for the same ticket a
     });
     await groomToPlan(repo, sailDir);
 
-    expect(overlapOf(repo.dir)).toMatchObject({ blockedBy: 'FAKE-1' });
+    expect(overlapOf(repo.dir)).toBeUndefined();
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['groomed']);
     expect(relatedIn(repo.dir)).toHaveLength(1);
     expect(fakeTicket(repo.dir, 'FAKE-2').prerequisites as unknown).toEqual(['FAKE-1']);
     const applied = lastComment(repo.dir)

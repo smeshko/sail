@@ -82,6 +82,28 @@ test('a ticket whose prerequisite is canceled is planned as before', async () =>
   });
 }, 120_000);
 
+test('a ticket decide makes blocked by an open ticket in the same run ends groomed with no plan, naming it', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = blockedRepo(repo, { state: { type: 'unstarted', name: 'Todo' } });
+    patchTicket(sailDir, 'FAKE-2', { prerequisites: [] });
+    const [answer] = JSON.parse(readFileSync(join(sailDir, 'fake', 'harness.json'), 'utf8')).decide;
+    answer.output.actions = [{ kind: 'blocked_by', to: 'FAKE-1' }];
+    seedHarness(sailDir, 'decide', [answer]);
+    repo.git('add', '.sail/fake');
+    repo.git('commit', '-q', '-m', 'blocked by decide');
+    const dir = await groom(repo);
+    const intake = readJournal(dir).entries.find((entry) => entry.key === 'intake#1');
+    expect(intake?.output).toMatchObject({ waitingOn: [] });
+    expect(keysOf(dir)).not.toContain('plan#1');
+    const ticket = fakeTicket(repo.dir, 'FAKE-2');
+    expect(ticket.labels).toEqual(['groomed']);
+    expect(attachments(repo.dir)).toBe(0);
+    const comment = ticket.comments.at(-1)?.body ?? '';
+    expect(comment).toContain('## Waits on');
+    expect(comment).toContain('<!-- sail:groom-waits FAKE-1 -->');
+  });
+}, 120_000);
+
 const triage = (repo: TempRepo) => sail(repo.dir, repo.env, ['run', '--workflow', 'triage']);
 const triageRuns = (repo: TempRepo) =>
   readdirSync(join(repo.dir, '.sail-runs'))

@@ -454,9 +454,11 @@ export default workflow(
       return acted.output;
     }
 
-    // A held plan: an open prerequisite blocks the ticket, so its plan waits for the code the blockers change. The ticket
-    // ends `groomed` with its blockers named, and triage's regroom stage puts `groom` back once they are done.
-    const waitingOn = run.input.waitingOn ?? [];
+    // A held plan: an open prerequisite blocks the ticket, so its plan waits for the code its prerequisites change. The
+    // ticket ends `groomed` with its prerequisites named, and triage's regroom stage puts `groom` back once they are done.
+    // A `blocked_by` this run applies counts too: it names one of `others`, which are all open.
+    const added = verdict.apply.flatMap((each) => (each.kind === 'blocked_by' ? [each.to] : []));
+    const waitingOn = [...new Set([...(run.input.waitingOn ?? []), ...added])];
     if (waitingOn.length > 0) {
       const acted = await run.stage(act, {
         ticketKey,
