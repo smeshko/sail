@@ -11,6 +11,8 @@ const pr = JSON.parse(read('INPUT_PR'));
 const from = read('INPUT_FROM').trim();
 const to = read('INPUT_TO').trim();
 const outside = JSON.parse(read('INPUT_OUTSIDE'));
+// Set only when the caller gave a reason of its own.
+const why = process.env.INPUT_WHY === undefined ? undefined : read('INPUT_WHY').trim();
 
 /** Runs `sail port codehost …`: whether it succeeded, saying why on stderr when it didn't. */
 function port(args) {
@@ -25,7 +27,8 @@ writeFileSync(
   [
     '## sail review',
     '',
-    `The light review is for prose alone, and this pull request changes files that are not prose: ${outside.map((path) => `\`${path}\``).join(', ')}.`,
+    why ??
+      `The light review is for prose alone, and this pull request changes files that are not prose: ${outside.map((path) => `\`${path}\``).join(', ')}.`,
     '',
     `The full review takes it: its \`${from}\` label is off and \`${to}\` is on.`,
     '',

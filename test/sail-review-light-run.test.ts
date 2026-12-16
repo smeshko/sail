@@ -158,3 +158,73 @@ test('a validation failure goes through one fix round, then the light review mer
     expect(keys.filter((key) => key.startsWith('review-'))).toEqual(['review-conventions#1']);
   });
 }, 120_000);
+
+const HOTFIX_FAILING = {
+  exit: 1,
+  output: {
+    ok: false,
+    paths: ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts'],
+    files: 4,
+    lines: 40,
+    missed: ['at most 3 files outside tests: it changes 4'],
+  },
+};
+
+/** Seeds the `hotfix-changes` reports, one per call. */
+function seedHotfix(repo: TempRepo, reports: { exit: number; output: unknown }[]): void {
+  writeFileSync(join(repo.dir, '.sail', 'fake', 'scripts', 'hotfix-changes.json'), JSON.stringify(reports));
+}
+
+test('a pull request labelled review-light and HotFix runs hotfix-changes before review and before merge, and never prose-changes', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    editPullRequest(repo, { labels: [LIGHT, 'HotFix'] });
+    const { code, stderr, keys, dir } = await review(repo, LIGHT);
+    expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    expect(keys.slice(0, 2)).toEqual(['intake#1', 'hotfix-changes#1']);
+    expect(keys.slice(-3)).toEqual(['hotfix-changes#2', 'gate-files#1', 'merge#1']);
+    expect(keys.some((key) => key.startsWith('prose-changes'))).toBe(false);
+    expect(readEvents(dir).some((event) => event.type === 'codehost:merged')).toBe(true);
+  });
+}, 120_000);
+
+test('a hotfix that misses the ship criteria is rerouted with a comment naming them, not the prose sentence', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    editPullRequest(repo, { labels: [LIGHT, 'hotfix'] });
+    seedHotfix(repo, [HOTFIX_FAILING]);
+    const { code, keys, dir } = await review(repo, LIGHT);
+    expect(code).toBe(0);
+    expect(keys).toEqual(['intake#1', 'hotfix-changes#1', 'reroute#1']);
+    const pr = await pullRequest(repo);
+    expect(pr.labels).toContain('factory');
+    expect(pr.labels).not.toContain(LIGHT);
+    expect(pr.comments.at(-1)).toContain('at most 3 files outside tests: it changes 4');
+    expect(pr.comments.at(-1)).not.toContain('not prose');
+    expect(readEvents(dir).some((event) => event.type === 'codehost:merged')).toBe(false);
+  });
+}, 120_000);
+
+test('a hotfix that stops meeting the ship criteria after the review is rerouted before merge', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    editPullRequest(repo, { labels: [LIGHT, 'hotfix'] });
+    seedHotfix(repo, [
+      { exit: 0, output: { ok: true, paths: ['src/a.ts'], files: 1, lines: 3, missed: [] } },
+      HOTFIX_FAILING,
+    ]);
+    const { keys } = await review(repo, LIGHT);
+    expect(keys.slice(-2)).toEqual(['hotfix-changes#2', 'reroute#1']);
+    expect(keys.filter((key) => key.startsWith('merge#'))).toEqual([]);
+  });
+}, 120_000);
+
+test('a pull request without the hotfix label runs prose-changes and no hotfix-changes, and its reroute says not prose', async () => {
+  await withTempRepo(async (repo) => {
+    prepare(repo);
+    seedProse(repo, [FAILING]);
+    const { keys } = await review(repo, LIGHT);
+    expect(keys).toEqual(['intake#1', 'prose-changes#1', 'reroute#1']);
+    expect((await pullRequest(repo)).comments.at(-1)).toContain('not prose');
+  });
+}, 120_000);
