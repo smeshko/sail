@@ -14,6 +14,8 @@
 // A failing test is judged before it goes back to the implementer: one that passes when it runs again, by name, is
 // flaky, and one that also fails on the branch's merge-base is the base's. Failures that are all flaky pass; failures that are
 // all the base's, or flaky, set baseRed, which ends the run instead of another pass: no change of the branch fixes it.
+// A gate that left the wide selection to CI's verify says so in its `affected tests:` line, which the verdicts lift, so
+// the tail's cut doesn't drop it.
 // Bun's output is read by lib/test-failures.mjs, which review's merge stage reads a CI log with too.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -168,7 +170,9 @@ const failing = code === 1 || timedOut ? failingTests(log) : [];
 const judged = failing.length > 0 ? await classify(failing) : [];
 const flaky = judged.filter((each) => each.verdict === 'flaky');
 const red = judged.filter((each) => each.verdict === 'base');
+const ciLine = log.split('\n').find((line) => line.startsWith('affected tests:') && line.includes("CI's verify"));
 const verdicts = [
+  ciLine ? `validate: ${ciLine}` : '',
   // Review validates the head the factory just validated: without this line the judge reads "no tests ran" as a gap.
   code === 0 && since !== undefined && since === head
     ? `validate: ${head.slice(0, 12)} already passed the affected tests when it was validated before, and nothing changed since, so none ran again. CI's verify runs the full suite before a merge.`

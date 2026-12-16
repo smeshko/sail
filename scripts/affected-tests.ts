@@ -9,8 +9,9 @@
 // it: a file under `.sail/workflows/<name>/` selects the tests that run workflow `<name>`; one under `.sail/stages/` or
 // `.sail/lib/` selects those of the workflows that reach it, through imports and lib names read from `.sail/` itself;
 // each also selects the tests that import it or name it by its path from `.sail` (its unit test, which under
-// test/sail/ may name it from a constant holding `.sail`). A `.md` selects none,
-// and any other file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`. A test runs workflow `<name>`
+// test/sail/ may name it from a constant holding `.sail`). A `.md` selects none, and any other file (`project.yaml`,
+// `fake/`, `memory/`) its direct tests and the `sail check` test, leaving the other tests that copy `.sail/` to CI's
+// verify, which the selection records and `describe` names. A test runs workflow `<name>`
 // when its helper closure copies `.sail/` (OWN_COPY) and names `'--workflow', '<name>'`. One that copies it and names
 // `'check', '--list'` runs `sail check` on all of it, so any change but a `.md` selects it.
 //
@@ -61,7 +62,12 @@ const ALIASES: Record<string, string> = { sail: 'src/sdk/index.ts', 'sail/intake
 
 export type Selection =
   | { readonly kind: 'all'; readonly reason: string }
-  | { readonly kind: 'some'; readonly tests: readonly string[] };
+  | {
+      readonly kind: 'some';
+      readonly tests: readonly string[];
+      /** The tests that copy `.sail/` and were left to CI's verify, and the first changed path that left them. */
+      readonly ci?: { readonly tests: number; readonly because: string };
+    };
 
 const IMPORT = /\b(?:from|import)\s*\(?\s*(['"])([^'"\n]+)\1/g;
 const LITERAL = String.raw`(?:'[^'\n]*'|"[^"\n]*"|\`[^\`\n]*\`)`;
@@ -275,19 +281,18 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
     });
   };
 
-  return (path: string): string[] => {
-    if (sail.size === 0) return [];
+  /** `wide` marks a path that would select every copier, which is left to CI's verify (ADW-689). */
+  const select = (path: string): { tests: string[]; wide: boolean } => {
+    if (sail.size === 0) return { tests: [], wide: false };
     const found = new Set([...direct(path), ...checkers]);
     const [, dir, name] = path.split('/');
-    if (dir !== 'workflows' && dir !== 'stages' && dir !== 'lib') {
-      for (const test of copiers) found.add(test);
-      return [...found];
-    }
+    if (dir !== 'workflows' && dir !== 'stages' && dir !== 'lib') return { tests: [...found], wide: true };
     const owners = new Set<string>(dir === 'workflows' && name && path.split('/').length > 3 ? [name] : []);
     for (const workflow of workflows) if (reaches(workflow, path)) owners.add(workflow);
     for (const workflow of owners) for (const test of copiers) if (runs(test, workflow)) found.add(test);
-    return [...found];
+    return { tests: [...found], wide: false };
   };
+  return { select, copiers };
 }
 
 /** The test files of the checkout at `root` that `changed` affects, or every test when a change reaches them all. */
@@ -317,9 +322,16 @@ export function selectTests(root: string, changed: readonly string[]): Selection
     return found;
   };
   const tests = new Set<string>();
+  let because: string | undefined;
+  let wide: readonly string[] = [];
   if (ownSail.length > 0) {
-    const select = sailSelector(root, graph);
-    for (const path of ownSail) for (const test of select(path)) tests.add(test);
+    const { select, copiers } = sailSelector(root, graph);
+    for (const path of ownSail) {
+      const picked = select(path);
+      if (picked.wide) because ??= path;
+      for (const test of picked.tests) tests.add(test);
+    }
+    wide = copiers;
   }
   for (const path of relevant) {
     // Walk out from the change a step at a time, and stop at the first step that holds a test. A helper or a type-test
@@ -336,7 +348,8 @@ export function selectTests(root: string, changed: readonly string[]): Selection
       step = step.flatMap(reaching).filter((next) => !seen.has(next) && Boolean(seen.add(next)));
     }
   }
-  return { kind: 'some', tests: [...tests].sort() };
+  const left = wide.filter((test) => !tests.has(test)).length;
+  return { kind: 'some', tests: [...tests].sort(), ...(because && left > 0 ? { ci: { tests: left, because } } : {}) };
 }
 
 /** Runs git in `root`: its stdout, or undefined when it fails. */
@@ -402,8 +415,14 @@ export function describe(selection: Selection, env: Record<string, string | unde
     if (fullSuiteAllowed(env)) return why;
     return `${why}. CI's verify runs them, so the test step is skipped here (SAIL_FULL_SUITE=1 runs them)`;
   }
-  if (selection.tests.length === 0) return 'affected tests: none, so the test step is skipped';
-  return `affected tests: ${selection.tests.length} file${selection.tests.length === 1 ? '' : 's'}`;
+  const count = selection.tests.length;
+  const own =
+    count === 0
+      ? 'affected tests: none, so the test step is skipped'
+      : `affected tests: ${count} file${count === 1 ? '' : 's'}`;
+  if (!selection.ci) return own;
+  const { tests, because } = selection.ci;
+  return `${own}. The ${tests} test${tests === 1 ? ' that copies' : 's that copy'} .sail/ ${tests === 1 ? 'is' : 'are'} left to CI's verify, because ${because} changed`;
 }
 
 if (import.meta.main) {
