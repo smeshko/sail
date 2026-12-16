@@ -23,7 +23,7 @@ if (recorded) {
 const print = (audit) => console.log(JSON.stringify(audit));
 const read = readAudit(stdout);
 if (!read.reached) {
-  print({ reached: false, error: read.error, advisories: 0, ticketed: [], fixes: [] });
+  print({ reached: false, error: read.error, advisories: 0, ticketed: [], fixes: [], reported: [] });
   process.exit(0);
 }
 
@@ -53,4 +53,5 @@ print({
   advisories: read.advisories.length,
   ticketed,
   fixes: fixesOf(fresh, lock),
+  reported: read.advisories,
 });

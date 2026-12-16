@@ -79,6 +79,8 @@ export interface AgentTarget {
   /** The name of `harness` in `adapters.harnesses`. Left out, it is the default harness. */
   harnessName?: string;
   key: string;
+  /** Why this backup can't run for want of a login or credential, or undefined. Never asked of the first model. */
+  missing?: () => Promise<string | undefined>;
 }
 
 /** The run's view of the machine's usage-limit holds, for a call that has backups. */
@@ -557,10 +559,27 @@ export async function runAgentTries(
           ...agent.backups,
         ];
   const triedTargets = new Set<number>();
-  /** The first target not yet tried by this process whose key has no active hold, or -1. */
-  const nextFree = () => targets.findIndex((target, index) => !triedTargets.has(index) && !limits?.held(target.key));
+  /**
+   * The first target not yet tried by this process whose key has no active hold, or -1. A backup that lacks a login or
+   * credential is passed over, marked tried and reported, and the pick goes on: it gets no hold and counts no try.
+   */
+  const nextFree = async (): Promise<number> => {
+    for (const [index, target] of targets.entries()) {
+      if (triedTargets.has(index) || limits?.held(target.key)) continue;
+      const reason = index === 0 ? undefined : await target.missing?.();
+      if (reason === undefined) return index;
+      triedTargets.add(index);
+      emit({
+        type: 'backup:skipped',
+        model: target.model,
+        ...(target.harnessName === undefined ? {} : { harness: target.harnessName }),
+        reason,
+      });
+    }
+    return -1;
+  };
   // The first model when every key is held: its limit starts no other try, since each target has been tried then.
-  let current = Math.max(nextFree(), 0);
+  let current = Math.max(await nextFree(), 0);
   triedTargets.add(current);
   let tryNumber = Math.max(site.step === undefined ? (request.try ?? 1) : 1, (tries.at(-1)?.try ?? 0) + 1);
   // A session may be kept, and resumed by the first try of a call that has no try on disk and no correction to make.
@@ -710,7 +729,7 @@ export async function runAgentTries(
         : undefined;
     if (hit !== undefined && target !== undefined) {
       limits?.limited(target.key, (hit as { resetsAt?: string }).resetsAt);
-      const next = nextFree();
+      const next = await nextFree();
       if (next >= 0) {
         current = next;
         triedTargets.add(next);

@@ -34,6 +34,8 @@ export interface AdapterContext extends ProviderOptions {
 export interface ModelProblem {
   readonly model: string;
   readonly problem: string;
+  /** A login or a credential variable would fix it; left out, the model can't run as configured. */
+  readonly missing?: 'credential';
 }
 
 export interface AdapterDefinition<A> {
@@ -46,7 +48,8 @@ export interface AdapterDefinition<A> {
   versions?(): Readonly<Record<string, string>>;
   /**
    * For a harness: why it can't run each of `models`, the model ids the config's aliases route to it, found the way a
-   * session would find them. A model it can run is left out. `sail check` and `sail watch` ask before any run does.
+   * session would find them. A model it can run is left out. A problem a login or a credential would fix is marked
+   * `missing: 'credential'`. `sail check` and `sail watch` ask before any run does.
    */
   checkModels?(options: AdapterOptions, env: Env, models: readonly string[]): Promise<readonly ModelProblem[]>;
   create(options: AdapterOptions, context: AdapterContext): A | Promise<A>;

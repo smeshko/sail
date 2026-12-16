@@ -36,6 +36,9 @@ export const loginNamed = (name: string | undefined): Login | undefined => LOGIN
 /** The login that is the credential of pi's `provider`. */
 export const loginOf = (provider: string): Login | undefined => LOGINS.find((login) => login.provider === provider);
 
+/** A refusal that a login or a credential variable would fix. */
+export class MissingCredential extends Error {}
+
 export const noLogin = (login: Login): string =>
   `no ${login.title} login in the keychain: run sail login ${login.name}`;
 
@@ -145,7 +148,7 @@ export function keychainStore(options: KeychainStoreOptions): CredentialStore {
     const credential = OAuthCredential.safeParse(parsed);
     if (!credential.success) {
       if (unreadable === 'none') return undefined;
-      throw new Error(
+      throw new MissingCredential(
         `the keychain's ${login.service} item is not a ${login.title} login: run sail login ${login.name}`,
       );
     }

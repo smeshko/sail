@@ -13,7 +13,7 @@
 // the last declaration, and prints `workflow '<w>' keeps its watch config: <why>` once per reason.
 //
 // A tick every second, never two at once, drains the inbox, asks `checkConfig()` whether the config can be dispatched
-// on, then runs each workflow's dispatch in the order the set was formed: one the config can't be dispatched on settles
+// on (and prints what it warns of, when that changes), then runs each workflow's dispatch in the order the set was formed: one the config can't be dispatched on settles
 // what ended but starts and resumes nothing. A run's process ending asks for a tick at once. The commands:
 // - `watch`: opens the workflows not watched yet, refuses a label the set or another watcher already polls, records
 //   the new labels, and adds them. Watched already, it changes nothing.
@@ -146,10 +146,12 @@ export interface WatcherOptions {
   /** The pid the watcher records itself under: this process's when left out. */
   pid?: number;
   /**
-   * Why the config can't be dispatched on now, such as a model alias its harness can't run, or undefined when it can.
-   * Asked at every tick: while it answers a reason, nothing starts or resumes, and the reason is printed once.
+   * Why the config can't be dispatched on now (`problem`), such as a model alias its harness can't run, and what
+   * it warns of (`warnings`), such as a backup with no login. Asked at every tick: while it answers a problem, nothing
+   * starts or resumes, and the problem is printed once. A warning stops nothing: each is printed when the answer's
+   * warnings change, first at the watcher's start.
    */
-  checkConfig?: () => Promise<string | undefined>;
+  checkConfig?: () => Promise<{ problem?: string; warnings: readonly string[] }>;
   /**
    * Reads workflow `name`'s watch declaration as the default branch's tip commits it: before each of its polls, the
    * watcher applies a change to its cap, label or interval. Left out, it keeps the declaration it started with.
@@ -306,14 +308,23 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
   let stopped = false;
   /** Why the config can't be dispatched on, as `checkConfig()` last answered. */
   let configProblem: string | undefined;
+  /** The warnings of `checkConfig()`, joined, as last printed. */
+  let warned = '';
   /** Asks `checkConfig()` again, and prints a line when its answer changed. */
   const recheck = async () => {
     if (options.checkConfig === undefined) return;
     let problem: string | undefined;
+    let warnings: readonly string[] = [];
     try {
-      problem = await options.checkConfig();
+      ({ problem, warnings } = await options.checkConfig());
     } catch (error) {
       problem = `the config can't be checked: ${messageOf(error)}`;
+    }
+    if (warnings.join('\n') !== warned) {
+      warned = warnings.join('\n');
+      for (const warning of warnings) {
+        print({ at: now(), text: `warning: ${warning}: a call that reaches this backup skips it` });
+      }
     }
     if (problem !== configProblem) {
       print(

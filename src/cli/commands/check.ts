@@ -1,6 +1,6 @@
 // `sail check [--list]`: finds `.sail/`, validates its config, refreshes the editor declarations, type-checks it,
 // loads its definitions and applies the layout's rules and the script steps' port rules, then asks each harness whether it can run the models the
-// aliases route to it, in that order. The first step with a problem refuses, with
+// aliases route to it, in that order (a backup that only lacks a login or credential is a warning, not a problem). The first step with a problem refuses, with
 // every problem it found located relative to where the user ran it.
 //
 // The editor declarations are the one thing it writes: where `.sail/tsconfig.json` shows the repository uses them, the
@@ -191,9 +191,12 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
     builtins: BUILTINS,
     env: io.env ?? process.env,
   });
-  if (models.length > 0) {
-    const file = at(join(found.dir, 'project.yaml'));
-    for (const issue of models) io.stderr(`${formatIssue({ ...issue, file })}\n`);
+  const configFile = at(join(found.dir, 'project.yaml'));
+  for (const warning of models.warnings) {
+    io.stderr(`warning: ${formatIssue({ ...warning, file: configFile })}: a call that reaches this backup skips it\n`);
+  }
+  if (models.issues.length > 0) {
+    for (const issue of models.issues) io.stderr(`${formatIssue({ ...issue, file: configFile })}\n`);
     return EXIT_REFUSED;
   }
 

@@ -23,6 +23,17 @@ export function verdictsFile(configPath) {
   return join(definition, RUNS_DIR, ...tail);
 }
 
+const isUncleared = (list) =>
+  list === undefined ||
+  (Array.isArray(list) &&
+    list.every(
+      (each) =>
+        each !== null &&
+        typeof each === 'object' &&
+        typeof each.dependency === 'string' &&
+        typeof each.tried === 'string',
+    ));
+
 const isEntry = (entry) =>
   entry !== null &&
   typeof entry === 'object' &&
@@ -32,7 +43,8 @@ const isEntry = (entry) =>
   entry.versions.every((version) => typeof version === 'string') &&
   typeof entry.judgedAt === 'string' &&
   !Number.isNaN(Date.parse(entry.judgedAt)) &&
-  typeof entry.runId === 'string';
+  typeof entry.runId === 'string' &&
+  isUncleared(entry.uncleared);
 
 /** The verdicts file as a cache: never throws, and a file it can't trust is no verdicts at all. */
 export function readVerdicts(file) {
@@ -81,7 +93,10 @@ export function select(fixes, verdicts, { maxJudged, verdictDays, now }) {
     for (const advisory of fix.advisories) {
       const entry = verdicts.find(
         (each) =>
-          each.package === fix.package && each.advisory === advisory.id && sameVersions(each.versions, versions),
+          each.uncleared === undefined &&
+          each.package === fix.package &&
+          each.advisory === advisory.id &&
+          sameVersions(each.versions, versions),
       );
       if (entry === undefined) {
         standing = 'unjudged';
@@ -111,9 +126,12 @@ export function select(fixes, verdicts, { maxJudged, verdictDays, now }) {
 export function nextVerdicts(verdicts, { audited, judged, judgments, now, runId }) {
   const current = new Set(audited.flatMap((fix) => fix.advisories.map((a) => `${fix.package}\0${a.id}`)));
   const { unreachable, file, waiting } = pick(judged, judgments, Number.POSITIVE_INFINITY);
-  const dropped = new Set([...file, ...waiting, ...unreachable].map((fix) => fix.package));
+  const dropped = new Set(
+    [...file, ...waiting, ...unreachable].flatMap((fix) => fix.advisories.map((a) => `${fix.package}\0${a.id}`)),
+  );
   const kept = verdicts.filter(
-    (entry) => current.has(`${entry.package}\0${entry.advisory}`) && !dropped.has(entry.package),
+    (entry) =>
+      current.has(`${entry.package}\0${entry.advisory}`) && !dropped.has(`${entry.package}\0${entry.advisory}`),
   );
   const judgedAt = new Date(now).toISOString();
   const added = unreachable.flatMap((fix) =>
@@ -126,4 +144,63 @@ export function nextVerdicts(verdicts, { audited, judged, judgments, now, runId 
     })),
   );
   return [...kept, ...added].sort((a, b) => byName(a.package, b.package) || byName(a.advisory, b.advisory));
+}
+
+const sameTried = (a, b) => {
+  const key = (list) =>
+    list
+      .map((each) => `${each.dependency}@${each.tried}`)
+      .sort()
+      .join(',');
+  return key(a) === key(b);
+};
+
+/**
+ * The verdicts after a trial left some advisories `uncleared` (`{ package, advisory, versions, tried }`): an item with a
+ * fresh entry of the same package, advisory, versions and tried versions keeps it (`remembered`); any other gets a new
+ * entry dated `now` in place of the old one (`recorded`). An `uncleared` entry whose advisory some update `cleared` now
+ * is dropped, and every other entry stays.
+ */
+export function rememberUncleared(verdicts, { uncleared, cleared, verdictDays, now, runId }) {
+  const id = (entry) => `${entry.package}\0${entry.advisory ?? entry.id}`;
+  const clearedNow = new Set(cleared.map(id));
+  const items = new Set(uncleared.map(id));
+  const judgedAt = new Date(now).toISOString();
+  const remembered = [];
+  const recorded = [];
+  const next = verdicts.filter((entry) => !(entry.uncleared !== undefined && clearedNow.has(id(entry))));
+  const result = [];
+  for (const entry of next) {
+    if (!items.has(id(entry))) result.push(entry);
+  }
+  for (const item of uncleared) {
+    const old = next.find(
+      (entry) =>
+        id(entry) === id(item) &&
+        entry.uncleared !== undefined &&
+        sameVersions(entry.versions, item.versions) &&
+        sameTried(entry.uncleared, item.tried),
+    );
+    const age = old === undefined ? Number.NaN : now - Date.parse(old.judgedAt);
+    if (old !== undefined && age >= 0 && age < verdictDays * DAY) {
+      result.push(old);
+      remembered.push(item.package);
+    } else {
+      result.push({
+        package: item.package,
+        advisory: item.advisory,
+        versions: item.versions,
+        judgedAt,
+        runId,
+        uncleared: item.tried,
+      });
+      recorded.push(item.package);
+    }
+  }
+  const unique = (list) => [...new Set(list)];
+  return {
+    verdicts: result.sort((a, b) => byName(a.package, b.package) || byName(a.advisory, b.advisory)),
+    recorded: unique(recorded),
+    remembered: unique(remembered),
+  };
 }

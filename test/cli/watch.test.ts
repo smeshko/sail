@@ -2,7 +2,7 @@
 // itself on fake timers and a fake spawner, handed in through the commands' deps, with Ctrl-C through a fake
 // `io.onInterrupt`. Each case has a temp repository of its own and a registry under its own SAIL_HOME.
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { configChecker, unwatchCommand, type WatchDeps, watchCommand } from '../../src/cli/commands/watch';
 import { EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
@@ -188,11 +188,14 @@ test("sail watch is refused naming a model alias its harness can't run, and conf
     const interrupts = fakeInterrupts();
     const refused = await runCaptured(['watch', 'a'], repo.dir, { env, onInterrupt: interrupts.onInterrupt });
     const check = configChecker(io(repo.dir, env).io, sail);
-    const answers = [await check()];
+    const answers = [(await check()).problem];
     setModels(sail, '{ default: claude-sonnet-5, deep: { harness: cat, model: gpt-ok } }');
-    answers.push(await check(), await check());
+    const [second, third] = [await check(), await check()];
+    answers.push(second.problem, third.problem);
     rmSync(join(sail, 'project.yaml'));
-    answers.push((await check())?.replace(/: .*/, ': …'));
+    const gone = await check();
+    answers.push(gone.problem?.replace(/: .*/, ': …'));
+    expect(gone.warnings).toEqual([]);
     expect({ code: refused.code, stderr: refused.stderr, answers }).toEqual({
       code: EXIT_REFUSED,
       stderr:
@@ -529,6 +532,60 @@ test('sail watch with no names takes a scheduled workflow with the watched ones,
     const w = await running(repo, [], (sail) => writeScheduled(sail, 'sweep', { cap: 1 }));
     expect(w.recorded).toBe(true);
     expect(w.watcher.printed.stdout).toContain(' watch set: a, b, c, sweep\n');
+    w.interrupts.interrupt();
+    expect(await w.exited).toBe(EXIT_OK);
+  });
+}, 30_000);
+
+/** Makes the fake harness of `sail` unable to run `backup-model` for want of a login, and gives alias `default` it as a backup. */
+function withLoginlessBackup(sail: string, kind: 'credential' | 'model'): void {
+  const yaml = join(sail, 'project.yaml');
+  writeFileSync(
+    yaml,
+    readFileSync(yaml, 'utf8')
+      .replace(
+        '  workspace: { use: fake }\n',
+        `  workspace: { use: fake }\n  harnesses: { second: { use: fake, account: second, unavailable: { backup-model: ${kind} } } }\n`,
+      )
+      .replace(
+        /^models: .*$/m,
+        'models: { default: { model: claude-sonnet-5, backups: [{ harness: second, model: backup-model }] } }',
+      ),
+  );
+}
+
+test('configChecker() answers a warning and no problem for a backup with no login, asking again only when the file changes', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail, env } = repository(repo, (dir) => withLoginlessBackup(dir, 'credential'));
+    const check = configChecker(io(repo.dir, env).io, sail);
+    const answer = await check();
+    expect(answer).toEqual({
+      warnings: [
+        '.sail/project.yaml  /models/default/backups/0 backup-model on second (fake): no login for backup-model: run sail login fake',
+      ],
+    });
+    expect(await check()).toBe(answer);
+    const yaml = join(sail, 'project.yaml');
+    writeFileSync(yaml, readFileSync(yaml, 'utf8').replace('backup-model: credential', 'backup-model: model'));
+    const refused = await check();
+    expect(refused.problem).toContain('/models/default/backups/0 backup-model on second (fake): no model backup-model');
+    expect(refused.warnings).toEqual([]);
+  });
+});
+
+test('sail watch refuses to start for a backup with an unknown model, and starts and prints the warning for one with no login', async () => {
+  await withTempRepo(async (repo) => {
+    const { env } = repository(repo, (dir) => withLoginlessBackup(dir, 'model'));
+    const refused = await runCaptured(['watch', 'a'], repo.dir, { env, onInterrupt: fakeInterrupts().onInterrupt });
+    expect(refused.code).toBe(EXIT_REFUSED);
+    expect(refused.stderr).toContain('no model backup-model');
+  });
+  await withTempRepo(async (repo) => {
+    const w = await running(repo, ['a'], (dir) => withLoginlessBackup(dir, 'credential'));
+    expect(w.recorded).toBe(true);
+    await w.timers.advance(1000);
+    expect(w.watcher.printed.stdout.split('\n').filter((line) => line.includes('warning:'))).toHaveLength(1);
+    expect(w.watcher.printed.stdout).not.toContain('dispatch paused');
     w.interrupts.interrupt();
     expect(await w.exited).toBe(EXIT_OK);
   });

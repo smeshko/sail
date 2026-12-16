@@ -38,6 +38,9 @@ export function writeOwnSail(
     recursive: true,
     filter: (source) => !source.endsWith('sail.d.ts') && !source.endsWith('sail-intakes.d.ts'),
   });
+  // Every memory starts empty, so an entry people merge into the real one changes no test.
+  for (const name of new Bun.Glob('*.yaml').scanSync({ cwd: join(sail, 'memory') }))
+    writeFileSync(join(sail, 'memory', name), 'entries: []\n');
   const config = join(sail, 'project.yaml');
   const text = readFileSync(config, 'utf8');
   const start = text.indexOf('adapters:\n');

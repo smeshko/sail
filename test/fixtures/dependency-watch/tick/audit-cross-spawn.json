@@ -1,0 +1,40 @@
+{
+  "cross-spawn": [
+    {
+      "id": 1250823,
+      "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+      "title": "cross-spawn: Command injection on Windows when spawning batch files",
+      "severity": "critical",
+      "vulnerable_versions": ">=7.0.0 <7.1.0",
+      "cwe": ["CWE-78"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      }
+    },
+    {
+      "id": 1251546,
+      "url": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh",
+      "title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.4 <7.1.0",
+      "cwe": ["CWE-88"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      }
+    },
+    {
+      "id": 1251581,
+      "url": "https://github.com/advisories/GHSA-w3gc-668g-rf8f",
+      "title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.1.1",
+      "cwe": ["CWE-78"],
+      "cvss": {
+        "score": 8.1,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+      }
+    }
+  ]
+}

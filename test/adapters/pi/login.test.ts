@@ -13,6 +13,7 @@ import {
   LOGINS,
   loginNamed,
   loginOf,
+  MissingCredential,
   type Security,
   type SecurityEnd,
   systemSecurity,
@@ -51,6 +52,8 @@ test("the store reads none, the login, nothing for another provider, and refuses
   };
   const read = (name: string, provider = 'openai-codex') =>
     storeOver(async () => answers[name] as SecurityEnd).read(provider);
+  expect(await rejection(read('junk'))).toBeInstanceOf(MissingCredential);
+  expect(await rejection(read('locked'))).not.toBeInstanceOf(MissingCredential);
   const notALogin = `Error: the keychain's sail-openai-codex item is not a Codex login: run sail login codex`;
   expect({
     none: await read('none'),

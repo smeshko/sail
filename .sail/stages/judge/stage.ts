@@ -19,7 +19,8 @@ export const judge = agent('judge', {
   output: Judgement,
   model: 'frontier',
   memory: 'review',
-  memoryPrompt: './memory.md',
+  // Off until ADW-662: it reads nothing from the prompt cache, so each one costs $0.80 to $1.25.
+  // memoryPrompt: './memory.md',
   // The product's rules are in `.sail/product-vision.md`: a finding that contradicts one is real.
   conventions: ['AGENTS.md', '.sail/product-vision.md'],
   permissions: reader,

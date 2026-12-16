@@ -1,6 +1,7 @@
 // dependency-watch's pure rules: `bun audit --json` and `bun.lock` read into fixes, the advisories a ticket already
 // names, the fixes to file and a ticket's text. No spawn and no port: the stages around it do those.
 // Runs on Bun (`Bun.JSONC`, `Bun.semver`).
+import { broughtBy } from './updates.mjs';
 
 const SEVERITIES = ['critical', 'high', 'moderate', 'low'];
 export const rank = (severity) => {
@@ -67,15 +68,19 @@ export function directNames(lockText) {
   return [...names];
 }
 
+/** A description without its `## Added by the update` section: that heading up to the next `## ` heading or the end. */
+const withoutAdded = (text) => text.replace(/^## Added by the update[ \t]*$[\s\S]*?(?=^## |(?![\s\S]))/gm, '');
+
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The advisories of `advisories` some ticket names, whatever its state: one whose title or description names both the
  * advisory's package and its id, so a ticket about one package doesn't count for another package the same id covers.
- * Returns the same objects it was given.
+ * A family ticket's `## Added by the update` section lists advisories the update brings in, which no ticket covers, so
+ * it is read as if it were absent. Returns the same objects it was given.
  */
 export function ticketedAdvisories(advisories, tickets) {
-  const texts = tickets.map((ticket) => `${ticket.title ?? ''}\n${ticket.description ?? ''}`);
+  const texts = tickets.map((ticket) => `${ticket.title ?? ''}\n${withoutAdded(ticket.description ?? '')}`);
   return advisories.filter(({ package: name, id }) => {
     if (id === '' || name === '') return false;
     const idPattern = new RegExp(`(?<![0-9A-Za-z-])${literal(id)}(?![0-9A-Za-z-])`, 'i');
@@ -100,15 +105,21 @@ export function fixesOf(advisories, lockText) {
     if (!byPackage.has(advisory.package)) byPackage.set(advisory.package, []);
     byPackage.get(advisory.package).push(advisory);
   }
+  const brought = broughtBy(lockText);
   const fixes = [];
   for (const [name, list] of byPackage) {
     const have = installed[name] ?? [];
     const hit = have.filter((version) => list.some((a) => a.range !== '' && Bun.semver.satisfies(version, a.range)));
+    const from = hit.length > 0 ? hit : have;
+    const via = direct.has(name)
+      ? []
+      : [...new Set(from.flatMap((version) => brought.get(`${name}@${version}`) ?? []))].sort();
     const bounds = list.map((a) => upperBound(a.range));
     fixes.push({
       package: name,
       direct: direct.has(name),
-      from: hit.length > 0 ? hit : have,
+      from,
+      via,
       to: bounds.some((b) => b === null)
         ? null
         : bounds.reduce((high, each) => (Bun.semver.order(each, high) > 0 ? each : high)),
@@ -119,6 +130,20 @@ export function fixesOf(advisories, lockText) {
   return fixes.sort((a, b) => rank(a.severity) - rank(b.severity) || byName(a.package, b.package));
 }
 
+/**
+ * Whether a judgment counts as reachable: unless it says unreachable and rests on a trace or on the platform. An
+ * unreachable verdict whose code was not traced is a guess, so it counts as reachable.
+ */
+export const reaches = (judgment) =>
+  !(judgment.reachable === false && (judgment.traced === true || judgment.platform === true));
+
+/** One advisory's line of evidence on a ticket, saying so when its verdict was not traced. */
+export function evidenceLine(advisory, judgment) {
+  if (judgment === undefined) return `- ${advisory.id}: (not judged)`;
+  const guess = judgment.traced === false && judgment.platform === false;
+  return `- ${advisory.id}: ${judgment.evidence}${guess ? ' (not traced, so treated as reachable)' : ''}`;
+}
+
 /** Splits the fixes by their judgments: to file (at most `max`), waiting, unreachable and unjudged. */
 export function pick(fixes, judgments, max) {
   const out = { file: [], waiting: [], unreachable: [], unjudged: [] };
@@ -126,7 +151,7 @@ export function pick(fixes, judgments, max) {
   for (const fix of fixes) {
     const mine = fix.advisories.map((a) => judgments.find((j) => j.package === fix.package && j.advisory === a.id));
     if (mine.some((j) => j === undefined)) out.unjudged.push(fix);
-    else if (mine.every((j) => !j.reachable)) out.unreachable.push(fix);
+    else if (mine.every((j) => !reaches(j))) out.unreachable.push(fix);
     else reachable.push(fix);
   }
   reachable.sort((a, b) => rank(a.severity) - rank(b.severity) || byName(a.package, b.package));

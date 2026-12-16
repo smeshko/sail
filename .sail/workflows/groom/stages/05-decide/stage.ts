@@ -23,7 +23,8 @@ export const decide = agent('decide', {
   output: Decision,
   model: 'frontier',
   memory: 'groom',
-  memoryPrompt: './memory.md',
+  // Off until ADW-662: it reads nothing from the prompt cache, so each one costs $0.80 to $1.25.
+  // memoryPrompt: './memory.md',
   permissions: readonly,
   budget: { maxTurns: 40, maxUsd: 4, maxMinutes: 20 },
 });

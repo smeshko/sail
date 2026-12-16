@@ -11,7 +11,7 @@ import type { Provider } from '@earendil-works/pi-ai';
 import type { Env } from '../../ports/adapter';
 import type { Effort } from '../../sdk/steps';
 import type { ExtensionHost } from './gate';
-import { keychainLoginStore, loginOf, noLogin } from './login';
+import { keychainLoginStore, loginOf, MissingCredential, noLogin } from './login';
 import type { PiEvent } from './messages';
 import type { BashRunner } from './process';
 import { keyNames } from './providers';
@@ -89,12 +89,12 @@ export async function findPiModel(params: PiModelParams) {
   let held: Awaited<ReturnType<typeof credentials.read>>;
   if (login) {
     held = await credentials.read(login.provider);
-    if (held === undefined) throw new Error(noLogin(login));
+    if (held === undefined) throw new MissingCredential(noLogin(login));
   } else {
     const names = keyNames(provider);
     if (names.length > 0) {
       const key = names.map((name) => params.env[name]).find((value) => value !== undefined && value !== '');
-      if (key === undefined) throw new Error(`needs ${names.join(' or ')}, which is not set`);
+      if (key === undefined) throw new MissingCredential(`needs ${names.join(' or ')}, which is not set`);
       await runtime.setRuntimeApiKey(provider, key);
     }
   }

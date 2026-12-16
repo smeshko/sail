@@ -415,6 +415,14 @@ const CLOSED: NewEvent[] = [
     exclusive: 'verify',
     holder: { runId: 'HOLDER-1', key: 'verify#1', pid: 4242, takenAt: '2026-10-27T09:00:00.000Z' },
   },
+  {
+    type: 'backup:skipped',
+    key: KEY,
+    model: 'backup-model',
+    harness: 'second',
+    reason: 'needs KEY_b, which is not set',
+  },
+  { type: 'backup:skipped', key: KEY, model: 'backup-model', reason: 'no login' },
   { type: 'input:materialised', key: KEY, binding: 'exit', from: '--bind' },
   {
     type: 'script:exec',
@@ -464,6 +472,7 @@ const CALL_LEVEL = new Set([
   'step:start',
   'step:end',
   'step:queued',
+  'backup:skipped',
   'input:materialised',
   'script:exec',
   'script:exit',
@@ -502,7 +511,7 @@ test.each(closed((type) => type === 'run:start'))(
 test.each(CLOSED.filter((sample) => CALL_LEVEL.has(sample.type)).map((sample) => [sample.type, sample] as const))(
   '%s requires the key of its call',
   (_, sample) => {
-    expect(CALL_LEVEL.size).toBe(16);
+    expect(CALL_LEVEL.size).toBe(17);
     expect(validateDocument('sail.event.v1', omit(stamped(sample), 'key'))).toEqual([
       { schema: 'sail.event.v1', path: '/key', message: 'is required' },
     ]);
