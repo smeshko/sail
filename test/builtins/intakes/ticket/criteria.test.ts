@@ -290,10 +290,10 @@ const CASES: Case[] = [
     criteria: ['one', 'two'],
   },
   {
-    rule: "a fence left open in an item is closed by its own marker at the margin, as Bun's Markdown parser reads it",
+    rule: "a fence left open in an item ends with the item, and its own marker at the margin opens another, as Bun's Markdown parser reads it",
     description: lines('## Acceptance criteria', '- one', '  ```', '  # code', '```', '- two', '## Notes'),
-    request: lines('```', '## Notes'),
-    criteria: [lines('one', '```', '# code'), 'two'],
+    request: lines('```', '- two', '## Notes'),
+    criteria: [lines('one', '```', '# code')],
   },
   {
     rule: 'a marker alone on its line is an item too: a heading in a fence under it, before the section, is no heading',

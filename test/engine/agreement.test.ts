@@ -85,3 +85,30 @@ test('outcomes that differ never agree, and two errors with no output agree', ()
   const none = agreementKey(schema, undefined).key;
   expect(agrees({ outcome: 'error', key: none }, { outcome: 'error', key: none })).toBe(true);
 });
+
+test('a union is read as the branch its value belongs to, whatever the type of the value', () => {
+  const Level = z.enum(['low', 'high']);
+  const union = z.object({
+    v: z.union([z.null(), z.boolean(), z.number(), z.array(Level), z.object({ level: Level }), z.string()]),
+  });
+  const json = z.toJSONSchema(union, { target: 'draft-07', io: 'input' }) as Record<string, unknown>;
+  const fields = (v: unknown) => agreementKey(json, { v }).fields;
+  expect(fields(['low', 'high'])).toEqual(['v.length', 'v[]']);
+  expect(fields({ level: 'low' })).toEqual(['v.level']);
+  for (const free of [null, true, 3, 'free text']) expect(fields(free)).toEqual([]);
+  const keyed = (v: unknown) => agreementKey(json, { v }).key;
+  expect(keyed({ level: 'low' })).not.toBe(keyed({ level: 'high' }));
+  expect(keyed('one text')).toBe(keyed('another'));
+});
+
+test('a $ref is followed to its definition, and one that leads nowhere compares nothing', () => {
+  const schema = (ref: string) => ({
+    type: 'object',
+    properties: { v: { $ref: ref } },
+    definitions: { Level: { enum: ['low', 'high'] } },
+  });
+  const fields = (ref: string) => agreementKey(schema(ref), { v: 'low' }).fields;
+  expect(fields('#/definitions/Level')).toEqual(['v']);
+  expect(fields('#/definitions/Gone')).toEqual([]);
+  expect(fields('https://example.com/level.json')).toEqual([]);
+});

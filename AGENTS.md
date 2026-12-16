@@ -7,7 +7,7 @@ sail is a software factory: a ticket goes in and a pull request comes out, along
 
 ## Commands
 
-Bun `>=1.4.2` is the only runtime. No command needs Node.
+Bun `>=1.4.5` is the only runtime. No command needs Node.
 
 - `bun install`: installs dependencies and points `core.hooksPath` at `.githooks`, so the pre-push hook runs `gate`.
 - `bun run verify`: typecheck, lint, then every test with the coverage gate. A change is green when this passes. It is
