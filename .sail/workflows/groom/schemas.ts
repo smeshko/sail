@@ -268,6 +268,11 @@ export const Settings = z
     /** The lowest score the duplicates check names a ticket at, from the same measurement. */
     rankFloor: Confidence,
     /**
+     * The probability of yes at or above which Jev's answer says a memory entry a run proposed names another project,
+     * for the propose-memory stage: review's number.
+     */
+    leakYes: Confidence,
+    /**
      * Asking Jev first in the worth and questions checks. Both checks always ask Jev (the jev-worth and jev-questions
      * stages), and the jev-settled stage records what Jev would have settled and whether each agent agreed. While
      * `settle` is false both agents still run and findings are their outputs, so Jev's answers cannot move a verdict.
@@ -276,11 +281,6 @@ export const Settings = z
      * at least `none`), never a cancel, a stale verdict or a merge. The thresholds are provisional: a person measures
      * them from the `jev-settled` records of live runs before setting `settle` to true.
      */
-    /**
-     * The probability of yes at or above which Jev's answer says a memory entry a run proposed names another project,
-     * for the propose-memory stage: review's number.
-     */
-    leakYes: Confidence,
     jevFirst: z.object({ settle: z.boolean(), keep: Confidence, stale: Confidence, none: Confidence }).strict(),
   })
   .strict();
