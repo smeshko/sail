@@ -631,6 +631,50 @@
       }
     }
   ],
+  "scout": [
+    {
+      "outcome": "done",
+      "output": {
+        "causes": [
+          {
+            "what": "the cost total skips the last call",
+            "where": "src/cli/commands/show.ts:42",
+            "evidence": "the loop stops one call early"
+          }
+        ]
+      },
+      "messages": ["Named the cause."],
+      "turns": 6,
+      "usage": {
+        "inputTokens": 2000,
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 1000,
+        "outputTokens": 800,
+        "costUsd": 0.6
+      }
+    }
+  ],
+  "build": [
+    {
+      "outcome": "done",
+      "output": {
+        "title": "fix(cli): count the last call in the cost total (FAKE-2)",
+        "notes": ""
+      },
+      "files": {
+        "pr-body.md": "## Summary\n\nCounts the last call in the cost total.\n\n## Changes\n\n- src/cli/commands/show.ts: the loop includes the last call.\n- test/cli/show.test.ts: a test that fails without it.\n\n## Demonstration\n\nSurface: cli. Run `sail show` on a run with one call and observe its cost in the total.\n\nCloses FAKE-2\n"
+      },
+      "messages": ["Committed the fix."],
+      "turns": 14,
+      "usage": {
+        "inputTokens": 2000,
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 1000,
+        "outputTokens": 800,
+        "costUsd": 0.6
+      }
+    }
+  ],
   "find-bugs": [
     {
       "outcome": "done",

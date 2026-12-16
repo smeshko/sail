@@ -1,0 +1,6 @@
+[
+  {
+    "exit": 0,
+    "output": { "ok": true, "tests": ["test/fix.test.ts"], "reason": "the changed tests fail without the fix" }
+  }
+]
