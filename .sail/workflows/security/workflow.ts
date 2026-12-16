@@ -38,10 +38,11 @@ export default workflow(
   'security',
   {
     intake: scheduled,
-    version: 1,
-    schedule: { every: '24h' },
+    version: 2,
+    // Weekly: a run may spend up to $20, six class checks and four confirmations at $2 each.
+    schedule: { every: '168h' },
     maxConcurrentRuns: 1,
-    description: 'check a rotating part of the code against a cookbook of vulnerability classes, daily',
+    description: 'check a rotating part of the code against a cookbook of vulnerability classes, weekly',
   },
   async (run) => {
     const picked = await run.stage(pickAreas);
