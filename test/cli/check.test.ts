@@ -214,7 +214,8 @@ test("sail's own config reads with no issue, and each alias sets effort, rank an
   expect(Object.values(config.models).map((alias) => (alias as { model: string }).model)).toEqual([
     'claude-sonnet-5-5',
     'claude-opus-5-5',
-    'claude-fable-5-2',
+    // frontier is on Opus until Fable's weekly limit resets on 2026-12-22.
+    'claude-opus-5-5',
     'claude-haiku-5-5',
   ]);
 });

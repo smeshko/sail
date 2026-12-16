@@ -124,8 +124,9 @@ test('each reviewer runs on its model: architecture and bugs on the frontier mod
     }
     expect(models).toEqual({
       'review-requirements': 'claude-sonnet-5-5',
-      'review-architecture': 'claude-fable-5-2',
-      'review-bugs': 'claude-fable-5-2',
+      // frontier is on Opus until Fable's weekly limit resets on 2026-12-22.
+      'review-architecture': 'claude-opus-5-5',
+      'review-bugs': 'claude-opus-5-5',
       'review-tests': 'claude-sonnet-5-5',
       'review-conventions': 'claude-haiku-5-5',
     });
