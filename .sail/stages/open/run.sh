@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The open stage: pushes HEAD as the run's branch, $BRANCH, and opens the pull request into staging, labelled factory,
+# The open stage: pushes HEAD as the run's branch, $BRANCH, and opens the pull request into staging, labelled with the label its caller names, $INPUT_LABEL,
 # through `sail port codehost`. It then comments the pull request's link on the ticket and moves the ticket to in
 # review, through `sail port ticket-source`. Each ticket change is tried three times, a second apart. A third failure
 # does not fail the step, since the pull request is already open and a failed run cannot be resumed: it is reported,
@@ -22,7 +22,7 @@ ticket=$(cat "$INPUT_TICKETKEY")
 branch="$BRANCH"
 sail port codehost push "$branch" >/dev/null
 pr=$(sail port codehost open-pull-request --base staging --head "$branch" --title "$(cat "$INPUT_TITLE")" \
-  --body-file "$INPUT_BODY" --ticket "$ticket" --label factory)
+  --body-file "$INPUT_BODY" --ticket "$ticket" --label "$(cat "$INPUT_LABEL")")
 # SAIL_BUN is the Bun that runs the run: the script kind sets it for every script step.
 url=$(printf '%s' "$pr" | "${SAIL_BUN:-bun}" -e 'console.log(JSON.parse(await Bun.stdin.text()).url)')
 # The comment body outlives the step in its stage output, so a backfill command can name it from any directory.

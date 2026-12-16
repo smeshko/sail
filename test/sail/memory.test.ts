@@ -19,7 +19,7 @@ async function stepOf(path: string, name: string): Promise<AgentStep> {
 }
 
 test("review's judge names the memory 'review' and consumes the pull request's diff.patch", async () => {
-  const judge = await stepOf('workflows/review/stages/11-judge/stage.ts', 'judge');
+  const judge = await stepOf('stages/judge/stage.ts', 'judge');
   expect(judge.memory).toBe('review');
   expect(judge.consumes.diff).toMatchObject({ kind: 'file', name: 'diff.patch' });
 });

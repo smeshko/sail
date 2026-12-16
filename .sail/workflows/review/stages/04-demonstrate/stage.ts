@@ -4,7 +4,7 @@
 // it when the body's Demonstration section says there is no surface (`Surface: none`).
 import { agent, file, value, z } from 'sail';
 import { readonly } from '../../../../lib/permissions';
-import { Demonstrated } from '../../schemas';
+import { Demonstrated } from '../../../../lib/review/schemas';
 
 export const demonstrate = agent('demonstrate', {
   prompt: './prompt.md',
