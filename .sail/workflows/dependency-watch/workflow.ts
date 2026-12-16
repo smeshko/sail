@@ -28,7 +28,11 @@ export default workflow(
 
     const filed = await run.stage(fileFixes, { fixes: { fixes }, reach: judged.output });
     if (filed.outcome === 'failed') return run.fail('file-fixes failed');
-    const { waiting, unreachable } = filed.output;
+    const { waiting, unreachable, unjudged, failed } = filed.output;
+    // Every ticket it tried was refused: a cause that lasts would otherwise fail silently every day.
+    const [first] = failed;
+    if (first !== undefined && filed.output.filed.length === 0)
+      return run.fail(`no ticket was filed: ${first.package}: ${first.error.split('\n')[0]}`);
     return {
       dueAt,
       reached,
@@ -38,6 +42,8 @@ export default workflow(
       filed: filed.output.filed,
       waiting,
       unreachable,
+      unjudged,
+      failed,
     };
   },
 );

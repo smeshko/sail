@@ -2,7 +2,7 @@
 // in a temporary repository that holds a copy of the repository's own `.sail/`. The audit reads the recorded advisories
 // and lockfile in `.sail/fake/dependency-watch/`.
 import { expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
@@ -267,5 +267,27 @@ test('each filed ticket is one ticket:created event under the key file-fixes#1',
     expect(events.filter((event) => event.type === 'ticket:created').map((event) => event.key)).toEqual([
       'file-fixes#1',
     ]);
+  });
+}, 120_000);
+
+test('a ticket that cannot be created is listed under failed, and a run that filed none fails', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    // The fake's tickets held by a live process: a list still reads them, a create can't change them.
+    mkdirSync(join(repo.dir, '.sail-runs', 'fake'), { recursive: true });
+    writeFileSync(join(repo.dir, '.sail-runs', 'fake', 'tickets.json.lock'), `${process.pid}\n`);
+    expect((await watch(repo)).code).toBe(EXIT_FAILED);
+    const dir = onlyRun(repo.dir);
+    expect(keysOf(dir)).toEqual(FULL);
+    expect(filedTickets(repo.dir)).toEqual([]);
+    const filed = journal(dir).find((entry) => entry.key === 'file-fixes#1')?.output as {
+      filed: unknown[];
+      failed: { package: string; error: string }[];
+    };
+    expect(filed.filed).toEqual([]);
+    expect(filed.failed.map((each) => each.package)).toEqual(['cross-spawn']);
+    expect(filed.failed[0]?.error).toContain('tickets.json.lock');
+    const run = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')) as { stopReason?: string };
+    expect(run.stopReason).toBe('workflow_failed');
   });
 }, 120_000);
