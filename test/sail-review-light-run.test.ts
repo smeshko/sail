@@ -13,6 +13,8 @@ import type { TempRepo } from './helpers/temp-repo';
 import { withTempRepo } from './helpers/temp-repo';
 
 const LIGHT = 'review-light';
+/** The light review's command line, its `--workflow` named as literals so the test selector reads which workflow it runs. */
+const LIGHT_RUN = ['#7', '--workflow', 'review-light'];
 
 /** The light review's seed for pull request #7: labelled `review-light`, and every finding the default judge decides dropped. */
 function prepare(repo: TempRepo, gateFile?: string, verdicts: Record<string, 'fix' | 'drop'> = {}): void {
@@ -137,7 +139,7 @@ test('a pull request labelled only factory is refused by the light review', asyn
   await withTempRepo(async (repo) => {
     prepare(repo);
     editPullRequest(repo, { labels: ['factory'] });
-    const { code } = await (await import('./helpers/run-captured')).runCaptured(['#7', '--workflow', LIGHT], repo.dir, {
+    const { code } = await (await import('./helpers/run-captured')).runCaptured(LIGHT_RUN, repo.dir, {
       env: repo.env,
     });
     expect(code).toBe(3);

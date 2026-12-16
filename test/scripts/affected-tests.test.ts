@@ -398,8 +398,12 @@ test('on this checkout every run test names a workflow and every lib is reached 
   );
   expect(copiers.length).toBeGreaterThan(0);
   const workflows = glob('.sail/workflows/*/workflow.ts').map((path) => path.split('/')[2] as string);
-  const runs = new Set(workflows.flatMap((name) => selected(`.sail/workflows/${name}/workflow.ts`)));
+  const selections = new Map(workflows.map((name) => [name, selected(`.sail/workflows/${name}/workflow.ts`)]));
+  const runs = new Set([...selections.values()].flat());
   expect(copiers.filter((path) => !runs.has(path))).toEqual([]);
+  const untested = workflows.filter((name) => !selections.get(name)?.some((path) => copiers.includes(path)));
+  expect(untested).toEqual([]);
+  expect(selections.get('review-light')).toContain('test/sail-review-light-run.test.ts');
   const libs = glob('.sail/lib/**/*').filter(
     (path) => !path.endsWith('.md') && !['.sail/lib/demo.mjs', '.sail/lib/demo.sh'].includes(path),
   );
