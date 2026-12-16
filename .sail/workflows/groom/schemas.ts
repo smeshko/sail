@@ -112,7 +112,7 @@ export const Findings = z.object({ duplicates: Duplicates, questions: Questions,
 export const LabelSet = z.object({
   type: z.enum(['feature', 'bug', 'refactoring']),
   platform: z.enum(['core', 'cli', 'dashboard']),
-  source: z.enum(['dogfooding', 'code-review', 'field-report']).optional(),
+  source: z.enum(['dogfooding', 'code-review', 'field-report', 'bug-finder']).optional(),
 });
 
 /** The closed set of things the judge may do to the ticket. */
