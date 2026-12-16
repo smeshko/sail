@@ -6,7 +6,8 @@
 // `cancel` moves the ticket to canceled, a `duplicate` relates it as one, which cancels it, and a `merge` rewrites the
 // surviving ticket's description and marks each absorbed ticket a duplicate of it, and a `split` files each slice as a
 // ticket of its own, relates it to this one, blocks each by the one before it and this one by the last. The attached plan.md ends with its
-// AttachedPlan trailer, the factory's way back to the plan.
+// AttachedPlan trailer, the factory's way back to the plan. A verdict with `waitsOn` is a held plan: no plan is attached,
+// the comment names the open prerequisites under `## Waits on` and ends with the groom-waits marker, and the ticket ends `groomed`.
 import { file, script, value, z } from 'sail';
 import { Acted, Verdict } from '../../schemas';
 

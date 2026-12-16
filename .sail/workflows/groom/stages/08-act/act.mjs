@@ -18,6 +18,8 @@
 // runs after the other actions, and a failure of it stops the step, so the original keeps its label and gets no report.
 // A slice is filed once per run: a later try finds the ones this run filed by their line and reuses them, and a ticket an
 // earlier run split, whose slices are still open, stops the step.
+// A `groomed` verdict with `waitsOn` is a held plan: the comment gets a `## Waits on` section before `## Actions` and
+// ends with the `<!-- sail:groom-waits KEY… -->` marker (.sail/lib/prerequisites.mjs) just before the run's line.
 // Prints the Acted.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -32,6 +34,7 @@ const verdict = JSON.parse(read('INPUT_ACTIONS'));
 const report = read('INPUT_REPORT').trimEnd();
 const sailDir = dirname(process.env.SAIL_CONFIG);
 const routesLib = await import(pathToFileURL(join(sailDir, 'lib', 'ticket-routes.mjs')).href);
+const { waitsMarker } = await import(pathToFileURL(join(sailDir, 'lib', 'prerequisites.mjs')).href);
 const planDoc = process.env.INPUT_PLAN ? read('INPUT_PLAN').trimEnd() : null;
 if (verdict.outcome === 'planned' && (planDoc === null || verdict.plan === null)) {
   throw new Error('a planned verdict needs its plan.md and its plan');
@@ -313,11 +316,17 @@ function planned() {
 }
 
 const routed = verdict.route === undefined ? '' : `${routeSection(verdict.route).join('\n')}\n\n`;
+/** A held plan: the open prerequisites its plan waits on, and the marker triage's regroom stage reads back. */
+const waitsOn = verdict.waitsOn ?? [];
+const waits =
+  waitsOn.length === 0
+    ? ''
+    : `## Waits on\n\n${waitsOn.map((key) => `- ${key}`).join('\n')}\n\nThe plan waits until these are done; the triage workflow puts \`groom\` back then.\n\n`;
 const marker = `sail run ${process.env.RUN_ID} groomed this ticket.`;
 const body = join(process.env.STAGE_OUT, 'comment.md');
 writeFileSync(
   body,
-  `${report}\n\n${[...planned(), ...questioned(verdict.questions)].join('\n')}\n\n${routed}${section.join('\n')}\n\n${marker}\n`,
+  `${report}\n\n${[...planned(), ...questioned(verdict.questions)].join('\n')}\n\n${routed}${waits}${section.join('\n')}\n\n${waitsOn.length === 0 ? '' : `${waitsMarker(waitsOn)}\n`}${marker}\n`,
 );
 const posted = current.comments.some((each) => each.body.split('\n').some((line) => line.trim() === marker));
 const comment = posted ? { url: current.url } : port(['ticket-source', 'comment', ticketKey, '--body-file', body]);

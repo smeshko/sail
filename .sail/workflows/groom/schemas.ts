@@ -22,6 +22,11 @@ export const GroomInput = z.object({
    * duplicate of.
    */
   split: z.object({ from: z.string().nullable(), family: z.array(z.string()) }),
+  /**
+   * The ticket's open prerequisites, each as its ticket key or `KEY (unreadable)`. Optional so a run journaled before
+   * this field still replays; read as none when it is missing.
+   */
+  waitingOn: z.array(z.string()).optional(),
 });
 
 /**
@@ -205,6 +210,11 @@ export const Verdict = z.object({
       yes: z.number().nullable(),
     })
     .optional(),
+  /**
+   * The open prerequisites a held plan waits on, each as `KEY` or `KEY (unreadable)`. A `groomed` verdict with `waitsOn` is a
+   * held plan: the ticket was judged, but an open prerequisite holds its plan back.
+   */
+  waitsOn: z.array(z.string()).optional(),
 });
 
 /**
