@@ -1,0 +1,171 @@
+// Lists the `needs-human` tickets (through `sail port ticket-source list --label needs-human`, less the completed and
+// canceled) and pull requests (`sail port codehost list-designated needs-human`), reads each one's comments, finds its
+// runs in the runs folder, and prints `{ item, waiting }`: the untriaged item whose last run is oldest, and how many
+// are untriaged. Writes trail.md. A list that fails exits 1; an item that can't be read is skipped, said on stderr.
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  LABELS,
+  markers,
+  NEEDS_HUMAN,
+  oldestFirst,
+  readRuns,
+  requeueAllowed,
+  runsFolder,
+  runsOf,
+  untriaged,
+} from '../../triage.mjs';
+
+const out = process.env.STAGE_OUT;
+const TEXT_LIMIT = 4000;
+
+/** Runs `sail port …` with `input` on stdin: its stdout, or an error naming the failed call. */
+function port(args, input) {
+  const result = spawnSync('sail', ['port', ...args], {
+    encoding: 'utf8',
+    input: input ?? '',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.status !== 0)
+    throw new Error(
+      `sail port ${args.join(' ')}: ${(result.stderr || result.error?.message || `exit ${result.status ?? result.signal}`).trim()}`,
+    );
+  return result.stdout;
+}
+const json = (args) => JSON.parse(port(args).trim().split('\n').at(-1));
+
+/** `get()`, or null with the reason said on stderr: one unreadable item doesn't stop the rest. */
+function read(describe, get) {
+  try {
+    return get();
+  } catch (error) {
+    process.stderr.write(`skipping ${describe}: ${error.message}\n`);
+    return null;
+  }
+}
+
+const clip = (text) => (text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}…` : text);
+
+try {
+  const folder = runsFolder(process.env.SAIL_CONFIG);
+  const runs = readRuns(folder);
+
+  const tickets = json(['ticket-source', 'list', '--label', NEEDS_HUMAN]).filter(
+    (t) => t.state.type !== 'completed' && t.state.type !== 'canceled',
+  );
+  const prs = json(['codehost', 'list-designated', NEEDS_HUMAN]);
+
+  const candidates = [];
+  const consider = (item, description, comments) => {
+    const mine = runsOf(item, runs, comments);
+    const last = mine.at(-1);
+    const lastRun = last
+      ? { runId: last.runId, workflow: last.workflow, status: last.status, stopReason: last.stopReason ?? null }
+      : null;
+    if (!untriaged({ comments, lastRun })) return;
+    candidates.push({
+      item: {
+        ...item,
+        lastRun,
+        label: lastRun ? (LABELS[lastRun.workflow] ?? null) : null,
+        requeueAllowed: requeueAllowed(lastRun),
+        requeuedBefore: markers(comments).some((m) => m.requeued),
+      },
+      description,
+      comments,
+      runs: mine,
+    });
+  };
+  for (const t of tickets) {
+    const full = read(`ticket ${t.ticketKey}`, () => json(['ticket-source', 'get', t.ticketKey]));
+    if (full === null) continue;
+    consider(
+      { kind: 'ticket', ref: t.ticketKey, title: t.title, url: t.url, stateType: t.state.type },
+      full.description ?? '',
+      full.comments ?? [],
+    );
+  }
+  for (const p of prs) {
+    const full = read(`pull request ${p.number}`, () => json(['codehost', 'get-pull-request', String(p.number)]));
+    if (full === null) continue;
+    consider(
+      { kind: 'pr', ref: String(p.number), title: p.title, url: p.url, stateType: null },
+      full.body ?? '',
+      full.comments ?? [],
+    );
+  }
+
+  const first = oldestFirst(candidates.map((c) => c.item))[0];
+  if (first === undefined) {
+    writeFileSync(join(out, 'trail.md'), 'Nothing at needs-human is waiting to be triaged.\n');
+    console.log(JSON.stringify({ item: null, waiting: 0 }));
+    process.exit(0);
+  }
+  const chosen = candidates.find((c) => c.item === first);
+
+  const passages = [];
+  const passage = (text, source) => passages.push({ text, source }) - 1;
+  const ref = first.kind === 'ticket' ? `ticket ${first.ref}` : `pull request ${first.ref}`;
+  const slots = {
+    title: passage(first.title, `${ref}, title`),
+    description: passage(chosen.description || '(none)', `${ref}, description`),
+    comments: chosen.comments.map((c, i) => passage(c.body, `${ref}, comment ${i + 1} by ${c.author}`)),
+  };
+  const wrapped = JSON.parse(
+    port(['render', '--untrusted', '--each'], JSON.stringify(passages)).trim().split('\n').at(-1),
+  );
+
+  /** A call's result.json, when its summary entry names one inside the run directory. */
+  const resultOf = (run, call) => {
+    if (!folder || typeof call.resultPath !== 'string' || call.resultPath.includes('..')) return null;
+    try {
+      return JSON.parse(readFileSync(join(folder, run.runId, call.resultPath), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+
+  const lines = [
+    `# ${ref}`,
+    '',
+    `Left at ${NEEDS_HUMAN}.`,
+    '',
+    '## Title',
+    '',
+    wrapped[slots.title],
+    '',
+    '## Description',
+    '',
+    wrapped[slots.description],
+    '',
+    '## Comments',
+    '',
+    ...(slots.comments.length === 0 ? ['None.', ''] : slots.comments.flatMap((slot) => [wrapped[slot], ''])),
+    '## Runs',
+    '',
+  ];
+  if (chosen.runs.length === 0)
+    lines.push('No run of this item could be read in the runs folder: it may have been cleaned.', '');
+  for (const run of chosen.runs) {
+    lines.push(`### ${run.runId}`, '', '~~~~', `workflow: ${run.workflow}`, `status: ${run.status}`);
+    lines.push(`stop reason: ${run.stopReason ?? 'none'}`);
+    for (const call of run.calls) {
+      const result = resultOf(run, call);
+      if (call.outcome === 'error' || call.outcome === 'failed' || call.outcome === 'blocked') {
+        lines.push(`${call.key}: ${call.outcome}`);
+        for (const e of call.errors ?? result?.errors ?? [])
+          lines.push(`  ${e.reason ?? 'error'}: ${clip(String(e.message ?? ''))}`);
+        if (call.outcome === 'blocked' && result?.reason) lines.push(`  blocked: ${clip(String(result.reason))}`);
+      }
+      if (call.key.startsWith('judge#') && result?.output !== undefined)
+        lines.push(`${call.key} output: ${clip(JSON.stringify(result.output))}`);
+    }
+    lines.push('~~~~', '');
+  }
+  writeFileSync(join(out, 'trail.md'), `${lines.join('\n')}\n`);
+  console.log(JSON.stringify({ item: first, waiting: candidates.length }));
+} catch (error) {
+  process.stderr.write(`${error.message}\n`);
+  process.exit(1);
+}
