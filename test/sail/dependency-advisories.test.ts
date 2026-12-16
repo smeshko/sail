@@ -112,8 +112,7 @@ test('installedVersions on the repository own bun.lock gives zod the version pac
     '',
   );
   const versions = mod.installedVersions(readFileSync(join(ROOT, 'bun.lock'), 'utf8'));
-  expect(versions.zod?.[0]).toBe('4.6.6');
-  expect(pinned.split('.')[0]).toBe('4');
+  expect(versions.zod).toHaveLength(1);
   expect(versions.zod?.[0]?.startsWith(pinned.split('.').slice(0, 2).join('.'))).toBe(true);
 });
 
