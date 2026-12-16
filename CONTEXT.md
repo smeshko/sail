@@ -962,7 +962,10 @@ _Avoid_: cron workflow, periodic job
 
 **Dependency watch**:
 sail's own scheduled workflow, `dependency-watch`, which once a day audits `bun.lock` against the security advisories with `bun audit`.
-It judges whether sail reaches each advisory's vulnerable code, and files one ticket per reachable fix with `bug`, `core` and `groom`, at most two a run, worst severity first.
+A transitive package's fix is named by the family of direct dependencies that brings it in, which `bun.lock` gives, and a *trial update* of that family comes before any judgment.
+An advisory no trial update clears is filed nowhere and is remembered with the versions tried; a trial that fails files nothing for its family.
+It judges whether sail reaches each advisory's vulnerable code, and files one ticket per direct dependency family to update or per vulnerable direct package, with `bug`, `core` and `groom`, at most two a run, worst severity first.
+A verdict says whether the code was `traced`: an unreachable one that was not counts as reachable, unless it rests on a platform sail doesn't run on, since sail runs on macOS and Linux only.
 It skips an advisory a ticket of any state already names, and ends completed when the advisory feed can't be read or holds nothing new.
 A run judges at most five fixes, worst severity first and direct dependencies before transitive ones, and the rest wait for a later tick.
 An unreachable verdict is remembered for 30 days by package, advisory id and pinned versions, in the clone's runs folder, outside git.
@@ -970,6 +973,12 @@ A remembered fix is not judged again until its verdict expires or its pinned ver
 The file is a cache: one that is missing or unreadable only means every fix is judged again.
 Both numbers are the workflow's workflow settings.
 _Avoid_: dependabot, audit bot, security scan
+
+**Trial update**:
+The `dependency-watch` workflow's try of a direct dependency's update, on a copy of `package.json` and `bun.lock` in the scratch folder, so nothing is installed and the checkout is not touched.
+For a family of direct dependencies it runs one `bun add --exact --lockfile-only --ignore-scripts` naming every dependency of the family as `<direct dependency>@latest`, so one that fails fails the family's trial, then `bun audit` again.
+The advisories the second audit lacks are *cleared* by the update, and those it holds that the first lacked are *added*.
+_Avoid_: dry update, test bump, simulation
 
 **Cookbook**:
 The security workflow's committed list of vulnerability classes, `.sail/workflows/security/cookbook.md`: one `## <id>: <title>` section per class, each with a `### Find` part saying how to find it and a `### Fix` part saying how to fix it.

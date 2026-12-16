@@ -1,4 +1,4 @@
-// remember: writes the verdicts file from the run's judgments, so a later run's select leaves out what this one judged
+// remember: writes the verdicts file from the run's judgments (the `uncleared` entries `trial` wrote stay), so a later run's select leaves out what this one judged
 // unreachable. A file it can't write is reported, not an error: the next run judges again.
 import { script, value } from 'sail';
 import { Fixes, Reach, Remembered } from '../../schemas';

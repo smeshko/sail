@@ -20,6 +20,7 @@ interface Fix {
   package: string;
   direct: boolean;
   from: string[];
+  via: string[];
   to: string | null;
   severity: string;
   advisories: Advisory[];
@@ -35,9 +36,18 @@ const mod = (await import(join(DIR, 'advisories.mjs'))) as {
   fixesOf(advisories: Advisory[], lock: string): Fix[];
   pick(
     fixes: Fix[],
-    judgments: { package: string; advisory: string; reachable: boolean; evidence: string }[],
+    judgments: {
+      package: string;
+      advisory: string;
+      reachable: boolean;
+      traced: boolean;
+      platform: boolean;
+      evidence: string;
+    }[],
     max: number,
   ): { file: Fix[]; waiting: Fix[]; unreachable: Fix[]; unjudged: Fix[] };
+  reaches(judgment: { reachable: boolean; traced: boolean; platform: boolean }): boolean;
+  evidenceLine(advisory: { id: string }, judgment?: { evidence: string; traced: boolean; platform: boolean }): string;
   ticketOf(fix: Fix, evidence: string, runId: string): { title: string; description: string; labels: string[] };
 };
 const audit = readFileSync(join(FAKE, 'audit.json'), 'utf8');
@@ -55,6 +65,7 @@ const fix = (pkg: string, severity: string, id = `GHSA-${pkg}`): Fix => ({
   package: pkg,
   direct: true,
   from: ['1.0.0'],
+  via: [],
   to: '2.0.0',
   severity,
   advisories: [adv(pkg, id, severity, '<2.0.0')],
@@ -162,7 +173,14 @@ test('an advisory with no url is no advisory: readAudit leaves it out and an emp
 test('pick files the worst severity first, at most max, and waits the rest', () => {
   const fixes = [fix('d', 'low'), fix('c', 'moderate'), fix('b', 'high'), fix('a', 'critical')];
   const judgments = fixes.flatMap((f) =>
-    f.advisories.map((a) => ({ package: f.package, advisory: a.id, reachable: true, evidence: 'e' })),
+    f.advisories.map((a) => ({
+      package: f.package,
+      advisory: a.id,
+      reachable: true,
+      traced: true,
+      platform: false,
+      evidence: 'e',
+    })),
   );
   const picked = mod.pick(fixes, judgments, 2);
   expect(picked.file.map((f) => f.package)).toEqual(['a', 'b']);
@@ -174,9 +192,9 @@ test('pick puts a fix with every advisory unreachable in unreachable and one wit
   const picked = mod.pick(
     fixes,
     [
-      { package: 'a', advisory: 'GHSA-a', reachable: false, evidence: 'no import' },
-      { package: 'b', advisory: 'GHSA-other', reachable: true, evidence: 'x' },
-      { package: 'c', advisory: 'GHSA-c', reachable: true, evidence: 'imported' },
+      { package: 'a', advisory: 'GHSA-a', reachable: false, traced: true, platform: false, evidence: 'no import' },
+      { package: 'b', advisory: 'GHSA-other', reachable: true, traced: true, platform: false, evidence: 'x' },
+      { package: 'c', advisory: 'GHSA-c', reachable: true, traced: true, platform: false, evidence: 'imported' },
     ],
     2,
   );
@@ -199,4 +217,76 @@ test('ticketOf gives the labels bug core groom and a description with every advi
 test('ticketOf names a version outside the range when to is null', () => {
   const f = { ...fix('p', 'high'), to: null };
   expect(mod.ticketOf(f, 'e', 'R').title).toBe('Update p from 1.0.0 to a version outside <2.0.0');
+});
+
+test('fixesOf gives a transitive fix its via and a direct one none', () => {
+  const nested = JSON.stringify({
+    workspaces: { '': { dependencies: { host: '1.0.0', direct: '1.0.0' } } },
+    packages: {
+      host: ['host@1.0.0', '', { dependencies: { inner: '1.0.0' } }, 'x'],
+      inner: ['inner@1.0.0', '', {}, 'x'],
+      direct: ['direct@1.0.0', '', {}, 'x'],
+      'direct/inner': ['inner@3.0.0', '', {}, 'x'],
+    },
+  });
+  const fixes = mod.fixesOf(
+    [adv('inner', 'GHSA-i', 'high', '<2.0.0'), adv('direct', 'GHSA-d', 'low', '<2.0.0')],
+    nested,
+  );
+  expect(fixes.map((f) => [f.package, f.direct, f.via])).toEqual([
+    ['inner', false, ['host']],
+    ['direct', true, []],
+  ]);
+});
+
+test('reaches counts an unreachable verdict as reachable unless it was traced or rests on the platform', () => {
+  const j = (reachable: boolean, traced: boolean, platform: boolean) => ({ reachable, traced, platform });
+  expect(mod.reaches(j(true, false, false))).toBe(true);
+  expect(mod.reaches(j(false, true, false))).toBe(false);
+  expect(mod.reaches(j(false, false, true))).toBe(false);
+  expect(mod.reaches(j(false, false, false))).toBe(true);
+});
+
+test('pick files a fix judged unreachable without a trace and lists one judged unreachable on the platform', () => {
+  const fixes = [fix('a', 'high'), fix('b', 'high')];
+  const picked = mod.pick(
+    fixes,
+    [
+      { package: 'a', advisory: 'GHSA-a', reachable: false, traced: false, platform: false, evidence: 'guess' },
+      { package: 'b', advisory: 'GHSA-b', reachable: false, traced: false, platform: true, evidence: 'on Windows' },
+    ],
+    2,
+  );
+  expect(picked.file.map((f) => f.package)).toEqual(['a']);
+  expect(picked.unreachable.map((f) => f.package)).toEqual(['b']);
+});
+
+test('evidenceLine says an untraced verdict was treated as reachable and an absent one was not judged', () => {
+  const a = adv('p', 'GHSA-p', 'high', '<2.0.0');
+  expect(mod.evidenceLine(a, { evidence: 'imported', traced: true, platform: false })).toBe('- GHSA-p: imported');
+  expect(mod.evidenceLine(a, { evidence: 'maybe', traced: false, platform: false })).toBe(
+    '- GHSA-p: maybe (not traced, so treated as reachable)',
+  );
+  expect(mod.evidenceLine(a, undefined)).toBe('- GHSA-p: (not judged)');
+});
+
+test('ticketedAdvisories does not count an advisory a ticket lists only under `## Added by the update`', () => {
+  const cleared = adv('host', 'GHSA-aaaa-bbbb-cccc', 'high', '<2.0.0');
+  const added = adv('newcomer', 'GHSA-dddd-eeee-ffff', 'high', '<3.0.0');
+  const description = [
+    '## Clears',
+    '',
+    `- \`host\` ${cleared.id} (high): t ${cleared.url}`,
+    '',
+    '## Added by the update',
+    '',
+    `- \`newcomer\` ${added.id} (high): t ${added.url}`,
+    '',
+    '## Why sail reaches it',
+    '',
+    `- \`host\` ${cleared.id}: host is imported`,
+  ].join('\n');
+  expect(mod.ticketedAdvisories([cleared, added], [{ title: 'Update host from 1.0.0 to 2.0.0', description }])).toEqual(
+    [cleared],
+  );
 });

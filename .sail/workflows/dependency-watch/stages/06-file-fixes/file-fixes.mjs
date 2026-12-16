@@ -1,13 +1,18 @@
 // Lists the tickets again and drops any fix whose advisories are now all ticketed (a later try of this step after a
-// crash files nothing twice), picks the reachable fixes, and files at most MAX_FILED tickets. A ticket that can't be
+// crash files nothing twice), picks the tickets (one per direct dependency family whose update clears a reachable fix,
+// one per reachable direct package), and files at most MAX_FILED. A ticket that can't be
 // created goes under `failed`: its advisory has no ticket, so the next run tries again. Prints the Filed.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { ticketedAdvisories, pick, ticketOf } = await import(
+const { ticketedAdvisories, ticketOf, evidenceLine } = await import(
   pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'workflows', 'dependency-watch', 'advisories.mjs')).href
+);
+
+const { subjects, groupTicketOf } = await import(
+  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'workflows', 'dependency-watch', 'updates.mjs')).href
 );
 
 /** The most tickets one run files. */
@@ -16,6 +21,7 @@ const MAX_FILED = 2;
 const read = (name) => JSON.parse(readFileSync(process.env[name], 'utf8'));
 const { fixes } = read('INPUT_FIXES');
 const { judgments } = read('INPUT_REACH');
+const { groups } = read('INPUT_TRIAL');
 
 function port(args) {
   const result = spawnSync('sail', ['port', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -37,18 +43,23 @@ const named = new Set(
 );
 const open = fixes.filter((fix) => !fix.advisories.every((advisory) => named.has(advisory)));
 
-const { file, waiting, unreachable, unjudged } = pick(open, judgments, MAX_FILED);
+const { file, waiting, unreachable, unjudged } = subjects(open, judgments, groups, MAX_FILED);
 const filed = [];
 const failed = [];
-for (const fix of file) {
-  const evidence = fix.advisories
-    .map((advisory) => {
-      const judgment = judgments.find((j) => j.package === fix.package && j.advisory === advisory.id);
-      return `- ${advisory.id}: ${judgment?.evidence ?? '(not judged)'}`;
-    })
-    .join('\n');
-  const ticket = ticketOf(fix, evidence, process.env.RUN_ID);
-  const bodyFile = join(process.env.TMPDIR, `${fix.package.replace(/[^\w.-]/g, '_')}.md`);
+for (const subject of file) {
+  const name =
+    subject.kind === 'package' ? subject.fix.package : subject.group.dependencies.map((each) => each.name).join(', ');
+  let ticket;
+  if (subject.kind === 'package') {
+    const evidence = subject.fix.advisories
+      .map((advisory) => {
+        const judgment = judgments.find((j) => j.package === subject.fix.package && j.advisory === advisory.id);
+        return evidenceLine(advisory, judgment);
+      })
+      .join('\n');
+    ticket = ticketOf(subject.fix, evidence, process.env.RUN_ID);
+  } else ticket = groupTicketOf(subject.group, subject.fixes, judgments, process.env.RUN_ID);
+  const bodyFile = join(process.env.TMPDIR, `${name.replace(/[^\w.-]/g, '_')}.md`);
   writeFileSync(bodyFile, ticket.description);
   const created = port([
     'ticket-source',
@@ -59,8 +70,8 @@ for (const fix of file) {
     '--body-file',
     bodyFile,
   ]);
-  if (created.error !== undefined) failed.push({ package: fix.package, error: created.error });
-  else filed.push({ package: fix.package, ticketKey: created.answer.ticketKey, url: created.answer.url });
+  if (created.error !== undefined) failed.push({ package: name, error: created.error });
+  else filed.push({ package: name, ticketKey: created.answer.ticketKey, url: created.answer.url });
 }
 
 const names = (list) => list.map((fix) => fix.package);

@@ -1,0 +1,178 @@
+{
+  "cross-spawn": [
+    {
+      "id": 1250823,
+      "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+      "title": "cross-spawn: Command injection on Windows when spawning batch files",
+      "severity": "critical",
+      "vulnerable_versions": ">=7.0.0 <7.1.0",
+      "cwe": ["CWE-78"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      }
+    },
+    {
+      "id": 1251546,
+      "url": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh",
+      "title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.4 <7.1.0",
+      "cwe": ["CWE-88"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      }
+    },
+    {
+      "id": 1251581,
+      "url": "https://github.com/advisories/GHSA-w3gc-668g-rf8f",
+      "title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.1.1",
+      "cwe": ["CWE-78"],
+      "cvss": {
+        "score": 8.1,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+      }
+    }
+  ],
+  "minimatch": [
+    {
+      "id": 1244623,
+      "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+      "title": "minimatch has potential denial of service via globparts amplification",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <11.0.1",
+      "cwe": ["CWE-405"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      }
+    },
+    {
+      "id": 1251034,
+      "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+      "title": "minimatch: minimatch.escape() output matches more or less than the literal input",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.4.0 <=11.0.7",
+      "cwe": ["CWE-116"],
+      "cvss": {
+        "score": 5.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N"
+      }
+    }
+  ],
+  "semver": [
+    {
+      "id": 1253088,
+      "url": "https://github.com/advisories/GHSA-rfgr-cjwv-66j6",
+      "title": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.8.6",
+      "cwe": ["CWE-400", "CWE-770"],
+      "cvss": {
+        "score": 6.2,
+        "vectorString": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      }
+    }
+  ],
+  "undici": [
+    {
+      "id": 1243077,
+      "url": "https://github.com/advisories/GHSA-4qv8-2p9j-2685",
+      "title": "undici vulnerable to Denial of Service via unbounded memory in the EventSource parser",
+      "severity": "moderate",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-770"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      }
+    },
+    {
+      "id": 1243080,
+      "url": "https://github.com/advisories/GHSA-f72v-6w45-q472",
+      "title": "undici vulnerable to Subresource Integrity bypass via non-lowercase algorithm tokens",
+      "severity": "moderate",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-178"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      }
+    },
+    {
+      "id": 1243112,
+      "url": "https://github.com/advisories/GHSA-xjj6-f33q-929c",
+      "title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
+      "severity": "high",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-248", "CWE-459"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      }
+    },
+    {
+      "id": 1243472,
+      "url": "https://github.com/advisories/GHSA-4w7w-5xrc-9h26",
+      "title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
+      "severity": "high",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-346", "CWE-524"],
+      "cvss": {
+        "score": 7.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+      }
+    },
+    {
+      "id": 1243474,
+      "url": "https://github.com/advisories/GHSA-2m5v-pch6-74hx",
+      "title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
+      "severity": "high",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-295"],
+      "cvss": {
+        "score": 7.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+      }
+    },
+    {
+      "id": 1243477,
+      "url": "https://github.com/advisories/GHSA-qrxm-fqhp-jwvm",
+      "title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
+      "severity": "high",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-248", "CWE-617"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      }
+    },
+    {
+      "id": 1243480,
+      "url": "https://github.com/advisories/GHSA-9fm3-97px-rjf6",
+      "title": "undici WebSocket client vulnerable to Denial of Service via unbounded automatic PONG buffering",
+      "severity": "moderate",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-400", "CWE-405", "CWE-770"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      }
+    },
+    {
+      "id": 1243483,
+      "url": "https://github.com/advisories/GHSA-55wc-3pg8-jfw6",
+      "title": "undici vulnerable to Denial of Service via unhandled exception in the decompress interceptor",
+      "severity": "moderate",
+      "vulnerable_versions": ">=8.0.0 <8.12.2",
+      "cwe": ["CWE-248"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      }
+    }
+  ]
+}

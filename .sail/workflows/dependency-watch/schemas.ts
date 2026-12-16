@@ -19,6 +19,8 @@ export const Fix = z.object({
   package: z.string(),
   direct: z.boolean(),
   from: z.array(z.string()),
+  /** The direct dependencies whose graph brings a vulnerable version in, empty for a direct package. */
+  via: z.array(z.string()),
   /** The highest upper bound of the advisories' ranges, null when a range has none. */
   to: z.string().nullable(),
   severity: z.string(),
@@ -36,6 +38,36 @@ export const Audit = z.object({
   /** The advisory ids a ticket already names. */
   ticketed: z.array(z.string()),
   fixes: z.array(Fix),
+  /** Every advisory the audit reported, ticketed or not: a trial update's cleared and added are differences against it. */
+  reported: z.array(Advisory),
+});
+
+/** What the trial stage reads of the audit. */
+export const Audited = z.object({ fixes: z.array(Fix), reported: z.array(Advisory) });
+
+/** The trial stage's answer: what each family's trial update did, and the fixes that go on. */
+export const Trial = z.object({
+  groups: z.array(
+    z.object({
+      /** The family's direct dependencies, the version the lock pins and the one the trial update pinned. */
+      dependencies: z.array(z.object({ name: z.string(), from: z.string(), to: z.string().nullable() })),
+      tried: z.boolean(),
+      error: z.string().nullable(),
+      /** Advisories of the first audit that the second lacks. */
+      cleared: z.array(Advisory),
+      /** Advisories of the second audit that the first lacks. */
+      added: z.array(Advisory),
+    }),
+  ),
+  /** The fixes that go on: a direct package's, and a transitive one's advisories some update clears. */
+  fixes: z.array(Fix),
+  /** The packages with an advisory no tried update clears, remembered with the versions tried. */
+  uncleared: z.array(z.string()),
+  /** The packages whose family's trial failed: left out of this run. */
+  untried: z.array(z.string()),
+  /** True when the verdicts file was written. */
+  written: z.boolean(),
+  error: z.string().nullable(),
 });
 
 /** The reach stage's answer: one judgment per advisory, with the paths that show it. */
@@ -46,12 +78,19 @@ export const Reach = z.object({
       /** The advisory's id, as the fix lists it. */
       advisory: z.string(),
       reachable: z.boolean(),
+      /** The agent followed the code from sail's own to the flaw, or showed that no path exists. */
+      traced: z.boolean(),
+      /** The flaw needs a platform other than macOS and Linux, the only ones sail runs on. */
+      platform: z.boolean(),
       evidence: z.string().min(1),
     }),
   ),
 });
 
-/** What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. */
+/**
+ * What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. A family's ticket is
+ * listed by its direct dependencies' names joined with `, `.
+ */
 export const Filed = z.object({
   filed: z.array(z.object({ package: z.string(), ticketKey: z.string(), url: z.string() })),
   /** Reachable fixes past the cap: the next run files them. */
