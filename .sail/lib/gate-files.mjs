@@ -38,6 +38,9 @@ export const GUARD_FILES = [
   '.sail/lib/prose.mjs',
   '.sail/lib/ship-criteria.mjs',
   '.sail/workflows/review/workflow.ts',
+  // The replay set's command: a pull request changing it, the set, its cap or the scoring could loosen what later
+  // judges a change to the review (ADW-652).
+  'scripts/replay-set.ts',
   // The owner's product rules, which the judge and groom's plan stage follow: only a person changes them (ADW-611).
   '.sail/product-vision.md',
 ];
@@ -69,6 +72,8 @@ export const GUARD_CODE_DIRS = [
 // merge (ADW-610).
 export const GUARD_DIRS = [
   '.sail/memory/',
+  '.sail/replay/',
+  '.sail/lib/replay/',
   '.sail/workflows/review-light/',
   '.sail/stages/merge/',
   '.sail/stages/hand-over/',

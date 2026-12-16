@@ -288,6 +288,20 @@ test("the review's modules, scripts and shared stages are gate files", () => {
   expect(paths.filter((path) => !lib.isGateFile(path))).toEqual([]);
 });
 
+test('the replay set, its cap and its scoring code are gate files', () => {
+  const paths = [
+    '.sail/replay/pr-1-judge-1/in/diff.patch',
+    '.sail/replay/pr-1-judge-1/expected.json',
+    '.sail/replay/cap.json',
+    '.sail/lib/replay/score.mjs',
+    '.sail/lib/replay/set.mjs',
+    'scripts/replay-set.ts',
+    '.sail/lib/leak-scan.mjs',
+  ];
+  expect(paths.filter((path) => !lib.isGateFile(path))).toEqual([]);
+  expect(lib.isGateFile('scripts/replay-other.ts')).toBe(false);
+});
+
 test('review prompts and files outside the graph merge on their own', () => {
   const paths = [
     '.sail/workflows/review/stages/06-review-architecture/prompt.md',
