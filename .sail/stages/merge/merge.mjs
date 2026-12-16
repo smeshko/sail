@@ -3,12 +3,13 @@
 // not have registered its run yet. A head the host reports that $INPUT_HEADSHA descends from is the host not having
 // caught up with the push, so it is read again for a while; any other head has moved. Failed checks are rerun once, to
 // rule out a flake. Still red, it saves each failed check's whole log under $STAGE_OUT/check-logs/ and hands them back
-// to the workflow as a retry, `checks`: a log holding a failing test leads with the Bun version CI ran, each failing
-// test with its file and the errors above it, then the log's tail. A head that conflicts with its base, probed before the first read and on every read with no checks, since
-// a host runs no CI on a conflicting pull request, is a retry too, `base`, as is a merge the host rejects. On the last
-// try ($INPUT_LASTTRY), a retry, a moved head, a refused merge, the time running out or a reason in $INPUT_BLOCKED
-// instead comments why, swaps the label in $INPUT_LABEL for needs-human and exits 1. A merge after anything in
-// $INPUT_LANDING, or after a rerun, comments what it took. Prints the Merged.
+// to the workflow as a retry, `checks`: a log holding a failing test or a file under bunfig.toml's line threshold
+// leads with the Bun version CI ran, each failing test with its file and the errors above it, then each file under the
+// line threshold, then the log's tail. A head that conflicts with its base, probed before the first read and on every
+// read with no checks, since a host runs no CI on a conflicting pull request, is a retry too, `base`, as is a merge the
+// host rejects. On the last try ($INPUT_LASTTRY), a retry, a moved head, a refused merge, the time running out or a
+// reason in $INPUT_BLOCKED instead comments why, swaps the label in $INPUT_LABEL for needs-human and exits 1. A merge
+// after anything in $INPUT_LANDING, or after a rerun, comments what it took. Prints the Merged.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,7 +33,7 @@ const waitMinutes = 125;
 const deadline = Date.now() + waitMinutes * 60_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const rerun = [];
-const { failingTests, failures, bunVersion } = await import(
+const { failingTests, failures, bunVersion, coverageGaps, lineThreshold } = await import(
   join(dirname(process.env.SAIL_CONFIG), 'lib/test-failures.mjs')
 );
 
@@ -52,17 +53,34 @@ function pinnedBun() {
   }
 }
 
-/** A failed check's log for the fix: `tail` as it is, or, when `whole` holds a failing test, led by what reproduces it. */
+/** The line-coverage threshold in the workspace's bunfig.toml, or undefined when it can't be read or sets none. */
+function threshold() {
+  try {
+    return lineThreshold(readFileSync('bunfig.toml', 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A failed check's log for the fix: `tail` as it is, or, when `whole` holds a failing test or a file under the line
+ * threshold, led by what reproduces it.
+ */
 function feedback(whole, tail) {
   const tests = failingTests(whole, { unfiled: true });
-  if (tests.length === 0) return tail;
+  const limit = threshold();
+  const gaps = limit === undefined ? undefined : coverageGaps(whole, limit);
+  if (tests.length === 0 && gaps === undefined) return tail;
   const logged = bunVersion(whole);
   const version = logged ?? pinnedBun();
   const source = logged === undefined ? 'the verify.yml pin' : 'from the log';
   return [
     version === undefined ? '' : `CI ran Bun ${version} (${source}).`,
-    `Failing tests:\n${tests.map((each) => `${each.file ?? '(file unknown)'}: ${each.test}`).join('\n')}`,
+    tests.length === 0
+      ? ''
+      : `Failing tests:\n${tests.map((each) => `${each.file ?? '(file unknown)'}: ${each.test}`).join('\n')}`,
     failures(whole) ?? '',
+    gaps ?? '',
     `The log's tail:\n${tail}`,
   ]
     .filter(Boolean)

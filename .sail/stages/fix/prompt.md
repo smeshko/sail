@@ -5,9 +5,14 @@ at `{{requirements}}`, and its change so far is `git diff {{base}}...HEAD`.
 A leak-check finding that gives a count stands for every occurrence, not only its examples: run the search its detail
 names and fix them all in the finding's one commit.
 
-A finding from `checks` is a check that failed on the pushed pull request after a rerun: its detail is the tail of the
-check's log. Find the failing test or step in it, reproduce it by running that test file by name, and fix the cause.
-A test that fails only on timing is still yours to make deterministic.
+A finding from `checks` is a check that failed on the pushed pull request after a rerun: its detail leads with the Bun
+version CI ran, each failing test with its file and errors, and each file under the line-coverage threshold, then the
+tail of the check's log. Find the failing test or step, reproduce it by running that test file by name, and fix the
+cause. A test that fails only on timing is still yours to make deterministic.
+A file listed under the threshold fails `verify` though every test passes. Fix it with a test that imports the file in
+the test's own process and runs the uncovered lines the finding lists: a script the test starts as a child process counts
+for no coverage. That test passes from its first run and is the fix, with no failing run to watch first. Never change
+`coverageThreshold` or `coveragePathIgnorePatterns` in `bunfig.toml`.
 {{#if feedback}}
 
 ## The last pass didn't hold

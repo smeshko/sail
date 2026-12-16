@@ -133,21 +133,47 @@ test('a check still red after its rerun is handed back as a checks retry with it
   });
 }, 60_000);
 
+/** The coverage table Bun printed in a recorded CI log, with `jev-first.mjs` under 80% of lines. */
+function coverageTable(): string[] {
+  const rule = '-------------------------------------------------|---------|---------|-------------------';
+  return [
+    rule,
+    'File                                             | % Funcs | % Lines | Uncovered Line #s',
+    rule,
+    'All files                                        |   99.26 |   99.06 |',
+    ' .sail/lib/gate-lock.mjs                         |  100.00 |   88.89 | 56-57,71,79-82,115',
+    ' .sail/lib/jev-first.mjs                         |   93.33 |   70.33 | 74-100',
+    rule,
+  ];
+}
+
+const SECTION =
+  'Files under the 80% line threshold (bunfig.toml), which fails `verify` though every test passes:\n.sail/lib/jev-first.mjs: 70.33% of lines, uncovered 74-100';
+
+function writeBunfig(repo: TempRepo): void {
+  writeFileSync(join(repo.dir, 'bunfig.toml'), '[test]\ncoverageThreshold = { lines = 0.8, functions = 0 }\n');
+}
+
 /** A recorded CI log of a red `verify`: Actions' timestamps on every line, Bun's banner unless `banner` is false, ANSI colour on every line when `colour`, one failing test, then 25 000 characters of passing tests. */
-function ciLog(banner = true, colour = false): string {
+function ciLog(banner = true, colour = false, coverage = false, failing = true): string {
   const paint = (line: string) => (colour ? `\u001b[0m\u001b[31m${line}\u001b[0m` : line);
   const stamp = (line: string) => `2026-11-04T21:00:00.1234567Z ${paint(line)}`;
   const filler = Array.from({ length: 500 }, (_, at) => `(pass) later test ${at} ${'x'.repeat(40)} [1.00ms]`);
   return [
     ...(banner ? ['bun test v1.4.2 (744846f84) 10x PARALLEL'] : []),
-    'test/file-follow-ups-run.test.ts:',
-    'error: expect(received).toEqual(expected)',
-    '  Expected: 2',
-    '  Received: 3',
-    '      at <anonymous> (/home/runner/work/sail/test/file-follow-ups-run.test.ts:41:18)',
-    '(fail) file-follow-ups files each follow-up once [4.20ms]',
+    ...(failing
+      ? [
+          'test/file-follow-ups-run.test.ts:',
+          'error: expect(received).toEqual(expected)',
+          '  Expected: 2',
+          '  Received: 3',
+          '      at <anonymous> (/home/runner/work/sail/test/file-follow-ups-run.test.ts:41:18)',
+          '(fail) file-follow-ups files each follow-up once [4.20ms]',
+        ]
+      : []),
+    ...(coverage ? coverageTable() : []),
     ...filler,
-    ' 1 fail',
+    ` ${failing ? 1 : 0} fail`,
     ' 500 pass',
     'Ran 501 tests across 1 file.',
   ]
@@ -337,5 +363,49 @@ test('a base that merges cleanly is no retry: with no checks registered the merg
     seedPullRequest(repo, [], ['merged'], { headSha: head, baseSha: parent });
     const { code, output } = runMerge(repo, { head });
     expect([code, output.merged]).toEqual([0, true]);
+  });
+}, 60_000);
+
+test('a red check with a failing test and a file under the threshold lists the file after the test and before the tail', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    writeBunfig(repo);
+    seedPullRequest(repo, [{ name: 'verify', statuses: ['failed'], log: ciLog(true, false, true) }]);
+    const { output } = runMerge(repo);
+    const handed: string = output.failed[0]?.log ?? '';
+    expect(
+      handed.startsWith(
+        'CI ran Bun 1.4.2 (from the log).\n\nFailing tests:\ntest/file-follow-ups-run.test.ts: file-follow-ups files each follow-up once\n',
+      ),
+    ).toBe(true);
+    expect(handed).toContain(SECTION);
+    expect(handed.indexOf(SECTION)).toBeGreaterThan(handed.indexOf('Failing tests:'));
+    expect(handed.indexOf(SECTION)).toBeLessThan(handed.indexOf("The log's tail:"));
+    const section = handed.slice(handed.indexOf(SECTION), handed.indexOf("The log's tail:"));
+    expect(section).not.toContain('gate-lock.mjs');
+    expect(section).not.toContain('All files');
+  });
+}, 60_000);
+
+test('a red check where only coverage fails leads with the Bun version and the file under the threshold', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    writeBunfig(repo);
+    const log = ciLog(true, false, true, false);
+    seedPullRequest(repo, [{ name: 'verify', statuses: ['failed'], log }]);
+    const { output } = runMerge(repo);
+    expect(output.failed[0]?.log).toBe(
+      `CI ran Bun 1.4.2 (from the log).\n\n${SECTION}\n\nThe log's tail:\n${log.slice(-20_000)}`,
+    );
+  });
+}, 60_000);
+
+test('without a bunfig.toml a log where only coverage fails is handed back as the bare tail', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const log = ciLog(true, false, true, false);
+    seedPullRequest(repo, [{ name: 'verify', statuses: ['failed'], log }]);
+    const { output } = runMerge(repo);
+    expect(output.failed[0]?.log).toBe(log.slice(-20_000));
   });
 }, 60_000);
