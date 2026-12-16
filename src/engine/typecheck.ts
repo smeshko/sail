@@ -48,6 +48,12 @@ function sdkTypes(dir: string): Record<string, string[]> {
   };
 }
 
+/** The part of a workflow package the type-check needs: `<name>/*` maps to its directory. */
+export interface PackagePaths {
+  name: string;
+  dir: string;
+}
+
 /** One thing `tsc` reported. `file` is absolute, and a global diagnostic has no location. */
 export interface Diagnostic {
   file?: string;
@@ -104,14 +110,24 @@ export function parseDiagnostics(output: string, cwd: string): Diagnostic[] {
  */
 export async function spawnTsc(
   dir: string,
-  options: { tsc?: string; files?: string[]; args?: string[]; tmp?: string; sdk?: string } = {},
+  options: {
+    tsc?: string;
+    files?: string[];
+    args?: string[];
+    tmp?: string;
+    sdk?: string;
+    package?: PackagePaths;
+  } = {},
 ): Promise<{ code: number; stdout: string; stderr: string; cwd: string }> {
   const configDir = mkdtempSync(join(options.tmp ?? tmpdir(), 'sail-check-'));
   try {
     const config = join(configDir, 'tsconfig.json');
     // The include is absolute because `tsc` skips dot-directories under a pattern, unless the literal base path holds
     // them.
-    const compilerOptions = { ...CHECK_OPTIONS, paths: options.sdk === undefined ? SDK_TYPES : sdkTypes(options.sdk) };
+    const sdk: Record<string, string[]> = options.sdk === undefined ? SDK_TYPES : sdkTypes(options.sdk);
+    const paths =
+      options.package === undefined ? sdk : { ...sdk, [`${options.package.name}/*`]: [`${options.package.dir}/*`] };
+    const compilerOptions = { ...CHECK_OPTIONS, paths };
     const roots = options.files === undefined ? { include: [join(dir, '**', '*.ts')] } : { files: options.files };
     writeFileSync(config, JSON.stringify({ compilerOptions, ...roots }));
 
@@ -133,11 +149,12 @@ export async function spawnTsc(
 /**
  * Checks every `**\/*.ts` under `dir`, a `.sail/`, under the house rules, or only `options.files` and what they import.
  * `tsc` runs from the repository, the parent of `dir`, and every file it reports comes back absolute. `sdk` is a
- * directory holding `index.d.ts` and `intakes.d.ts` to check against instead of sail's own `types/`.
+ * directory holding `index.d.ts` and `intakes.d.ts` to check against instead of sail's own `types/`. `package` is the
+ * repository's workflow package, whose files `<name>/*` imports reach.
  */
 export async function typecheck(
   dir: string,
-  options: { tsc?: string; files?: string[]; tmp?: string; sdk?: string } = {},
+  options: { tsc?: string; files?: string[]; tmp?: string; sdk?: string; package?: PackagePaths } = {},
 ): Promise<TypecheckResult> {
   // `tsc` fails an empty include with TS18003, and the `.sail/` that `sail init` writes has no TypeScript yet.
   const files = options.files?.length ?? [...new Bun.Glob('**/*.ts').scanSync({ cwd: dir })].length;

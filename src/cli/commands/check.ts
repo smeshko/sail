@@ -20,6 +20,7 @@ import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
 import { readSettings } from '../../engine/settings';
 import { typecheck } from '../../engine/typecheck';
+import { registerWorkflowPackage, resolveWorkflowPackage } from '../../engine/workflow-package';
 import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
 import { count, formatDiagnostic } from '../format';
 import type { Io, Parsed } from '../index';
@@ -141,9 +142,17 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
     return EXIT_REFUSED;
   }
 
+  const resolved = resolveWorkflowPackage(config, dirname(found.dir));
+  if ('refused' in resolved) {
+    io.stderr(`sail check: ${resolved.refused}\n`);
+    return EXIT_REFUSED;
+  }
+  const workflowPackage = resolved.package;
+  const packagePaths = workflowPackage === undefined ? {} : { package: workflowPackage };
+
   // Before the type-check, so a stale declaration never reaches it.
   refreshEditorDeclarations(found.dir, io, at);
-  const types = await typecheck(found.dir, io.tsc === undefined ? {} : { tsc: io.tsc });
+  const types = await typecheck(found.dir, { ...(io.tsc === undefined ? {} : { tsc: io.tsc }), ...packagePaths });
   if ('internal' in types) {
     io.stderr(`sail check: could not run tsc\n${types.internal}\n`);
     return EXIT_INTERNAL;
@@ -155,8 +164,9 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
     return EXIT_REFUSED;
   }
 
+  if (workflowPackage !== undefined) registerWorkflowPackage(workflowPackage);
   const definitions = await loadDefinitions(found.dir);
-  const imports = await importGraph(found.dir);
+  const imports = await importGraph(found.dir, packagePaths);
   if ('internal' in imports) {
     io.stderr(`sail check: could not read the import graph\n${imports.internal}\n`);
     return EXIT_INTERNAL;

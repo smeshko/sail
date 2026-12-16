@@ -1,7 +1,7 @@
 // Reads who imports whom under a repository's `.sail/`, type-only imports included. Bun's transpiler drops every
 // type-only form, so `tsc --explainFiles` reports the graph, resolved exactly as the type-check resolves it.
 import { resolve, sep } from 'node:path';
-import { isDiagnosticLine, spawnTsc } from './typecheck';
+import { isDiagnosticLine, type PackagePaths, spawnTsc } from './typecheck';
 
 /** Who imports whom under a `.sail/`: each importing file to the files it imports, all absolute. */
 export type ImportGraph = ReadonlyMap<string, readonly string[]>;
@@ -35,19 +35,20 @@ export function parseExplainFiles(output: string, cwd: string): ImportGraph {
 }
 
 /**
- * The import graph of `dir`, a `.sail/`: only edges between two files under it, so `sail` and `zod` drop out. It runs
+ * The import graph of `dir`, a `.sail/`: only edges between two files under it or under the workflow `package`, so `sail` and `zod` drop out. It runs
  * after the type-check has passed, so `tsc` failing here is internal.
  */
 export async function importGraph(
   dir: string,
-  options: { tsc?: string } = {},
+  options: { tsc?: string; package?: PackagePaths } = {},
 ): Promise<{ graph: ImportGraph } | { internal: string }> {
   // `tsc` fails an empty include with TS18003, and the `.sail/` that `sail init` writes has no TypeScript yet.
   if ([...new Bun.Glob('**/*.ts').scanSync({ cwd: dir })].length === 0) return { graph: new Map() };
   try {
     const { code, stdout, stderr, cwd } = await spawnTsc(dir, { ...options, args: ['--noCheck', '--explainFiles'] });
     if (code !== 0) return { internal: `tsc exited ${code}:\n${stdout}${stderr}` };
-    const inside = (file: string) => file.startsWith(`${dir}${sep}`);
+    const roots = [dir, ...(options.package === undefined ? [] : [options.package.dir])];
+    const inside = (file: string) => roots.some((root) => file.startsWith(`${root}${sep}`));
     const graph = new Map<string, readonly string[]>();
     for (const [importer, files] of parseExplainFiles(stdout, cwd)) {
       const kept = files.filter(inside);

@@ -22,6 +22,7 @@ import { readConfig, settingsOf } from '../../src/engine/config';
 import { editorDeclarations } from '../../src/engine/editor';
 import { withCatalog } from '../helpers/catalog-harness';
 import { withSettings } from '../helpers/fixture';
+import { copyPackageRepo } from '../helpers/package-repo';
 import { dropReview, dropSweep } from '../helpers/review-fixture';
 import { runCaptured } from '../helpers/run-captured';
 import { copyRun, writeStub } from '../helpers/stub-workflow';
@@ -700,5 +701,51 @@ test('check refuses a stage whose memory is no lowercase name, naming the stage 
     const { code, stdout, stderr } = await runCaptured(['check'], repo.dir);
     expect({ code, stdout }).toEqual({ code: EXIT_REFUSED, stdout: '' });
     expect(stderr).toContain("stage 'spec' sets memory '../x'");
+  });
+});
+
+test('a repository with a workflow package checks ok', async () => {
+  await withTempRepo(async (repo) => {
+    copyPackageRepo(repo.dir);
+    const { code, stderr, stdout } = await runCaptured(['check'], repo.dir);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(stdout).toStartWith('.sail/ checked: 1 workflow');
+  });
+});
+
+test('a package export misused in .sail/ is a located type error', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail } = copyPackageRepo(repo.dir);
+    const workflow = join(sail, 'workflows', 'packaged', 'workflow.ts');
+    writeFileSync(workflow, readFileSync(workflow, 'utf8').replace('greeted.output.text', 'greeted.output.nope'));
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toContain('.sail/workflows/packaged/workflow.ts:');
+    expect(stderr).toContain('TS2339');
+  });
+});
+
+test('a workflowPackage path that is no directory refuses the check, naming the path', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail } = copyPackageRepo(repo.dir);
+    const project = join(sail, 'project.yaml');
+    writeFileSync(project, readFileSync(project, 'utf8').replace('../workflow-package', '../no-such-package'));
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toStartWith('sail check: workflowPackage: ');
+    expect(stderr).toContain(join(dirname(repo.dir), 'no-such-package'));
+  });
+});
+
+test('another workflowPackage version refuses the check, naming both versions and the path', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail, packageDir } = copyPackageRepo(repo.dir);
+    const project = join(sail, 'project.yaml');
+    writeFileSync(project, readFileSync(project, 'utf8').replace('version: 1.0.0', 'version: 2.0.0'));
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toContain('2.0.0');
+    expect(stderr).toContain('1.0.0');
+    expect(stderr).toContain(packageDir);
   });
 });

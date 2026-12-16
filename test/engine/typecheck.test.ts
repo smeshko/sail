@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseDiagnostics, typecheck } from '../../src/engine/typecheck';
+import { copyPackageRepo } from '../helpers/package-repo';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const fixture = join(import.meta.dir, '..', 'fixtures', 'repo', '.sail');
@@ -224,5 +225,28 @@ test("a zod-typed misuse still fails against a copy of the types outside sail's 
     );
     const result = await typecheck(sail, { files: [workflow], sdk });
     expect(result).toMatchObject({ ok: false, diagnostics: [{ file: workflow, line: 2, code: 'TS2322' }] });
+  });
+});
+
+test('the package fixture checks ok with its package, and without it reports TS2307 for the package import', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail, name, packageDir } = copyPackageRepo(repo.dir);
+    expect(await typecheck(sail, { package: { name, dir: packageDir } })).toEqual({ ok: true, files: 2 });
+    const without = await typecheck(sail);
+    expect(without).toMatchObject({ ok: false });
+    if ('diagnostics' in without) expect(without.diagnostics.map((d) => d.code)).toContain('TS2307');
+  });
+});
+
+test('a package export used with the wrong type is one located TS2322', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail, name, packageDir } = copyPackageRepo(repo.dir);
+    const workflow = join(sail, 'workflows', 'packaged', 'workflow.ts');
+    writeFileSync(
+      workflow,
+      `${readFileSync(workflow, 'utf8')}\nexport const wrong: number = (null as unknown as typeof import('${name}/stages/hello/stage.ts').hello)\n`,
+    );
+    const result = await typecheck(sail, { package: { name, dir: packageDir } });
+    expect(result).toMatchObject({ ok: false, diagnostics: [{ file: workflow, code: 'TS2322' }] });
   });
 });

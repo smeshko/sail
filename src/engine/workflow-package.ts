@@ -48,3 +48,35 @@ export function resolveWorkflowPackage(
   }
   return { package: { name: json.name, version: json.version, dir } };
 }
+
+const registered = new Map<string, string>();
+
+/**
+ * Registers every `.ts`, `.mjs` and `.js` file of `pkg` as the Bun virtual module `<name>/<path>` (and the `.ts` path
+ * without its extension), each answering with the module imported by its absolute path, so the object a `.sail/` file
+ * imports is the one `loadDefinitions(pkg.dir)` finds. A virtual module, as `sail` is, because an `onResolve` hook never
+ * runs for imports inside loaded files (Bun #40398). Registering the same name and directory again does nothing; the
+ * same name with another directory throws, for the plugin is process-global. Never run on import.
+ */
+export function registerWorkflowPackage(pkg: WorkflowPackage): void {
+  const known = registered.get(pkg.name);
+  if (known === pkg.dir) return;
+  if (known !== undefined) {
+    throw new Error(`workflow package '${pkg.name}' is already registered from ${known}, so it can't be ${pkg.dir}`);
+  }
+  const files = [...new Bun.Glob('**/*.{ts,mjs,js}').scanSync({ cwd: pkg.dir })].filter(
+    (file) => !file.split('/').includes('node_modules'),
+  );
+  Bun.plugin({
+    name: `sail-package:${pkg.name}`,
+    setup(build) {
+      for (const file of files) {
+        const absolute = join(pkg.dir, file);
+        const load = () => ({ exports: require(absolute) as Record<string, unknown>, loader: 'object' as const });
+        build.module(`${pkg.name}/${file}`, load);
+        if (file.endsWith('.ts')) build.module(`${pkg.name}/${file.slice(0, -3)}`, load);
+      }
+    },
+  });
+  registered.set(pkg.name, pkg.dir);
+}
