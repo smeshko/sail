@@ -68,6 +68,7 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
   prose only gets `chore` and no plan, any other `planned` and `factory`. A ticket that is real work but not the factory's (no code change, a measurement or walkthrough,
   another repository) gets `manual`: it is never planned, and waits on a person. Once a person answers in the description's `## Rulings` section, `groom` goes back on.
 - `chore` starts the chore workflow on a ticket groom routed there, with no plan: it writes a prose-only change, and its pull request is labelled `review-light`, not `factory`: `review-light` starts the light review of it, where `factory` starts the full review of a factory pull request.
+- `hotfix` starts the hotfix workflow on a ticket groom routed there, with no plan: it scouts the cause, builds a test and the smallest fix, and checks the ship criteria. Its pull request carries `review-light` and `hotfix`, or is a draft with no label handed to a person.
 - `factory` starts the factory on the plan groom attached last. A ticket with no plan attached fails the run: put
   `groom` on it instead.
 

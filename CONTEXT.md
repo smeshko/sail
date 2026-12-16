@@ -62,7 +62,7 @@ _Avoid_: ready state, eligible state
 **Ticket route**:
 The path groom picks for a ticket it would plan, named by the first entry of its routing criteria whose criterion holds, the last entry being the catch-all.
 Jev is asked first, and groom's judge names it when Jev's answer isn't clear.
-Its labels start the workflow that watches them: `chore` takes a ticket that is prose only, with no plan, and `factory` the plan-driven path.
+Its labels start the workflow that watches them: `chore` takes a ticket that is prose only, with no plan, `hotfix` one that reports a bug in one named place whose fix is small, with no plan, and `factory` the plan-driven path.
 A chore's pull request is labelled `review-light`, which the light review takes; it sends one that changes a file that is not prose to the full review.
 Always said in full, since a bare "route" is a workflow's move after a call.
 _Avoid_: route (alone), lane, track, path
@@ -80,9 +80,20 @@ The watcher polls these, and the built-in `pr` intake accepts them.
 _Avoid_: tagged PR, labelled PR, bot PR
 
 **Light review**:
-The `review-light` workflow: a designated pull request labelled `review-light` whose changed files are all prose is reviewed by validation, the leak check, the conventions reviewer and the judge alone, then fixed and merged by the same loops as the full review.
-Its `prose-changes` stage checks the files before any reviewer and again on the head about to merge; a pull request that changes any other file goes to the full review, `review-light` taken off and `factory` put on, and the run completes.
+The `review-light` workflow: a designated pull request labelled `review-light` whose changed files are all prose, or labelled `hotfix` and meeting the size and path ship criteria, is reviewed by validation, the leak check, the conventions reviewer and the judge alone, then fixed and merged by the same loops as the full review.
+Its `prose-changes` stage checks the files before any reviewer and again on the head about to merge, and a pull request labelled `hotfix` has its `hotfix-changes` stage check the size and the paths at the same two points; a pull request that changes any other file, or misses those criteria, goes to the full review, `review-light` taken off and `factory` put on, and the run completes.
 _Avoid_: quick review, chore review
+
+**Ship criteria**:
+The conditions a hotfix must meet to ship as a pull request for the light review: one likely cause with evidence, a test in the change that fails without the fix, validation passing, at most 3 files and 100 changed lines outside `test/`, and no change to an excluded path (schemas, on-disk state, the SDK and its types, dependencies, permissions and guardrails, or a gate file).
+Code checks the size and the paths in `.sail/lib/ship-criteria.mjs`, and the other criteria are checked by the hotfix workflow's own stages.
+A hotfix that misses any ends as a draft pull request a person picks up, with each missed criterion named on its ticket.
+_Avoid_: shipping rules, hotfix limits, gate (a gate file's word)
+
+**Hotfix**:
+The `hotfix` workflow, started by the `hotfix` label on a ticket groom routed there, with no plan: `scout` names the likely cause, a `build` loop writes a failing test and the smallest fix, then the ship criteria are checked.
+A hotfix that meets them opens a pull request labelled `review-light` and `hotfix`; one that misses any opens a draft with no label and hands the ticket to a person.
+_Avoid_: quick fix, patch, urgent fix
 
 **Ticket marker**:
 The hidden `<!-- sail:ticket KEY -->` line in a pull request's body. It names the ticket only when the head branch is that ticket's branch; a mismatch is refused, and `--force` does not override it.
@@ -658,7 +669,7 @@ _Avoid_: consumption, spend, billing, metering
 **Gate file**:
 A file `bun run verify` reads: the toolchain configs, the test launcher and preload, the coverage census, the lint config and `.github/`.
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
-So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` among them.
+So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` and `ship-criteria.mjs` among them.
 So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
 _Avoid_: protected file, CI file
