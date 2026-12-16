@@ -319,3 +319,24 @@ test('file-fixes run again on the same fixes, as a later try is, lists the ticke
     expect(filedTickets(repo.dir)).toHaveLength(1);
   });
 }, 120_000);
+
+test("reach's prompt lists each advisory with its author's title inside an untrusted-input block", async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const call = join(onlyRun(repo.dir), '02-reach', 'call-1');
+    const prompt = readFileSync(join(call, 'prompt.md'), 'utf8');
+    for (const [id, title] of [
+      [CROSS_SPAWN, 'cross-spawn: Command injection on Windows when spawning batch files'],
+      [MINIMATCH, 'minimatch has potential denial of service via globparts amplification'],
+    ] as const) {
+      // The advisory's line names its id, and its title follows alone, wrapped.
+      const block = new RegExp(
+        `\`${id}\`[^\\n]*Its title:\\n\\n<untrusted-input source="[^"]*">\\n${title}\\n</untrusted-input>`,
+      );
+      expect(prompt).toMatch(block);
+    }
+    const result = JSON.parse(readFileSync(join(call, 'result.json'), 'utf8')) as { prompt: { untrusted: number } };
+    expect(result.prompt.untrusted).toBe(2);
+  });
+}, 120_000);
