@@ -12,10 +12,13 @@
 // A live watcher is one the registry records for this repository's `name` with a pid that is alive. One recorded for
 // the same `name` in another clone refuses both commands. Every refusal is exit code 3: no `.sail/project.yaml`, no
 // workflow that declares a watch (`sail watch` with no names), a name or a workflow that isn't a watched workflow or won't load, two workflows on one label (the live set's included), a live watcher
-// in the way, named with its clone and pid, or a model alias whose harness can't run its model.
+// in the way, named with its clone and pid, or a model alias whose harness can't run its first model, or can never run
+// a backup (an unknown model or harness).
 //
-// A watcher starts only when every model alias's harness can run its model, and pauses its dispatch while an edit of
-// project.yaml names one it can't: `configChecker()` answers both, asking each harness only when the file changed.
+// A watcher starts only when every model alias's harness can run its first model and every backup that can ever run,
+// and pauses its dispatch while an edit of project.yaml names one it can't. A backup that only lacks its login or a
+// credential variable is a warning: printed at the start and when a re-read changes it, never a refusal or a pause.
+// `configChecker()` answers all three, asking each harness only when the file changed.
 // The watcher runs until its set empties, or until Ctrl-C or SIGTERM, and exits 0 either way. Its runs carry on.
 // Before each poll of a workflow it re-reads that workflow's `watch` and `maxConcurrentRuns` from the `.sail/` committed
 // at the default branch's tip (`committedWatches()`), and applies a change with no restart.
@@ -293,8 +296,9 @@ export function watchCommand(deps: WatchDeps = {}): Command {
 
     const onInterrupt = io.onInterrupt;
     if (onInterrupt === undefined) return refuse('nothing can stop it here: run it from a terminal');
-    // A model no harness can run would fail every run that reaches it: the watcher refuses to start on one, and
-    // pauses its dispatch while an edit of project.yaml names one.
+    // A first model no harness can run, or a backup that can never run, would fail every run that reaches it: the
+    // watcher refuses to start on one, and pauses its dispatch while an edit of project.yaml names one. A backup that
+    // only lacks its login is a warning, and a call skips it.
     const checkConfig = configChecker(io, sailDir);
     const { problem } = await checkConfig();
     if (problem !== undefined) return refuse(problem);
