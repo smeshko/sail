@@ -16,12 +16,15 @@ import type { Step } from '../sdk/steps';
 
 export {
   activeHolds,
+  type HoldTarget,
   holdsDir,
   type MachineHold,
+  modelKey,
   readHold,
   releasedAt,
   releasedLine,
   releaseHold,
+  targetHold,
   writeHold,
 } from '../engine/holds';
 

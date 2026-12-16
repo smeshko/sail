@@ -5,8 +5,11 @@
 // Two files per key, each named by `encodeURIComponent(key)`, written whole by a temp file and a rename:
 // - `<key>.json`: `{ until, reason, runId, repository, at }`, a hold. A write keeps the later `until`.
 // - `<key>.released.json`: `{ at }`, a release. A run suspended before `at` goes on at once.
+// A key is a harness key (`claude-code`) or a model key (`claude-code:claude-fable-5-2`), which a limit that names one
+// model holds. A model key's hold records its `model`, since account keys hold colons too (`fake:second`) and a model
+// key can't be parsed back. A target is held while either key is, and releasing a harness key releases its model keys.
 // A missing or unreadable file counts as absent.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ProjectConfig } from './config';
 
@@ -20,7 +23,19 @@ export interface MachineHold {
   repository: string;
   /** ISO 8601, UTC: when the hold was last written. */
   at: string;
+  /** On a model key's hold: the model it holds. */
+  model?: string;
 }
+
+/** A model on a harness: what a call runs on, and what a limit may hold. */
+export interface HoldTarget {
+  /** The harness key. */
+  key: string;
+  model: string;
+}
+
+/** The key a usage limit that names one model holds: `<harness key>:<model>`. */
+export const modelKey = (key: string, model: string): string => `${key}:${model}`;
 
 /** Where the holds live, in `machine`. */
 export function holdsDir(machine: string): string {
@@ -84,6 +99,7 @@ export function readHold(machine: string, key: string): MachineHold | undefined 
   ) {
     return undefined;
   }
+  if (data.model !== undefined && typeof data.model !== 'string') return undefined;
   return data as unknown as MachineHold;
 }
 
@@ -94,7 +110,7 @@ export function readHold(machine: string, key: string): MachineHold | undefined 
 export function writeHold(
   machine: string,
   key: string,
-  hold: Pick<MachineHold, 'until' | 'reason' | 'runId' | 'repository'>,
+  hold: Pick<MachineHold, 'until' | 'reason' | 'runId' | 'repository' | 'model'>,
   now: Date = new Date(),
   since?: number,
 ): void {
@@ -112,11 +128,38 @@ export function activeHolds(machine: string, keys: readonly string[], now: Date)
   });
 }
 
-/** Records the release at `now`, then removes the hold on `key`. True when a hold was there. */
+/** The later-ending active hold on the target's harness key or its model key, with its key, or undefined. */
+export function targetHold(
+  machine: string,
+  target: HoldTarget,
+  now: Date,
+): { key: string; hold: MachineHold } | undefined {
+  const held = activeHolds(machine, [target.key, modelKey(target.key, target.model)], now);
+  return held.sort((a, b) => Date.parse(b.hold.until) - Date.parse(a.hold.until))[0];
+}
+
+/**
+ * Records the release at `now`, then removes the hold on `key` and each hold on one of its model keys. True when a
+ * hold was there.
+ */
 export function releaseHold(machine: string, key: string, now: Date): boolean {
-  const held = existsSync(holdPath(machine, key));
+  let held = existsSync(holdPath(machine, key));
   writeAtomic(releasePath(machine, key), { at: now.toISOString() });
   rmSync(holdPath(machine, key), { force: true });
+  let names: string[] = [];
+  try {
+    names = readdirSync(holdsDir(machine));
+  } catch {}
+  for (const name of names) {
+    if (!name.endsWith('.json') || name.endsWith('.released.json')) continue;
+    const modelHeld = readJson(join(holdsDir(machine), name));
+    const model = modelHeld?.model;
+    if (typeof model !== 'string' || `${encodeURIComponent(modelKey(key, model))}.json` !== name) continue;
+    const under = modelKey(key, model);
+    writeAtomic(releasePath(machine, under), { at: now.toISOString() });
+    rmSync(holdPath(machine, under), { force: true });
+    held = true;
+  }
   return held;
 }
 
