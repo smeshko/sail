@@ -3,6 +3,11 @@
 // review's settings files. The replay-changes and set-replay stages call them from the run's own copy of `.sail/lib/`.
 export const SETTINGS_FILES = ['.sail/workflows/review/settings.json', '.sail/workflows/review-light/settings.json'];
 
+// The settings files a replay entry reads: every entry of `.sail/replay/` is a review call, and a set replay takes its
+// thresholds from its entry's workflow alone, so a review-light settings change leaves both scores alike and never merges
+// on them until review-light has entries.
+const REPLAYED_SETTINGS_FILES = ['.sail/workflows/review/settings.json'];
+
 const REVIEW_STAGES = '.sail/workflows/review/stages/';
 
 /** Whether `path` is a `.md` directly in a folder that holds a review stage. */
@@ -76,14 +81,16 @@ export function replayOutcome({ paths, base, changed, limits }) {
 
 /**
  * Why a pull request whose head touches `touched` gate files goes to a person, or `null` when it may merge. Only a change
- * whose gate files are all review settings files, each scored by a clean replay with nothing dropped on the head about to
- * merge (`headSha`, against `replayedHead`), may merge.
+ * whose gate files are all settings files a replay entry reads (the review's own), each scored by a clean replay with
+ * nothing dropped on the head about to merge (`headSha`, against `replayedHead`), may merge.
  */
 export function gateHandOver({ touched, replay, headSha, replayedHead }) {
   if (touched.length === 0) return null;
   const head = `the pull request changes gate files: ${touched.join(', ')}`;
   const end = '; a person merges it';
   if (touched.some((path) => !SETTINGS_FILES.includes(path))) return `${head}${end}`;
+  if (touched.some((path) => !REPLAYED_SETTINGS_FILES.includes(path)))
+    return `${head}, which no replay entry reads${end}`;
   if (!replay || touched.some((path) => !replay.paths.includes(path))) return `${head}, which no replay scored${end}`;
   if (!replay.clean) return `${head}, and has no clean replay: ${replay.reason}${end}`;
   if (replay.dropped.length > 0) return `${head}, and its replay dropped ${replay.dropped.join(', ')}${end}`;

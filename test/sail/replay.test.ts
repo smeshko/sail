@@ -205,8 +205,12 @@ test('gateHandOver: a settings file with a clean replay on the same head gives n
   expect(handOver([SETTINGS], replayOf())).toBeNull();
 });
 
-test('gateHandOver: both settings files with a clean replay give null', () => {
-  expect(handOver([SETTINGS, LIGHT_SETTINGS], replayOf())).toBeNull();
+test('gateHandOver: the review-light settings file, which no replay entry reads, is handed over though clean', () => {
+  const light = `the pull request changes gate files: ${LIGHT_SETTINGS}, which no replay entry reads; a person merges it`;
+  expect(handOver([LIGHT_SETTINGS], replayOf())).toBe(light);
+  expect(handOver([SETTINGS, LIGHT_SETTINGS], replayOf())).toBe(
+    `the pull request changes gate files: ${SETTINGS}, ${LIGHT_SETTINGS}, which no replay entry reads; a person merges it`,
+  );
 });
 
 test('gateHandOver: settings plus another gate file gives the plain message', () => {
