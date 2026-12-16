@@ -2,9 +2,9 @@
 // repository that holds a copy of the repository's own `.sail/`, a seeded ticket at `needs-human`, a seeded run's
 // summary.json in its `.sail-runs/` and a seeded `diagnose` answer.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EXIT_OK } from '../src/cli/exit-codes';
+import { EXIT_FAILED, EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { patchTicket, seedHarness } from './helpers/fixture';
 import { fakeTicket, writeOwnSail } from './helpers/own-sail';
@@ -116,5 +116,50 @@ test('a seeded code diagnosis leaves a comment with the cause and the quote, and
     expect(lastComment(repo)).toContain('Cause: code');
     expect(lastComment(repo)).toContain(QUOTE);
     expect(fakeTicket(repo.dir, 'FAKE-1').labels).toEqual(['needs-human']);
+  });
+}, 120_000);
+
+const summaryOf = (dir: string) => JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
+
+test('a diagnose that ends blocked fails the run with its reason, and nothing is posted or changed', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = triageRepo(repo, 'code');
+    seedHarness(sail, 'diagnose', [{ outcome: 'blocked', reason: 'the trail is empty', messages: [], turns: 1 }]);
+    repo.git('commit', '-q', '-am', 'blocked');
+    failedRun(repo, RUN_A, 'stage_error');
+    const ran = await triage(repo);
+    expect(ran.code).toBe(EXIT_FAILED);
+    const summary = summaryOf(latestRun(repo));
+    expect({ status: summary.status, stopReason: summary.stopReason }).toEqual({
+      status: 'failed',
+      stopReason: 'workflow_failed',
+    });
+    expect(summary.message).toContain('diagnose blocked: the trail is empty');
+    expect(keysOf(latestRun(repo))).toEqual(['intake#1', 'pick#1', 'diagnose#1']);
+    const ticket = fakeTicket(repo.dir, 'FAKE-1');
+    expect(ticket.labels).toEqual(['needs-human']);
+    expect(ticket.comments).toEqual([]);
+  });
+}, 120_000);
+
+test('an act that fails fails the run with its why, and the item is left at needs-human', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = triageRepo(repo, 'transient');
+    // The tracker knows no `factory` label, so the requeue's add-label is refused.
+    const world = join(sail, 'fake', 'tickets.json');
+    writeFileSync(world, JSON.stringify({ ...JSON.parse(readFileSync(world, 'utf8')), labels: ['needs-human'] }));
+    repo.git('commit', '-q', '-am', 'labels');
+    failedRun(repo, RUN_A, 'stage_error');
+    const ran = await triage(repo);
+    expect(ran.code).toBe(EXIT_FAILED);
+    const summary = summaryOf(latestRun(repo));
+    expect({ status: summary.status, stopReason: summary.stopReason }).toEqual({
+      status: 'failed',
+      stopReason: 'workflow_failed',
+    });
+    expect(summary.message).toContain('act: the requeue failed');
+    expect(summary.calls.find((call: { key: string }) => call.key === 'act#1').outcome).toBe('failed');
+    expect(fakeTicket(repo.dir, 'FAKE-1').labels).toEqual(['needs-human']);
+    expect(lastComment(repo).trimEnd()).toEndWith(`<!-- sail:triage run=${RUN_A} cause=transient requeued=false -->`);
   });
 }, 120_000);
