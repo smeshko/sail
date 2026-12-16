@@ -33,11 +33,11 @@ import { leakCheck } from '../../stages/leak-check/stage';
 import { merge } from '../../stages/merge/stage';
 import { proposeMemory } from '../../stages/propose-memory/stage';
 import { push } from '../../stages/push/stage';
-import { replay } from '../../stages/replay/stage';
 import { replayChanges } from '../../stages/replay-changes/stage';
 import { report } from '../../stages/report/stage';
 import { requirements } from '../../stages/requirements/stage';
 import { resolveConflicts } from '../../stages/resolve-conflicts/stage';
+import { setReplay } from '../../stages/set-replay/stage';
 import { syncBase } from '../../stages/sync-base/stage';
 import { updateDescription } from '../../stages/update-description/stage';
 import { redTests, validate } from '../../stages/validate/stage';
@@ -435,13 +435,13 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const changes = await run.stage(replayChanges, { base });
   let replayed: z.infer<typeof Replayed> | undefined;
   if (changes.output.paths.length > 0) {
-    const scored = await run.stage(replay, { changes: changes.output }, { onError: 'return' });
+    const scored = await run.stage(setReplay, { changes: changes.output }, { onError: 'return' });
     replayed =
       scored.outcome === 'error'
         ? {
             paths: changes.output.paths,
             clean: false,
-            reason: `the replay stage ended in error: ${scored.reason}`,
+            reason: `the set-replay stage ended in error: ${scored.reason}`,
             base: null,
             changed: null,
             dropped: [],

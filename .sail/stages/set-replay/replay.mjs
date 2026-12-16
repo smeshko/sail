@@ -10,7 +10,7 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path';
 const sailDir = dirname(process.env.SAIL_CONFIG);
 const lib = join(sailDir, 'lib');
 const { replayOutcome, notClean } = await import(join(lib, 'review', 'replay.mjs'));
-const { layDefinition } = await import(join(sailDir, 'stages', 'replay', 'definition.mjs'));
+const { layDefinition } = await import(join(sailDir, 'stages', 'set-replay', 'definition.mjs'));
 const limits = JSON.parse(readFileSync(join(lib, 'review', 'replay-limits.json'), 'utf8'));
 const { paths } = JSON.parse(readFileSync(process.env.INPUT_CHANGES, 'utf8'));
 const tmp = process.env.TMPDIR ?? '/tmp';

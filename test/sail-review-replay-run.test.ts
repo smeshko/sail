@@ -44,7 +44,7 @@ test('a prompt change journals replay-changes, replay and report in order, merge
     const { code, stderr, keys, dir } = await review(repo);
     expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
     const at = keys.indexOf('replay-changes#1');
-    expect(keys.slice(at, at + 3)).toEqual(['replay-changes#1', 'replay#1', 'report#1']);
+    expect(keys.slice(at, at + 3)).toEqual(['replay-changes#1', 'set-replay#1', 'report#1']);
     expect(keys).toContain('merge#1');
     const report = reviewMarkdown(dir);
     expect(report).toContain('### Replay');
@@ -84,14 +84,14 @@ test('a settings change reports the replay and is still handed over as a gate-fi
   });
 }, 120_000);
 
-test('a change to neither kind of file journals replay-changes with no paths, no replay, and no Replay section', async () => {
+test('a change to neither kind of file journals replay-changes with no paths, no set-replay, and no Replay section', async () => {
   await withTempRepo(async (repo) => {
     setUp(repo);
     oneRound(repo);
     const { code, keys, dir } = await review(repo);
     expect(code).toBe(0);
     expect(keys).toContain('replay-changes#1');
-    expect(keys.filter((key) => key.startsWith('replay#'))).toEqual([]);
+    expect(keys.filter((key) => key.startsWith('set-replay#'))).toEqual([]);
     const entry = readJournal(dir).entries.find((each) => each.key === 'replay-changes#1');
     expect(entry?.output).toEqual({ paths: [] });
     expect(reviewMarkdown(dir)).not.toContain('### Replay');
@@ -108,12 +108,12 @@ test('a replay that is not clean is reported with its reason and the pull reques
   });
 }, 120_000);
 
-test('a replay stage that ends in error is reported as no clean replay, and the run completes and merges', async () => {
+test('a set-replay stage that ends in error is reported as no clean replay, and the run completes and merges', async () => {
   await withTempRepo(async (repo) => {
     promptChange(repo, [{ exit: 3, output: {} }]);
     const { code, keys, dir } = await review(repo);
     expect(code).toBe(0);
     expect(keys).toContain('merge#1');
-    expect(reviewMarkdown(dir)).toContain('No clean replay: the replay stage ended in error: ');
+    expect(reviewMarkdown(dir)).toContain('No clean replay: the set-replay stage ended in error: ');
   });
 }, 120_000);

@@ -194,7 +194,7 @@ export const Scores = z.object({
 export const ReplayChanges = z.object({ paths: z.array(z.string()) });
 
 /**
- * What the replay stage found: the paths that started it and, when clean, the scores under the base definition and under
+ * What the set-replay stage found: the paths that started it and, when clean, the scores under the base definition and under
  * the changed one with the names that dropped; otherwise why there is no clean replay.
  */
 export const Replayed = z.object({

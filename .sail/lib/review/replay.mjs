@@ -1,5 +1,5 @@
 // The review's replay rules, as pure functions: which changed paths start a replay, how two sets of scores compare, and
-// what makes a replay clean. The replay-changes and replay stages call them from the run's own copy of `.sail/lib/`.
+// what makes a replay clean. The replay-changes and set-replay stages call them from the run's own copy of `.sail/lib/`.
 export const SETTINGS_FILES = ['.sail/workflows/review/settings.json', '.sail/workflows/review-light/settings.json'];
 
 const REVIEW_STAGES = '.sail/workflows/review/stages/';

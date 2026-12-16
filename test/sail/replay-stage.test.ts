@@ -1,4 +1,4 @@
-// The review's replay stage lays the changed files over the run's own definition and scores the set under both.
+// The review's set-replay stage lays the changed files over the run's own definition and scores the set under both.
 import { expect, test } from 'bun:test';
 import {
   appendFileSync,
@@ -16,7 +16,7 @@ import { writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
-const lib = (await import(join(ROOT, '.sail/stages/replay/definition.mjs'))) as {
+const lib = (await import(join(ROOT, '.sail/stages/set-replay/definition.mjs'))) as {
   layDefinition(baseDir: string, paths: string[], read: (path: string) => string | null, outDir: string): void;
 };
 const gate = (await import(join(ROOT, '.sail/lib/gate-files.mjs'))) as { isGateFile(path: string): boolean };
@@ -74,7 +74,7 @@ function stage(repo: TempRepo, config: string, paths: string[], extra: Record<st
   writeFileSync(changes, JSON.stringify({ paths }));
   const command = join(repo.home, 'score.mjs');
   writeFileSync(command, COMMAND);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/replay/run.sh')], {
+  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/set-replay/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
@@ -84,7 +84,7 @@ function stage(repo: TempRepo, config: string, paths: string[], extra: Record<st
       INPUT_CHANGES: changes,
       TMPDIR: repo.home,
       CALL: '1',
-      STAGE: 'replay',
+      STAGE: 'set-replay',
       SAIL_REPLAY_SET: command,
       ...extra,
     },
@@ -222,15 +222,15 @@ test('a seeded fake plays its report instead of scoring', async () => {
     writeOwnSail(repo);
     const seed = join(repo.dir, '.sail/fake/scripts');
     mkdirSync(seed, { recursive: true });
-    writeFileSync(join(seed, 'replay.json'), JSON.stringify([{ exit: 0, output: { paths: ['x'], clean: false } }]));
+    writeFileSync(join(seed, 'set-replay.json'), JSON.stringify([{ exit: 0, output: { paths: ['x'], clean: false } }]));
     const run = stage(repo, join(repo.dir, '.sail/project.yaml'), [PROMPT]);
     expect(run).toEqual({ code: 0, output: { paths: ['x'], clean: false } });
   });
 });
 
-test('every file of the replay stage but a prompt is a gate file', () => {
+test('every file of the set-replay stage but a prompt is a gate file', () => {
   for (const file of ['replay.mjs', 'definition.mjs', 'run.sh', 'stage.ts'])
-    expect(gate.isGateFile(`.sail/stages/replay/${file}`)).toBe(true);
+    expect(gate.isGateFile(`.sail/stages/set-replay/${file}`)).toBe(true);
 });
 
 test('the real scoring command on a definition with no replay set ends not clean, with its message', async () => {

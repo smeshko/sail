@@ -1,5 +1,5 @@
 // replay-changes: names the review prompts and review settings files the pull request's head changes against its base,
-// at no cost. The review calls the replay stage only when it names one.
+// at no cost. The review calls the set-replay stage only when it names one.
 import { script, value, z } from 'sail';
 import { ReplayChanges } from '../../lib/review/schemas';
 

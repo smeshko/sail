@@ -163,9 +163,9 @@ export function conventionsOf(dir: string, key: string): unknown {
   return (event as { conventions?: string[] } | undefined)?.conventions;
 }
 
-/** Seeds the replay stage's reports by call: each a script's exit code and its output. */
+/** Seeds the set-replay stage's reports by call: each a script's exit code and its output. */
 export function seedReplay(repo: TempRepo, reports: { exit: number; output: object }[]): void {
-  writeFileSync(join(repo.dir, '.sail', 'fake', 'scripts', 'replay.json'), JSON.stringify(reports));
+  writeFileSync(join(repo.dir, '.sail', 'fake', 'scripts', 'set-replay.json'), JSON.stringify(reports));
 }
 
 /** The text of the `REVIEW.md` the report call wrote. */
