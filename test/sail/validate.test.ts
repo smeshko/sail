@@ -114,6 +114,45 @@ test('validate says a head it validated before already passed its tests, and say
   });
 });
 
+test("validate's output says the gate left the copiers to CI's verify, and adds nothing when the log has no such line", async () => {
+  await withTempRepo(async (repo) => {
+    const tmp = join(repo.home, 'tmp');
+    mkdirSync(tmp);
+    const line =
+      "affected tests: 1 file. The 40 tests that copy .sail/ are left to CI's verify, because .sail/project.yaml changed";
+    const tailWith = (body: string) => {
+      const stub = join(repo.home, 'bun-stub.sh');
+      writeFileSync(stub, `#!/bin/sh\n${body}\nexit 0\n`);
+      chmodSync(stub, 0o755);
+      const run = Bun.spawnSync([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
+        cwd: repo.dir,
+        env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      expect(run.exitCode).toBe(0);
+      const { verify } = JSON.parse(run.stdout.toString());
+      expect(verify.ok).toBe(true);
+      return verify.tail as string;
+    };
+    writeFileSync(join(repo.dir, 'one.txt'), 'one\n');
+    repo.git('add', 'one.txt');
+    repo.git('commit', '-m', 'one');
+    const withLine = tailWith(
+      `echo "${line}" >&2\nfor i in $(seq 1 100); do echo "filler $i" >&2; done\necho gate passed >&2`,
+    );
+    expect(withLine.startsWith(`validate: ${line}\n`)).toBe(true);
+    expect(withLine).toContain('filler 100');
+    expect(withLine).not.toContain('filler 1\n');
+    writeFileSync(join(repo.dir, 'two.txt'), 'two\n');
+    repo.git('add', 'two.txt');
+    repo.git('commit', '-m', 'two');
+    expect(tailWith('echo "affected tests: 2 files" >&2\necho gate passed >&2').trim()).toBe(
+      'affected tests: 2 files\ngate passed',
+    );
+  });
+});
+
 const NAME = "it's `quoted` $(odd) [x] a|b works";
 
 /** Runs validate against a gate that fails `names` in test/long.test.ts, its reruns answered by `named` (with -t) and a 30 s sleep (without). */
