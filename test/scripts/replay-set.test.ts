@@ -297,6 +297,27 @@ test('a trial that throws ends cannot finish naming the entry, rather than rejec
   });
 }, 120_000);
 
+test("a trial runs at its entry's commit, not at the clone's HEAD", async () => {
+  await inWorld(async (world) => {
+    const { repo } = world;
+    writeFileSync(join(repo.dir, 'marker.txt'), 'seen\n');
+    repo.git('add', 'marker.txt');
+    repo.git('commit', '-q', '-m', 'the commit the entry saw');
+    const seen = repo.git('rev-parse', 'HEAD');
+    writeFileSync(join(repo.dir, 'marker.txt'), 'later\n');
+    repo.git('commit', '-q', '-am', 'a later commit');
+    world.entry('pr-1-gate-1', { commit: seen });
+    const run = join(world.sail, 'stages', 'gate', 'run.sh');
+    writeFileSync(
+      run,
+      `#!/bin/bash\nif [ "$(cat marker.txt)" = seen ]; then echo '{"verdict":"over"}'; else echo '{"verdict":"under"}'; fi\n`,
+    );
+    const { code, lines } = await world.run();
+    expect(lines).toContain('pr-1-gate-1 passed $0.0000 agrees');
+    expect(code).toBe(0);
+  });
+}, 120_000);
+
 test('an entry whose commit is not in the repository ends cannot finish naming the entry, with nothing run', async () => {
   await inWorld(async (world) => {
     world.entry('pr-1-gate-1', { commit: 'b'.repeat(40) });
