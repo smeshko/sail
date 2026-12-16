@@ -1,5 +1,6 @@
 // dependency-watch's lockfile and update rules: which direct dependencies bring a package in, which of them pin each
-// other (a family), and what a trial update of a family cleared. No spawn and no port: the stages around it do those.
+// other (a family), what a trial update of a family cleared, and which families to try together when none alone
+// clears an advisory they both bring in. No spawn and no port: the stages around it do those.
 // Runs on Bun (`Bun.JSONC`).
 import { directNames, evidenceLine, pick, rank, reaches } from './advisories.mjs';
 
@@ -137,9 +138,10 @@ const same = (a, b) => a.package === b.package && a.id === b.id;
 /**
  * What a trial update of `group` did, from the first audit's advisories `reported` and `read`, either
  * `{ versions, advisories }` (the second audit's) or `{ error }`: the versions tried, the advisories the second audit
- * lacks (`cleared`) and those it adds (`added`). A failed trial has `tried` false, no `to` and empty lists.
+ * lacks (`cleared`) and those it adds (`added`). A failed trial has `tried` false, no `to` and empty lists. `except`
+ * names advisories a smaller update already cleared: a combined trial leaves them out of its `cleared`.
  */
-export function trialOutcome(group, reported, read) {
+export function trialOutcome(group, reported, read, except = []) {
   if (read.error !== undefined)
     return {
       dependencies: group.dependencies.map(({ name, from }) => ({ name, from, to: null })),
@@ -152,9 +154,34 @@ export function trialOutcome(group, reported, read) {
     dependencies: group.dependencies.map(({ name, from }) => ({ name, from, to: read.versions?.[name] ?? null })),
     tried: true,
     error: null,
-    cleared: reported.filter((each) => !read.advisories.some((other) => same(each, other))),
+    cleared: reported.filter(
+      (each) => !read.advisories.some((other) => same(each, other)) && !except.some((other) => same(each, other)),
+    ),
     added: read.advisories.filter((each) => !reported.some((other) => same(each, other))),
   };
+}
+
+/**
+ * The sets of families to try together: for each fix with a `via`, the single-family `outcomes` holding a `via` name,
+ * when there is more than one, every one was tried and none cleared one of the fix's advisories. One group per
+ * distinct set, `{ key, dependencies: [{ name, from }] }` with the dependencies sorted by name, `key` their names
+ * joined with `,`, sorted by key.
+ */
+export function togetherOf(fixes, outcomes) {
+  const found = new Map();
+  for (const fix of fixes) {
+    if ((fix.via ?? []).length === 0) continue;
+    const mine = outcomes.filter((outcome) => outcome.dependencies.some((each) => fix.via.includes(each.name)));
+    if (mine.length < 2 || !mine.every((outcome) => outcome.tried)) continue;
+    const left = fix.advisories.some((advisory) => mine.every((o) => !o.cleared.some((each) => same(each, advisory))));
+    if (!left) continue;
+    const dependencies = mine
+      .flatMap((outcome) => outcome.dependencies.map(({ name, from }) => ({ name, from })))
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const key = dependencies.map((each) => each.name).join(',');
+    if (!found.has(key)) found.set(key, { key, dependencies });
+  }
+  return [...found.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 const worstOf = (advisories) =>
@@ -166,7 +193,8 @@ const worstOf = (advisories) =>
  * The fixes that go on after the trials. A fix with no `via` stays as it is. Any other keeps the advisories some tried
  * family of its `via` cleared, with its severity recomputed, and is dropped when none is left. An advisory no family
  * cleared is `uncleared`, `{ package, advisory, versions, tried: [{ dependency, tried }] }`, when every family of its
- * `via` was tried, else its package is `untried`.
+ * `via` was tried, else its package is `untried`. `groups` may end with the combined trials of `togetherOf`: they hold
+ * the `via` names too, so they count as well, and `tried` lists each dependency and version once.
  */
 export function narrow(fixes, groups) {
   const out = { fixes: [], uncleared: [], untried: [] };
@@ -184,7 +212,12 @@ export function narrow(fixes, groups) {
           package: fix.package,
           advisory: advisory.id,
           versions: [...fix.from].sort(),
-          tried: mine.flatMap((group) => group.dependencies.map((each) => ({ dependency: each.name, tried: each.to }))),
+          tried: mine
+            .flatMap((group) => group.dependencies.map((each) => ({ dependency: each.name, tried: each.to })))
+            .filter(
+              (each, at, all) =>
+                all.findIndex((other) => other.dependency === each.dependency && other.tried === each.tried) === at,
+            ),
         });
       else if (!out.untried.includes(fix.package)) out.untried.push(fix.package);
     }

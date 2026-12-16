@@ -1003,8 +1003,8 @@ _Avoid_: cron workflow, periodic job
 **Dependency watch**:
 sail's own scheduled workflow, `dependency-watch`, which once a day audits `bun.lock` against the security advisories with `bun audit`.
 A transitive package's fix is named by the family of direct dependencies that brings it in, which `bun.lock` gives, and a *trial update* of that family comes before any judgment.
-An advisory no trial update clears is filed nowhere and is remembered with the versions tried; a trial that fails files nothing for its family.
-It judges whether sail reaches each advisory's vulnerable code, and files one ticket per direct dependency family to update or per vulnerable direct package, with `bug`, `core` and `groom`, at most two a run, worst severity first.
+An advisory no trial update, of a family alone or of its families together, clears is filed nowhere and is remembered with the versions tried; a trial that fails files nothing for its family.
+It judges whether sail reaches each advisory's vulnerable code, and files one ticket per direct dependency family, or per set of families tried together, to update or per vulnerable direct package, with `bug`, `core` and `groom`, at most two a run, worst severity first.
 A verdict says whether the code was `traced`: an unreachable one that was not counts as reachable, unless it rests on a platform sail doesn't run on, since sail runs on macOS and Linux only.
 It skips an advisory a ticket of any state already names, and ends completed when the advisory feed can't be read or holds nothing new.
 A run judges at most five fixes, worst severity first and direct dependencies before transitive ones, and the rest wait for a later tick.
@@ -1018,6 +1018,7 @@ _Avoid_: dependabot, audit bot, security scan
 The `dependency-watch` workflow's try of a direct dependency's update, on a copy of `package.json` and `bun.lock` in the scratch folder, so nothing is installed and the checkout is not touched.
 For a family of direct dependencies it runs one `bun add --exact --lockfile-only --ignore-scripts` naming every dependency of the family as `<direct dependency>@latest`, so one that fails fails the family's trial, then `bun audit` again.
 The advisories the second audit lacks are *cleared* by the update, and those it holds that the first lacked are *added*.
+When no family's trial update alone clears an advisory that more than one family brings in, those families are tried together in one trial update, whose *cleared* leaves out what a family alone cleared.
 _Avoid_: dry update, test bump, simulation
 
 **Cookbook**:

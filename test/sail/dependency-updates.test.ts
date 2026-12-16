@@ -283,3 +283,103 @@ test('subjects folds a direct fix its own family update cleared into that family
   expect(result.file[0]?.fixes?.map((f) => f.package)).toEqual(['host', 'inner']);
   expect(result.waiting).toEqual([]);
 });
+
+// --- families tried together ---
+
+const together = mod as unknown as {
+  togetherOf(fixes: FixOf[], outcomes: Group[]): { key: string; dependencies: { name: string; from: string }[] }[];
+  trialOutcome(
+    group: { key: string; dependencies: { name: string; from: string }[] },
+    reported: Adv[],
+    read: { versions: Record<string, string>; advisories: Adv[] } | { error: string },
+    except?: Adv[],
+  ): Group;
+};
+const single = (name: string, cleared: Adv[] = [], tried = true): Group => ({
+  dependencies: [{ name, from: '1.0.0', to: tried ? '2.0.0' : null }],
+  tried,
+  error: tried ? null : 'failed',
+  cleared,
+  added: [],
+});
+const left = single('left');
+const right = single('right');
+const both = (cleared: Adv[], tried = true): Group => ({
+  dependencies: [
+    { name: 'left', from: '1.0.0', to: tried ? '2.0.0' : null },
+    { name: 'right', from: '1.0.0', to: tried ? '2.0.0' : null },
+  ],
+  tried,
+  error: tried ? null : 'failed',
+  cleared,
+  added: [],
+});
+
+test('togetherOf names the families an advisory is brought in by, when each alone left it', () => {
+  const inner = fixOf('inner', ['GHSA-1'], ['left', 'right']);
+  expect(together.togetherOf([inner], [left, right])).toEqual([
+    {
+      key: 'left,right',
+      dependencies: [
+        { name: 'left', from: '1.0.0' },
+        { name: 'right', from: '1.0.0' },
+      ],
+    },
+  ]);
+});
+
+test('togetherOf names nothing when one family cleared it, one was not tried, or the fix has one family', () => {
+  const inner = fixOf('inner', ['GHSA-1'], ['left', 'right']);
+  expect(together.togetherOf([inner], [single('left', inner.advisories), right])).toEqual([]);
+  expect(together.togetherOf([inner], [left, single('right', [], false)])).toEqual([]);
+  expect(together.togetherOf([fixOf('inner', ['GHSA-1'], ['left'])], [left, right])).toEqual([]);
+});
+
+test('togetherOf gives one group for two fixes of the same families, and one of all three for three families', () => {
+  const a = fixOf('a', ['GHSA-a'], ['left', 'right']);
+  const b = fixOf('b', ['GHSA-b'], ['right', 'left']);
+  expect(together.togetherOf([a, b], [left, right]).map((g) => g.key)).toEqual(['left,right']);
+  const three = fixOf('c', ['GHSA-c'], ['left', 'middle', 'right']);
+  const groups = together.togetherOf([three], [left, single('middle'), right]);
+  expect(groups.map((g) => g.key)).toEqual(['left,middle,right']);
+  expect(groups[0]?.dependencies.map((d) => d.name)).toEqual(['left', 'middle', 'right']);
+});
+
+test("trialOutcome's except leaves those advisories out of cleared and keeps added", () => {
+  const reported = [adv('inner', 'GHSA-1'), adv('inner', 'GHSA-2')];
+  const read = { versions: { host: '2.0.0' }, advisories: [adv('newcomer', 'GHSA-new')] };
+  const plain = rules.trialOutcome(group, reported, read);
+  const except = together.trialOutcome(group, reported, read, [adv('inner', 'GHSA-1')]);
+  expect(plain.cleared.map((a) => a.id)).toEqual(['GHSA-1', 'GHSA-2']);
+  expect(except.cleared.map((a) => a.id)).toEqual(['GHSA-2']);
+  expect(except.added).toEqual(plain.added);
+});
+
+test('narrow with a combined outcome keeps what it cleared, and says uncleared or untried otherwise', () => {
+  const inner = fixOf('inner', ['GHSA-1'], ['left', 'right']);
+  const cleared = rules.narrow([inner], [left, right, both(inner.advisories)]);
+  expect(cleared.fixes.map((f) => f.package)).toEqual(['inner']);
+  expect(cleared.uncleared).toEqual([]);
+  const kept = rules.narrow([inner], [left, right, both([])]);
+  expect(kept.fixes).toEqual([]);
+  expect(kept.uncleared[0]?.tried).toEqual([
+    { dependency: 'left', tried: '2.0.0' },
+    { dependency: 'right', tried: '2.0.0' },
+  ]);
+  expect(rules.narrow([inner], [left, right, both([], false)])).toEqual({
+    fixes: [],
+    uncleared: [],
+    untried: ['inner'],
+  });
+});
+
+test('subjects with a combined group files one dependency subject titled for both families', () => {
+  const inner = fixOf('inner', ['GHSA-1'], ['left', 'right']);
+  const combined = both(inner.advisories);
+  const result = tickets.subjects([inner], judge([inner]), [left, right, combined], 2);
+  expect(result.file.map((s) => [s.kind, s.group?.dependencies.map((d) => d.name)])).toEqual([
+    ['dependency', ['left', 'right']],
+  ]);
+  const ticket = tickets.groupTicketOf(combined, [inner], judge([inner]), 'RUN-1');
+  expect(ticket.title).toBe('Update left from 1.0.0 to 2.0.0 and right from 1.0.0 to 2.0.0');
+});

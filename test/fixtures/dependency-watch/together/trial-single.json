@@ -1,0 +1,30 @@
+{
+  "left": {
+    "versions": { "left": "2.0.0" },
+    "audit": {
+      "inner": [
+        {
+          "id": 1,
+          "url": "https://github.com/advisories/GHSA-iiii-iiii-iiii",
+          "title": "inner is flawed",
+          "severity": "high",
+          "vulnerable_versions": "<2.0.0"
+        }
+      ]
+    }
+  },
+  "right": {
+    "versions": { "right": "2.0.0" },
+    "audit": {
+      "inner": [
+        {
+          "id": 1,
+          "url": "https://github.com/advisories/GHSA-iiii-iiii-iiii",
+          "title": "inner is flawed",
+          "severity": "high",
+          "vulnerable_versions": "<2.0.0"
+        }
+      ]
+    }
+  }
+}

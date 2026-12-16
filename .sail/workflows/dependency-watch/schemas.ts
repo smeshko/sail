@@ -45,11 +45,14 @@ export const Audit = z.object({
 /** What the trial stage reads of the audit. */
 export const Audited = z.object({ fixes: z.array(Fix), reported: z.array(Advisory) });
 
-/** The trial stage's answer: what each family's trial update did, and the fixes that go on. */
+/**
+ * The trial stage's answer: what each group's trial update did, a group being one family or a set of families tried
+ * together, and the fixes that go on.
+ */
 export const Trial = z.object({
   groups: z.array(
     z.object({
-      /** The family's direct dependencies, the version the lock pins and the one the trial update pinned. */
+      /** The group's direct dependencies, the version the lock pins and the one the trial update pinned. */
       dependencies: z.array(z.object({ name: z.string(), from: z.string(), to: z.string().nullable() })),
       tried: z.boolean(),
       error: z.string().nullable(),
@@ -63,7 +66,7 @@ export const Trial = z.object({
   fixes: z.array(Fix),
   /** The packages with an advisory no tried update clears, remembered with the versions tried. */
   uncleared: z.array(z.string()),
-  /** The packages whose family's trial failed: left out of this run. */
+  /** The packages whose family's trial, or a combined trial of their families, failed: left out of this run. */
   untried: z.array(z.string()),
   /** True when the verdicts file was written. */
   written: z.boolean(),
@@ -88,7 +91,7 @@ export const Reach = z.object({
 });
 
 /**
- * What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. A family's ticket is
+ * What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. A group's ticket is
  * listed by its direct dependencies' names joined with `, `.
  */
 export const Filed = z.object({

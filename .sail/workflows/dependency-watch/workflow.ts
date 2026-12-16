@@ -1,7 +1,8 @@
 // dependency-watch: sail's own scheduled workflow. Once a day it audits `bun.lock` against the security advisories and
-// files one groomable ticket per direct dependency to update. A tick that finds nothing new, or can't read the advisory
-// feed, ends completed after its audit. `trial` makes the trial update of each family of direct dependencies that brings
-// a vulnerable transitive package in, and hands on only the advisories some update clears; a run with nothing left ends
+// files one groomable ticket per group of direct dependencies to update. A tick that finds nothing new, or can't
+// read the advisory feed, ends completed after its audit. `trial` makes the trial update of each family of direct
+// dependencies that brings a vulnerable transitive package in (and of the families together, for an advisory more than
+// one brings in that none alone clears), and hands on only the advisories some update clears; a run with nothing left ends
 // completed after it. `select` leaves out the fixes whose unreachable verdict is remembered and hands the agent at most
 // `maxJudged` of the rest, worst first, and a run with nothing to judge ends completed after it. The agent judges which
 // advisories sail reaches, and at most two tickets a run are filed. Composition only: every contract lives on its stage.
@@ -19,7 +20,7 @@ export default workflow(
   'dependency-watch',
   {
     intake: scheduled,
-    version: 3,
+    version: 4,
     settings: Settings,
     schedule: { every: '24h' },
     maxConcurrentRuns: 1,

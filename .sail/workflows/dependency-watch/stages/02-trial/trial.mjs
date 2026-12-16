@@ -1,6 +1,7 @@
 // Makes the trial update of each family on a copy of `package.json` and `bun.lock` in the scratch folder (or reads the
-// recorded one on the fake workspace), audits again, and prints the Trial. A trial that fails is reported under its
-// group and never ends the stage non-zero.
+// recorded one on the fake workspace), audits again, and prints the Trial. An advisory that more than one family brings
+// in and no family alone clears gets one more trial update, of those families together, after the families' own. A
+// trial that fails is reported under its group and never ends the stage non-zero.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const workflowDir = join(dirname(process.env.SAIL_CONFIG), 'workflows', 'dependency-watch');
 const load = (name) => import(pathToFileURL(join(workflowDir, name)).href);
 const { readAudit } = await load('advisories.mjs');
-const { groupsOf, narrow, trialOutcome } = await load('updates.mjs');
+const { groupsOf, narrow, togetherOf, trialOutcome } = await load('updates.mjs');
 const { readVerdicts, rememberUncleared, verdictsFile, writeVerdicts } = await load('verdicts.mjs');
 
 const read = (name) => JSON.parse(readFileSync(process.env[name], 'utf8'));
@@ -19,7 +20,10 @@ const { verdictDays } = read('INPUT_LIMITS');
 const recorded = process.env.DEPENDENCY_WATCH_RECORDED;
 const lock = readFileSync(recorded ? join(recorded, 'lock.jsonc') : 'bun.lock', 'utf8');
 
-/** The recorded trial of a family: its versions and its second audit, as `readTrial` reads a real one. */
+/**
+ * The recorded trial of a group, a family or a set of families tried together: its versions and its second audit, as
+ * `readTrial` reads a real one.
+ */
 function recordedTrial(key) {
   let all;
   try {
@@ -65,13 +69,17 @@ function liveTrial(group) {
 }
 
 const groups = groupsOf(fixes, lock);
-const outcomes = groups.map((group) => {
+/** A group's trial outcome; `except` is what smaller updates already cleared. */
+function outcomeOf(group, except = []) {
   try {
-    return trialOutcome(group, reported, recorded ? recordedTrial(group.key) : liveTrial(group));
+    return trialOutcome(group, reported, recorded ? recordedTrial(group.key) : liveTrial(group), except);
   } catch (error) {
-    return trialOutcome(group, reported, { error: String(error?.message ?? error) });
+    return trialOutcome(group, reported, { error: String(error?.message ?? error) }, except);
   }
-});
+}
+const singles = groups.map((group) => outcomeOf(group));
+const alone = singles.flatMap((outcome) => outcome.cleared);
+const outcomes = [...singles, ...togetherOf(fixes, singles).map((group) => outcomeOf(group, alone))];
 const narrowed = narrow(fixes, outcomes);
 
 let written = false;

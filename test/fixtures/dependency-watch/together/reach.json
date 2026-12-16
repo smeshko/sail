@@ -1,0 +1,26 @@
+[
+  {
+    "outcome": "done",
+    "output": {
+      "judgments": [
+        {
+          "package": "inner",
+          "advisory": "GHSA-iiii-iiii-iiii",
+          "reachable": true,
+          "traced": true,
+          "platform": false,
+          "evidence": "inner is imported by the code under src/."
+        }
+      ]
+    },
+    "messages": ["Judged the advisories."],
+    "turns": 2,
+    "usage": {
+      "inputTokens": 100,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "outputTokens": 10,
+      "costUsd": 0.1
+    }
+  }
+]
