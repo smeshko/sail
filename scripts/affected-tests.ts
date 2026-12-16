@@ -8,7 +8,8 @@
 // A change under sail's own `.sail/` takes a union instead, since the nearest unit test would hide the run tests behind
 // it: a file under `.sail/workflows/<name>/` selects the tests that run workflow `<name>`; one under `.sail/stages/` or
 // `.sail/lib/` selects those of the workflows that reach it, through imports and lib names read from `.sail/` itself;
-// each also selects the tests that import it or name it by its path from `.sail` (its unit test). A `.md` selects none,
+// each also selects the tests that import it or name it by its path from `.sail` (its unit test, which under
+// test/sail/ may name it from a constant holding `.sail`). A `.md` selects none,
 // and any other file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`. A test runs workflow `<name>`
 // when its helper closure copies `.sail/` (OWN_COPY) and names `'--workflow', '<name>'`.
 //
@@ -229,15 +230,21 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
       ),
     );
 
-  /** The tests that import `path` or name it by a path from `.sail` of two or more segments, a stage by its folder. */
+  /**
+   * The tests that import `path` or name it by a path from `.sail`, a stage by its folder: a name of three or more
+   * segments from any test, and from a unit test under test/sail/, which reads sail's own `.sail/`, two or more, its
+   * leading `.sail` left out when it names the folder through a constant, as in `join(SAIL, 'lib', 'x.mjs')`.
+   */
   const direct = (path: string): string[] => {
     const parts = cutToStage(path.split('/'));
     return tests.filter((test) => {
       const edges = graph.get(test);
       if (edges?.imports.includes(path)) return true;
+      const unit = test.startsWith('test/sail/');
       return (edges?.named ?? []).some((segments) => {
-        if (segments[0] !== '.sail' || segments.length < 3) return false;
-        const cut = cutToStage(segments);
+        const fromSail = segments[0] === '.sail' ? [...segments] : unit ? ['.sail', ...segments] : undefined;
+        if (!fromSail || segments.length < (unit ? 2 : 3)) return false;
+        const cut = cutToStage(fromSail);
         return cut.length <= parts.length && cut.every((segment, at) => parts[at] === segment);
       });
     });

@@ -30,7 +30,7 @@ test("groom's decide names the memory 'groom'", async () => {
 });
 
 test('every memory file of the repository reads as valid, and review and groom have one', () => {
-  const names = readdirSync(join(SAIL, 'memory'))
+  const names = readdirSync(join(ROOT, '.sail', 'memory'))
     .filter((name) => name.endsWith('.yaml'))
     .map((name) => name.slice(0, -'.yaml'.length));
   expect(names).toEqual(expect.arrayContaining(['review', 'groom']));

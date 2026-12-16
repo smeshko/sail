@@ -80,6 +80,11 @@ const TREE: Record<string, string> = {
   'test/sail/a.test.ts':
     "import { copy } from '../helpers/own-sail';\nconst RUN_SH = join(dir, '.sail', 'workflows', 'groom', 'stages', '01-a', 'run.sh');\n",
   'test/sail/unused.test.ts': "const LIB = '.sail/lib/unused.mjs';\n",
+  // A unit test that names its file from a constant holding the `.sail` directory, and one that names a top-level folder.
+  '.sail/lib/routes.mjs': 'export {};\n',
+  '.sail/memory/groom.yaml': '[]\n',
+  'test/sail/routes.test.ts':
+    "const SAIL = join(ROOT, '.sail');\nconst lib = await import(join(SAIL, 'lib', 'routes.mjs'));\nconst memory = join(ROOT, '.sail', 'memory');\n",
   'test/engine/temp.test.ts':
     "const a = join(dir, 'workflows', 'groom');\nconst b = join(dir, '.sail', 'project.yaml');\n",
 };
@@ -219,6 +224,16 @@ test('a shared stage or lib selects the tests of the workflows that reach it, by
 
 test('a lib no workflow reaches selects its own unit test alone', async () => {
   expect(await select('.sail/lib/unused.mjs')).toEqual(some('test/sail/unused.test.ts'));
+});
+
+test('a unit test under test/sail/ is selected for the file it names from a .sail constant, or by a top-level folder', async () => {
+  expect(await select('.sail/lib/routes.mjs')).toEqual(some('test/sail/routes.test.ts'));
+  expect(await select('.sail/memory/groom.yaml')).toEqual(
+    some('test/groom-run.test.ts', 'test/review-run.test.ts', 'test/sail/a.test.ts', 'test/sail/routes.test.ts'),
+  );
+  expect(await select('.sail/project.yaml')).toEqual(
+    some('test/groom-run.test.ts', 'test/review-run.test.ts', 'test/sail/a.test.ts'),
+  );
 });
 
 test('project.yaml and fake/ select every test that copies .sail/', async () => {
@@ -383,6 +398,14 @@ test('on this checkout a lib or shared stage selects the run tests of each workf
   expect(selected('.sail/stages/open/run.sh')).toEqual(
     expect.arrayContaining(['test/factory-run.test.ts', 'test/chore-run.test.ts', 'test/sail/open.test.ts']),
   );
+});
+
+test('on this checkout every unit test under test/sail/ is selected by a .sail/ file it reads', () => {
+  expect(selected('.sail/lib/ticket-routes.mjs')).toContain('test/sail/ticket-routes.test.ts');
+  expect(selected('.sail/memory/groom.yaml')).toContain('test/sail/memory.test.ts');
+  const paths = glob('.sail/{workflows,stages,lib}/**/*').filter((path) => !path.endsWith('.md'));
+  const reached = new Set([...selected(...paths), ...selected('.sail/memory/groom.yaml')]);
+  expect(glob('test/sail/*.test.ts').filter((path) => !reached.has(path))).toEqual([]);
 });
 
 test('on this checkout project.yaml selects every test that copies .sail/', () => {
