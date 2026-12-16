@@ -9,7 +9,7 @@ export function limitText(text: string): boolean {
   return /hit your [^·]*limit|out of usage credits|requires usage credits/i.test(text);
 }
 
-const MODEL_TYPES = ['seven_day_opus', 'seven_day_sonnet', 'seven_day_overage_included'];
+const MODEL_TYPES = ['seven_day_opus', 'seven_day_sonnet'];
 const ACCOUNT_TYPES = ['five_hour', 'seven_day', 'overage'];
 
 /**

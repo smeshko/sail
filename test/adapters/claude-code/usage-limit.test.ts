@@ -79,12 +79,15 @@ test('a limit names a model by its text or by a model-scoped rate limit type, an
     limitScope(CREDITS),
     limitScope(MESSAGE, 'seven_day_opus'),
     limitScope(MESSAGE, 'seven_day_sonnet'),
-    limitScope(MESSAGE, 'seven_day_overage_included'),
     limitScope("You've hit your Opus weekly limit"),
     limitScope(MESSAGE, 'five_hour'),
     limitScope(MESSAGE, 'seven_day'),
     limitScope(MESSAGE, 'overage'),
     limitScope(MESSAGE, 'something_new'),
     limitScope(MESSAGE),
-  ]).toEqual(['model', 'model', 'model', 'model', 'model', 'account', 'account', 'account', undefined, undefined]);
+  ]).toEqual(['model', 'model', 'model', 'model', 'account', 'account', 'account', undefined, undefined]);
+});
+
+test('an overage-included weekly limit names no model, so it holds the harness', () => {
+  expect(limitScope("You've hit your weekly limit", 'seven_day_overage_included')).toBeUndefined();
 });
