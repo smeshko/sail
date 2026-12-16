@@ -137,7 +137,7 @@ function filedTickets(repoDir: string): Created[] {
   };
   return world.tickets.filter((ticket) => !['FAKE-1', 'FAKE-2'].includes(ticket.ticketKey));
 }
-const FULL = ['intake#1', 'audit#1', 'select#1', 'reach#1', 'file-fixes#1'];
+const FULL = ['intake#1', 'audit#1', 'select#1', 'reach#1', 'remember#1', 'file-fixes#1'];
 
 test('on the committed seeds one ticket is filed for the reachable package, unstarted, labelled bug core groom', async () => {
   await withTempRepo(async (repo) => {
@@ -304,7 +304,7 @@ test('file-fixes run again on the same fixes, as a later try is, lists the ticke
     watchRepo(repo);
     expect((await watch(repo)).code).toBe(EXIT_OK);
     expect(filedTickets(repo.dir)).toHaveLength(1);
-    const call = join(theRun(repo.dir), '04-file-fixes', 'call-1');
+    const call = join(theRun(repo.dir), '05-file-fixes', 'call-1');
     const stage = join(repo.dir, '.sail', 'workflows', 'dependency-watch', 'stages', '05-file-fixes', 'file-fixes.mjs');
     const tmp = join(repo.dir, '.sail-runs', 'again-tmp');
     mkdirSync(tmp, { recursive: true });
@@ -505,5 +505,117 @@ test('a settings.json with maxJudged 0 is refused at start with exit code 3', as
     const ran = await watch(repo);
     expect(ran.code).toBe(EXIT_REFUSED);
     expect(`${ran.stdout}${ran.stderr}`).toContain('maxJudged');
+  });
+}, 120_000);
+
+// --- remember: what the next run leaves out ---
+
+interface Verdict {
+  package: string;
+  advisory: string;
+  versions: string[];
+  judgedAt: string;
+  runId: string;
+}
+const verdictsOf = (repoDir: string) =>
+  JSON.parse(readFileSync(VERDICTS(repoDir), 'utf8')) as { version: number; verdicts: Verdict[] };
+
+test('on the committed seeds the run remembers minimatch alone, with this run id and the time it ran', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    const before = Date.now();
+    expect(await watch(repo)).toMatchObject({ code: EXIT_OK, stderr: '' });
+    const after = Date.now();
+    const dir = theRun(repo.dir);
+    expect(keysOf(dir)).toEqual(FULL);
+    const file = verdictsOf(repo.dir);
+    expect(file.version).toBe(1);
+    expect(file.verdicts).toHaveLength(1);
+    const [only] = file.verdicts as [Verdict];
+    expect(only).toMatchObject({
+      package: 'minimatch',
+      advisory: MINIMATCH,
+      versions: ['9.0.5'],
+      runId: dir.split('/').at(-1),
+    });
+    expect(Date.parse(only.judgedAt)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(only.judgedAt)).toBeLessThanOrEqual(after);
+    expect(outputOf(dir, 'remember#1')).toMatchObject({ remembered: ['minimatch'], written: true, error: null });
+  });
+}, 120_000);
+
+test('a second run ends completed after select#1 with minimatch remembered, runs no reach and costs nothing', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    await watch(repo);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dirs = readdirSync(join(repo.dir, '.sail-runs'))
+      .filter((name) => name.startsWith('tick-'))
+      .sort();
+    expect(dirs).toHaveLength(2);
+    const second = join(repo.dir, '.sail-runs', dirs.at(-1) as string);
+    expect(keysOf(second)).toEqual(['intake#1', 'audit#1', 'select#1']);
+    expect(selectedOf(second)).toMatchObject({ remembered: ['minimatch'], fixes: [] });
+    const summary = JSON.parse(readFileSync(join(second, 'summary.json'), 'utf8')) as {
+      totals: { usage: { costUsd: number } };
+    };
+    expect(summary.totals.usage.costUsd).toBe(0);
+  });
+}, 120_000);
+
+test('a run started on a verdicts file holding not json leaves valid JSON with the one minimatch entry', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    seedVerdicts(repo.dir, 'not json');
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const file = verdictsOf(repo.dir);
+    expect(file.verdicts.map((each) => each.package)).toEqual(['minimatch']);
+  });
+}, 120_000);
+
+test('an expired minimatch entry is replaced by this run, and a cross-spawn entry judged reachable is removed', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    seedVerdicts(repo.dir, [
+      entry('minimatch', MINIMATCH, 31, ['9.0.5']),
+      entry('cross-spawn', CROSS_SPAWN, 1, ['7.0.2']),
+    ]);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dir = theRun(repo.dir);
+    const verdicts = verdictsOf(repo.dir).verdicts;
+    expect(verdicts.map((each) => each.package)).toEqual(['minimatch']);
+    expect(verdicts[0]?.runId).toBe(dir.split('/').at(-1));
+    expect(Date.parse(verdicts[0]?.judgedAt as string)).toBeGreaterThan(Date.now() - DAY);
+  });
+}, 120_000);
+
+test('an entry for an advisory the audit no longer reports is gone after the run', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    seedVerdicts(repo.dir, [entry('left-pad', 'GHSA-zzzz-zzzz-zzzz', 1, ['1.0.0'])]);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(verdictsOf(repo.dir).verdicts.map((each) => each.package)).toEqual(['minimatch']);
+  });
+}, 120_000);
+
+test('a verdicts file that cannot be written leaves the run completed with written false and the ticket filed', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    // A regular file where the verdicts folder belongs.
+    mkdirSync(join(repo.dir, '.sail-runs'), { recursive: true });
+    writeFileSync(join(repo.dir, '.sail-runs', 'dependency-watch'), 'in the way');
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const remembered = outputOf(theRun(repo.dir), 'remember#1') as unknown as { written: boolean; error: string };
+    expect(remembered.written).toBe(false);
+    expect(remembered.error).not.toBe('');
+    expect(filedTickets(repo.dir).map((ticket) => ticket.title)).toEqual(['Update cross-spawn from 7.0.3 to 7.1.0']);
+  });
+}, 120_000);
+
+test('a reach that ends blocked writes no verdicts file', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo, (sail) => seedHarness(sail, 'reach', [{ outcome: 'blocked', reason: 'node_modules is missing' }]));
+    expect((await watch(repo)).code).toBe(EXIT_FAILED);
+    expect(existsSync(VERDICTS(repo.dir))).toBe(false);
   });
 }, 120_000);

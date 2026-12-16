@@ -9,6 +9,7 @@ import { Settings } from './schemas';
 import { audit } from './stages/01-audit/stage';
 import { select } from './stages/02-select/stage';
 import { reach } from './stages/03-reach/stage';
+import { remember } from './stages/04-remember/stage';
 import { fileFixes } from './stages/05-file-fixes/stage';
 
 export default workflow(
@@ -37,6 +38,13 @@ export default workflow(
 
     const judged = await run.stage(reach, { fixes: { fixes: chosen } });
     if (judged.outcome !== 'done') return run.fail(`reach: ${judged.outcome === 'blocked' ? judged.reason : 'error'}`);
+
+    const remembering = await run.stage(remember, {
+      audited: { fixes },
+      fixes: { fixes: chosen },
+      reach: judged.output,
+    });
+    if (remembering.outcome === 'failed') return run.fail('remember failed');
 
     const filed = await run.stage(fileFixes, { fixes: { fixes: chosen }, reach: judged.output });
     if (filed.outcome === 'failed') return run.fail('file-fixes failed');

@@ -82,3 +82,12 @@ export const Selected = z.object({
   verdicts: z.enum(['read', 'missing', 'unreadable']),
   error: z.string().nullable(),
 });
+
+/** What the remember stage did with the verdicts file. */
+export const Remembered = z.object({
+  /** The packages this run recorded as unreachable. */
+  remembered: z.array(z.string()),
+  /** False when the file could not be written: the run goes on, and the next one judges again. */
+  written: z.boolean(),
+  error: z.string().nullable(),
+});
