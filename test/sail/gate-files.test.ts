@@ -272,8 +272,12 @@ test("the review's modules, scripts and shared stages are gate files", () => {
     '.sail/workflows/review/workflow.ts.bak',
     '.sail/workflows/review/stages/23-new/stage.ts',
     '.sail/lib/prose.mjs',
+    '.sail/lib/ship-criteria.mjs',
     '.sail/workflows/review-light/workflow.ts',
+    '.sail/workflows/review-light/pr-range.mjs',
     '.sail/workflows/review-light/stages/01-prose-changes/prose-changes.mjs',
+    '.sail/workflows/review-light/stages/03-hotfix-changes/hotfix-changes.mjs',
+    '.sail/workflows/review-light/stages/03-hotfix-changes/stage.ts',
     '.sail/workflows/review-light/stages/02-reroute/reroute.mjs',
     '.sail/workflows/review-light/stages/02-reroute/stage.ts',
   ];
@@ -363,6 +367,9 @@ test('every module the review workflow and the guard reach is a gate file', () =
       '.sail/workflows/review-light/workflow.ts',
       '.sail/workflows/review-light/stages/01-prose-changes/stage.ts',
       '.sail/workflows/review-light/stages/02-reroute/stage.ts',
+      '.sail/workflows/review-light/stages/03-hotfix-changes/stage.ts',
+      '.sail/workflows/review-light/pr-range.mjs',
+      '.sail/lib/ship-criteria.mjs',
     ]),
   );
   expect(ungated).toEqual([]);

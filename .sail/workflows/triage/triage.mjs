@@ -11,6 +11,7 @@ export const NEEDS_HUMAN = 'needs-human';
 export const LABELS = {
   factory: 'factory',
   chore: 'chore',
+  hotfix: 'hotfix',
   groom: 'groom',
   review: 'factory',
   'review-light': 'review-light',

@@ -1,0 +1,6 @@
+[
+  {
+    "exit": 0,
+    "output": { "ok": true, "paths": ["src/fix.ts", "test/fix.test.ts"], "files": 1, "lines": 12, "missed": [] }
+  }
+]

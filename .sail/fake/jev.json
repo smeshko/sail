@@ -32,6 +32,10 @@
       "type": "noul",
       "noul": 0.1
     },
+    "ticket-route:hotfix": {
+      "type": "noul",
+      "noul": 0.1
+    },
     "worth-keep": {
       "type": "noul",
       "noul": 0.9

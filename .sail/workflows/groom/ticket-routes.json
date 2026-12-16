@@ -9,6 +9,14 @@
       "no": "The ticket asks for a change to code, config, a test, a fixture, or an agent prompt or template, or it is unclear what must change."
     },
     {
+      "route": "hotfix",
+      "labels": ["hotfix"],
+      "plan": false,
+      "criterion": "Does the ticket report a bug in one named place whose fix is small?",
+      "yes": "The ticket describes wrong behaviour, names the command, file or function where it shows, and asks for nothing but that fix.",
+      "no": "The ticket asks for new behaviour, a refactor or a change across several parts, names no place, or it is unclear what is wrong."
+    },
+    {
       "route": "factory",
       "labels": ["planned", "factory"],
       "plan": true

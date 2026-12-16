@@ -34,6 +34,7 @@ export const GUARD_FILES = [
   '.sail/lib/play.sh',
   '.sail/lib/play.mjs',
   '.sail/lib/prose.mjs',
+  '.sail/lib/ship-criteria.mjs',
   '.sail/workflows/review/workflow.ts',
   // The owner's product rules, which the judge and groom's plan stage follow: only a person changes them (ADW-611).
   '.sail/product-vision.md',
@@ -48,6 +49,7 @@ export const GUARD_CODE_DIRS = [
   '.sail/stages/commits/',
   '.sail/stages/leak-check/',
   '.sail/stages/review-conventions/',
+  '.sail/stages/review-bugs/',
   '.sail/stages/jev-triage/',
   '.sail/stages/judge/',
   '.sail/stages/criteria/',
