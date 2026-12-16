@@ -16,6 +16,9 @@ adapters:
   ticketSource: { use: linear, team: ADW, inReview: In Review }
   codeHost: { use: github }
   harness: { use: claude-code }
+  # The Codex models, on a ChatGPT login (`sail login codex`): the backups of the aliases below.
+  harnesses:
+    codex: { use: pi }
   # Each run's workspace is a fresh worktree: its setup installs the dependencies before any stage runs, then copies the
   # clone's docs/ Markdown (ADRs, plans, epics) in for agents to read; git ignores the copy. The guard is for a branch
   # from before scripts/workspace-docs.ts, which lacks it.
@@ -35,12 +38,12 @@ adapters:
 # No alias sets a `price`, so each stage's dollar budget counts the harness's own figure. `rank` orders `sail models`:
 # 1 is the most capable.
 models:
-  default: { model: claude-sonnet-5-5, effort: medium, rank: 3, note: everyday work such as the stages that write and check code }
-  deep: { model: claude-opus-5-5, effort: medium, rank: 2, note: planning and review judgment that needs more reasoning }
+  default: { model: claude-sonnet-5-5, backups: [{ harness: codex, model: openai-codex/gpt-6.2-sol }], effort: medium, rank: 3, note: everyday work such as the stages that write and check code }
+  deep: { model: claude-opus-5-5, backups: [{ harness: codex, model: openai-codex/gpt-6.2-sol }], effort: medium, rank: 2, note: planning and review judgment that needs more reasoning }
   # Judgment that everything downstream leans on: groom's decide and plan, review's architecture and bugs reviewers and
   # its judge. Twice deep's price.
-  frontier: { model: claude-fable-5-2, effort: medium, rank: 1, note: judgment everything downstream leans on }
-  fast: { model: claude-haiku-5-5, effort: medium, rank: 4, note: quick and cheap checks }
+  frontier: { model: claude-fable-5-2, backups: [{ harness: codex, model: openai-codex/gpt-6.3-astra }], effort: medium, rank: 1, note: judgment everything downstream leans on }
+  fast: { model: claude-haiku-5-5, backups: [{ harness: codex, model: openai-codex/gpt-6-luna }], effort: medium, rank: 4, note: quick and cheap checks }
 # No dollar cap on the run: each agent stage carries its own, with its turns. Minutes are wall time, which a machine
 # busy with two runs and a gate stretches: each stage's maxMinutes, and the run's, only stop a session that hung.
 budgets: { run: { maxMinutes: 360 } }

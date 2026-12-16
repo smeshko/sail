@@ -13,6 +13,8 @@ const FAKE_ADAPTERS = [
   '  ticketSource: { use: fake, seed: ./fake/tickets.json }',
   '  codeHost: { use: fake, seed: ./fake/prs.json }',
   '  harness: { use: fake }',
+  // The harness the aliases' backups name in the real config.
+  '  harnesses: { codex: { use: fake } }',
   '  workspace: { use: fake }',
   '',
 ].join('\n');
