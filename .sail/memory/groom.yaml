@@ -1,6 +1,7 @@
 # What groom's decide is told before it decides: each entry loads when a `when.keywords` item appears, in any case, in a
 # binding decide reads (it sees no diff, so a path rarely matches). A change to this file reaches `staging` only through
-# a pull request a person merges.
+# a pull request a person merges. An agent proposes an entry after its stage, and the propose-memory stage commits it on
+# the standing pull request from `sail/memory-groom`.
 #
 #   - id: lowercase-with-hyphens
 #     memory: What a ruling settled.

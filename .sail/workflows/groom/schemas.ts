@@ -276,6 +276,11 @@ export const Settings = z
      * at least `none`), never a cancel, a stale verdict or a merge. The thresholds are provisional: a person measures
      * them from the `jev-settled` records of live runs before setting `settle` to true.
      */
+    /**
+     * The probability of yes at or above which Jev's answer says a memory entry a run proposed names another project,
+     * for the propose-memory stage: review's number.
+     */
+    leakYes: Confidence,
     jevFirst: z.object({ settle: z.boolean(), keep: Confidence, stale: Confidence, none: Confidence }).strict(),
   })
   .strict();
