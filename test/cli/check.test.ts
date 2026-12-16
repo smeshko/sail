@@ -749,3 +749,47 @@ test('another workflowPackage version refuses the check, naming both versions an
     expect(stderr).toContain(packageDir);
   });
 });
+
+test("check refuses what a start refuses: a workflow reaching its own stage and the package's stage of one name", async () => {
+  await withTempRepo(async (repo) => {
+    const { sail } = copyPackageRepo(repo.dir);
+    const own = join(sail, 'workflows', 'packaged', 'stages', 'hello');
+    mkdirSync(own, { recursive: true });
+    writeFileSync(
+      join(own, 'stage.ts'),
+      "import { script, z } from 'sail';\nexport const hello = script('hello', { run: './run.sh', output: z.object({}), exitCodes: { passed: [0], failed: [1] } });\n",
+    );
+    writeFileSync(join(own, 'run.sh'), '#!/bin/sh\necho {}\n', { mode: 0o755 });
+    const workflow = join(sail, 'workflows', 'packaged', 'workflow.ts');
+    writeFileSync(
+      workflow,
+      `import { hello as own } from './stages/hello/stage';\n${readFileSync(workflow, 'utf8')}\nvoid own;\n`,
+    );
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toContain("reaches two stages named 'hello'");
+  });
+});
+
+test('check refuses a .sail/ file importing a file private to a workflow of the package', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail, name, packageDir } = copyPackageRepo(repo.dir);
+    const priv = join(packageDir, 'workflows', 'other', 'helper.ts');
+    mkdirSync(dirname(priv), { recursive: true });
+    writeFileSync(priv, 'export const x = 1;\n');
+    const workflow = join(sail, 'workflows', 'packaged', 'workflow.ts');
+    writeFileSync(workflow, `import '${name}/workflows/other/helper.ts';\n${readFileSync(workflow, 'utf8')}`);
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toContain('imports workflows/other/helper.ts, which is private to workflow other');
+  });
+});
+
+test("check --list lists the package's stage a workflow reaches", async () => {
+  await withTempRepo(async (repo) => {
+    copyPackageRepo(repo.dir);
+    const { code, stdout } = await runCaptured(['check', '--list'], repo.dir);
+    expect(code).toBe(EXIT_OK);
+    expect(stdout).toMatch(/shared\n\s+hello\s+script/);
+  });
+});

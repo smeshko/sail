@@ -6,7 +6,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import type { Intake, StageDefinition, Workflow } from '../sdk/index';
 import * as intakes from '../sdk/intakes';
 import { workflowBudgetProblem } from './budget';
-import { byFile, type Definitions, isStageDefinition, loadDefinitions } from './definitions';
+import { byFile, type DefinitionProblem, type Definitions, isStageDefinition, loadDefinitions } from './definitions';
 import { type ImportGraph, importGraph } from './imports';
 import { layoutProblems, reach } from './layout';
 import { readSettings } from './settings';
@@ -93,6 +93,37 @@ export function findWorkflowFile(sailDir: string, name: string): { file: string 
 }
 
 /**
+ * The definitions under `sailDir` with its workflow package's stages and intakes merged in, and every problem `sail
+ * check` and `loadWorkflow()` both refuse: a file of either that won't load or holds the wrong definition, and the
+ * layout's rules applied to `.sail/` and to the package alike. The package's workflows are not the repository's: a run
+ * starts only from `.sail/workflows/<name>/`. `graph` is the import graph read with the package. `own` is `.sail/`'s
+ * definitions alone.
+ */
+export async function packagedDefinitions(
+  sailDir: string,
+  graph: ImportGraph,
+  pkg?: WorkflowPackage,
+): Promise<{ definitions: Definitions; own: Definitions; problems: DefinitionProblem[] }> {
+  const own = await loadDefinitions(sailDir);
+  const packaged = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
+  const definitions: Definitions =
+    packaged === undefined
+      ? own
+      : {
+          ...own,
+          stages: [...own.stages, ...packaged.stages],
+          intakes: [...own.intakes, ...packaged.intakes],
+          problems: [...own.problems, ...packaged.problems],
+        };
+  const problems = [
+    ...definitions.problems,
+    ...layoutProblems(sailDir, definitions, graph),
+    ...(packaged === undefined || pkg === undefined ? [] : layoutProblems(pkg.dir, packaged, graph)),
+  ].sort(byFile);
+  return { definitions, own, problems };
+}
+
+/**
  * Imports `<sailDir>/workflows/<name>/workflow.ts` with the stages it reaches and its intake. It is refused when the
  * name isn't one, the file is missing, or any file in its import graph has a problem `sail check` would refuse: one
  * that won't import or holds the wrong definition, a private file of another workflow, or two reached stages of one
@@ -114,29 +145,12 @@ export async function loadWorkflow(
       : relative(dirname(sailDir), path);
 
   if (pkg !== undefined) registerWorkflowPackage(pkg);
-  const own = await loadDefinitions(sailDir);
-  const packaged = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
-  // The package's workflows are not the repository's: a run starts only from `.sail/workflows/<name>/`.
-  const definitions: Definitions =
-    packaged === undefined
-      ? own
-      : {
-          ...own,
-          stages: [...own.stages, ...packaged.stages],
-          intakes: [...own.intakes, ...packaged.intakes],
-          problems: [...own.problems, ...packaged.problems],
-        };
   const imports = await importGraph(sailDir, pkg === undefined ? {} : { package: pkg });
   if ('internal' in imports) throw new Error(`could not read the import graph of ${sailDir}\n${imports.internal}`);
+  const { definitions, problems: merged } = await packagedDefinitions(sailDir, imports.graph, pkg);
   const files = importedFrom(file, imports.graph);
   const inGraph = new Set(files);
-  const problems = [
-    ...definitions.problems,
-    ...layoutProblems(sailDir, definitions, imports.graph),
-    ...(packaged === undefined || pkg === undefined ? [] : layoutProblems(pkg.dir, packaged, imports.graph)),
-  ]
-    .filter((problem) => inGraph.has(problem.file))
-    .sort(byFile);
+  const problems = merged.filter((problem) => inGraph.has(problem.file));
   if (problems.length > 0) return { refused: problems.map((p) => `${at(p.file)}: ${p.message}`).join('\n') };
 
   // Every file here imported without a problem, so these imports return the modules Bun has cached: the stage objects

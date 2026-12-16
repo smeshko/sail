@@ -11,10 +11,11 @@ import { basename, dirname, join, relative } from 'node:path';
 import { BUILTINS } from '../../adapters/index';
 import { checkModelAliases } from '../../engine/adapters';
 import { type ProjectConfig, readConfig } from '../../engine/config';
-import { byFile, type Definitions, loadDefinitions, type StageEntry } from '../../engine/definitions';
+import { byFile, type Definitions, type StageEntry } from '../../engine/definitions';
 import { EditorWriteError, writeEditorDeclarations } from '../../engine/editor';
 import { type ImportGraph, importGraph } from '../../engine/imports';
-import { layoutProblems, reach } from '../../engine/layout';
+import { reach } from '../../engine/layout';
+import { packagedDefinitions } from '../../engine/load-workflow';
 import { portCallProblems } from '../../engine/port-calls';
 import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
@@ -165,18 +166,14 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
   }
 
   if (workflowPackage !== undefined) registerWorkflowPackage(workflowPackage);
-  const definitions = await loadDefinitions(found.dir);
   const imports = await importGraph(found.dir, packagePaths);
   if ('internal' in imports) {
     io.stderr(`sail check: could not read the import graph\n${imports.internal}\n`);
     return EXIT_INTERNAL;
   }
-  const problems = [
-    ...definitions.problems,
-    ...layoutProblems(found.dir, definitions, imports.graph),
-    ...portCallProblems(found.dir, definitions),
-    ...(await settingsProblems(definitions)),
-  ].sort(byFile);
+  // The rules a start applies, from the one function `loadWorkflow()` calls, so the two can't disagree.
+  const { definitions, own, problems: layout } = await packagedDefinitions(found.dir, imports.graph, workflowPackage);
+  const problems = [...layout, ...portCallProblems(found.dir, own), ...(await settingsProblems(own))].sort(byFile);
   const { workflows, stages } = definitions;
   if (problems.length > 0) {
     for (const problem of problems) io.stderr(`${at(problem.file)}  ${problem.message}\n`);
