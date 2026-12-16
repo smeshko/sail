@@ -233,6 +233,18 @@ test('a trial that ends error ends cannot finish naming the entry', async () => 
   });
 }, 120_000);
 
+test('a trial that throws ends cannot finish naming the entry, rather than rejecting', async () => {
+  await inWorld(async (world) => {
+    const brief = join(world.sail, 'replay', 'pr-1-judge-1', 'in', 'brief.md');
+    chmodSync(brief, 0o000);
+    const { code, lines } = await world.run();
+    chmodSync(brief, 0o644);
+    expect(code).toBe(1);
+    expect(lines.at(-1)).toStartWith('replay: not clean: cannot finish: pr-1-judge-1');
+    expect(lines.some((line) => line.startsWith('agreement'))).toBe(false);
+  });
+}, 120_000);
+
 test('an entry whose commit is not in the repository ends cannot finish naming the entry, with nothing run', async () => {
   await inWorld(async (world) => {
     world.entry('pr-1-gate-1', { commit: 'b'.repeat(40) });

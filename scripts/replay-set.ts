@@ -256,24 +256,29 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
             step = { ...step, budget: { ...step.budget, maxUsd: left } };
           }
         }
-        const ran = await runTrial({
-          dir: join(replayRoot, `${entry.id}-${index}`),
-          runId: newRunId('replay'),
-          header: { branch: `replay/${entry.id}`, repository: { baseSha: entry.commit } },
-          stageFile: one.stageFile,
-          step,
-          call: entry.call,
-          stageIndex: 0,
-          supplied: one.supplied,
-          ...(one.agent === undefined ? {} : { agent: one.agent }),
-          workspace,
-          root,
-          config: join(sailDir, 'project.yaml'),
-          env: env as NodeJS.ProcessEnv,
-          portVariables,
-          signal: controller.signal,
-          redact,
-        });
+        let ran: Awaited<ReturnType<typeof runTrial>>;
+        try {
+          ran = await runTrial({
+            dir: join(replayRoot, `${entry.id}-${index}`),
+            runId: newRunId('replay'),
+            header: { branch: `replay/${entry.id}`, repository: { baseSha: entry.commit } },
+            stageFile: one.stageFile,
+            step,
+            call: entry.call,
+            stageIndex: 0,
+            supplied: one.supplied,
+            ...(one.agent === undefined ? {} : { agent: one.agent }),
+            workspace,
+            root,
+            config: join(sailDir, 'project.yaml'),
+            env: env as NodeJS.ProcessEnv,
+            portVariables,
+            signal: controller.signal,
+            redact,
+          });
+        } catch (error) {
+          return cannot(`${entry.id}: the trial threw: ${error instanceof Error ? error.message : String(error)}`);
+        }
         if (controller.signal.aborted) return cannot(`${entry.id}: the replay was interrupted`);
         const outcome = String(ran.result.outcome);
         const costUsd = (ran.result.usage as { costUsd?: number } | undefined)?.costUsd ?? 0;
