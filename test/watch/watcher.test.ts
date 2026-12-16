@@ -1810,6 +1810,55 @@ test('two first polls that never answer hold the start for one firstPollMs and b
   });
 });
 
+test("at the start a workflow whose first poll answered dispatches while another's first poll is out (ADW-661)", async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(
+      repo,
+      [
+        { name: 'a', label: 'sail-a', cap: 1 },
+        { name: 'b', label: 'sail-b', cap: 1 },
+      ],
+      tickets({ 'FAKE-1': 'sail-a' }),
+    );
+    const real = w.adapters.ports.ticketSource;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const hanging: typeof real = Object.assign(Object.create(Object.getPrototypeOf(real)), real, {
+      async listDesignated(label: string) {
+        const answer = await real.listDesignated(label);
+        if (label === 'sail-b') await gate;
+        return answer;
+      },
+    });
+    let started = false;
+    const starting = w
+      .start(['a', 'b'], { adapters: { ...w.adapters.ports, ticketSource: hanging }, firstPollMs: 60_000 })
+      .finally(() => {
+        started = true;
+      });
+    const polled = async () => {
+      for (let waited = 0; waited < 5000; waited += 10) {
+        if (w.events('a').some((event) => event.type === 'queue:polled')) return true;
+        await Bun.sleep(10);
+      }
+      return false;
+    };
+    expect(await polled()).toBe(true);
+    await w.timers.advance(0);
+    const during = { dispatched: w.order('a'), started, setLine: w.out.join('').includes('watch set:') };
+    open();
+    const watcher = await starting;
+    const after = w.out.join('').includes('watch set: a, b');
+    await watcher.stop();
+    expect({ during, after }).toEqual({
+      during: { dispatched: ['FAKE-1'], started: false, setLine: false },
+      after: true,
+    });
+  });
+});
+
 test('a committed label another live watcher polls is refused once and the old label kept (review R12)', async () => {
   await withTempRepo(async (repo) => {
     const w = await watched(repo, [{ name: 'a', label: 'sail-a', cap: 1 }], []);

@@ -6,7 +6,7 @@
 // itself in its repository's registry entry, refusing when a live watcher holds its name or one of its labels; and
 // only then does each workflow get its `watch:added`, a poller of its own and a dispatcher, all of them before any
 // first poll's re-read resumes, so the first polls share one read of the committed `.sail/`, and the start waits for
-// them together, for at most `FIRST_POLL_MS`. Its inbox is emptied
+// them together, for at most `FIRST_POLL_MS`. A first poll that settles asks for a tick at once, so a ready workflow dispatches while another's first poll is out. Its inbox is emptied
 // before it is live because a second `sail watch` drops its command only once it sees a live watcher in the registry.
 //
 // Before each poll of a workflow, when `rereadWatch` is given, the watcher re-reads its watch declaration as the default
@@ -227,7 +227,8 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
    * Adds `targets` together and waits for their first polls together, for at most `firstPollMs` in all. Every target is
    * in the set, with its `watch:added`, before any first poll's re-read resumes, so the re-reads join one read of the
    * committed `.sail/` and the label checks in `reconfigure()` count every target. The wait is for the `watch set:` line
-   * and for a caller that expects the queues polled; it is not for the dispatch. A `watch` command's tick waits for the
+   * and for a caller that expects the queues polled; it is not for the dispatch: nothing at the start needs every
+   * workflow, so a tick may run, before the sweep of ended runs' worktrees too, while other first polls are out. A `watch` command's tick waits for the
    * new workflows' first polls here too, since a tick is never run beside another.
    */
   const addAll = async (targets: readonly WatchTarget[]) => {
@@ -521,7 +522,17 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
       ...(options.sail === undefined ? {} : { sail: options.sail }),
     });
     set.set(workflow, { target, poller, dispatcher });
-    return poller.start();
+    const first = poller.start();
+    // A first poll that has settled asks for a tick, so a ready workflow dispatches while another's first poll is
+    // still out. It is not `kick()`: in a `watch` command the tick that applies it is in flight and dispatches the new
+    // workflow itself, and `kick()` would add a second tick at the same instant.
+    void first.then(
+      () => {
+        if (ticking === undefined) schedule(0);
+      },
+      () => {},
+    );
+    return first;
   };
 
   /**
