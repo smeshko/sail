@@ -17,6 +17,12 @@ const lib = (await import(join(ROOT, '.sail/lib/review/replay.mjs'))) as {
     changed: { agreement: number; passRate: number; costPerRun: number; spentUsd: number };
     limits: { costMarginPercent: number; capUsd: number };
   }): Record<string, unknown>;
+  gateHandOver(input: {
+    touched: string[];
+    replay: { paths: string[]; clean: boolean; reason: string | null; dropped: string[] } | null;
+    headSha: string;
+    replayedHead: string;
+  }): string | null;
   notClean(
     paths: string[],
     limits: { costMarginPercent: number; capUsd: number },
@@ -175,4 +181,70 @@ test('replay-limits.json holds the margin and the cap, and nothing else', () => 
 test('both replay files are gate files', () => {
   expect(gate.isGateFile('.sail/lib/review/replay.mjs')).toBe(true);
   expect(gate.isGateFile('.sail/lib/review/replay-limits.json')).toBe(true);
+});
+
+const SETTINGS = '.sail/workflows/review/settings.json';
+const LIGHT_SETTINGS = '.sail/workflows/review-light/settings.json';
+const HEAD = 'aaaaaaa1111111';
+const replayOf = (over: Record<string, unknown> = {}) => ({
+  paths: [SETTINGS, LIGHT_SETTINGS],
+  clean: true,
+  reason: null,
+  dropped: [] as string[],
+  ...over,
+});
+const handOver = (touched: string[], replay: ReturnType<typeof replayOf> | null, replayedHead = HEAD) =>
+  lib.gateHandOver({ touched, replay, headSha: HEAD, replayedHead });
+const PLAIN = (list: string) => `the pull request changes gate files: ${list}; a person merges it`;
+
+test('gateHandOver: no touched gate file gives null', () => {
+  expect(handOver([], null)).toBeNull();
+});
+
+test('gateHandOver: a settings file with a clean replay on the same head gives null', () => {
+  expect(handOver([SETTINGS], replayOf())).toBeNull();
+});
+
+test('gateHandOver: both settings files with a clean replay give null', () => {
+  expect(handOver([SETTINGS, LIGHT_SETTINGS], replayOf())).toBeNull();
+});
+
+test('gateHandOver: settings plus another gate file gives the plain message', () => {
+  expect(handOver([SETTINGS, 'bunfig.toml'], replayOf())).toBe(PLAIN(`${SETTINGS}, bunfig.toml`));
+});
+
+test('gateHandOver: a review workflow file alone gives the plain message', () => {
+  const file = '.sail/workflows/review/workflow.ts';
+  expect(handOver([file], replayOf())).toBe(PLAIN(file));
+});
+
+test('gateHandOver: no replay says no replay scored', () => {
+  expect(handOver([SETTINGS], null)).toBe(
+    `the pull request changes gate files: ${SETTINGS}, which no replay scored; a person merges it`,
+  );
+});
+
+test('gateHandOver: a settings file the replay did not name says no replay scored', () => {
+  expect(handOver([SETTINGS], replayOf({ paths: [LIGHT_SETTINGS] }))).toBe(
+    `the pull request changes gate files: ${SETTINGS}, which no replay scored; a person merges it`,
+  );
+});
+
+test('gateHandOver: a replay that is not clean gives its reason', () => {
+  const reason = 'the replays spent $12.00, over the cap of $10.00';
+  expect(handOver([SETTINGS], replayOf({ clean: false, reason }))).toBe(
+    `the pull request changes gate files: ${SETTINGS}, and has no clean replay: ${reason}; a person merges it`,
+  );
+});
+
+test('gateHandOver: a dropped score names what dropped', () => {
+  expect(handOver([SETTINGS], replayOf({ dropped: ['agreement', '$ per run'] }))).toBe(
+    `the pull request changes gate files: ${SETTINGS}, and its replay dropped agreement, $ per run; a person merges it`,
+  );
+});
+
+test('gateHandOver: a moved head names both heads cut to 7 characters', () => {
+  expect(handOver([SETTINGS], replayOf(), 'bbbbbbb2222222')).toBe(
+    `the pull request changes gate files: ${SETTINGS}, and its head moved to aaaaaaa since the replay ran on bbbbbbb; a person merges it`,
+  );
 });

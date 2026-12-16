@@ -1,5 +1,6 @@
 // The review's replay rules, as pure functions: which changed paths start a replay, how two sets of scores compare, and
-// what makes a replay clean. The replay-changes and set-replay stages call them from the run's own copy of `.sail/lib/`.
+// what makes a replay clean, and when a clean replay stands in for a person on a change whose only gate files are the
+// review's settings files. The replay-changes and set-replay stages call them from the run's own copy of `.sail/lib/`.
 export const SETTINGS_FILES = ['.sail/workflows/review/settings.json', '.sail/workflows/review-light/settings.json'];
 
 const REVIEW_STAGES = '.sail/workflows/review/stages/';
@@ -71,4 +72,22 @@ export function replayOutcome({ paths, base, changed, limits }) {
     capUsd: limits.capUsd,
     spentUsd: spent,
   };
+}
+
+/**
+ * Why a pull request whose head touches `touched` gate files goes to a person, or `null` when it may merge. Only a change
+ * whose gate files are all review settings files, each scored by a clean replay with nothing dropped on the head about to
+ * merge (`headSha`, against `replayedHead`), may merge.
+ */
+export function gateHandOver({ touched, replay, headSha, replayedHead }) {
+  if (touched.length === 0) return null;
+  const head = `the pull request changes gate files: ${touched.join(', ')}`;
+  const end = '; a person merges it';
+  if (touched.some((path) => !SETTINGS_FILES.includes(path))) return `${head}${end}`;
+  if (!replay || touched.some((path) => !replay.paths.includes(path))) return `${head}, which no replay scored${end}`;
+  if (!replay.clean) return `${head}, and has no clean replay: ${replay.reason}${end}`;
+  if (replay.dropped.length > 0) return `${head}, and its replay dropped ${replay.dropped.join(', ')}${end}`;
+  if (headSha !== replayedHead)
+    return `${head}, and its head moved to ${headSha.slice(0, 7)} since the replay ran on ${replayedHead.slice(0, 7)}${end}`;
+  return null;
 }
