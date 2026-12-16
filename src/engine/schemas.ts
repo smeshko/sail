@@ -12,6 +12,7 @@ import registry from '../../schemas/sail.registry.v1.json' with { type: 'json' }
 import result from '../../schemas/sail.result.v1.json' with { type: 'json' };
 import run from '../../schemas/sail.run.v1.json' with { type: 'json' };
 import summary from '../../schemas/sail.summary.v1.json' with { type: 'json' };
+import { GRADE_LIST } from './model-grades';
 
 export const SCHEMA_NAMES = [
   'sail.run.v1',
@@ -348,7 +349,9 @@ export function validateProjectFile(path: string): SchemaIssue[] {
   } catch (error) {
     return [{ schema: 'sail.project.v1', path: '/', message: (error as Error).message }];
   }
-  return validateDocument('sail.project.v1', data);
+  return validateDocument('sail.project.v1', data).map((issue) =>
+    /^\/models\/[^/]+\/rank$/.test(issue.path) ? { ...issue, message: `must be a grade: ${GRADE_LIST}` } : issue,
+  );
 }
 
 /** `file[:line]  [schema]  path message`, leaving out what the issue doesn't carry. */

@@ -1,4 +1,4 @@
-// `sail models`: the model aliases of `project.yaml` by rank, with each one's sessions and cost from this clone's runs.
+// `sail models`: the model aliases of `project.yaml` by tier and grade, with each one's sessions and cost from this clone's runs.
 // The runs come from the cost report (`engine/cost.ts`, which `sail cost` prints) and nothing else: this command reads
 // no run directory itself, so `--since` narrows them exactly as `sail cost` does.
 //
@@ -8,6 +8,7 @@
 // with `-` as its alias. `sessions` counts the sessions the cost report counts under the model.
 import { type ModelPrice, readConfig, settingsOf, targetsOf } from '../../engine/config';
 import { costReport, parseSince } from '../../engine/cost';
+import { GRADES, type Grade, tierOf } from '../../engine/model-grades';
 import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
 import { EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
@@ -23,7 +24,7 @@ interface Row {
   model: string;
   /** Every model id the row's sessions are counted under. */
   models: string[];
-  cells: { backups: string; effort: string; rank: string; price: string; note: string };
+  cells: { backups: string; effort: string; tier: string; grade: string; price: string; note: string };
   sessions: number;
   usd: number;
 }
@@ -31,12 +32,10 @@ interface Row {
 const priceOf = (price: ModelPrice | undefined): string =>
   price === undefined ? UNSET : `${price.input}/${price.output}/${price.cacheRead}/${price.cacheWrite}`;
 
-/** `a`'s place before `b`: by rank ascending, an alias with none after those with, then by name. */
-function byRank(
-  a: { alias: string; rank: number | undefined },
-  b: { alias: string; rank: number | undefined },
-): number {
-  if (a.rank !== b.rank) return a.rank === undefined ? 1 : b.rank === undefined ? -1 : a.rank - b.rank;
+/** `a`'s place before `b`: by grade, best first (which orders the tiers), an alias with none last, then by name. */
+function byGrade(a: { alias: string; rank: Grade | undefined }, b: { alias: string; rank: Grade | undefined }): number {
+  if (a.rank !== b.rank)
+    return a.rank === undefined ? 1 : b.rank === undefined ? -1 : GRADES.indexOf(a.rank) - GRADES.indexOf(b.rank);
   return a.alias < b.alias ? -1 : a.alias > b.alias ? 1 : 0;
 }
 
@@ -60,7 +59,7 @@ export function models(args: Parsed, io: Io): ExitCode {
 
   const rows: Row[] = Object.keys(config.models)
     .map((alias) => ({ alias, ...settingsOf(config, alias) }))
-    .sort((a, b) => byRank({ alias: a.alias, rank: a.rank }, { alias: b.alias, rank: b.rank }))
+    .sort((a, b) => byGrade({ alias: a.alias, rank: a.rank }, { alias: b.alias, rank: b.rank }))
     .map(({ alias, effort, price, rank, note }): Row => {
       const [first, ...backups] = targetsOf(config, alias) ?? [];
       const named = (target: { model: string; harness?: string }) =>
@@ -72,7 +71,8 @@ export function models(args: Parsed, io: Io): ExitCode {
         cells: {
           backups: backups.length === 0 ? UNSET : backups.map(named).join(', '),
           effort: effort ?? UNSET,
-          rank: rank === undefined ? UNSET : String(rank),
+          tier: rank === undefined ? UNSET : tierOf(rank),
+          grade: rank ?? UNSET,
           price: priceOf(price),
           note: note ?? UNSET,
         },
@@ -87,7 +87,7 @@ export function models(args: Parsed, io: Io): ExitCode {
       row.sessions += sessions;
       row.usd += usd;
     } else {
-      const cells = { backups: UNSET, effort: UNSET, rank: UNSET, price: UNSET, note: UNSET };
+      const cells = { backups: UNSET, effort: UNSET, tier: UNSET, grade: UNSET, price: UNSET, note: UNSET };
       unnamed.push({ alias: UNSET, model, models: [model], cells, sessions, usd });
     }
   }
@@ -96,13 +96,14 @@ export function models(args: Parsed, io: Io): ExitCode {
     row.model,
     row.cells.backups,
     row.cells.effort,
-    row.cells.rank,
+    row.cells.tier,
+    row.cells.grade,
     row.cells.price,
     String(row.sessions),
     formatUsd(row.usd),
     row.cells.note,
   ]);
-  const header = ['alias', 'model', 'backups', 'effort', 'rank', 'price', 'sessions', 'cost', 'note'];
+  const header = ['alias', 'model', 'backups', 'effort', 'tier', 'grade', 'price', 'sessions', 'cost', 'note'];
   for (const line of table([header, ...out])) io.stdout(`${line}\n`);
   return EXIT_OK;
 }

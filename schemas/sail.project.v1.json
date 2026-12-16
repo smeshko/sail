@@ -46,7 +46,7 @@
       "additionalProperties": false
     },
     "models": {
-      "description": "model aliases: alias → a model id on the default harness, or { model, harness?, backups? }: a model id on the harness adapters.harnesses names, and the backups a call on the alias is retried on, in order, when it hits the usage limit, and optionally effort (the default of its steps), price (dollars per million tokens), rank (1 the most capable) and a note",
+      "description": "model aliases: alias → a model id on the default harness, or { model, harness?, backups? }: a model id on the harness adapters.harnesses names, and the backups a call on the alias is retried on, in order, when it hits the usage limit, and optionally effort (the default of its steps), price (dollars per million tokens), rank (a grade, S+ to D) and a note",
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/slug" },
       "additionalProperties": {
@@ -70,7 +70,10 @@
                 "required": ["input", "output", "cacheRead", "cacheWrite"],
                 "additionalProperties": false
               },
-              "rank": { "type": "integer", "minimum": 1 },
+              "rank": {
+                "description": "the alias's tier-list grade: S+ and S sota, A and B workhorse, C and D lightweight",
+                "enum": ["S+", "S", "A", "B", "C", "D"]
+              },
               "note": { "type": "string", "minLength": 1 },
               "backups": {
                 "description": "tried in order when a call on the alias hits the usage limit: a model id on the default harness, or { harness, model }",
