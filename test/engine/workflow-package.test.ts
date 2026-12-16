@@ -121,15 +121,15 @@ test('a module imported as <name>/stages/hello/stage.ts is the module imported b
   });
 });
 
-test('registering a package again is a no-op, and a name with another directory throws', async () => {
+test('registering a package again is a no-op, and a name with another directory is a refusal', async () => {
   await withTempRepo(async (repo) => {
     const { name, packageDir } = copyPackageRepo(repo.dir);
     const pkg = { name, version: '1.0.0', dir: packageDir };
-    registerWorkflowPackage(pkg);
-    expect(() => registerWorkflowPackage(pkg)).not.toThrow();
-    expect(() => registerWorkflowPackage({ ...pkg, dir: join(packageDir, '..') })).toThrow(
-      `workflow package '${name}' is already registered from ${packageDir}`,
-    );
+    expect(registerWorkflowPackage(pkg)).toBeUndefined();
+    expect(registerWorkflowPackage(pkg)).toBeUndefined();
+    expect(registerWorkflowPackage({ ...pkg, dir: join(packageDir, '..') })).toEqual({
+      refused: expect.stringContaining(`workflow package '${name}' is already registered from ${packageDir}`),
+    });
   });
 });
 

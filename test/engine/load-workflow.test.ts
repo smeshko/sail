@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path';
 import { readConfig } from '../../src/engine/config';
 import { type LoadedWorkflow, loadWorkflow } from '../../src/engine/load-workflow';
-import { resolveWorkflowPackage } from '../../src/engine/workflow-package';
+import { registerWorkflowPackage, resolveWorkflowPackage } from '../../src/engine/workflow-package';
 import * as intakes from '../../src/sdk/intakes';
 import { copyFixture, edit, withSettings, write } from '../helpers/fixture';
 import { copyPackageRepo } from '../helpers/package-repo';
@@ -365,5 +365,17 @@ test('a package that is not given leaves its import unresolved, so the load fail
   await withTempRepo(async (repo) => {
     const fixture = await loadPackaged(repo.dir);
     expect(await loadWorkflow(fixture.sail, 'packaged')).toEqual({ refused: expect.stringContaining('workflow.ts') });
+  });
+});
+
+test('a package whose name this process has registered from another directory is refused, not thrown', async () => {
+  await withTempRepo(async (repo) => {
+    const fixture = await loadPackaged(repo.dir);
+    const other = join(repo.dir, 'other-package');
+    cpSync(fixture.packageDir, other, { recursive: true });
+    expect(registerWorkflowPackage({ ...fixture.package, dir: other })).toBeUndefined();
+    expect(await fixture.load()).toEqual({
+      refused: expect.stringContaining(`workflow package '${fixture.name}' is already registered from ${other}`),
+    });
   });
 });

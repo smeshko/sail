@@ -165,7 +165,11 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
     return EXIT_REFUSED;
   }
 
-  if (workflowPackage !== undefined) registerWorkflowPackage(workflowPackage);
+  const clash = workflowPackage === undefined ? undefined : registerWorkflowPackage(workflowPackage);
+  if (clash !== undefined) {
+    io.stderr(`sail check: ${clash.refused}\n`);
+    return EXIT_REFUSED;
+  }
   const imports = await importGraph(found.dir, packagePaths);
   if ('internal' in imports) {
     io.stderr(`sail check: could not read the import graph\n${imports.internal}\n`);

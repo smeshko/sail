@@ -58,13 +58,13 @@ const registered = new Map<string, string>();
  * without its extension), each answering with the module imported by its absolute path, so the object a `.sail/` file
  * imports is the one `loadDefinitions(pkg.dir)` finds. A virtual module, as `sail` is, because an `onResolve` hook never
  * runs for imports inside loaded files (Bun #40398). Registering the same name and directory again does nothing; the
- * same name with another directory throws, for the plugin is process-global. Never run on import.
+ * same name with another directory is a refusal, for the plugin is process-global. Never run on import.
  */
-export function registerWorkflowPackage(pkg: WorkflowPackage): void {
+export function registerWorkflowPackage(pkg: WorkflowPackage): { refused: string } | undefined {
   const known = registered.get(pkg.name);
-  if (known === pkg.dir) return;
+  if (known === pkg.dir) return undefined;
   if (known !== undefined) {
-    throw new Error(`workflow package '${pkg.name}' is already registered from ${known}, so it can't be ${pkg.dir}`);
+    return { refused: `workflow package '${pkg.name}' is already registered from ${known}, so it can't be ${pkg.dir}` };
   }
   const files = [...new Bun.Glob('**/*.{ts,mjs,js}').scanSync({ cwd: pkg.dir })].filter(
     (file) => !file.split('/').includes('node_modules'),
@@ -81,6 +81,7 @@ export function registerWorkflowPackage(pkg: WorkflowPackage): void {
     },
   });
   registered.set(pkg.name, pkg.dir);
+  return undefined;
 }
 
 /** Copies the package, less `node_modules` and `.git`, into `<runDir>/definition/.sail-package/`, where the run reads it. */

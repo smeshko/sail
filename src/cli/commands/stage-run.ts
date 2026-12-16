@@ -195,7 +195,8 @@ export async function stageRun(args: Parsed, io: Io): Promise<ExitCode> {
 
   const workflowPackage = resolveWorkflowPackage(config, workspace);
   if ('refused' in workflowPackage) return refuse(workflowPackage.refused);
-  if (workflowPackage.package !== undefined) registerWorkflowPackage(workflowPackage.package);
+  const clash = workflowPackage.package === undefined ? undefined : registerWorkflowPackage(workflowPackage.package);
+  if (clash !== undefined) return refuse(clash.refused);
   // What runs is type-checked: the stage's own files, so a half-edited workflow elsewhere doesn't block it.
   const types = await typecheck(found.dir, {
     files: [stageFile],

@@ -144,7 +144,8 @@ export async function loadWorkflow(
       ? `${pkg.name}/${relative(pkg.dir, path).split(sep).join('/')}`
       : relative(dirname(sailDir), path);
 
-  if (pkg !== undefined) registerWorkflowPackage(pkg);
+  const clash = pkg === undefined ? undefined : registerWorkflowPackage(pkg);
+  if (clash !== undefined) return clash;
   const imports = await importGraph(sailDir, pkg === undefined ? {} : { package: pkg });
   if ('internal' in imports) throw new Error(`could not read the import graph of ${sailDir}\n${imports.internal}`);
   const { definitions, problems: merged } = await packagedDefinitions(sailDir, imports.graph, pkg);
