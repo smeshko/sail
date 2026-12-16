@@ -2,7 +2,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gitCeiling } from '../../src/engine/git-env';
+import { cloneIdentity, gitCeiling } from '../../src/engine/git-env';
+import { withTempRepo } from '../helpers/temp-repo';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -38,4 +39,24 @@ test('gitCeiling resolves a symlinked run directory, as git compares physical pa
 test("gitCeiling gives a run directory that doesn't exist as it was given", () => {
   const dir = join(folder(), 'missing');
   expect(gitCeiling(dir, {})).toBe(dir);
+});
+
+test('cloneIdentity is empty with none set, and reads both values once set, from the clone or a worktree of it', async () => {
+  await withTempRepo(async (repo) => {
+    const worktree = join(folder(), 'wt');
+    repo.git('worktree', 'add', '--detach', worktree);
+    expect(cloneIdentity(repo.dir, repo.env)).toEqual({});
+    repo.git('config', '--local', 'user.name', 'Ada');
+    repo.git('config', '--local', 'user.email', 'ada@example.com');
+    expect(cloneIdentity(repo.dir, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
+    expect(cloneIdentity(worktree, repo.env)).toEqual({ name: 'Ada', email: 'ada@example.com' });
+    repo.git('config', '--local', '--unset', 'user.name');
+    expect(cloneIdentity(repo.dir, repo.env)).toEqual({ email: 'ada@example.com' });
+  });
+});
+
+test('cloneIdentity is undefined in a folder that is no repository', async () => {
+  await withTempRepo(async (repo) => {
+    expect(cloneIdentity(folder(), repo.env)).toBeUndefined();
+  });
 });

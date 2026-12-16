@@ -564,6 +564,13 @@ const AGENT: NewEvent[] = [
     permissions: { commands: ['bun test*', 'git add *', 'git commit *', 'git diff *'] },
     reason: "'git push origin HEAD' matches none of the step's commands",
   },
+  {
+    type: 'git:identity_changed',
+    key: 'implement#1',
+    try: 1,
+    before: { name: 'Ada', email: 'ada@example.com' },
+    after: { name: 'Ada', email: 'd@e.x' },
+  },
   usageUpdate,
   { type: 'budget:warning', key: SPEC, budget: 'usd', limit: 2, used: 1.6 },
   { type: 'budget:exceeded', key: SPEC, budget: 'turns', limit: 40, used: 40 },

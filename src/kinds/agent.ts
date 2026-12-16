@@ -13,7 +13,7 @@ import { runRelative, stageOut, writeOwnFile } from '../engine/call-dir';
 import { systemClock } from '../engine/clock';
 import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
 import { documentProblems, renderDocuments, validateDocuments } from '../engine/documents';
-import { GIT_CEILING, gitCeiling } from '../engine/git-env';
+import { cloneIdentity, GIT_CEILING, gitCeiling } from '../engine/git-env';
 import { preamble } from '../engine/preamble';
 import { sessionShape } from '../engine/sessions';
 import type { CallEmit } from '../events/types';
@@ -364,6 +364,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     });
 
     const { seen, onEvent } = listen(emit);
+    const identityBefore = cloneIdentity(context.workspace, context.env ?? process.env);
     const { result, reasonless, broken, reported } = await ask(agent.harness, {
       key,
       try: context.try,
@@ -387,6 +388,14 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       ...(context.signal === undefined ? {} : { signal: context.signal }),
       onEvent,
     });
+    // A session that leaves the clone's git identity changed is reported, whatever its outcome. Nothing is put back.
+    const identityAfter = cloneIdentity(context.workspace, context.env ?? process.env);
+    if (
+      identityBefore !== undefined &&
+      identityAfter !== undefined &&
+      (identityBefore.name !== identityAfter.name || identityBefore.email !== identityAfter.email)
+    )
+      emit({ type: 'git:identity_changed', try: context.try, before: identityBefore, after: identityAfter });
 
     // What the harness returned is the authority on its session, and what its events said stands in where it gave none:
     // a session that reported what it had spent, and then failed to return, still spent it.

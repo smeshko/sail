@@ -40,6 +40,7 @@ import {
   z,
 } from '../../src/sdk/index';
 import { type Recorded, recording, scripted, throwing } from '../helpers/scripted-harness';
+import { withTempRepo } from '../helpers/temp-repo';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -1434,4 +1435,63 @@ test("the harness request's env carries the git ceiling: the run directory first
   expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(
     gitCeiling(context.runDir, { GIT_CEILING_DIRECTORIES: '/caller/ceiling' }),
   );
+});
+
+/** A harness whose session runs `change` in `cwd` before it answers. */
+function changing(cwd: string, change: (cwd: string) => void): Recorded {
+  const inner = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  return {
+    ...inner,
+    run: async (request) => {
+      change(cwd);
+      return inner.run(request);
+    },
+  };
+}
+
+async function inClone(
+  change: (repo: { dir: string; git: (...args: string[]) => string }) => void,
+): Promise<{ events: CallEvent[]; outcome: string }> {
+  let result: { events: CallEvent[]; outcome: string } | undefined;
+  await withTempRepo(async (repo) => {
+    const step = spec();
+    const s = setup(step);
+    const worktree = join(repo.dir, '.sail-runs', 'wt');
+    repo.git('config', '--local', 'user.name', 'Ada');
+    repo.git('config', '--local', 'user.email', 'ada@example.com');
+    repo.git('worktree', 'add', '--detach', worktree);
+    const harness = changing(worktree, () => change(repo));
+    const run = await agentKind.run(step, { ...s.context(harness), workspace: worktree, env: repo.env });
+    result = { events: s.events, outcome: run.outcome };
+  });
+  return result as { events: CallEvent[]; outcome: string };
+}
+
+test("an agent step whose session changes the clone's git email emits one git:identity_changed, and still ends done", async () => {
+  const { events, outcome } = await inClone((repo) => repo.git('config', '--local', 'user.email', 'd@e.x'));
+  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([
+    {
+      type: 'git:identity_changed',
+      try: 1,
+      before: { name: 'Ada', email: 'ada@example.com' },
+      after: { name: 'Ada', email: 'd@e.x' },
+    },
+  ]);
+  expect(outcome).toBe('done');
+});
+
+test('an agent step that leaves the clone identity alone emits no git:identity_changed', async () => {
+  const { events, outcome } = await inClone(() => {});
+  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
+  expect(outcome).toBe('done');
+});
+
+test('an agent step whose workspace is no git repository emits no git:identity_changed', async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  await withTempRepo(async (repo) => {
+    await agentKind.run(step, { ...s.context(harness), env: repo.env });
+  });
+  expect(s.events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
 });

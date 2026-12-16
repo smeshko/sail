@@ -8,6 +8,7 @@
 // It also builds the git ceiling a step's git starts under, so it stops at the run directory.
 
 import { realpathSync } from 'node:fs';
+import { gitSync } from '../adapters/workspace/git';
 
 const REPOSITORY_VARIABLES: ReadonlySet<string> = new Set([
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
@@ -61,4 +62,33 @@ export function gitCeiling(runDir: string, env: Readonly<Record<string, string |
   }
   const own = env[GIT_CEILING];
   return own === undefined || own === '' ? resolved : `${resolved}:${own}`;
+}
+
+/** The clone's local git identity: each value is left out when unset. */
+export interface GitIdentity {
+  name?: string;
+  email?: string;
+}
+
+/**
+ * The clone's local `user.name` and `user.email`, read in `cwd` (in a worktree, `--local` is the clone's shared
+ * `.git/config`). `undefined` when `cwd` is no repository, so nothing can be compared.
+ */
+export function cloneIdentity(cwd: string, env: Readonly<Record<string, string | undefined>>): GitIdentity | undefined {
+  const read = gitSync(
+    cwd,
+    ['config', '--local', '--get-regexp', '^user\\.(name|email)$'],
+    withoutRepositoryVariables(env),
+  );
+  if (read.code === 1) return {};
+  if (read.code !== 0) return undefined;
+  const identity: GitIdentity = {};
+  for (const line of read.stdout.split('\n')) {
+    const space = line.indexOf(' ');
+    const key = space < 0 ? line : line.slice(0, space);
+    const value = space < 0 ? '' : line.slice(space + 1);
+    if (key === 'user.name') identity.name = value;
+    else if (key === 'user.email') identity.email = value;
+  }
+  return identity;
 }

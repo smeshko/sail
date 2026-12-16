@@ -679,6 +679,7 @@ _Avoid_: inherited environment, env passthrough
 The run directory, which sail puts first in the `GIT_CEILING_DIRECTORIES` of every step's environment, script and agent alike, before the caller's own value.
 Git started in a call's folders (`$STAGE_IN`, `$STAGE_OUT`, `$TMPDIR`) stops there instead of walking up into the clone and its config.
 The workspace and a repository made under `$STAGE_OUT` are below it and work.
+An agent step whose session leaves the clone's local `user.name` or `user.email` changed is reported as a `git:identity_changed` event, and nothing is put back.
 _Avoid_: git guard, repository fence
 
 **Guardrail**:
