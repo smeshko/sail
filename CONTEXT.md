@@ -953,6 +953,12 @@ The file is a cache: one that is missing or unreadable only means every fix is j
 Both numbers are the workflow's workflow settings.
 _Avoid_: dependabot, audit bot, security scan
 
+**Trial update**:
+The `dependency-watch` workflow's try of a direct dependency's update, on a copy of `package.json` and `bun.lock` in the scratch folder, so nothing is installed and the checkout is not touched.
+For a family of direct dependencies it runs `bun add --exact --lockfile-only --ignore-scripts <direct dependency>@latest` for each, then `bun audit` again.
+The advisories the second audit lacks are *cleared* by the update, and those it holds that the first lacked are *added*.
+_Avoid_: dry update, test bump, simulation
+
 **Cookbook**:
 The security workflow's committed list of vulnerability classes, `.sail/workflows/security/cookbook.md`: one `## <id>: <title>` section per class, each with a `### Find` part saying how to find it and a `### Fix` part saying how to fix it.
 The workflow reads it at run time and checks each class in a call of its own, so adding a class is one section of Markdown.

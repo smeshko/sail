@@ -1,7 +1,7 @@
 // dependency-watch's lockfile and update rules: which direct dependencies bring a package in, which of them pin each
 // other (a family), and what a trial update of a family cleared. No spawn and no port: the stages around it do those.
 // Runs on Bun (`Bun.JSONC`).
-import { directNames } from './advisories.mjs';
+import { directNames, rank } from './advisories.mjs';
 
 /** True when a dependency spec names one version exactly: no range operator, wildcard or tag. */
 const exact = (spec) => typeof spec === 'string' && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(spec);
@@ -111,4 +111,84 @@ export function families(lockText) {
     groups.get(root).push(name);
   }
   return [...groups.values()].map((group) => group.sort()).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+}
+
+const versionInLock = (packages, name) => versionOf(packages[name]);
+
+/**
+ * The families to try: each family of direct dependencies holding a name some fix's `via` lists, as
+ * `{ key, dependencies: [{ name, from }] }`, `key` the sorted names joined with `,` and `from` the lock's own version of
+ * the dependency. Sorted by key.
+ */
+export function groupsOf(fixes, lockText) {
+  const packages = parts(lockText);
+  const wanted = new Set(fixes.flatMap((fix) => fix.via ?? []));
+  return families(lockText)
+    .filter((family) => family.some((name) => wanted.has(name)))
+    .map((names) => ({
+      key: names.join(','),
+      dependencies: names.map((name) => ({ name, from: versionInLock(packages, name) ?? '' })),
+    }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+const same = (a, b) => a.package === b.package && a.id === b.id;
+
+/**
+ * What a trial update of `group` did, from the first audit's advisories `reported` and `read`, either
+ * `{ versions, advisories }` (the second audit's) or `{ error }`: the versions tried, the advisories the second audit
+ * lacks (`cleared`) and those it adds (`added`). A failed trial has `tried` false, no `to` and empty lists.
+ */
+export function trialOutcome(group, reported, read) {
+  if (read.error !== undefined)
+    return {
+      dependencies: group.dependencies.map(({ name, from }) => ({ name, from, to: null })),
+      tried: false,
+      error: read.error,
+      cleared: [],
+      added: [],
+    };
+  return {
+    dependencies: group.dependencies.map(({ name, from }) => ({ name, from, to: read.versions?.[name] ?? null })),
+    tried: true,
+    error: null,
+    cleared: reported.filter((each) => !read.advisories.some((other) => same(each, other))),
+    added: read.advisories.filter((each) => !reported.some((other) => same(each, other))),
+  };
+}
+
+const worstOf = (advisories) =>
+  advisories.reduce(
+    (worst, each) => (rank(each.severity) < rank(worst) ? each.severity : worst),
+    advisories[0].severity,
+  );
+/**
+ * The fixes that go on after the trials. A fix with no `via` stays as it is. Any other keeps the advisories some tried
+ * family of its `via` cleared, with its severity recomputed, and is dropped when none is left. An advisory no family
+ * cleared is `uncleared`, `{ package, advisory, versions, tried: [{ dependency, tried }] }`, when every family of its
+ * `via` was tried, else its package is `untried`.
+ */
+export function narrow(fixes, groups) {
+  const out = { fixes: [], uncleared: [], untried: [] };
+  for (const fix of fixes) {
+    if ((fix.via ?? []).length === 0) {
+      out.fixes.push(fix);
+      continue;
+    }
+    const mine = groups.filter((group) => group.dependencies.some((each) => fix.via.includes(each.name)));
+    const kept = [];
+    for (const advisory of fix.advisories) {
+      if (mine.some((group) => group.cleared.some((each) => same(each, advisory)))) kept.push(advisory);
+      else if (mine.length > 0 && mine.every((group) => group.tried))
+        out.uncleared.push({
+          package: fix.package,
+          advisory: advisory.id,
+          versions: [...fix.from].sort(),
+          tried: mine.flatMap((group) => group.dependencies.map((each) => ({ dependency: each.name, tried: each.to }))),
+        });
+      else if (!out.untried.includes(fix.package)) out.untried.push(fix.package);
+    }
+    if (kept.length > 0) out.fixes.push({ ...fix, severity: worstOf(kept), advisories: kept });
+  }
+  return out;
 }

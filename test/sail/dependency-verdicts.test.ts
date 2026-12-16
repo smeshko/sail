@@ -238,3 +238,80 @@ test("verdictsFile is the run's clone's for a run's definition copy, else beside
   );
   expect(mod.VERSION).toBe(1);
 });
+
+// --- the uncleared verdict ---
+
+type Tried = { dependency: string; tried: string }[];
+const unclearedMod = mod as unknown as {
+  rememberUncleared(
+    verdicts: (Verdict & { uncleared?: Tried })[],
+    input: {
+      uncleared: { package: string; advisory: string; versions: string[]; tried: Tried }[];
+      cleared: { package: string; id: string }[];
+      verdictDays: number;
+      now: number;
+      runId: string;
+    },
+  ): { verdicts: (Verdict & { uncleared?: Tried })[]; recorded: string[]; remembered: string[] };
+};
+const tried = (to = '2.0.0'): Tried => [{ dependency: 'host', tried: to }];
+const item = (name: string, to = '2.0.0') => ({
+  package: name,
+  advisory: `GHSA-${name}`,
+  versions: ['1.0.0'],
+  tried: tried(to),
+});
+
+test('select never reads an uncleared entry as a reach verdict', () => {
+  const only = [{ ...verdict('a'), uncleared: tried() }];
+  expect(names(mod.select([fix('a')], only, limits).fixes)).toEqual(['a']);
+  expect(names(mod.select([fix('a')], [verdict('a')], limits).fixes)).toEqual([]);
+});
+
+test('readVerdicts reads a well-formed uncleared and refuses one that is a string', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'verdicts-'));
+  const write = (uncleared: unknown) => {
+    const file = join(dir, 'v.json');
+    writeFileSync(file, JSON.stringify({ version: 1, verdicts: [{ ...verdict('a'), uncleared }] }));
+    return mod.readVerdicts(file);
+  };
+  expect(write(tried()).state).toBe('read');
+  expect(write('host@2.0.0').state).toBe('unreadable');
+  expect(write([{ dependency: 'host' }]).state).toBe('unreadable');
+});
+
+test('nextVerdicts keeps an uncleared entry of a package another advisory of which was judged reachable', () => {
+  const kept = { ...verdict('p', 'GHSA-uncleared'), uncleared: tried() };
+  const judged = fix('p', 'high', false, ['1.0.0'], ['GHSA-p']);
+  const audited = [fix('p', 'high', false, ['1.0.0'], ['GHSA-p', 'GHSA-uncleared'])];
+  const judgments = [
+    { package: 'p', advisory: 'GHSA-p', reachable: true, traced: true, platform: false, evidence: 'e' },
+  ];
+  const next = mod.nextVerdicts([kept], { audited, judged: [judged], judgments, now: NOW, runId: 'r' });
+  expect(next.map((v) => v.advisory)).toEqual(['GHSA-uncleared']);
+});
+
+test('rememberUncleared keeps, replaces and drops entries by age, tried version and clearing', () => {
+  const old = (name: string, ageDays: number, to = '2.0.0') => ({
+    ...verdict(name, `GHSA-${name}`, ageDays),
+    uncleared: tried(to),
+  });
+  const result = unclearedMod.rememberUncleared(
+    [old('fresh', 1), old('aged', 31), old('moved', 1, '2.0.0'), old('now-cleared', 1), old('other', 1)],
+    {
+      uncleared: [item('fresh'), item('aged'), item('moved', '3.0.0'), item('new')],
+      cleared: [{ package: 'now-cleared', id: 'GHSA-now-cleared' }],
+      verdictDays: 30,
+      now: NOW,
+      runId: 'run-now',
+    },
+  );
+  expect(result.remembered).toEqual(['fresh']);
+  expect(result.recorded).toEqual(['aged', 'moved', 'new']);
+  const byName = Object.fromEntries(result.verdicts.map((v) => [v.package, v]));
+  expect(Object.keys(byName).sort()).toEqual(['aged', 'fresh', 'moved', 'new', 'other']);
+  expect(byName.fresh?.runId).toBe('old');
+  expect(byName.aged?.runId).toBe('run-now');
+  expect(byName.moved?.uncleared).toEqual(tried('3.0.0'));
+  expect(byName.other?.runId).toBe('old');
+});
