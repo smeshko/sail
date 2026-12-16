@@ -379,6 +379,9 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       ...(resuming === undefined ? {} : { resumes: resuming.from }),
     });
 
+    // A session kept for a loop is the engine's to forget; one kept only for the memory prompt is this try's.
+    const keepsSession = agent.resumable === true && step.resumePrompt !== undefined;
+    const forMemory = !keepsSession && step.memoryPrompt !== undefined && canResume(agent.harness);
     const { seen, onEvent } = listen(emit);
     const { result, reasonless, broken, reported } = await ask(agent.harness, {
       key,
@@ -398,10 +401,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       permissions: step.permissions,
       budget: step.budget,
       outputSchema: submission.schema,
-      ...((agent.resumable === true && step.resumePrompt !== undefined) ||
-      (step.memoryPrompt !== undefined && canResume(agent.harness))
-        ? { resumable: true as const }
-        : {}),
+      ...(keepsSession || forMemory ? { resumable: true as const } : {}),
       ...(resuming === undefined ? {} : { resume: { sessionId: resuming.sessionId, spent: resuming.spent } }),
       ...(context.signal === undefined ? {} : { signal: context.signal }),
       onEvent,
@@ -454,17 +454,24 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       usage,
     });
 
+    // A try that ends short of its memory prompt sends none, so the session kept for it is forgotten here.
+    const release = async (): Promise<void> => {
+      if (forMemory && sessionId !== undefined) await agent.harness.forget?.({ sessionId, cwd: context.workspace });
+    };
     if (failure !== undefined) {
+      await release();
       const reason = result?.outcome === 'error' ? (result.reason ?? 'harness') : 'harness';
       const resetsAt = result?.outcome === 'error' ? result.resetsAt : undefined;
       const error = resetsAt === undefined ? { reason, message: failure } : { reason, message: failure, resetsAt };
       return ended([error], { ...record, validationFailed: false });
     }
     if (reasonless) {
+      await release();
       const message = 'a blocked agent must give its reason: one with nothing in it was submitted';
       return ended([{ reason: 'invalid_output', message }], { ...record, validationFailed: true });
     }
     if (result?.outcome === 'blocked') {
+      await release();
       return {
         outcome: 'blocked',
         output: null,
@@ -484,7 +491,10 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     }
     const { files, derived } = checkFiles(step, context, emit, errors, templates.placeholders);
     const checked = { ...record, ...(Object.keys(derived).length > 0 ? { derived } : {}) };
-    if (errors.length > 0 || !output.ok) return ended(errors, { ...checked, validationFailed: true }, files);
+    if (errors.length > 0 || !output.ok) {
+      await release();
+      return ended(errors, { ...checked, validationFailed: true }, files);
+    }
     // The stage's result is settled: what the memory prompt comes to changes only its own record.
     const asked =
       step.memoryPrompt === undefined
@@ -506,7 +516,7 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
               ...(agent.effort === undefined ? {} : { effort: agent.effort }),
               permissions: step.permissions,
             },
-            keepsSession: agent.resumable === true && step.resumePrompt !== undefined,
+            keepsSession,
           });
     const finalSession = asked?.sessionId ?? sessionId;
     return {
@@ -575,7 +585,10 @@ async function sendMemoryPrompt(
   if (!canResume(agent.harness) || sessionId === undefined) {
     return settle('skipped', sessionId === undefined ? 'no session' : 'the harness cannot resume a session');
   }
-  if (!prompt.ok) return settle('failed', prompt.message);
+  if (!prompt.ok) {
+    if (!keepsSession) await agent.harness.forget?.({ sessionId, cwd: context.workspace });
+    return settle('failed', prompt.message);
+  }
   const promptPath = join(context.paths.dir, 'memory-prompt.md');
   writeFileSync(promptPath, prompt.text);
   const path = runRelative(context.runDir, promptPath);

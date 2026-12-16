@@ -211,3 +211,19 @@ test("the summary's entry for the call holds the step's figures and the memory p
     expect(call.turns).toBeGreaterThan(4);
   });
 }, 90_000);
+
+test('a try that ends blocked forgets the session it kept for the memory prompt', async () => {
+  await withTempRepo(async (repo) => {
+    demo(repo.dir, { entry: ENTRY });
+    const file = join(repo.dir, '.sail', 'fake', 'harness.json');
+    const script = JSON.parse(readFileSync(file, 'utf8'));
+    script.spec[0] = { outcome: 'blocked', reason: 'the ticket says nothing', usage: { costUsd: 0.1 } };
+    writeFileSync(file, JSON.stringify(script));
+    const spy = fresh();
+    await started(repo.dir, spy);
+    const asked = spy.requests.filter((request) => request.key === 'spec#1');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.resumable).toBe(true);
+    expect(spy.forgotten).toEqual(['fake-session-spec-1']);
+  });
+}, 90_000);
