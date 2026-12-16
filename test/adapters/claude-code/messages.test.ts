@@ -248,7 +248,15 @@ test("the result's update takes the turns counted when they are more than the re
   });
 });
 
-test("a subagent's messages are no turns of the session: their tokens count only through the result", () => {
+const tok = (n: number) => ({ input: n, cacheRead: 0, cacheWrite: 0, output: n });
+const upd = (turn: number, n: number, cost: number) => ({
+  type: 'usage:update' as const,
+  turn,
+  tokens: tok(n),
+  costUsdSoFar: cost,
+});
+
+test("a subagent's messages are no turns of the session: their tokens count in the running updates, which open no turn", () => {
   const { reader: r } = reader();
   const events = readAll(r, [
     assistantText('m1', 'Delegating.', { usage: { input: 10, output: 10 } }),
@@ -258,20 +266,58 @@ test("a subagent's messages are no turns of the session: their tokens count only
   ]);
   const settled = r.settle(undefined);
   expect(updates([...events, ...settled])).toEqual([
-    {
-      type: 'usage:update',
-      turn: 1,
-      tokens: { input: 10, cacheRead: 0, cacheWrite: 0, output: 10 },
-      costUsdSoFar: 0.00012,
-    },
-    {
-      type: 'usage:update',
-      turn: 2,
-      tokens: { input: 30, cacheRead: 0, cacheWrite: 0, output: 30 },
-      costUsdSoFar: 0.00036,
-    },
+    upd(1, 1010, 0.01212),
+    upd(1, 2010, 0.02412),
+    upd(1, 2010, 0.02412),
+    upd(2, 2030, 0.02436),
   ]);
   expect(r.state().turns).toBe(2);
+  expect(r.state().spent.costUsd).toBe(0.02436);
+});
+
+test('a subagent message repeated under one id counts its last usage once, and one that changes no total emits no update', () => {
+  const { reader: r } = reader();
+  const events = readAll(r, [
+    assistantText('m1', 'Delegating.'),
+    assistantText('s1', 'a', { usage: { input: 100, output: 100 }, parent: 'task-1' }),
+    assistantText('s1', 'b', { usage: { input: 300, output: 300 }, parent: 'task-1' }),
+    assistantText('s1', 'c', { usage: { input: 300, output: 300 }, parent: 'task-1' }),
+  ]);
+  expect(updates(events).map((event) => (event.type === 'usage:update' ? event.tokens.input : -1))).toEqual([100, 300]);
+});
+
+test('a subagent message before any main turn closed carries turn 1 and is a valid usage update', () => {
+  const { reader: r } = reader();
+  const capture = captureEvents<HarnessEvent>();
+  const events = readAll(r, [
+    init(),
+    assistantText('s1', 'Sub.', { usage: { input: 5, output: 5 }, parent: 'task-1' }),
+  ]);
+  for (const event of events) capture.emit(event);
+  expect(updates(events)).toEqual([upd(1, 5, 0.00006)]);
+  expect(r.state().turns).toBe(0);
+  expect(eventIssues(capture.stamped('spec#1'))).toEqual([]);
+});
+
+test("settling on a result after subagent messages ends with the result's own totals, not the running sum", () => {
+  const { reader: r } = reader();
+  readAll(r, [assistantText('s1', 'Sub.', { usage: { input: 5, output: 5 }, parent: 'task-1' })]);
+  const last = r
+    .settle(
+      resultSuccess({
+        numTurns: 1,
+        cost: 0.5,
+        models: { 'claude-sonnet-5': modelUsage({ input: 7, output: 9 }, 0.5) },
+      }),
+    )
+    .at(-1);
+  expect(last).toEqual({
+    type: 'usage:update',
+    turn: 1,
+    tokens: { input: 7, cacheRead: 0, cacheWrite: 0, output: 9 },
+    costUsdSoFar: 0.5,
+  });
+  expect(r.state().spent.costUsd).toBe(0.5);
 });
 
 test('a stream event, a status, an API retry, a hook or a result between the messages of a session emits nothing and changes nothing', () => {

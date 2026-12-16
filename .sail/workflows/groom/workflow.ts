@@ -15,7 +15,8 @@
 // comment names its route too. The act step applies what
 // the workflow lets through, attaches the plan, comments the report, takes the `groom` label off and puts `groomed` (an
 // action ended the ticket), `open-questions` (a person must answer, then put `groom` back), `chore` (a ticket route with no
-// plan) or `planned` and `factory` (the plan-driven route) on,
+// plan) or `planned` and `factory` (the plan-driven route) on, or `manual` for a ticket the judge splits: act files its
+// slices as tickets of their own, each related to it and blocked by the one before, and it waits on the last, with no plan,
 // so the watcher grooms each ticket once and the factory implements the plan. A stage that ends blocked hands the ticket
 // to a person instead (the hand-over-ticket stage): the `groom` label comes off and `needs-human` goes on, with the
 // state left alone. Composition only: every contract lives on its stage.
@@ -65,6 +66,10 @@ const SKIPPED: z.infer<typeof Findings> = {
   questions: { questions: [] },
 };
 
+/** The fewest and the most slices one split files. */
+const MIN_SLICES = 2;
+const MAX_SLICES = 5;
+
 type Action = z.infer<typeof Decision>['actions'][number];
 
 /** What the workflow knows besides the judge's actions: the checks' findings and the intake's ticket keys. */
@@ -77,6 +82,8 @@ interface Context {
   readonly kept: readonly string[];
   /** Whether a review filed the ticket, which lowers the bar a cancel must clear. */
   readonly fromReview: boolean;
+  /** The ticket this one is a slice of, and the tickets of the same split: its origin, its siblings and its own slices. */
+  readonly split: { readonly from: string | null; readonly family: readonly string[] };
   /** groom's `settings.json`, as the run header recorded it. */
   readonly settings: z.infer<typeof Settings>;
 }
@@ -119,10 +126,25 @@ function heldMerge(action: Extract<Action, { kind: 'merge' }>, context: Context)
   if (strangers.length > 0) return `${strangers.join(', ')} not an open ticket the intake listed`;
   const held = action.absorb.filter((key) => kept.includes(key));
   if (held.length > 0) return `${held.join(', ')} started or an epic`;
+  const kin = tickets.filter((key) => context.split.family.includes(key));
+  if (kin.length > 0) return `${kin.join(', ')} of the same split as this ticket`;
   for (const key of tickets.filter((each) => each !== ticketKey)) {
     const short = shortOfMerge(findings, key, settings);
     if (short !== undefined) return short;
   }
+  return undefined;
+}
+
+/**
+ * Why the workflow holds back the split on its own, or undefined: a started ticket or an epic, a slice of another
+ * split, or a size outside two to five.
+ */
+function heldSplit(action: Extract<Action, { kind: 'split' }>, context: Context): string | undefined {
+  if (context.kept.includes(context.ticketKey)) return 'started or an epic';
+  if (context.split.from !== null) return `a slice of ${context.split.from}`;
+  const count = action.slices.length;
+  if (count < MIN_SLICES) return `${count} slice${count === 1 ? '' : 's'}, under ${MIN_SLICES}`;
+  if (count > MAX_SLICES) return `${count} slices, over ${MAX_SLICES}`;
   return undefined;
 }
 
@@ -148,7 +170,10 @@ function heldCancel(context: Context): string | undefined {
  * never for a kept ticket, and one `merge` and one `labels` apply per run. An `edit` that names nothing to change is reported. A relation of any kind (`related`, `blocks`, `blocked_by`) is applied only to one of `others`,
  * never to `ticketKey` itself: the judge and the checks read the ticket's text, which can name any key. A planned ticket
  * is also blocked by the open planned ticket whose plan shares a file with its own, which the workflow adds after the
- * plan is written, under the same rule.
+ * plan is written, under the same rule. One `split` applies per run, last, and ends the run `manual` with no plan: of two to
+ * five slices, never for a started ticket or an epic, never after a merge, a cancel or a duplicate that applied, and a
+ * `cancel`, a `duplicate` or a `merge` after it is reported with `the ticket is split`. A slice is never split again, and
+ * never merged with, or marked a duplicate of, its origin, its sibling slices or its own slices.
  */
 function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<typeof Verdict> {
   const { ticketKey, others, kept, findings, settings } = context;
@@ -156,6 +181,8 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
   const reported: string[] = [];
   /** Why the ticket is gone once an action ends it. */
   let ended: string | undefined;
+  /** The split kept: it applies last, after every other action. */
+  let split: Extract<Action, { kind: 'split' }> | undefined;
   for (const action of decision.actions) {
     if (action.kind === 'edit') {
       if (action.title === undefined && action.description === undefined) {
@@ -178,7 +205,9 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
     }
     if (action.kind === 'cancel') {
       const survives = apply.some((each) => each.kind === 'merge' && each.into === ticketKey);
-      const held = ended ?? (survives ? 'the ticket survives a merge' : heldCancel(context));
+      const held =
+        ended ??
+        (split !== undefined ? 'the ticket is split' : survives ? 'the ticket survives a merge' : heldCancel(context));
       if (held === undefined) {
         apply.push(action);
         ended = 'the ticket is already canceled';
@@ -187,12 +216,23 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       }
       continue;
     }
+    if (action.kind === 'split') {
+      const held =
+        split !== undefined
+          ? 'a split is already applied'
+          : apply.some((each) => each.kind === 'merge')
+            ? 'a merge is already applied'
+            : (ended ?? heldSplit(action, context));
+      if (held === undefined) split = action;
+      else reported.push(`split (${held})`);
+      continue;
+    }
     if (action.kind === 'merge') {
       const what = `merge of ${action.absorb.join(', ')} into ${action.into}`;
       const absorbsThis = action.absorb.includes(ticketKey);
       const held = apply.some((each) => each.kind === 'merge')
         ? 'a merge is already applied'
-        : (ended ?? heldMerge(action, context));
+        : (ended ?? (split !== undefined ? 'the ticket is split' : heldMerge(action, context)));
       if (held === undefined) {
         apply.push(action);
         if (absorbsThis) ended = 'the ticket is already merged away';
@@ -216,7 +256,9 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       continue;
     }
     const named = findings.duplicates.candidates.find((candidate) => candidate.ticketKey === action.of);
-    if (named === undefined) {
+    if (context.split.family.includes(action.of)) {
+      reported.push(`duplicate of ${action.of} (of the same split as this ticket)`);
+    } else if (named === undefined) {
       reported.push(`duplicate of ${action.of} (not named by the duplicates check)`);
     } else if (named.confidence < settings.duplicateConfidence) {
       reported.push(
@@ -224,8 +266,10 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       );
     } else if (kept.includes(ticketKey)) {
       reported.push(`duplicate of ${action.of} (started or an epic)`);
-    } else if (ended !== undefined) {
-      const why = apply.some((each) => each.kind === 'duplicate') ? 'a duplicate is already marked' : ended;
+    } else if (ended !== undefined || split !== undefined) {
+      const why = apply.some((each) => each.kind === 'duplicate')
+        ? 'a duplicate is already marked'
+        : (ended ?? 'the ticket is split');
       reported.push(`duplicate of ${action.of} (confidence ${named.confidence.toFixed(2)}, ${why})`);
     } else {
       apply.push(action);
@@ -233,7 +277,8 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
     }
   }
   // An ending action wins over a manual ruling applied before it.
-  const ruled = ended === undefined && apply.some((each) => each.kind === 'manual');
+  if (split !== undefined) apply.push(split);
+  const ruled = ended === undefined && apply.some((each) => each.kind === 'manual' || each.kind === 'split');
   if (ended !== undefined && apply.some((each) => each.kind === 'manual')) {
     reported.push(`manual (${ended})`);
     for (let index = apply.length - 1; index >= 0; index--) if (apply[index]?.kind === 'manual') apply.splice(index, 1);
@@ -275,7 +320,7 @@ export default workflow(
   'groom',
   {
     intake: readTicket,
-    version: 8,
+    version: 9,
     settings: Settings,
     watch: { every: '15m', label: LABEL },
     // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:
@@ -376,6 +421,7 @@ export default workflow(
       others: run.input.others,
       kept: run.input.kept,
       fromReview: run.input.fromReview,
+      split: run.input.split,
       settings,
     });
     if (verdict.outcome !== 'planned') {

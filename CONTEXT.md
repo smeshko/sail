@@ -67,6 +67,17 @@ A chore's pull request is labelled `review-light`, which the light review takes;
 Always said in full, since a bare "route" is a workflow's move after a call.
 _Avoid_: route (alone), lane, track, path
 
+**Split**:
+The groom action that divides a ticket too large for one pull request into two to five slices, which groom's judge proposes and the workflow files.
+Groom's act stage files each slice, relates it to the original, blocks it by the slice before it, and blocks the original by the last; the original then ends `manual`, with no plan, and a person closes it once the chain is done.
+The workflow holds back a split of under two or over five slices, of a started ticket or an epic, of a slice, a second one in a run, and one beside a merge, a cancel or a duplicate.
+_Avoid_: breakdown, decomposition, child tickets
+
+**Slice**:
+One ticket a split files: its own title, scope and acceptance criteria, labelled `groom` with the original's type, platform and source labels, and a description ending `Split from <KEY> (slice <i> of <n>) by sail run <run id>.`
+That line tells a run's own slices from another run's, and groom never splits a slice again, nor merges it with, or marks it a duplicate of, its origin or another slice of the same split.
+_Avoid_: child ticket, sub-ticket, part
+
 **Prerequisite**:
 A ticket the ticket system says blocks another, reported by TicketSource's `get` with the state it is in now.
 It is *open* while that state is not completed or canceled, and also when the source can't read it.
@@ -98,6 +109,12 @@ _Avoid_: quick fix, patch, urgent fix
 **Ticket marker**:
 The hidden `<!-- sail:ticket KEY -->` line in a pull request's body. It names the ticket only when the head branch is that ticket's branch; a mismatch is refused, and `--force` does not override it.
 _Avoid_: ticket tag, PR link
+
+**Triage marker**:
+The hidden `<!-- sail:triage run=<run id|none> cause=<cause> requeued=<true|false> -->` line that ends the `triage` workflow's comment on an item left at `needs-human`.
+`run` is the item's last run when it was triaged, `cause` the one the diagnosis named and `requeued` whether triage put the item back.
+An item is triaged again when its last run is not the one a marker names, and a person deletes the comment to have it triaged again.
+_Avoid_: triage tag, triage label
 
 **Claim**:
 Moving a designated ticket to In Progress through TicketSource, and commenting on it with the run id.
@@ -659,6 +676,7 @@ _Avoid_: bill, invoice, spend report
 **Usage**:
 The tokens and cost an agent step consumed, reported per turn by the harness.
 A harness that prices turns itself reports that estimate as the running cost, until the provider's own total replaces it.
+The claude-code harness also reports a subagent's tokens as they come, in an update that opens no turn.
 A harness that cannot report usage does not qualify.
 A call on the first model of an alias that sets a `price` is recorded at that price: its tokens at the alias's rates replace the harness's figure in its events, result and summary, and a try on a backup keeps the harness's own.
 A Jev call reports its tokens too, on its `jev:asked`, when its adapter has them.
@@ -916,6 +934,48 @@ Its poll is a clock check that queues one tick when `every` has passed since the
 Its tick item's dedup key is `tick:<workflow>@<dueAt>`.
 A seeded run cannot start from a tick run.
 _Avoid_: cron workflow, periodic job
+
+**Dependency watch**:
+sail's own scheduled workflow, `dependency-watch`, which once a day audits `bun.lock` against the security advisories with `bun audit`.
+It judges whether sail reaches each advisory's vulnerable code, and files one ticket per reachable fix with `bug`, `core` and `groom`, at most two a run, worst severity first.
+It skips an advisory a ticket of any state already names, and ends completed when the advisory feed can't be read or holds nothing new.
+A run judges at most five fixes, worst severity first and direct dependencies before transitive ones, and the rest wait for a later tick.
+An unreachable verdict is remembered for 30 days by package, advisory id and pinned versions, in the clone's runs folder, outside git.
+A remembered fix is not judged again until its verdict expires or its pinned versions change, and expired ones are judged after those never judged.
+The file is a cache: one that is missing or unreadable only means every fix is judged again.
+Both numbers are the workflow's workflow settings.
+_Avoid_: dependabot, audit bot, security scan
+
+**Cookbook**:
+The security workflow's committed list of vulnerability classes, `.sail/workflows/security/cookbook.md`: one `## <id>: <title>` section per class, each with a `### Find` part saying how to find it and a `### Fix` part saying how to fix it.
+The workflow reads it at run time and checks each class in a call of its own, so adding a class is one section of Markdown.
+_Avoid_: checklist, rules
+
+**Coverage record**:
+The machine-local file `.sail-runs/security-coverage.json` in the clone, outside git, naming the run that last covered each area of the code.
+The security workflow reads it to pick the least recently covered areas, and writes it only after a run that checked every class and had every candidate it took answered, so a run an error cut short leaves its areas to the next.
+Missing or unreadable, it reads as empty and the rotation starts again.
+_Avoid_: cursor, checkpoint, state file
+
+**Area**:
+One part of the code the security workflow checks as a unit: each directory under `src/`, and every other top-level directory but `test/`, `types/` and `docs/`.
+A run checks two, the least recently covered first, as the coverage record names them.
+_Avoid_: module, component, scope
+
+**Candidate**:
+A possible vulnerability one class's check reports in the areas of its run: a title, the `file` and `line`, a description, its trigger, a fix and a severity (`high`, `medium` or `low`).
+It is no finding until a confirmation confirms it.
+_Avoid_: finding (before it is confirmed), hit, issue
+
+**Confirmation**:
+A second agent's answer on one candidate, read afresh from the code: `confirmed` with its reason, or not, with the reason it is refuted.
+A candidate it refutes is dropped; one whose confirmation ended in error or blocked is unconfirmed, refuting nothing, and its run records no coverage.
+_Avoid_: verification, validation, second opinion
+
+**Security finding**:
+A candidate a confirmation confirmed, with its class and the confirmer's reason: the security workflow files each as a bug follow-up through the shared `file-follow-ups` stage.
+Said in full, since a bare "finding" is a review's.
+_Avoid_: finding (alone), vulnerability (the class), alert
 
 **Watcher**:
 The resident process that automates one repository's watch set: it polls and it dispatches.

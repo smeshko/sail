@@ -11,7 +11,8 @@
 // each also selects the tests that import it or name it by its path from `.sail` (its unit test, which under
 // test/sail/ may name it from a constant holding `.sail`). A `.md` selects none,
 // and any other file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`. A test runs workflow `<name>`
-// when its helper closure copies `.sail/` (OWN_COPY) and names `'--workflow', '<name>'`.
+// when its helper closure copies `.sail/` (OWN_COPY) and names `'--workflow', '<name>'`. One that copies it and names
+// `'check', '--list'` runs `sail check` on all of it, so any change but a `.md` selects it.
 //
 //   bun scripts/affected-tests.ts           runs the selected tests, or every test when it can't narrow
 //   bun scripts/affected-tests.ts --list    prints the selection, one test file per line
@@ -247,6 +248,13 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
       ),
     );
 
+  /** The copiers that run `sail check` on their copy, named `'check', '--list'`: it reads all of `.sail/`'s code (ADW-648). */
+  const checkers = copiers.filter((test) =>
+    (graph.get(test)?.named ?? []).some((segments) =>
+      segments.some((segment, at) => segment === 'check' && segments[at + 1] === '--list'),
+    ),
+  );
+
   /**
    * The tests that import `path` or name it by a path from `.sail`, a stage by its folder: a name of three or more
    * segments from any test, and from a unit test under test/sail/, which reads sail's own `.sail/`, two or more, its
@@ -269,7 +277,7 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
 
   return (path: string): string[] => {
     if (sail.size === 0) return [];
-    const found = new Set(direct(path));
+    const found = new Set([...direct(path), ...checkers]);
     const [, dir, name] = path.split('/');
     if (dir !== 'workflows' && dir !== 'stages' && dir !== 'lib') {
       for (const test of copiers) found.add(test);

@@ -6,6 +6,8 @@ import { Settled, SettledQuestionsInput, SettledWorthInput } from '../../schemas
 
 export const jevSettled = script('jev-settled', {
   run: './run.sh',
+  // The stage asks no Jev, but `lib/jev-first.mjs`, which builds the record, also holds the checks that do.
+  ports: ['jev'],
   consumes: {
     settle: value(z.boolean()),
     worth: value(SettledWorthInput),

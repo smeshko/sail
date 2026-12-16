@@ -16,6 +16,12 @@ export const GroomInput = z.object({
   kept: z.array(z.string()),
   /** True when the ticket carries `code-review`: a review filed it, not a person, so groom cancels it more readily. */
   fromReview: z.boolean(),
+  /**
+   * The ticket's split, from the origin lines act writes: `from`, the ticket it is a slice of (null for none), and
+   * `family`, its origin, its sibling slices and its own slices, which groom never merges it with or marks it a
+   * duplicate of.
+   */
+  split: z.object({ from: z.string().nullable(), family: z.array(z.string()) }),
 });
 
 /**
@@ -115,6 +121,13 @@ export const LabelSet = z.object({
   source: z.enum(['dogfooding', 'code-review', 'field-report', 'bug-finder']).optional(),
 });
 
+/** One ticket of a split: its own scope and the criteria that say it is done. */
+export const Slice = z.object({
+  title: z.string().min(1).max(120),
+  description: z.string().min(1),
+  acceptance: z.array(z.string().min(1)).min(1),
+});
+
 /** The closed set of things the judge may do to the ticket. */
 export const Action = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('duplicate'), of: z.string() }),
@@ -140,6 +153,11 @@ export const Action = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('merge'), into: z.string(), absorb: z.array(z.string()), description: z.string() }),
   z.object({ kind: z.literal('labels'), set: LabelSet }),
+  /**
+   * The ticket is too large for one pull request: the workflow files each of `slices` as a ticket of its own, related
+   * to this one and blocked by the slice before it, and this ticket, blocked by the last, ends `manual`.
+   */
+  z.object({ kind: z.literal('split'), reason: z.string(), slices: z.array(Slice) }),
 ]);
 
 export const Decision = z.object({
@@ -166,7 +184,7 @@ export const Planned = PlanOutput.extend({ questions: z.array(Question).max(2) }
 /**
  * The actions the workflow lets through, the ones it only reports, the questions it posts, the label the groomed ticket
  * ends with, and the plan act attaches: `groomed` for a ticket an action ended, `open-questions` while a person must
- * answer, `manual` for a ticket only a person can do, `planned` once the plan is written, which puts the labels of its
+ * answer, `manual` for a ticket only a person can do or one a `split` handed on to its slices, `planned` once the plan is written, which puts the labels of its
  * ticket route on (`planned` and `factory`), and `routed` for a ticket whose ticket route needs no plan, which puts that
  * route's labels on (`chore`). `route` is the ticket route a `routed` or `planned` verdict took, who named it and why.
  */
@@ -212,6 +230,8 @@ export const Acted = z.object({
   labelled: z.array(z.string()),
   /** The attached plan's URL, or null when no plan was attached. */
   attached: z.string().nullable(),
+  /** The tickets a `split` filed, in order: none otherwise. */
+  filed: z.array(z.object({ ticketKey: z.string(), url: z.string(), title: z.string() })),
 });
 
 const Confidence = z.number().min(0).max(1);
