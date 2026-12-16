@@ -623,9 +623,9 @@ test('a harness requires() gets the model ids the aliases route to it, and anoth
         ...config,
         adapters: { ...config.adapters, harnesses: { other: { use: 'second' } } },
         models: {
-          default: 'groq/llama-3.3-70b-versatile',
+          default: 'groq/openai/gpt-oss-120b',
           deep: { harness: 'other', model: 'openai/gpt-5' },
-          same: 'groq/llama-3.3-70b-versatile',
+          same: 'groq/openai/gpt-oss-120b',
         },
       },
       builtins: {
@@ -643,7 +643,7 @@ test('a harness requires() gets the model ids the aliases route to it, and anoth
       env: {},
     }),
   );
-  expect(seen).toEqual({ main: ['groq/llama-3.3-70b-versatile'], tickets: [] });
+  expect(seen).toEqual({ main: ['groq/openai/gpt-oss-120b'], tickets: [] });
   const named = await resolved.harnesses(['other']);
   if ('issues' in named) throw new Error(JSON.stringify(named.issues));
   expect(seen.second).toEqual(['openai/gpt-5']);

@@ -22,7 +22,7 @@ test('requires() names the provider’s key variable, one of two for anthropic, 
 });
 
 test('requires() names the key of each provider the models routed to it use, beside the provider option’s', () => {
-  const groq = 'groq/llama-3.3-70b-versatile';
+  const groq = 'groq/openai/gpt-oss-120b';
   expect({
     models: requires({}, {}, [groq, 'openai/gpt-5', 'groq/other', 'ollama/llama3', 'no-slash']),
     disagreeing: requires({ provider: 'anthropic' }, {}, [groq]),

@@ -135,7 +135,7 @@ function github(deviceStatus = 200): string[] {
       return Response.json({
         data: [
           {
-            id: 'gemini-3.8-flash',
+            id: 'gemini-4-neon',
             model_picker_enabled: true,
             policy: { state: 'enabled' },
             capabilities: { supports: { tool_calls: true } },
@@ -174,7 +174,8 @@ test('sail login copilot shows the device code and keeps the login in its own ke
       refresh: 'gho_1',
       access: COPILOT_TOKEN,
       expires: 'number',
-      availableModelIds: ['gemini-3.8-flash'],
+      availableModelIds: ['gemini-4-neon'],
+      availableClassifierModelIds: [],
     },
     codex: undefined,
     device: [EXIT_OK, "sail login: logged in to Copilot; pi's github-copilot models use it"],

@@ -12,7 +12,7 @@ import { findPiModel, type PiModelParams } from './session';
 export { createPiHarness } from './harness';
 
 /** The SDK's version, which `package.json` pins exactly: the SDK exports no way to read it. */
-export const PI_VERSION = '1.4.0';
+export const PI_VERSION = '1.10.0';
 
 const Options = z.strictObject({ provider: z.string().min(1).optional() });
 
