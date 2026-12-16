@@ -269,3 +269,17 @@ test('groupTicketOf names the updates, the advisories cleared and added, and why
   expect(ticket.description).toContain('`inner` GHSA-1: inner is imported (not traced, so treated as reachable)');
   expect(ticket.description).toContain('RUN-1');
 });
+
+test('subjects folds a direct fix its own family update cleared into that family, filing one ticket', () => {
+  const own = fixOf('host', ['GHSA-own'], []);
+  const inner = fixOf('inner', ['GHSA-in'], ['host']);
+  const lone = fixOf('lone', ['GHSA-l'], [], 'low');
+  const fixes = [own, inner, lone];
+  const result = tickets.subjects(fixes, judge(fixes), [tryGroup('host', [own, inner])], 2);
+  expect(result.file.map((s) => [s.kind, s.group?.dependencies[0]?.name ?? s.fix?.package])).toEqual([
+    ['dependency', 'host'],
+    ['package', 'lone'],
+  ]);
+  expect(result.file[0]?.fixes?.map((f) => f.package)).toEqual(['host', 'inner']);
+  expect(result.waiting).toEqual([]);
+});

@@ -198,9 +198,9 @@ const subjectOrder = (a, b) => rank(a.severity) - rank(b.severity) || (a.name < 
 
 /**
  * What a run files, at most `max` tickets: `{ file, waiting, unreachable, unjudged }`. A fix is classed as `pick` does.
- * A reachable fix with no `via`, or in no tried group that cleared one of its advisories, is a subject of its own
- * (`{ kind: 'package', fix }`); each tried group with at least one reachable fix it cleared is one subject
- * (`{ kind: 'dependency', group, fixes }`, `fixes` every judged fix it cleared). Subjects go worst severity first, and
+ * A reachable fix no tried group cleared one of the advisories of is a subject of its own (`{ kind: 'package', fix }`);
+ * each tried group with at least one reachable fix it cleared is one subject (`{ kind: 'dependency', group, fixes }`,
+ * `fixes` every judged fix it cleared, a direct one whose own update it is included, so one update is one ticket). Subjects go worst severity first, and
  * `waiting` holds the reachable fixes on no filed subject.
  */
 export function subjects(fixes, judgments, groups, max) {
@@ -210,11 +210,11 @@ export function subjects(fixes, judgments, groups, max) {
   const tried = groups.filter((group) => group.tried);
   const all = [];
   for (const fix of reachable) {
-    if ((fix.via ?? []).length === 0 || !tried.some((group) => clearedBy(group, fix)))
+    if (!tried.some((group) => clearedBy(group, fix)))
       all.push({ kind: 'package', name: fix.package, severity: fix.severity, fix });
   }
   for (const group of tried) {
-    const members = judged.filter((fix) => (fix.via ?? []).length > 0 && clearedBy(group, fix));
+    const members = judged.filter((fix) => clearedBy(group, fix));
     const mine = members.filter((fix) => reachable.includes(fix));
     if (mine.length === 0) continue;
     all.push({
