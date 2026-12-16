@@ -1,7 +1,8 @@
 // Whether a test of the change fails without the fix. Run in a workspace: takes the `test/**/*.test.ts` files the branch
 // changed (against origin/staging) as the tests and every other changed path as the fix, puts the fix back to its
 // merge-base content in a scratch worktree, and runs the tests there. Prints `{ ok, tests, reason }` as its last line:
-// ok when they failed without the fix, so they prove it. Exits 1 when they passed, or when there is no test or no fix.
+// ok when they failed without the fix, naming a failing test, so they prove it. Exits 1 when they passed, when the
+// launcher failed naming no test, or when there is no test or no fix.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,10 +51,15 @@ try {
   if (installed.status !== 0) throw new Error(`bun install in the scratch worktree: ${installed.stderr.trim()}`);
   const ran = spawnSync(bun, ['scripts/test.ts', ...tests], { cwd: dir, encoding: 'utf8' });
   if (ran.status === null) throw new Error('the tests without the fix were ended by a signal');
+  // A non-zero exit proves the fix only when Bun named a failing test: the launcher also exits non-zero having run
+  // none, as when it gives up waiting for the gate lock (exit 2), as validate's rerun reads it.
+  const named = `${ran.stdout}\n${ran.stderr}`.split('\n').some((line) => line.startsWith('(fail) '));
   verdict =
     ran.status === 0
       ? [false, 'the changed tests pass without the fix']
-      : [true, 'the changed tests fail without the fix'];
+      : named
+        ? [true, 'the changed tests fail without the fix']
+        : [false, `the test launcher exited ${ran.status} naming no failing test, so it ran none to prove the fix`];
 } finally {
   spawnSync('git', ['worktree', 'remove', '--force', dir]);
   rmSync(dir, { recursive: true, force: true });

@@ -25,13 +25,16 @@ function branch(
   repo.git('commit', '-q', '-m', 'fix');
 }
 
-/** A Bun stand-in: `install` exits 0, a test run records what the scratch worktree held and exits `testExit`. */
-function stub(repo: TempRepo, testExit: number): { bun: string; seen: string } {
+/**
+ * A Bun stand-in: `install` exits 0, a test run records what the scratch worktree held, prints `(fail)` lines for a
+ * failing exit unless `named` is false, and exits `testExit`.
+ */
+function stub(repo: TempRepo, testExit: number, named = true): { bun: string; seen: string } {
   const bun = join(repo.home, 'bun-stub.sh');
   const seen = join(repo.home, 'seen');
   writeFileSync(
     bun,
-    `#!/bin/sh\nif [ "$1" = "install" ]; then exit 0; fi\n{ pwd; cat src/fix.ts; cat test/fix.test.ts; echo "$@"; } > ${JSON.stringify(seen)}\nexit ${testExit}\n`,
+    `#!/bin/sh\nif [ "$1" = "install" ]; then exit 0; fi\n{ pwd; cat src/fix.ts; cat test/fix.test.ts; echo "$@"; } > ${JSON.stringify(seen)}\n${testExit !== 0 && named ? 'echo "(fail) fix > works [1.00ms]"\n' : ''}exit ${testExit}\n`,
   );
   chmodSync(bun, 0o755);
   return { bun, seen };
@@ -72,6 +75,20 @@ test('a test run that passes without the fix exits 1 with "the changed tests pas
   });
 });
 
+test('a test run that exits non-zero naming no failing test, as a refused launcher does, exits 1 and proves nothing', async () => {
+  await withTempRepo(async (repo) => {
+    branch(repo);
+    const { bun } = stub(repo, 2, false);
+    const { code, out } = run(repo, bun);
+    expect(code).toBe(1);
+    expect(out).toEqual({
+      ok: false,
+      tests: ['test/fix.test.ts'],
+      reason: 'the test launcher exited 2 naming no failing test, so it ran none to prove the fix',
+    });
+  });
+});
+
 test('a change with no test file exits 1 and says so, without running the stub', async () => {
   await withTempRepo(async (repo) => {
     branch(repo, { 'src/fix.ts': 'fixed\n' });
@@ -106,7 +123,7 @@ test('a file the fix added is removed in the scratch worktree', async () => {
     const seen = join(repo.home, 'seen-new');
     writeFileSync(
       bun,
-      `#!/bin/sh\nif [ "$1" = "install" ]; then exit 0; fi\nls src > ${JSON.stringify(seen)}\nexit 1\n`,
+      `#!/bin/sh\nif [ "$1" = "install" ]; then exit 0; fi\nls src > ${JSON.stringify(seen)}\necho "(fail) new [1ms]"\nexit 1\n`,
     );
     chmodSync(bun, 0o755);
     expect(run(repo, bun).code).toBe(0);
