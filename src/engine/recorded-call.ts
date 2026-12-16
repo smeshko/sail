@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { WorkspacePort } from '../ports/workspace';
-import type { AgentStep } from '../sdk/steps';
+import type { AgentStep, ScriptStep } from '../sdk/steps';
 import type { Supplied } from './bindings';
 import { asStep } from './call';
 import { loadStageFile } from './definitions';
@@ -51,7 +51,10 @@ interface RecordedResult {
 const short = (sha: string) => sha.slice(0, 7);
 
 /** The supplied bindings the recorded `in/` holds for `step`'s `consumes`; a binding with no file is left unbound. */
-function suppliedFrom(step: AgentStep, inDir: string): Record<string, Supplied> | { patch: string } | undefined {
+export function suppliedFrom(
+  step: AgentStep | ScriptStep,
+  inDir: string,
+): Record<string, Supplied> | { patch: string } | undefined {
   const supplied: Record<string, Supplied> = {};
   for (const [key, binding] of Object.entries(step.consumes)) {
     if (binding.kind === 'file') {

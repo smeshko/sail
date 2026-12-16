@@ -1,10 +1,12 @@
 // recordedCalls(): a stage's recorded calls of a run read for a comparison, on the fixture repository's source run.
 import { afterAll, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bindingProblems } from '../../src/engine/bindings';
-import { recordedCalls } from '../../src/engine/recorded-call';
+import { recordedCalls, suppliedFrom } from '../../src/engine/recorded-call';
 import { readRunHeader } from '../../src/engine/run-header';
+import { file, script, value, z } from '../../src/sdk/index';
 import { fakeAdapters } from '../helpers/adapters';
 import { sharedSource } from '../helpers/seeded';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -186,3 +188,25 @@ test("a stage of a run that recorded a workflow package loads with its imports t
     expect(found.step.name).toBe('spec');
   });
 }, 120_000);
+
+test("suppliedFrom reads a script step's recorded in/: its file by name and its values from .json and .txt", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'supplied-'));
+  writeFileSync(join(dir, 'note.txt'), 'hello');
+  writeFileSync(join(dir, 'thresholds.json'), '{"leakYes":0.5}');
+  writeFileSync(join(dir, 'since.txt'), 'abc');
+  const step = script('gate', {
+    run: './run.sh',
+    consumes: {
+      note: file('note.txt'),
+      thresholds: value(z.object({ leakYes: z.number() })),
+      since: value(z.string()),
+      absent: value(z.string()),
+    },
+    output: z.object({}),
+  });
+  expect(suppliedFrom(step, dir)).toEqual({
+    note: { kind: 'file', path: join(dir, 'note.txt'), from: join(dir, 'note.txt') },
+    thresholds: { kind: 'value', value: { leakYes: 0.5 }, from: join(dir, 'thresholds.json') },
+    since: { kind: 'value', value: 'abc', from: join(dir, 'since.txt') },
+  });
+});

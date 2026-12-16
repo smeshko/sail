@@ -1,12 +1,13 @@
 // One trial (CONTEXT.md, Trial): a recorded call run again under one side of a comparison, on its recorded `$STAGE_IN`,
-// in a workspace of its own at the run's base. It journals nothing, claims nothing and pushes nothing, and leaves a
+// in a workspace of its own at the run's base. A set replay's trial has no side: it runs a script or agent step with
+// the execution its caller resolved, at the entry's commit. It journals nothing, claims nothing and pushes nothing, and leaves a
 // result and no worktree and no run ref. A killed process leaves the worktree behind: `git worktree prune` clears the
 // registration once `sail clean` archives the run.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Harness } from '../ports/harness';
 import type { WorkspacePort } from '../ports/workspace';
-import type { AgentStep } from '../sdk/steps';
+import type { AgentStep, ScriptStep } from '../sdk/steps';
 import type { Supplied } from './bindings';
 import { type AgentExecution, callProblems, runCall } from './call';
 import { aliasOf, type ModelPrice, type ProjectConfig, settingsOf } from './config';
@@ -19,13 +20,15 @@ export interface TrialRequest {
   /** The trial's run directory. */
   dir: string;
   runId: string;
-  header: RunHeader;
+  /** Only the branch and the repository's base commit are read. */
+  header: { branch?: RunHeader['branch']; repository?: Pick<NonNullable<RunHeader['repository']>, 'baseSha'> };
   stageFile: string;
-  step: AgentStep;
+  step: AgentStep | ScriptStep;
   call: number;
   stageIndex: number;
   supplied: Record<string, Supplied>;
-  agent: AgentExecution;
+  /** What an agent step runs on. A script step takes none. */
+  agent?: AgentExecution;
   workspace: WorkspacePort;
   /** The directory that holds `.sail/`. */
   root: string;
@@ -50,7 +53,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 /** Runs the trial. A workspace that can't be made is an `error` result, so one bad trial doesn't end a comparison. */
 export async function runTrial(request: TrialRequest): Promise<TrialResult> {
   const { dir, runId, header, workspace, step } = request;
-  const problems = callProblems(step, request.supplied, request.agent);
+  const problems = callProblems(step, request.supplied, ...(request.agent === undefined ? [] : [request.agent]));
   if (problems.length > 0) throw new Error(problems.join('\n'));
   mkdirSync(dir, { recursive: true });
   const ref = { runId, runDir: dir };
@@ -79,7 +82,7 @@ export async function runTrial(request: TrialRequest): Promise<TrialResult> {
       branch: header.branch ?? '',
       config: request.config,
       supplied: request.supplied,
-      agent: request.agent,
+      ...(request.agent === undefined ? {} : { agent: request.agent }),
       ...(request.env === undefined ? {} : { env: request.env as NodeJS.ProcessEnv }),
       ...(request.portVariables === undefined ? {} : { portVariables: request.portVariables }),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
