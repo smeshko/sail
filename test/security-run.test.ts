@@ -4,7 +4,7 @@
 // scripted by .sail/fake/harness.json: `check-class#1` reports two candidates, every other class none, and
 // `confirm-finding#1` confirms the first while `#2` rejects the second.
 import { expect, test } from 'bun:test';
-import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
@@ -262,5 +262,23 @@ test('four confirmed findings file two tickets and note the third and fourth', a
         .map((ticket) => ticket.title),
     ).toEqual(['Finding number 1', 'Finding number 2']);
     expect(resultOf(dir).noted).toEqual([{ title: 'Finding number 3' }, { title: 'Finding number 4' }]);
+  });
+}, 120_000);
+
+test('a run whose every ticket is refused fails and records no coverage, so the same areas are checked again', async () => {
+  await withTempRepo(async (repo) => {
+    securityRepo(repo);
+    // The fake's tickets held by a live process: a list still reads them, a create can't change them.
+    mkdirSync(join(repo.dir, '.sail-runs', 'fake'), { recursive: true });
+    writeFileSync(join(repo.dir, '.sail-runs', 'fake', 'tickets.json.lock'), `${process.pid}\n`);
+    expect((await security(repo)).code).toBe(EXIT_FAILED);
+    const dir = lastRun(repo.dir);
+    const filing = outputOf(dir, 'file-follow-ups#1') as { filed: unknown[]; failed: { title: string }[] };
+    expect(filing.filed).toEqual([]);
+    expect(filing.failed.map((each) => each.title)).toEqual([FIRST]);
+    expect(keysOf(dir)).not.toContain('record-coverage#1');
+    expect(existsSync(join(repo.dir, '.sail-runs', 'security-coverage.json'))).toBe(false);
+    const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')) as { stopReason?: string };
+    expect(summary.stopReason).toBe('workflow_failed');
   });
 }, 120_000);

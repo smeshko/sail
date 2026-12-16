@@ -106,6 +106,11 @@ export default workflow(
             origin: 'the security check',
           });
     if (filing !== null && filing.outcome !== 'passed') return run.fail(`file-follow-ups: ${filing.outcome}`);
+    // A ticket source that refuses every ticket fails the run before the areas are recorded: a cause that lasts would
+    // otherwise drop each day's confirmed findings silently, and the same areas are checked again.
+    const [refused] = filing?.output.failed ?? [];
+    if (filing !== null && filing.output.filed.length === 0 && refused !== undefined)
+      return run.fail(`no ticket was filed: ${refused.error.split('\n')[0]}`);
 
     const recorded = await run.stage(recordCoverage, { areas, known });
     if (recorded.outcome !== 'passed') return run.fail(`record-coverage: ${recorded.outcome}`);
