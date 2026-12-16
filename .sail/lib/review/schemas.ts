@@ -79,6 +79,23 @@ export const Evidence = z.object({
   reviews: z.array(z.object({ lens: Lens, summary: z.string(), coverage: z.array(Checked) })),
 });
 
+/** One criterion of a criteria file that applies to a pull request: the judge answers it by `id`. */
+export const Criterion = z.object({
+  id: z.string(),
+  rule: z.string(),
+  evidence: z.string(),
+  /** The criteria file's path. */
+  file: z.string(),
+  always: z.boolean(),
+});
+
+/** What the criteria stage picked: the paths changed, the criteria files that apply and their criteria. */
+export const PickedCriteria = z.object({
+  changed: z.number().int(),
+  files: z.array(z.string()),
+  criteria: z.array(Criterion),
+});
+
 export const Verdict = z.enum(['fix', 'ticket', 'drop']);
 
 /** Jev's provisional decisions and everything still needing the judge. */

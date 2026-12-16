@@ -663,6 +663,14 @@ So is every file of `.sail/memory/`, since an entry steers the agent step that l
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
 _Avoid_: protected file, CI file
 
+**Criteria file**:
+`.sail/expertise/<area>.md`: YAML frontmatter with the file's `paths` (globs) and its `criteria`, each an `id`, a `rule`, the `evidence` that shows it holds and an optional `always`.
+Review's `criteria` stage picks the criteria whose file's `paths` match the pull request's changed paths, plus every one marked `always`, from the run's own copy of `.sail/`.
+The judge answers each picked criterion by its id, `pass` or `fail` with evidence, and the report lists every answer.
+A malformed file, or an id two files hold, ends the stage in `error`.
+It is not a gate file.
+_Avoid_: rule file, checklist, expertise (alone)
+
 **Redaction**:
 Masking credential-named values of at least eight characters from the run's environment and those sail filled from a credential source, their parts and URL userinfo, raw, URL-encoded and in base64, as `[redacted]` in the run header, events, summary, journal, results, completed script logs, port events and transcripts, and the terminal view.
 Produced files, prompts and bindings are not masked, nor are live script logs before the process ends.
