@@ -1859,6 +1859,53 @@ test("at the start a workflow whose first poll answered dispatches while another
   });
 });
 
+test("a tick at the start dispatches but leaves a command dropped during the start until the start's set line (review R2)", async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(
+      repo,
+      [
+        { name: 'a', label: 'sail-a', cap: 1 },
+        { name: 'b', label: 'sail-b', cap: 1 },
+      ],
+      tickets({ 'FAKE-1': 'sail-a' }),
+    );
+    const real = w.adapters.ports.ticketSource;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const hanging: typeof real = Object.assign(Object.create(Object.getPrototypeOf(real)), real, {
+      async listDesignated(label: string) {
+        const answer = await real.listDesignated(label);
+        if (label === 'sail-b') await gate;
+        return answer;
+      },
+    });
+    const starting = w.start(['a', 'b'], {
+      adapters: { ...w.adapters.ports, ticketSource: hanging },
+      firstPollMs: 60_000,
+    });
+    for (let waited = 0; waited < 5000; waited += 10) {
+      if (w.events('a').some((event) => event.type === 'queue:polled')) break;
+      await Bun.sleep(10);
+    }
+    dropCommand(w.runs, { op: 'unwatch', workflows: ['a', 'b'] });
+    await w.timers.advance(0);
+    const during = { dispatched: w.order('a'), pending: readdirSync(commandsDir(w.runs)).length };
+    open();
+    const watcher = await starting;
+    const setLines = () => w.out.join('').match(/^.*watch set:.*$/gm);
+    const started = { watching: watcher.watching(), lines: setLines() };
+    await w.timers.advance(1000);
+    await watcher.done;
+    expect({ during, started, lines: setLines() }).toEqual({
+      during: { dispatched: ['FAKE-1'], pending: 1 },
+      started: { watching: ['a', 'b'], lines: ['09:00:00 watch set: a, b'] },
+      lines: ['09:00:00 watch set: a, b', '09:00:01 watch set: empty; the watcher stops'],
+    });
+  });
+});
+
 test('a committed label another live watcher polls is refused once and the old label kept (review R12)', async () => {
   await withTempRepo(async (repo) => {
     const w = await watched(repo, [{ name: 'a', label: 'sail-a', cap: 1 }], []);

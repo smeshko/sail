@@ -6,7 +6,8 @@
 // itself in its repository's registry entry, refusing when a live watcher holds its name or one of its labels; and
 // only then does each workflow get its `watch:added`, a poller of its own and a dispatcher, all of them before any
 // first poll's re-read resumes, so the first polls share one read of the committed `.sail/`, and the start waits for
-// them together, for at most `FIRST_POLL_MS`. A first poll that settles asks for a tick at once, so a ready workflow dispatches while another's first poll is out. Its inbox is emptied
+// them together, for at most `FIRST_POLL_MS`. A first poll that settles asks for a tick at once, so a ready workflow dispatches while another's first poll is out;
+// until the start has printed its `watch set:` line, such a tick only dispatches, leaving the inbox to the ticks after. Its inbox is emptied
 // before it is live because a second `sail watch` drops its command only once it sees a live watcher in the registry.
 //
 // Before each poll of a workflow, when `rereadWatch` is given, the watcher re-reads its watch declaration as the default
@@ -228,7 +229,8 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
    * in the set, with its `watch:added`, before any first poll's re-read resumes, so the re-reads join one read of the
    * committed `.sail/` and the label checks in `reconfigure()` count every target. The wait is for the `watch set:` line
    * and for a caller that expects the queues polled; it is not for the dispatch: nothing at the start needs every
-   * workflow, so a tick may run, before the sweep of ended runs' worktrees too, while other first polls are out. A `watch` command's tick waits for the
+   * workflow, so a tick may run, before the sweep of ended runs' worktrees too, while other first polls are out. At the
+   * start such a tick only dispatches (see `starting`). A `watch` command's tick waits for the
    * new workflows' first polls here too, since a tick is never run beside another.
    */
   const addAll = async (targets: readonly WatchTarget[]) => {
@@ -390,6 +392,12 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
   let timer: unknown;
   let ticking: Promise<void> | undefined;
   let again = false;
+  /**
+   * True until the start has printed its set line and swept. A tick in that time, which a settled first poll asks for,
+   * only dispatches: it leaves the inbox and the lost check to the first tick after the start, so a command dropped
+   * during the start is applied after the start's `watch set:` line and can't stop the watcher before the start returns.
+   */
+  let starting = true;
   let resolveDone = () => {};
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve;
@@ -667,18 +675,20 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
     }
     ticking = (async () => {
       try {
-        const why = lost();
-        if (why !== undefined) {
-          print(errorLine(undefined, why, now()));
-          finish();
-          return;
-        }
-        const drained = await drainCommands(runs, apply);
-        for (const rejected of drained.rejected) print(errorLine(undefined, rejected.reason, now()));
-        if (set.size === 0) {
-          print(setLine([], now()));
-          finish();
-          return;
+        if (!starting) {
+          const why = lost();
+          if (why !== undefined) {
+            print(errorLine(undefined, why, now()));
+            finish();
+            return;
+          }
+          const drained = await drainCommands(runs, apply);
+          for (const rejected of drained.rejected) print(errorLine(undefined, rejected.reason, now()));
+          if (set.size === 0) {
+            print(setLine([], now()));
+            finish();
+            return;
+          }
         }
         await recheck();
         fastForward();
@@ -740,6 +750,7 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
     } catch (error) {
       print(errorLine(undefined, `the worktrees of ended runs were not swept: ${messageOf(error)}`, now()));
     }
+    starting = false;
     schedule(tickMs);
   } catch (error) {
     try {
