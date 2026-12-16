@@ -1466,3 +1466,37 @@ test("a resumed session whose earlier spend a wrapper priced above the result's 
     cacheWriteTokens: 200,
   });
 });
+
+test("a resumed session whose result's tokens sum below the earlier ones saved none: its totals are the request's own", async () => {
+  const { result } = await resumedOver({ input: 10, output: 20, cacheRead: 0, cacheWrite: 500 }, 0.1, EARLIER);
+  expect(result.usage).toEqual({
+    costUsd: 0.1,
+    inputTokens: 10,
+    outputTokens: 20,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 500,
+  });
+});
+
+test('a resumed token count below its earlier count is floored at 0, never negative', async () => {
+  const { result } = await resumedOver({ input: 50, output: 300, cacheRead: 9000, cacheWrite: 1200 }, 0.7, EARLIER);
+  expect(result.usage).toEqual({
+    costUsd: expect.closeTo(0.2, 6),
+    inputTokens: 0,
+    outputTokens: 200,
+    cacheReadTokens: 9000,
+    cacheWriteTokens: 200,
+  });
+});
+
+test("a resumed session settles its budget on the request's own cost: a session total past 80% of maxUsd gives no warning", async () => {
+  const tokens = { input: 120, output: 300, cacheRead: 9000, cacheWrite: 1200 };
+  const own = await resumedOver(tokens, 0.9, EARLIER, 1);
+  const over = await resumedOver(tokens, 1.4, EARLIER, 1);
+  const warned = (events: HarnessEvent[]) =>
+    events.filter((event) => event.type === 'budget:warning' && event.budget === 'usd').length;
+  expect({ own: [own.result.outcome, warned(own.events)], over: [over.result.outcome, warned(over.events)] }).toEqual({
+    own: ['done', 0],
+    over: ['done', 1],
+  });
+});
