@@ -19,8 +19,8 @@ export const plan = agent('plan', {
     ]),
   },
   output: Planned,
-  // The plan's identifiers and commit subjects carry the vocabulary.
-  conventions: ['AGENTS.md', 'CONTEXT.md'],
+  // The plan's identifiers and commit subjects carry the vocabulary, and it plans within the product's rules.
+  conventions: ['AGENTS.md', 'CONTEXT.md', '.sail/product-vision.md'],
   model: 'frontier',
   permissions: withTools(readonly, ['WebFetch']),
   budget: { maxTurns: 80, maxUsd: 6, maxMinutes: 45 },

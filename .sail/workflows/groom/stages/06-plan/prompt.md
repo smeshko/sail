@@ -9,6 +9,7 @@ Gather enough context to plan without guessing:
   in its description holds a person's answers to questions an earlier grooming asked: follow them.
 - Read the grooming report at `{{report}}`: what grooming verified about the ticket, and under `## Assumptions` the
   choices it made on open points. Plan on those choices unless the code shows one wrong, and say so in Decisions.
+- Plan within the product's rules in `.sail/product-vision.md`, given in the conventions.
 - `$STAGE_IN/actions.json` lists what grooming applies to the ticket. An `edit` replaces its title or description, and a
   `merge` whose `into` is this ticket replaces its description with the merged one: plan the ticket as they leave it.
 - `docs/` holds a local copy of the design docs: ADRs in `docs/adr/`, plans and their decisions in

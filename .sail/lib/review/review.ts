@@ -14,11 +14,12 @@
 // request to a human; so does one a stage blocked, which also puts needs-human on, since no run of it would get further.
 // A pull request that changes a gate file is handed to a human before any merge, and the caller's `beforeMerge` may end
 // the run first. The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
-// Every contract lives on its stage, and every check that needs no judgment is a script.
+// The criteria stage picks the criteria files the change's paths match; the judge answers each by id and a failed one is a finding `K<n>` sent to fix. Every contract lives on its stage, and every check that needs no judgment is a script.
 import type { Result, Run, StageDefinition, z } from 'sail';
 import type { pr } from 'sail/intakes';
 import { checkFix } from '../../stages/check-fix/stage';
 import { commits } from '../../stages/commits/stage';
+import { criteria } from '../../stages/criteria/stage';
 import type { FollowUp } from '../../stages/file-follow-ups/stage';
 import { fileFollowUps } from '../../stages/file-follow-ups/stage';
 import { fix } from '../../stages/fix/stage';
@@ -94,6 +95,9 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const reading = { brief, requirements: req.files['requirements.md'], base };
   // The reviewers have no shell: the commit log is written for them here, and the patch is the intake's.
   const log = await run.stage(commits, { base });
+  // The criteria files whose paths this change touches, and the criteria marked always: the judge answers each by id.
+  // Picked before anything that costs: a malformed criteria file ends the run here, not after the reviewers have run.
+  const picked = await run.stage(criteria, { base });
   const reviewing = {
     brief,
     requirements: req.files['requirements.md'],
@@ -213,6 +217,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const triage: z.infer<typeof Triaged> = triaged.output;
   const judged = await run.stage(judge, {
     triage,
+    criteria: picked.output,
     brief,
     requirements: reading.requirements,
     diff: run.intake.files['diff.patch'],
@@ -243,6 +248,31 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
     },
   }));
   for (const each of raised) findings.push(each.finding);
+  // Every picked criterion needs an answer; an answer for an id that wasn't picked is ignored.
+  const answers = new Map((judged.output.criteria ?? []).map((each) => [each.id, each]));
+  const unanswered = picked.output.criteria.filter((each) => !answers.has(each.id)).map((each) => each.id);
+  if (unanswered.length > 0) return run.fail(`judge left criterion ${unanswered.join(', ')} without a verdict`);
+  // A criterion the judge failed is a high finding the fix pass takes, decided `fix`, after the `D<n>` ones. It names no
+  // file: the criteria file is the rule, not where the problem is, and it is no gate file the fix agent is kept from.
+  const failedCriteria = picked.output.criteria
+    .filter((each) => answers.get(each.id)?.verdict === 'fail')
+    .map((each, index) => ({
+      finding: {
+        id: `K${index + 1}`,
+        source: 'criteria' as const,
+        severity: 'high' as const,
+        file: '',
+        title: `Criterion ${each.id} fails: ${each.rule}`,
+        detail: answers.get(each.id)?.evidence ?? '',
+      },
+      decision: {
+        finding: `K${index + 1}`,
+        verdict: 'fix' as const,
+        rationale: `Failed criterion ${each.id}.`,
+        ticket: null,
+      },
+    }));
+  for (const each of failedCriteria) findings.push(each.finding);
   const overridden = new Set(judged.output.decisions.map((decision) => decision.finding));
   const judgement: z.infer<typeof Judgement> = {
     ...judged.output,
@@ -252,6 +282,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
         .map((decision) => ({ ...decision, ticket: null })),
       ...judged.output.decisions,
       ...raised.map((each) => each.decision),
+      ...failedCriteria.map((each) => each.decision),
     ],
   };
   const decided = new Map(judgement.decisions.map((each) => [each.finding, each]));
@@ -386,6 +417,13 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
       open,
       nits,
       thin,
+      criteria: picked.output.criteria.map((each) => ({
+        id: each.id,
+        file: each.file,
+        rule: each.rule,
+        verdict: answers.get(each.id)?.verdict ?? 'pass',
+        evidence: answers.get(each.id)?.evidence ?? '',
+      })),
       jevIncomplete: [{ stage: 'leak-check', jev: leaks.output.jev }].flatMap(({ stage, jev }) =>
         jev.failed ? [{ stage, note: jev.note }] : [],
       ),

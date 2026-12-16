@@ -1,5 +1,6 @@
 // Formats the ReviewRecord in $INPUT_RECORD as REVIEW.md, the full report, and comments it on the pull request as
 // COMMENT.md: the same text when it fits 60,000 bytes, a shortened one otherwise that names REVIEW.md in this run's output.
+// The criteria the judge answered (`record.criteria`) are listed under `### Criteria`, one row each, cut at level 3 and counted at level 4.
 // The reviewers' nits (`record.nits`, below medium, neither judged nor fixed) are listed under `### Nits`.
 // Then, when findings are
 // still open or a review was too thin to trust, swaps the designation label in $INPUT_LABEL for needs-human. Prints
@@ -144,6 +145,20 @@ function build(level) {
       }
     }
     if (collapsed.length > 0) lines.push(...(rows.length > 0 ? [''] : []), ...counts(collapsed));
+  }
+  const answered = record.criteria ?? [];
+  if (answered.length > 0) {
+    lines.push('', '### Criteria', '');
+    if (level >= 4) {
+      const failed = answered.filter((each) => each.verdict === 'fail').map((each) => each.id);
+      lines.push(
+        `${answered.length} criteria: ${answered.length - failed.length} pass, ${failed.length} fail${failed.length > 0 ? ` (${failed.join(', ')})` : ''}`,
+      );
+    } else {
+      lines.push('| Criterion | File | Verdict | Evidence |', '|---|---|---|---|');
+      for (const each of answered)
+        lines.push(`| ${cell(each.id)} | ${cell(each.file)} | ${each.verdict} | ${cell(text(each.evidence))} |`);
+    }
   }
   if (nits.length > 0) {
     lines.push('', '### Nits', '', 'Named by the reviewers, below medium: not judged and not fixed.', '');

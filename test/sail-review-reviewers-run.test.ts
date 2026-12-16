@@ -158,12 +158,13 @@ test("only the stages that write get CONTEXT.md, and a read-only reviewer's prom
       'review-architecture#1',
       'review-bugs#1',
       'review-tests#1',
-      'judge#1',
       'demonstrate#1',
       'check-fix#1',
     ];
     expect(readOnly.filter((key) => !keys.includes(key))).toEqual([]);
     expect(readOnly.map((key) => [key, conventionsOf(dir, key)])).toEqual(readOnly.map((key) => [key, ['AGENTS.md']]));
+    // The judge reads the product's rules too (`.sail/product-vision.md`), never CONTEXT.md.
+    expect(conventionsOf(dir, 'judge#1')).toEqual(['AGENTS.md', '.sail/product-vision.md']);
     expect(conventionsOf(dir, 'review-conventions#1')).toEqual(['AGENTS.md', 'CONTEXT.md']);
     expect(keys).toContain('fix#1');
     expect(conventionsOf(dir, 'fix#1')).toEqual(['AGENTS.md', 'CONTEXT.md']);

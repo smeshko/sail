@@ -23,11 +23,19 @@ export const Lens = z.enum(['requirements', 'architecture', 'bugs', 'tests', 'co
  * What found it: validation, the leak check, a criterion the judge raised from the demonstration (`D<n>`), one reviewer, check-fix reviewing the fixes, or the
  * checks, failing at merge.
  */
-export const Source = z.enum(['validate', 'leak-check', 'demonstrate', ...Lens.options, 'check-fix', 'checks']);
+export const Source = z.enum([
+  'validate',
+  'leak-check',
+  'demonstrate',
+  'criteria',
+  ...Lens.options,
+  'check-fix',
+  'checks',
+]);
 
 /**
  * A finding the workflow numbered: `V1` from validation, `L<n>` from the leak check (one per tracker-key prefix, denylist term or Jev line it found),
- * `D<n>` a criterion the demonstration didn't show, raised by the judge,
+ * `D<n>` a criterion the demonstration didn't show, raised by the judge, `K<n>` a criterion of a criteria file the judge failed,
  * `R<n>` from a reviewer, `F<round>-<n>` from check-fix, and `C<pass>-<n>` from a check that failed at merge.
  */
 export const NumberedFinding = Finding.extend({ id: z.string(), source: Source });
@@ -79,6 +87,23 @@ export const Evidence = z.object({
   reviews: z.array(z.object({ lens: Lens, summary: z.string(), coverage: z.array(Checked) })),
 });
 
+/** One criterion of a criteria file that applies to a pull request: the judge answers it by `id`. */
+export const Criterion = z.object({
+  id: z.string(),
+  rule: z.string(),
+  evidence: z.string(),
+  /** The criteria file's path. */
+  file: z.string(),
+  always: z.boolean(),
+});
+
+/** What the criteria stage picked: the paths changed, the criteria files that apply and their criteria. */
+export const PickedCriteria = z.object({
+  changed: z.number().int(),
+  files: z.array(z.string()),
+  criteria: z.array(Criterion),
+});
+
 export const Verdict = z.enum(['fix', 'ticket', 'drop']);
 
 /** Jev's provisional decisions and everything still needing the judge. */
@@ -107,6 +132,8 @@ export const Judgement = z.object({
    * The workflow numbers each `D<n>` and sends it to fix.
    */
   raised: z.array(z.object({ criterion: z.string(), test: z.string() })).optional(),
+  /** The picked criteria's answers, one per id: `pass`, or `fail` which the workflow numbers `K<n>` and sends to fix. */
+  criteria: z.array(z.object({ id: z.string(), verdict: z.enum(['pass', 'fail']), evidence: z.string() })).optional(),
   decisions: z.array(
     z.object({
       finding: z.string(),
@@ -168,6 +195,18 @@ export const ReviewRecord = z.object({
   /** The reviews the judge found too thin to trust: each stops the merge. */
   thin: Judgement.shape.thin,
   open: z.array(z.object({ finding: z.string(), detail: z.string() })),
+  /** Each criterion the criteria stage picked, with the judge's verdict and evidence. */
+  criteria: z
+    .array(
+      z.object({
+        id: z.string(),
+        file: z.string(),
+        rule: z.string(),
+        verdict: z.enum(['pass', 'fail']),
+        evidence: z.string(),
+      }),
+    )
+    .optional(),
   /** What the reviewers named below medium, three at most each: listed in the report, neither judged nor fixed. */
   nits: z.array(Nit.extend({ lens: Lens })),
 });
