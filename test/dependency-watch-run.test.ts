@@ -702,7 +702,12 @@ const hostRepo = (repo: TempRepo, trial?: string, extra?: (sail: string) => void
     extra?.(sail);
   });
 interface TrialOutput {
-  groups: { dependencies: { name: string; from: string; to: string | null }[]; tried: boolean }[];
+  groups: {
+    dependencies: { name: string; from: string; to: string | null }[];
+    tried: boolean;
+    error: string | null;
+    cleared: { package: string }[];
+  }[];
   fixes: { package: string }[];
   uncleared: string[];
   untried: string[];
@@ -814,6 +819,7 @@ test('on the recorded tick one ticket is filed, to update pi, listing the adviso
     const filed = filedTickets(repo.dir);
     expect(filed).toHaveLength(1);
     const title = filed[0]?.title ?? '';
+    expect(trialOf(dir).groups).toHaveLength(1);
     expect(title).toContain('@earendil-works/pi-ai from 1.4.0 to 1.10.0');
     expect(title).toContain('@earendil-works/pi-coding-agent from 1.4.0 to 1.10.0');
     const prompt = readFileSync(join(dir, '04-reach', 'call-1', 'prompt.md'), 'utf8');
@@ -897,5 +903,107 @@ test('an advisory no update clears on the recorded tick files no ticket and is n
     expect(verdicts).toHaveLength(FIRST.length);
     for (const each of verdicts)
       expect(each.uncleared.map((u) => u.dependency)).toContain('@earendil-works/pi-coding-agent');
+  });
+}, 180_000);
+
+// --- families tried together ---
+
+const TOGETHER = join(import.meta.dir, 'fixtures', 'dependency-watch', 'together');
+const togetherFile = (name: string) => readFileSync(join(TOGETHER, name), 'utf8');
+const COMBINED_TITLE = 'Update left from 1.0.0 to 2.0.0 and right from 1.0.0 to 2.0.0';
+
+/** A repository seeded with two families that each bring `inner` in, its trial replaceable by a fixture name. */
+const togetherRepo = (repo: TempRepo, trial = 'trial.json') =>
+  watchRepo(repo, (sail) => {
+    recorded(sail, 'audit.json', togetherFile('audit.json'));
+    recorded(sail, 'lock.jsonc', togetherFile('lock.jsonc'));
+    recorded(sail, 'trial.json', togetherFile(trial));
+    seedHarness(sail, 'reach', JSON.parse(togetherFile('reach.json')));
+  });
+const latestRun = (repoDir: string) => {
+  const dirs = readdirSync(join(repoDir, '.sail-runs'))
+    .filter((name) => name.startsWith('tick-'))
+    .sort();
+  return join(repoDir, '.sail-runs', dirs.at(-1) as string);
+};
+
+test('families that each leave an advisory alone and clear it together are tried together and one ticket names both', async () => {
+  await withTempRepo(async (repo) => {
+    togetherRepo(repo);
+    expect(await watch(repo)).toMatchObject({ code: EXIT_OK, stderr: '' });
+    const dir = theRun(repo.dir);
+    expect(keysOf(dir)).toEqual(FULL);
+    const output = trialOf(dir);
+    expect(output.groups.map((group) => group.dependencies.map((each) => each.name))).toEqual([
+      ['left'],
+      ['right'],
+      ['left', 'right'],
+    ]);
+    expect(output.groups.map((group) => group.cleared.length)).toEqual([0, 0, 1]);
+    expect(output.groups[2]?.cleared[0]?.package).toBe('inner');
+    expect(output.uncleared).toEqual([]);
+    expect(output.fixes.map((fix) => fix.package)).toEqual(['inner']);
+    const filed = filedTickets(repo.dir);
+    expect(filed.map((ticket) => ticket.title)).toEqual([COMBINED_TITLE]);
+    expect(section(filed[0]?.description ?? '', 'Clears')).toContain('`inner` GHSA-iiii-iiii-iiii');
+    const result = journal(dir).find((entry) => entry.key === 'file-fixes#1')?.output as {
+      filed: { package: string }[];
+    };
+    expect(result.filed.map((each) => each.package)).toEqual(['left, right']);
+  });
+}, 180_000);
+
+test('families that leave an advisory alone and together end the run after trial#1 with one uncleared entry', async () => {
+  await withTempRepo(async (repo) => {
+    togetherRepo(repo, 'trial-uncleared.json');
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dir = theRun(repo.dir);
+    expect(keysOf(dir)).toEqual(['intake#1', 'audit#1', 'trial#1']);
+    expect(trialOf(dir)).toMatchObject({ uncleared: ['inner'], untried: [], fixes: [] });
+    expect(filedTickets(repo.dir)).toEqual([]);
+    const entries = verdictsOf(repo.dir).verdicts as unknown as { package: string; uncleared: unknown }[];
+    expect(entries.map((each) => [each.package, each.uncleared])).toEqual([
+      [
+        'inner',
+        [
+          { dependency: 'left', tried: '2.0.0' },
+          { dependency: 'right', tried: '2.0.0' },
+        ],
+      ],
+    ]);
+  });
+}, 180_000);
+
+test('a later combined trial that clears the advisory files the ticket and drops the uncleared entry', async () => {
+  await withTempRepo(async (repo) => {
+    togetherRepo(repo, 'trial-uncleared.json');
+    await watch(repo);
+    const sail = join(repo.dir, '.sail');
+    recorded(sail, 'trial.json', togetherFile('trial.json'));
+    seedHarness(sail, 'reach', JSON.parse(togetherFile('reach.json')));
+    repo.git('add', '.sail');
+    repo.git('commit', '-q', '-m', 'second tick seeds');
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const second = latestRun(repo.dir);
+    expect(keysOf(second)).toEqual(FULL);
+    expect(filedTickets(repo.dir).map((ticket) => ticket.title)).toEqual([COMBINED_TITLE]);
+    const left = existsSync(VERDICTS(repo.dir)) ? verdictsOf(repo.dir).verdicts : [];
+    expect(left.filter((each) => (each as { uncleared?: unknown }).uncleared !== undefined)).toEqual([]);
+  });
+}, 240_000);
+
+test('a combined trial with no recording leaves the package untried and files and remembers nothing', async () => {
+  await withTempRepo(async (repo) => {
+    togetherRepo(repo, 'trial-single.json');
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const dir = theRun(repo.dir);
+    expect(keysOf(dir)).toEqual(['intake#1', 'audit#1', 'trial#1']);
+    const output = trialOf(dir);
+    expect(output.untried).toEqual(['inner']);
+    expect(output.groups).toHaveLength(3);
+    expect(output.groups[2]?.tried).toBe(false);
+    expect(output.groups[2]?.error).toContain('no recorded trial for left,right');
+    expect(filedTickets(repo.dir)).toEqual([]);
+    expect(existsSync(VERDICTS(repo.dir))).toBe(false);
   });
 }, 180_000);
