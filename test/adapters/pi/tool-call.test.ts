@@ -76,6 +76,21 @@ test('a path through ~ or a $ variable is unchecked, and a padded or climbing pa
   });
 });
 
+test('a file: URL path is unchecked, since pi opens the absolute path it names', () => {
+  expect({
+    read: toToolCall('read', { path: 'file:///etc/passwd' }, CWD),
+    prefixed: toToolCall('write', { path: ' @file:///etc/x', content: 'x' }, CWD),
+    upper: toToolCall('grep', { pattern: 'x', path: 'FILE:///etc' }, CWD),
+  }).toEqual({
+    read: { unchecked: 'read of file:///etc/passwd: a file: URL is not allowed, name the path itself', kind: 'read' },
+    prefixed: {
+      unchecked: 'write of  @file:///etc/x: a file: URL is not allowed, name the path itself',
+      kind: 'write',
+    },
+    upper: { unchecked: 'grep of FILE:///etc: a file: URL is not allowed, name the path itself', kind: 'read' },
+  });
+});
+
 test('a find pattern that is absolute or climbs is unchecked, since it searches beyond its path', () => {
   expect({
     absolute: toToolCall('find', { pattern: '/etc/**' }, CWD),

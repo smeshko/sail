@@ -28,7 +28,7 @@ const header = {
       ],
     },
     brief: { kind: 'agent', origin: 'repo:brief', model: 'openai-codex/gpt-5', harness: 'codex' },
-    gem: { kind: 'agent', origin: 'repo:gem', model: 'github-copilot/gemini-3.8-flash', harness: 'copilot' },
+    gem: { kind: 'agent', origin: 'repo:gem', model: 'github-copilot/gemini-4-neon', harness: 'copilot' },
   },
 } as unknown as Pick<RunHeader, 'adapters' | 'intake' | 'stages'>;
 
@@ -77,7 +77,7 @@ const config = {
   models: {
     default: 'claude-opus-5-5',
     deep: { harness: 'codex', model: 'openai-codex/gpt-5' },
-    gem: { harness: 'copilot', model: 'github-copilot/gemini-3.8-flash' },
+    gem: { harness: 'copilot', model: 'github-copilot/gemini-4-neon' },
     safe: { model: 'claude-opus-5-5', backups: [{ harness: 'second', model: 'backup-model' }, 'claude-opus-5-5'] },
   },
   budgets: {},

@@ -44,7 +44,7 @@ afterAll(() => catalog.stop(true));
 
 const params = (extra: Partial<PiSessionParams> = {}): PiSessionParams => ({
   cwd: process.cwd(),
-  model: 'groq/llama-3.3-70b-versatile',
+  model: 'groq/openai/gpt-oss-120b',
   systemPrompt: '## Where you work',
   tools: ['read', 'grep', 'find', 'ls', 'bash'],
   gate: () => undefined,
@@ -139,7 +139,7 @@ test("the workspace's .pi/SYSTEM.md never becomes the session's system prompt", 
 });
 
 test("a session made with ownSystemPrompt drops pi's own prompt and holds that text and the appended text, and one made without it keeps pi's", async () => {
-  const PI_OWN = 'You are an expert coding assistant operating inside pi';
+  const PI_OWN = 'You are a coding assistant running inside pi';
   const replaced = await createPiSession(params({ ownSystemPrompt: 'You are the spec writer.' }));
   const kept = await createPiSession(params());
   const [own, plain] = [replaced.systemPrompt, kept.systemPrompt];
@@ -325,28 +325,28 @@ test("a github-copilot model needs a Copilot login in the keychain, and is refus
   try {
     const keychain = fakeKeychain(dir);
     const copilot = (model: string) => params({ model, env: keychain.env });
-    const none = await rejection(createPiSession(copilot('github-copilot/gemini-3.8-flash')));
+    const none = await rejection(createPiSession(copilot('github-copilot/gemini-4-neon')));
     keychain.hold(
       {
         type: 'oauth',
         access: 'tid=1;exp=2;proxy-ep=proxy.individual.githubcopilot.com',
         refresh: 'gho_1',
         expires: Date.now() + 3_600_000,
-        availableModelIds: ['gemini-3.8-flash'],
+        availableModelIds: ['gemini-4-neon'],
       },
       'sail-github-copilot',
     );
-    const session = await createPiSession(copilot('github-copilot/gemini-3.8-flash'));
+    const session = await createPiSession(copilot('github-copilot/gemini-4-neon'));
     const made = session.sessionId !== '';
     await session.dispose();
     const codex = await rejection(createPiSession(params({ model: 'openai-codex/gpt-6.1-sol', env: keychain.env })));
-    const unlisted = await rejection(createPiSession(copilot('github-copilot/gemini-4-argon')));
+    const unlisted = await rejection(createPiSession(copilot('github-copilot/gemini-4-hydrogen')));
     expect({ none: String(none), made, codex: String(codex), unlisted: String(unlisted) }).toEqual({
       none: 'Error: no Copilot login in the keychain: run sail login copilot',
       made: true,
       codex: 'Error: no Codex login in the keychain: run sail login codex',
       unlisted:
-        "Error: the Copilot login can't run github-copilot/gemini-4-argon: enable the model for the account, then run sail login copilot",
+        "Error: the Copilot login can't run github-copilot/gemini-4-hydrogen: enable the model for the account, then run sail login copilot",
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

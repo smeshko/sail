@@ -7,7 +7,7 @@ import type { PiEvent } from '../../src/adapters/pi/messages';
 import type { PiSession, PiSessionFactory, PiSessionParams } from '../../src/adapters/pi/session';
 
 export const PI_SESSION_ID = '0198f1c2-7d5b-7a3e-9a31-5b2f6a0c9d11';
-export const PI_MODEL = 'groq/llama-3.3-70b-versatile';
+export const PI_MODEL = 'groq/openai/gpt-oss-120b';
 
 export interface PiUsage {
   input?: number;
@@ -45,7 +45,7 @@ export function assistantEnd(
       content,
       api: 'openai-completions',
       provider: 'groq',
-      model: 'llama-3.3-70b-versatile',
+      model: 'openai/gpt-oss-120b',
       usage: usageOf(usage),
       stopReason: extra.stopReason ?? (content.some((block) => block.type === 'toolCall') ? 'toolUse' : 'stop'),
       ...(extra.errorMessage === undefined ? {} : { errorMessage: extra.errorMessage }),

@@ -1,7 +1,8 @@
 // pi's tool calls in sail's own terms: each call the session asks about becomes the permission engine's ToolCall, or the
 // reason it can't be checked, and a step's permissions give the session its built-in tools. pi drops a leading `@` from
 // a path, so the path is checked without it. pi expands a leading `~` in
-// a path but no `$VAR`, so a `~` or `$` path is refused rather than guessed at, and a padded path is checked both as
+// a path but no `$VAR`, and opens the absolute path a `file://` URL names, so a `~`, `$` or `file:` path is refused
+// rather than guessed at, and a padded path is checked both as
 // given and trimmed. A path with `..` is checked as the kernel reaches it, which decide() does, and as pi may
 // normalise it first. A `find` pattern that is absolute or climbs searches beyond its path, which nothing bounds.
 import { resolve } from 'node:path';
@@ -33,6 +34,9 @@ function forms(tool: string, written: string, cwd: string): string[] {
   const trimmed = unprefixed(path.trim());
   if (trimmed.startsWith('~'))
     throw new Unchecked(`${tool} of ${written}: a path through ~ is not allowed, name it in full`);
+  if (trimmed.toLowerCase().startsWith('file:')) {
+    throw new Unchecked(`${tool} of ${written}: a file: URL is not allowed, name the path itself`);
+  }
   if (trimmed.includes('$')) {
     throw new Unchecked(`${tool} of ${written}: pi doesn't expand variables, name the path in full`);
   }

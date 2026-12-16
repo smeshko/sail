@@ -13,8 +13,8 @@ async function dryRun(harness: string, set: Record<string, string> = {}) {
   return withTempRepo(async (repo) => {
     const sail = copyFixture(repo.dir);
     edit(sail, 'project.yaml', 'harness: { use: fake }', `harness: ${harness}`);
-    edit(sail, 'project.yaml', 'default: claude-sonnet-5', 'default: groq/llama-3.3-70b-versatile');
-    edit(sail, 'project.yaml', 'deep: claude-opus-5-5', 'deep: groq/llama-3.3-70b-versatile');
+    edit(sail, 'project.yaml', 'default: claude-sonnet-5', 'default: groq/openai/gpt-oss-120b');
+    edit(sail, 'project.yaml', 'deep: claude-opus-5-5', 'deep: groq/openai/gpt-oss-120b');
     const env = { ...repo.env };
     delete env.GROQ_API_KEY;
     Object.assign(env, set);
@@ -58,7 +58,7 @@ test('sail check passes a github-copilot alias with a Copilot login and refuses 
           sail,
           'project.yaml',
           'models: { default: claude-sonnet-5, deep: claude-opus-5-5 }',
-          'models: { default: claude-sonnet-5, deep: claude-opus-5-5, gem: { harness: copilot, model: github-copilot/gemini-3.8-flash } }',
+          'models: { default: claude-sonnet-5, deep: claude-opus-5-5, gem: { harness: copilot, model: github-copilot/gemini-4-neon } }',
         );
         if (held) {
           keychain.hold(
@@ -67,7 +67,7 @@ test('sail check passes a github-copilot alias with a Copilot login and refuses 
               access: 'tid=1',
               refresh: 'gho_1',
               expires: Date.now() + 3_600_000,
-              availableModelIds: ['gemini-3.8-flash'],
+              availableModelIds: ['gemini-4-neon'],
             },
             'sail-github-copilot',
           );
@@ -81,7 +81,7 @@ test('sail check passes a github-copilot alias with a Copilot login and refuses 
       without: {
         code: 3,
         stderr:
-          '.sail/project.yaml  /models/gem github-copilot/gemini-3.8-flash on copilot (pi): no Copilot login in the keychain: run sail login copilot\n',
+          '.sail/project.yaml  /models/gem github-copilot/gemini-4-neon on copilot (pi): no Copilot login in the keychain: run sail login copilot\n',
       },
       code: 0,
     });

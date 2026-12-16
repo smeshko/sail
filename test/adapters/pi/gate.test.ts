@@ -64,6 +64,16 @@ test('a write inside $STAGE_OUT is allowed', () => {
   expect(g.toolCall(call('write', { path: join(stageOut, 'spec.md'), content: 'x' }))).toBeUndefined();
 });
 
+test('a read of a file: URL is blocked, though read allows **, since pi opens the absolute path it names', () => {
+  const g = gate();
+  const verdict = g.toolCall(call('read', { path: 'file:///etc/passwd' }, 'c6'));
+  expect(verdict).toEqual({
+    block: true,
+    reason: "can't be checked: read of file:///etc/passwd: a file: URL is not allowed, name the path itself",
+  });
+  expect(g.denials.map(([id, denial]) => [id, denial.tool, denial.rule])).toEqual([['c6', 'read', 'read']]);
+});
+
 test('a bash command sent to the background is blocked with refusedCommand’s reason', () => {
   const g = gate({ ...STEP, commands: ['sleep *'] });
   const verdict = g.toolCall(call('bash', { command: 'sleep 9 &' }, 'c3'));

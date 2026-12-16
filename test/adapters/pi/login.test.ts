@@ -270,7 +270,7 @@ const COPILOT_LOGIN: Credential = {
   access: 'tid=1',
   refresh: 'gho_1',
   expires: 1_000_000_000,
-  availableModelIds: ['gemini-3.8-flash'],
+  availableModelIds: ['gemini-4-neon'],
 };
 
 test('the Copilot login is kept in its own sail-github-copilot item', async () => {
@@ -369,7 +369,7 @@ function copilotEndpoints(): { tokenCalls: number } {
       return Response.json({
         data: [
           {
-            id: 'gemini-3.8-flash',
+            id: 'gemini-4-neon',
             model_picker_enabled: true,
             policy: { state: 'enabled' },
             capabilities: { supports: { tool_calls: true } },
@@ -410,6 +410,6 @@ test('pi refreshes an expired Copilot token once, however many sessions ask', as
     validUnrefreshed: { key: 'tid=old', calls: 0 },
     calls: 1,
     keys: ['tid=new;exp=2', 'tid=new;exp=2', 'tid=new;exp=2'],
-    held: { access: 'tid=new;exp=2', refresh: 'gho_1', ids: ['gemini-3.8-flash'] },
+    held: { access: 'tid=new;exp=2', refresh: 'gho_1', ids: ['gemini-4-neon'] },
   });
 });

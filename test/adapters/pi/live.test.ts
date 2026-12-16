@@ -21,7 +21,7 @@ import { withTempRepo } from '../../helpers/temp-repo';
 import { harnessSuite } from '../../ports/harness.suite';
 
 const LIVE = process.env.SAIL_LIVE === '1';
-const MODEL = process.env.SAIL_LIVE_PI_MODEL ?? 'groq/llama-3.3-70b-versatile';
+const MODEL = process.env.SAIL_LIVE_PI_MODEL ?? 'groq/openai/gpt-oss-120b';
 const PROVIDER = MODEL.split('/')[0] ?? 'groq';
 const SLEEP = 'sleep 47';
 
