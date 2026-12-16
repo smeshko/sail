@@ -398,3 +398,67 @@ test('a slice blocked by the one before it is groomed and planned by a run of it
     expect(labels).not.toContain('groom');
   });
 }, 240_000);
+
+test('groom never splits a slice again, nor merges it or marks it a duplicate of its origin or a sibling slice', async () => {
+  const cases: [string, Action[], string][] = [
+    ['split of a slice', [split()], '- reported, not marked: split (a slice of FAKE-1)'],
+    [
+      'merge with its origin',
+      [MERGE],
+      '- reported, not marked: merge of FAKE-1 into FAKE-2 (FAKE-1 of the same split as this ticket)',
+    ],
+    [
+      'merge with a sibling slice',
+      [{ ...MERGE, absorb: ['FAKE-3'] }],
+      '- reported, not marked: merge of FAKE-3 into FAKE-2 (FAKE-3 of the same split as this ticket)',
+    ],
+    [
+      'duplicate of its origin',
+      [DUPLICATE],
+      '- reported, not marked: duplicate of FAKE-1 (of the same split as this ticket)',
+    ],
+  ];
+  for (const [name, actions, line] of cases) {
+    await withTempRepo(async (repo) => {
+      const sailDir = splitRepo(repo, { actions });
+      patchTicket(sailDir, 'FAKE-2', {
+        description: 'Show the cost total.\n\nSplit from FAKE-1 (slice 1 of 2) by sail run OLD-RUN.\n',
+      });
+      seedTickets(sailDir, (tickets) =>
+        tickets.push({
+          ticketKey: 'FAKE-3',
+          title: 'Print the total line',
+          description: 'Print it.\n\nSplit from FAKE-1 (slice 2 of 2) by sail run OLD-RUN.\n',
+          state: { type: 'unstarted', name: 'Todo' },
+          labels: ['feature'],
+          attachments: [],
+          comments: [],
+          links: [],
+        } as SeededTicket),
+      );
+      reseed(sailDir, 'worth', (output) => {
+        Object.assign(output, {
+          verdict: 'keep',
+          confidence: 0.9,
+          merges: [
+            { ticketKey: 'FAKE-1', confidence: 0.9, why: 'the same total' },
+            { ticketKey: 'FAKE-3', confidence: 0.9, why: 'the same total' },
+          ],
+        });
+      });
+      seedDuplicate(sailDir, 0.9);
+      repo.git('add', '.sail/fake');
+      repo.git('commit', '-q', '-m', 'seed a slice');
+      const dir = await groom(repo);
+      try {
+        expect(createdEvents(dir)).toEqual([]);
+        expect(fakeTicket(repo.dir, 'FAKE-1').state.type).toBe('unstarted');
+        expect(fakeTicket(repo.dir, 'FAKE-2').state.type).toBe('unstarted');
+        expect(fakeTicket(repo.dir, 'FAKE-3').state.type).toBe('unstarted');
+        expect(lastComment(repo.dir)).toContain(line);
+      } catch (error) {
+        throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+  }
+}, 600_000);

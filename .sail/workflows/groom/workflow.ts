@@ -82,6 +82,8 @@ interface Context {
   readonly kept: readonly string[];
   /** Whether a review filed the ticket, which lowers the bar a cancel must clear. */
   readonly fromReview: boolean;
+  /** The ticket this one is a slice of, and the tickets of the same split: its origin, its siblings and its own slices. */
+  readonly split: { readonly from: string | null; readonly family: readonly string[] };
   /** groom's `settings.json`, as the run header recorded it. */
   readonly settings: z.infer<typeof Settings>;
 }
@@ -124,6 +126,8 @@ function heldMerge(action: Extract<Action, { kind: 'merge' }>, context: Context)
   if (strangers.length > 0) return `${strangers.join(', ')} not an open ticket the intake listed`;
   const held = action.absorb.filter((key) => kept.includes(key));
   if (held.length > 0) return `${held.join(', ')} started or an epic`;
+  const kin = tickets.filter((key) => context.split.family.includes(key));
+  if (kin.length > 0) return `${kin.join(', ')} of the same split as this ticket`;
   for (const key of tickets.filter((each) => each !== ticketKey)) {
     const short = shortOfMerge(findings, key, settings);
     if (short !== undefined) return short;
@@ -131,9 +135,13 @@ function heldMerge(action: Extract<Action, { kind: 'merge' }>, context: Context)
   return undefined;
 }
 
-/** Why the workflow holds back the split on its own, or undefined: a started ticket or an epic, or a size outside two to five. */
+/**
+ * Why the workflow holds back the split on its own, or undefined: a started ticket or an epic, a slice of another
+ * split, or a size outside two to five.
+ */
 function heldSplit(action: Extract<Action, { kind: 'split' }>, context: Context): string | undefined {
   if (context.kept.includes(context.ticketKey)) return 'started or an epic';
+  if (context.split.from !== null) return `a slice of ${context.split.from}`;
   const count = action.slices.length;
   if (count < MIN_SLICES) return `${count} slice${count === 1 ? '' : 's'}, under ${MIN_SLICES}`;
   if (count > MAX_SLICES) return `${count} slices, over ${MAX_SLICES}`;
@@ -164,7 +172,8 @@ function heldCancel(context: Context): string | undefined {
  * is also blocked by the open planned ticket whose plan shares a file with its own, which the workflow adds after the
  * plan is written, under the same rule. One `split` applies per run, last, and ends the run `manual` with no plan: of two to
  * five slices, never for a started ticket or an epic, never after a merge, a cancel or a duplicate that applied, and a
- * `cancel`, a `duplicate` or a `merge` after it is reported with `the ticket is split`.
+ * `cancel`, a `duplicate` or a `merge` after it is reported with `the ticket is split`. A slice is never split again, and
+ * never merged with, or marked a duplicate of, its origin, its sibling slices or its own slices.
  */
 function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<typeof Verdict> {
   const { ticketKey, others, kept, findings, settings } = context;
@@ -247,7 +256,9 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       continue;
     }
     const named = findings.duplicates.candidates.find((candidate) => candidate.ticketKey === action.of);
-    if (named === undefined) {
+    if (context.split.family.includes(action.of)) {
+      reported.push(`duplicate of ${action.of} (of the same split as this ticket)`);
+    } else if (named === undefined) {
       reported.push(`duplicate of ${action.of} (not named by the duplicates check)`);
     } else if (named.confidence < settings.duplicateConfidence) {
       reported.push(
@@ -410,6 +421,7 @@ export default workflow(
       others: run.input.others,
       kept: run.input.kept,
       fromReview: run.input.fromReview,
+      split: run.input.split,
       settings,
     });
     if (verdict.outcome !== 'planned') {

@@ -16,6 +16,12 @@ export const GroomInput = z.object({
   kept: z.array(z.string()),
   /** True when the ticket carries `code-review`: a review filed it, not a person, so groom cancels it more readily. */
   fromReview: z.boolean(),
+  /**
+   * The ticket's split, from the origin lines act writes: `from`, the ticket it is a slice of (null for none), and
+   * `family`, its origin, its sibling slices and its own slices, which groom never merges it with or marks it a
+   * duplicate of.
+   */
+  split: z.object({ from: z.string().nullable(), family: z.array(z.string()) }),
 });
 
 /**
