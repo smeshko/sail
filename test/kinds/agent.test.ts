@@ -73,6 +73,7 @@ type Options = Partial<
     | 'systemMode'
     | 'memory'
     | 'resumePrompt'
+    | 'memoryPrompt'
   >
 >;
 
@@ -1494,4 +1495,78 @@ test('an agent step whose workspace is no git repository emits no git:identity_c
     await agentKind.run(step, { ...s.context(harness), env: repo.env });
   });
   expect(s.events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
+});
+
+test('problems() reports a memoryPrompt that is empty, absolute, without a memory, or beside memory-proposal.json', () => {
+  expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: '' }))).toEqual([
+    "memoryPrompt must be a non-empty path: ''",
+  ]);
+  expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: '/etc/x.md' }))).toEqual([
+    "memoryPrompt must be relative to the stage directory: '/etc/x.md'",
+  ]);
+  expect(agentKind.problems(spec({ memoryPrompt: './memory.md' }))).toEqual(['memoryPrompt needs a memory']);
+  expect(
+    agentKind.problems(
+      spec({ memory: 'review', memoryPrompt: './memory.md', produces: { 'memory-proposal.json': 'file' } }),
+    ),
+  ).toEqual(["memoryPrompt reserves the file 'memory-proposal.json': the step can't produce it"]);
+});
+
+test('problems() accepts a relative memoryPrompt beside a memory', () => {
+  expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: './memory.md' }))).toEqual([]);
+});
+
+/** A harness that resumes and answers its memory prompt in a session of another id, noting what it forgets. */
+function renamingHarness(forgotten: string[]): Harness {
+  return {
+    name: 'rename',
+    capabilities: () => ({
+      structuredOutput: true,
+      permissions: true,
+      usage: true,
+      abort: true,
+      budgets: ['turns'],
+      resume: true,
+    }),
+    run: async (request) =>
+      request.memoryPrompt === true
+        ? { ...done({ entry: null }), sessionId: 'session-8', transcript: '' }
+        : done(VALID),
+    forget: async ({ sessionId }) => {
+      forgotten.push(sessionId);
+    },
+  };
+}
+
+test('a step with a memory prompt forgets both its sessions, and keeps the memory session when its call resumes for a loop', async () => {
+  const cases: [string, AgentStep, Partial<AgentTry>, string[], string | undefined][] = [
+    [
+      'no loop',
+      spec({ memory: 'review', memoryPrompt: './memory.md', produces: {} }),
+      {},
+      ['session-7', 'session-8'],
+      'session-8',
+    ],
+    [
+      'a loop that resumes',
+      spec({ memory: 'review', memoryPrompt: './memory.md', resumePrompt: './resume.md', produces: {} }),
+      { resumable: true },
+      ['session-7'],
+      'session-8',
+    ],
+  ];
+  for (const [name, step, change, forgotten, kept] of cases) {
+    const s = setup(step);
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'memory.md'), 'Propose one entry.\n');
+    write(join(s.workspace, '.sail', 'memory', 'review.yaml'), 'entries: []\n');
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+    const seen: string[] = [];
+    const run = await agentKind.run(step, s.context(renamingHarness(seen), change));
+    expect({ name, outcome: run.outcome, forgotten: seen, kept: run.session?.sessionId }).toEqual({
+      name,
+      outcome: 'done',
+      forgotten,
+      kept,
+    });
+  }
 });

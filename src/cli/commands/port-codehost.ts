@@ -5,6 +5,7 @@
 //   push <branch>                         pushes HEAD:<branch> from the working directory
 //   open-pull-request --base <branch> --head <branch> --title <text> [--body-file <path>] [--draft]
 //                     [--ticket <ticket key>] [--label <name>]...
+//   pull-request-from <branch>            the open pull request from the branch, or null
 //   get-pull-request <pr>
 //   list-designated <label>
 //   checks <pr>
@@ -112,6 +113,16 @@ export const CODEHOST: PortTable<'codeHost'> = {
         });
         return answered('openPullRequest', 'PullRequest', PullRequest, opened);
       },
+    },
+    'pull-request-from': {
+      positionals: ['branch'],
+      run: async (host: CodeHost, { positionals: [branch = ''] }) =>
+        answered(
+          'pullRequestFrom',
+          'PullRequest or null',
+          PullRequest.nullable(),
+          (await host.pullRequestFrom(branch)) ?? null,
+        ),
     },
     'get-pull-request': onPullRequest({ positionals: ['pr'] }, async (host, number) =>
       answered('getPullRequest', 'PullRequestDetails', PullRequestDetails, await host.getPullRequest(number)),

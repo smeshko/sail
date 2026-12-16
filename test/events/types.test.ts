@@ -23,8 +23,8 @@ function typeEnum(schema: unknown): unknown {
   return undefined;
 }
 
-test("EVENT_TYPES holds a run's 67 types, error:consumer, error:port, prompt:rendered, run:suspended, run:keep_awake, budget:raised, step:queued, ticket:created, ticket:attached, ticket:downloaded, ticket:labelled, ticket:unlabelled, ticket:related, ticket:edited, jev:asked, codehost:checks_rerun and codehost:pr_updated included", () => {
-  expect(EVENT_TYPES).toHaveLength(67);
+test("EVENT_TYPES holds a run's 68 types, error:consumer, error:port, prompt:rendered, run:suspended, run:keep_awake, budget:raised, step:queued, ticket:created, ticket:attached, ticket:downloaded, ticket:labelled, ticket:unlabelled, ticket:related, ticket:edited, jev:asked, codehost:checks_rerun and codehost:pr_updated included", () => {
+  expect(EVENT_TYPES).toHaveLength(68);
   expect(EVENT_TYPES.indexOf('git:identity_changed')).toBe(EVENT_TYPES.indexOf('permission:denied') + 1);
   expect(EVENT_TYPES.indexOf('step:stalled')).toBe(EVENT_TYPES.indexOf('step:queued') + 1);
   const types: readonly string[] = EVENT_TYPES;

@@ -9,7 +9,7 @@ import { MEMORY_NAME } from '../sdk/steps';
 
 const text = z.string().min(1);
 
-const Entry = z
+export const Entry = z
   .object({
     id: z.string().regex(MEMORY_NAME, 'must be lowercase letters, digits and hyphens'),
     memory: text,
@@ -24,6 +24,12 @@ const Entry = z
   .strict();
 
 export type MemoryEntry = z.infer<typeof Entry>;
+
+/** What a memory prompt submits: one entry, or null for none. */
+export const MemoryProposal = z.object({ entry: Entry.nullable() }).strict();
+
+/** The file a proposed entry is left in, in the call's `$STAGE_OUT`. */
+export const MEMORY_PROPOSAL_FILE = 'memory-proposal.json';
 
 const File = z.object({ entries: z.array(Entry) }).strict();
 

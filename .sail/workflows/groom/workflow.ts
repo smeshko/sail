@@ -22,6 +22,7 @@
 // state left alone. Composition only: every contract lives on its stage.
 import { workflow, type z } from 'sail';
 import { handOverTicket } from '../../stages/hand-over-ticket/stage';
+import { proposeMemory } from '../../stages/propose-memory/stage';
 import { readTicket } from './intake';
 import {
   type Decision,
@@ -406,6 +407,15 @@ export default workflow(
     const routed = await run.stage(ticketRoute, { ticket: run.intake.files['ticket.json'] });
     const decided = await run.stage(decide, { brief, others, findings, routes: routed.output });
     if (decided.outcome === 'blocked') return handOff(`decide blocked: ${decided.reason}`);
+    // An entry decide proposed for the memory goes to the standing memory pull request. Nothing it returns changes the run.
+    const proposed = decided.files['memory-proposal.json'];
+    if (proposed !== undefined) {
+      await run.stage(
+        proposeMemory,
+        { memory: 'groom', proposal: proposed, thresholds: { leakYes: settings.leakYes } },
+        { onError: 'return' },
+      );
+    }
     if (jevOnWorthChecked !== null) {
       await run.stage(jevSettled, {
         settle: jevFirst.settle,

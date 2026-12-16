@@ -10,7 +10,7 @@ import { validateRunDir } from '../../src/engine/schemas';
 import { readEvents } from '../../src/events/consumers/ndjson';
 import type { SailEvent } from '../../src/events/types';
 import type { Builtins } from '../../src/ports/adapter';
-import type { Harness } from '../../src/ports/harness';
+import type { Harness, HarnessRequest } from '../../src/ports/harness';
 import { fakeAdapters } from '../helpers/adapters';
 import { copyFixture, edit, write } from '../helpers/fixture';
 import { runCaptured } from '../helpers/run-captured';
@@ -73,7 +73,7 @@ function demo(repoDir: string, options: Options = {}): void {
 }
 
 /** The built-ins plus a `spy` harness: the fake, with `resume` as asked, noting the sessions it was told to forget. */
-function spyBuiltins(forgotten: string[], resume = true): Builtins {
+function spyBuiltins(forgotten: string[], resume = true, requests: HarnessRequest[] = []): Builtins {
   const fake = BUILTINS.fake?.harness;
   if (fake === undefined) throw new Error('no fake harness');
   return {
@@ -85,7 +85,10 @@ function spyBuiltins(forgotten: string[], resume = true): Builtins {
           return {
             name: 'spy',
             capabilities: () => ({ ...inner.capabilities(), permissions: true, resume }),
-            run: (request) => inner.run(request),
+            run: (request) => {
+              requests.push(request);
+              return inner.run(request);
+            },
             forget: async ({ sessionId }) => {
               forgotten.push(sessionId);
             },
@@ -277,3 +280,29 @@ if [ "$CALL" = 3 ]; then echo '{"ok":true}'; else echo '{"ok":false}'; fi
     ]);
   });
 });
+
+test("a memory prompt after a resumed pass is told the session's whole spend, the earlier passes' included", async () => {
+  await withTempRepo(async (repo) => {
+    demo(repo.dir);
+    const sail = join(repo.dir, '.sail');
+    edit(
+      sail,
+      'workflows/passes/stages/work/stage.ts',
+      "model: 'deep',",
+      "model: 'deep', memory: 'review', memoryPrompt: './memory.md',",
+    );
+    write(sail, 'memory/review.yaml', 'entries: []\n');
+    write(sail, 'workflows/passes/stages/work/memory.md', 'Propose one memory entry, or none.\n');
+    const requests: HarnessRequest[] = [];
+    const adapters = await fakeAdapters(repo.dir, {}, { builtins: spyBuiltins([], true, requests) });
+    const end = await runWorkflow({ cwd: repo.dir, adapters, workflow: 'passes', ticket: 'FAKE-1' });
+    if ('refused' in end) throw new Error(`refused: ${end.refused}`);
+    expect(end.status).toBe('completed');
+    const second = requests.filter((request) => request.key === 'work#2');
+    expect(second.map((request) => request.memoryPrompt === true)).toEqual([false, true]);
+    const before = second[0]?.resume?.spent.costUsd ?? Number.NaN;
+    expect(before).toBeGreaterThan(0);
+    // The pass itself spent 0.05 on its resumed session, on top of what the session had spent before it.
+    expect(second[1]?.resume?.spent.costUsd).toBeCloseTo(before + RESUMED.costUsd, 6);
+  });
+}, 90_000);

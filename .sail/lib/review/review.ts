@@ -30,6 +30,7 @@ import { jevTriage } from '../../stages/jev-triage/stage';
 import { judge } from '../../stages/judge/stage';
 import { leakCheck } from '../../stages/leak-check/stage';
 import { merge } from '../../stages/merge/stage';
+import { proposeMemory } from '../../stages/propose-memory/stage';
 import { push } from '../../stages/push/stage';
 import { report } from '../../stages/report/stage';
 import { requirements } from '../../stages/requirements/stage';
@@ -229,6 +230,15 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
     },
   });
   if (judged.outcome === 'blocked') return handOff(`judge blocked: ${judged.reason}`);
+  // An entry the judge proposed for the memory goes to the standing memory pull request. Nothing it returns changes the review.
+  const proposed = judged.files['memory-proposal.json'];
+  if (proposed !== undefined) {
+    await run.stage(
+      proposeMemory,
+      { memory: 'review', proposal: proposed, thresholds: { leakYes: run.settings.leakYes } },
+      { onError: 'return' },
+    );
+  }
   // A criterion the judge raised: the demonstration didn't show it and no test does. Each is a high finding the fix pass
   // takes, decided `fix` here, after the reviewers' findings; it never reaches triage or the judge's findings.
   const raised = (judged.output.raised ?? []).map((each, index) => ({

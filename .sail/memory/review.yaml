@@ -1,6 +1,7 @@
 # What review's judge is told before it judges: each entry loads when a `when.paths` glob matches a file the pull
 # request's diff changes, or a `when.keywords` item appears, in any case, in a binding the judge reads. A change to this
-# file is a gate file: it reaches `staging` only through a pull request a person merges.
+# file is a gate file: it reaches `staging` only through a pull request a person merges. An agent proposes an entry
+# after its stage, and the propose-memory stage commits it on the standing pull request from `sail/memory-review`.
 #
 #   - id: lowercase-with-hyphens
 #     memory: What a ruling or an earlier review settled.

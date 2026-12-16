@@ -1,10 +1,11 @@
 // This repository's own memories (ADW-610): the judge and groom's decide name theirs, every memory file reads as
 // valid, and the files are gate files.
 import { expect, test } from 'bun:test';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { registerSail } from '../../src/engine/definitions';
 import { readMemory } from '../../src/engine/memory';
+import { agentKind } from '../../src/kinds/agent';
 import type { AgentStep } from '../../src/sdk/steps';
 
 const ROOT = join(import.meta.dir, '../..');
@@ -38,4 +39,22 @@ test('every memory file of the repository reads as valid, and review and groom h
     const read = readMemory(SAIL, name);
     expect(read).not.toHaveProperty('message');
   }
+});
+
+test.each([
+  ['stages/judge/stage.ts', 'judge', 'stages/judge'],
+  ['workflows/groom/stages/05-decide/stage.ts', 'decide', 'workflows/groom/stages/05-decide'],
+])(
+  "%s's step names a memory prompt whose file exists in its stage folder, and agentKind accepts it",
+  async (path, name, folder) => {
+    const step = await stepOf(path, name);
+    expect(step.memoryPrompt).toBe('./memory.md');
+    expect(existsSync(join(SAIL, folder, 'memory.md'))).toBe(true);
+    expect(agentKind.problems(step)).toEqual([]);
+  },
+);
+
+test("groom's settings.json holds the leakYes the propose-memory stage takes", () => {
+  const settings = JSON.parse(readFileSync(join(SAIL, 'workflows/groom/settings.json'), 'utf8'));
+  expect(settings.leakYes).toBe(0.65);
 });

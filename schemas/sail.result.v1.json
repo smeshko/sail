@@ -97,6 +97,18 @@
       "required": ["adapter", "model", "turns", "toolCalls", "denials"],
       "additionalProperties": false
     },
+    "memoryPrompt": {
+      "description": "what the step's memory prompt came to: its outcome, the entry's id or the reason it came to nothing",
+      "type": "object",
+      "properties": {
+        "outcome": { "enum": ["proposed", "none", "dropped", "failed", "skipped"] },
+        "id": { "type": "string" },
+        "reason": { "type": "string" },
+        "path": { "description": "memory-prompt.md, relative to the run directory", "type": "string" }
+      },
+      "required": ["outcome"],
+      "additionalProperties": false
+    },
     "prompt": {
       "description": "the prompt a try's session was sent: prompt.md, what it printed and what was appended to it",
       "type": "object",
@@ -303,6 +315,7 @@
         "validationTry": { "enum": [1, 2] },
         "validationFailed": { "type": "boolean" },
         "prompt": { "$ref": "#/$defs/prompt" },
+        "memoryPrompt": { "$ref": "#/$defs/memoryPrompt" },
         "files": { "$ref": "#/$defs/files" },
         "consumed": { "$ref": "#/$defs/consumed" },
         "startedAt": { "$ref": "#/$defs/ts" },

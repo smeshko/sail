@@ -23,7 +23,7 @@ const RELABEL_USAGE =
 const ATTACH_USAGE =
   '       sail port ticket-source attach <ticket> --file <path> [--title <text>] [--content-type <type>]\n' +
   '       sail port ticket-source download <ticket> [--out <dir>]\n';
-const PUSH_USAGE = '       sail port codehost push <branch>\n';
+const PUSH_USAGE = '       sail port codehost push|pull-request-from <branch>\n';
 const OPEN_USAGE =
   '       sail port codehost open-pull-request --base <branch> --head <branch> --title <text> [--body-file <path>] [--draft] [--ticket <ticket key>] [--label <name>]...\n';
 
@@ -992,5 +992,19 @@ test('comment on a reference that is no pull request is refused before stdin is 
       stderr: "sail port: 'abc' is not a pull request of the fake code host: a number, or a URL it owns\n",
       reads: 0,
     });
+  });
+});
+
+test('pull-request-from prints the open pull request from the branch, null when none is open, and refuses a missing branch', async () => {
+  await withTempRepo(async (repo) => {
+    copyFixture(repo.dir);
+    await codehost(repo, ['push', 'sail/x']);
+    const opened = oneLine((await codehost(repo, opening('sail/x'), { stdin: 'body' })).stdout);
+    const found = await codehost(repo, ['pull-request-from', 'sail/x']);
+    expect([found.code, found.stderr, oneLine(found.stdout)]).toEqual([EXIT_OK, '', opened]);
+    const none = await codehost(repo, ['pull-request-from', 'sail/none']);
+    expect(none).toEqual({ code: EXIT_OK, stdout: 'null\n', stderr: '' });
+    const missing = await codehost(repo, ['pull-request-from']);
+    expect([missing.code, missing.stdout]).toEqual([EXIT_REFUSED, '']);
   });
 });

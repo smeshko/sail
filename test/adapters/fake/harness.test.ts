@@ -1,6 +1,6 @@
 // The fake Harness: the port suite over an inline script, then what only the fake does: answers picked by key and try
 // with no state kept, files written into $STAGE_OUT, and the events of a session (D2, D6, D13).
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -741,5 +741,38 @@ test('an answer with resumedUsage reports it on a resumed request and usage on a
   expect({ fresh: fresh.usage, resumed: resumed.usage }).toEqual({
     fresh: { costUsd: 0.5, cacheWriteTokens: 9000 },
     resumed: { costUsd: 0.05, cacheReadTokens: 9000 },
+  });
+});
+
+describe('a request marked memoryPrompt', () => {
+  const ENTRY = { id: 'demo', memory: 'Say so.', source: 'ADW-628', when: { keywords: ['report'] } };
+  const costly: ScriptedAnswer = {
+    outcome: 'done',
+    output: { summary: 'x' },
+    memory: { entry: ENTRY },
+    usage: { costUsd: 0.5 },
+    turns: 2,
+  };
+
+  test('submits the scripted memory value, resuming the session', async () => {
+    const harness = createFakeHarness({ script: { spec: [costly] } });
+    const result = await harness.run({
+      ...request('spec#1'),
+      memoryPrompt: true,
+      resume: { sessionId: 'fake-session-spec-1', spent: { costUsd: 0.5 } },
+    });
+    expect(result).toMatchObject({ outcome: 'done', output: { entry: ENTRY }, sessionId: 'fake-session-spec-1' });
+  });
+
+  test('submits { entry: null } and spends nothing when none is scripted', async () => {
+    const harness = createFakeHarness({ script: { spec: [{ ...costly, memory: undefined }] } });
+    const result = await harness.run({ ...request('spec#1'), memoryPrompt: true });
+    expect(result).toMatchObject({ outcome: 'done', output: { entry: null }, usage: { costUsd: 0 } });
+  });
+
+  test('leaves the unmarked request on its own answer', async () => {
+    const harness = createFakeHarness({ script: { spec: [costly] } });
+    const result = await harness.run(request('spec#1'));
+    expect(result).toMatchObject({ outcome: 'done', output: { summary: 'x' }, usage: { costUsd: 0.5 } });
   });
 });

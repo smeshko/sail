@@ -40,7 +40,7 @@ interface Scratch {
   /** Prepares the `spec` stage's prompt, holding `template`, with what is supplied for `consumes`. */
   prepare(
     template: string,
-    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback' | 'system' | 'memory'>,
+    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback' | 'system' | 'memory' | 'wholeMemory'>,
     consumes?: Consumes,
     supplied?: Record<string, Supplied>,
   ): ReturnType<typeof prepareAgentPrompt>;
@@ -617,5 +617,22 @@ test('a memory file that is missing or invalid fails the prompt, naming the file
     write(join(s.sailDir, 'memory', 'review.yaml'), 'entries: nope\n');
     const invalid = s.prepare('Judge.\n', { memory: 'review' });
     expect(!invalid.ok && invalid.message).toContain('memory file .sail/memory/review.yaml is invalid');
+  });
+});
+
+test('wholeMemory shows every entry of the memory, matched or not, and an empty memory says so', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    writeMemory(s);
+    const whole = s.prepare('Remember.\n', { memory: 'review', wholeMemory: true });
+    if (!whole.ok) throw new Error(whole.message);
+    expect(whole.message).toContain('- **src-rule** (source: ADW-1): Keep src/ free of side effects.');
+    expect(whole.message).toContain('- **shout-flag** (source: ADW-2): Upper-casing is a flag.');
+    expect(whole.message).toContain('- **zebra** (source: ADW-3): Never mention zebras.');
+    expect(whole.memory?.loaded).toEqual([]);
+    write(join(s.sailDir, 'memory', 'review.yaml'), 'entries: []\n');
+    const empty = s.prepare('Remember.\n', { memory: 'review', wholeMemory: true });
+    if (!empty.ok) throw new Error(empty.message);
+    expect(empty.message).toContain('The memory holds no entries yet.');
   });
 });

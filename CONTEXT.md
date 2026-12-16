@@ -191,7 +191,7 @@ What a step is. v1 ships two kinds: `agent` and `script`. Kinds belong to steps;
 _Avoid_: type, mode, flavour
 
 **Agent step**:
-A step a harness runs. It has a prompt, an optional system file, an optional memory, the workspace, permissions, a budget, an optional `effort`, an optional resume prompt, and a schema the agent submits its output against.
+A step a harness runs. It has a prompt, an optional system file, an optional memory and, with it, an optional memory prompt, the workspace, permissions, a budget, an optional `effort`, an optional resume prompt, and a schema the agent submits its output against.
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
@@ -213,10 +213,28 @@ The engine loads the entries that match the call into its prompt and records the
 It changes only through a pull request.
 _Avoid_: auto memory, notes, knowledge base
 
+**Memory prompt**:
+The file an agent step's `memoryPrompt` names, relative to its stage directory and needing the step's `memory`: after the step ends `done`, the engine renders it with the call's bindings and the whole memory, and sends it to the same session, which may propose one memory entry.
+It is sent after the step's own output and files are checked, so it changes nothing of the stage's result, and a harness that cannot resume a session gets none.
+Its budget is fixed at 5 turns, 5 minutes and $1, or the step's `maxUsd` when lower.
+_Avoid_: reflection prompt, learning prompt
+
+**Memory proposal**:
+What a memory prompt submits: one memory entry, or none, which is the normal answer.
+A valid entry is left as the file `memory-proposal.json` in the call's `$STAGE_OUT`, and every outcome (`proposed`, `none`, `dropped`, `failed`, `skipped`) is a `memory:proposal` event and the try's `result.json` under `memoryPrompt`.
+An entry that fails the memory entry schema is dropped, with no corrective try.
+_Avoid_: suggestion, lesson learned
+
 **Memory entry**:
 One item of a memory: an `id`, the `memory` text, a `when` with `paths` and `keywords`, and its `source`.
 It loads when a `when.paths` glob matches a file a patch the step consumes changes, or a `when.keywords` item appears, in any case, in a binding the step consumes.
 _Avoid_: rule, criterion, lesson
+
+**Standing memory pull request**:
+The one open pull request per memory, from the branch `sail/memory-<name>` into `staging`, labelled `needs-human` and never `factory` or `review-light`, through which every proposed entry of that memory reaches `.sail/memory/<name>.yaml`.
+The `propose-memory` stage adds each entry as a commit on that branch, never forced, and opens the pull request only when none is open; a person merges it, which is the only way an entry is loaded by a later run.
+An entry the stage finds the same as another on the branch, one that fails the leak check, or one whose push is refused twice is dropped, and the stage's output says which.
+_Avoid_: memory PR, learning PR
 
 **Script step**:
 A step that runs a command: bindings in, files and an output out, exit code as outcome. No model is involved. Its script environment includes the variables its `env` names and the credentials of the ports its `ports` names.

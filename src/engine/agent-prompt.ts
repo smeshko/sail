@@ -36,6 +36,8 @@ export interface AgentPromptOptions {
   system?: { file: string; mode: SystemMode };
   /** The step's memory name: the entries of `.sail/memory/<name>.yaml` that match the call join the prompt. */
   memory?: string;
+  /** With `memory`: the section lists every entry of the memory, as a memory prompt shows it, and loads none. */
+  wholeMemory?: boolean;
   /** The messages of the validation failure this try corrects, appended last inside one untrusted-input block. */
   feedback?: readonly string[];
 }
@@ -174,9 +176,20 @@ function loadMemory(
   sailDir: string,
   name: string,
   bindings: PreparedBindings,
+  whole = false,
 ): { name: string; path: string; loaded: string[]; section?: string } | { message: string } {
   const read = readMemory(sailDir, name);
   if ('message' in read) return read;
+  if (whole) {
+    const lines = read.entries.map(({ id, source, memory }) => `- **${id}** (source: ${source}): ${memory}`);
+    const body = lines.length === 0 ? 'The memory holds no entries yet.' : lines.join('\n');
+    return {
+      name,
+      path: read.path,
+      loaded: [],
+      section: `## Memory\n\nEvery entry of ${read.path}, as the run holds it:\n\n${body}`,
+    };
+  }
   const paths: string[] = [];
   const texts: string[] = [];
   for (const { name: planned, write } of bindings.planned) {
@@ -205,7 +218,10 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   if ('message' in conventions) return { ok: false, message: conventions.message };
   const system = options.system === undefined ? undefined : readSystem(sailDir, options.system);
   if (system !== undefined && 'message' in system) return { ok: false, message: system.message };
-  const memory = options.memory === undefined ? undefined : loadMemory(sailDir, options.memory, bindings);
+  const memory =
+    options.memory === undefined
+      ? undefined
+      : loadMemory(sailDir, options.memory, bindings, options.wholeMemory === true);
   if (memory !== undefined && 'message' in memory) return { ok: false, message: memory.message };
   let rendered: ReturnType<typeof renderPrompt>;
   try {

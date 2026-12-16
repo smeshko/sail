@@ -304,6 +304,14 @@ test('prompt:rendered and a result prompt record the system file as a path and a
   ]);
 });
 
+test('a result records its memory prompt with an outcome, and refuses an outcome outside the five', () => {
+  const memoryPrompt = { outcome: 'proposed', id: 'demo-entry', path: '01-spec/call-1/memory-prompt.md' };
+  expect(paths('sail.result.v1', { ...agentResult, memoryPrompt })).toEqual([]);
+  expect(paths('sail.result.v1', { ...agentResult, memoryPrompt: { ...memoryPrompt, outcome: 'x' } })).toEqual([
+    '/memoryPrompt/outcome',
+  ]);
+});
+
 test('the roster entry of sail.event.v1 names every property sail.run.v1 names, for a stage, a step and the intake', () => {
   const read = (name: string) => JSON.parse(readFileSync(join(root, 'schemas', `${name}.json`), 'utf8'));
   const runSchema = read('sail.run.v1');
@@ -571,6 +579,8 @@ const AGENT: NewEvent[] = [
     before: { name: 'Ada', email: 'ada@example.com' },
     after: { name: 'Ada', email: 'd@e.x' },
   },
+  { type: 'memory:proposal', key: SPEC, try: 1, outcome: 'proposed', id: 'demo-entry' },
+  { type: 'memory:proposal', key: SPEC, try: 1, outcome: 'dropped', reason: 'invalid' },
   usageUpdate,
   { type: 'budget:warning', key: SPEC, budget: 'usd', limit: 2, used: 1.6 },
   { type: 'budget:exceeded', key: SPEC, budget: 'turns', limit: 40, used: 40 },

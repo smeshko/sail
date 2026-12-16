@@ -74,7 +74,7 @@ export interface DoneResult<O, F extends PropertyKey> {
   readonly outcome: 'done';
   /** Frozen, as the call's `result.json` holds it. */
   readonly output: O;
-  readonly files: ProducedFiles<F>;
+  readonly files: ProducedFiles<F> & { readonly 'memory-proposal.json'?: ProducedFile };
 }
 
 /** An agent that could not finish, and said why. It has no output to read. */
