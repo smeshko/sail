@@ -652,3 +652,21 @@ test("run:suspended names a held model key though the hold that ends first is an
     });
   });
 });
+
+test('with every target held on its model key, run:suspended names the model key that ends first, its model and every key (review R4)', async () => {
+  await withTempRepo(async (repo) => {
+    expect(
+      await bothLimited(repo.dir, { ...LIMIT, scope: 'model', resetsAt: T1 } as ScriptedAnswer, {
+        ...LIMIT,
+        scope: 'model',
+      }),
+    ).toEqual({
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: T1,
+      harnessKey: 'fake:claude-opus-5-5',
+      harnessKeys: ALL_KEYS,
+      model: 'claude-opus-5-5',
+    });
+  });
+});
