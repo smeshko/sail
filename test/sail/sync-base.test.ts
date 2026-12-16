@@ -46,7 +46,7 @@ function setUp(repo: TempRepo, base?: { file: string; text: string }): { head: s
 
 /** Runs the sync-base stage's run.sh in `repo`: its exit code, stderr, and its last stdout line parsed. */
 function runSync(repo: TempRepo): { code: number; stderr: string; output: Synced } {
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'review', 'stages', '19-sync-base');
+  const stageDir = join(repo.dir, '.sail', 'stages', 'sync-base');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const files = { INPUT_PR: join(out, 'pr.json'), INPUT_TICKETKEY: join(out, 'ticketKey.txt') };

@@ -1,10 +1,10 @@
 // Lists what the branch changed against origin/staging and prints the ProseOnly: every path, and those that are not
-// prose (chore/prose.mjs). Exits 1 when any path is outside prose, or when nothing changed.
+// prose (lib/prose.mjs). Exits 1 when any path is outside prose, or when nothing changed.
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { isProse } = await import(pathToFileURL(join(dirname(process.argv[1]), '..', '..', 'prose.mjs')).href);
+const { isProse } = await import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'prose.mjs')).href);
 
 // `--no-renames` lists a rename's source as well as its destination, so moving a file out of an excluded folder is not
 // prose; `-z` lists every name unquoted, NUL-separated, so a non-ASCII name reads as it is.

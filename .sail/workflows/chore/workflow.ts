@@ -1,7 +1,7 @@
 // chore: a ticket labelled `chore`, which groom's ticket route sent here, becomes a pull request with no plan: the agent
 // writes the prose change from the ticket's brief, a script checks the branch changed prose only, validation runs
 // `bun run gate`, and the shared `open` stage pushes the branch and opens the pull request into staging. The pull
-// request carries the `factory` label like the factory's, so the review workflow takes it, and its body says
+// request carries the `review-light` label, so the light review takes it (it sends one that changes more than prose to the full review), and its body says
 // `Surface: none`, so the review has nothing to demonstrate. A pass whose validation fails goes back to `write` once;
 // a branch that changed anything but prose, or an agent that ends blocked, hands the ticket to a person: groom judged
 // it wrong, and no second pass fixes that. Composition only: every contract lives on its stage.
@@ -64,7 +64,12 @@ export default workflow(
     }
     if (!valid || described === null) return run.fail(`write: validation still fails after ${PASSES} passes`);
 
-    const pr = await run.stage(open, { title: described.title, body: described.body, ticketKey });
+    const pr = await run.stage(open, {
+      title: described.title,
+      body: described.body,
+      ticketKey,
+      label: 'review-light',
+    });
     return { pr: pr.output };
   },
 );
