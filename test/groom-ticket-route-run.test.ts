@@ -18,11 +18,13 @@ function routedRepo(
   chore: number | false,
   route?: { route: string; reason: string },
   labels?: string[],
+  hotfix = 0.1,
 ): string {
   const seed = JSON.parse(readFileSync(join(import.meta.dir, '..', '.sail', 'fake', 'jev.json'), 'utf8')) as {
     answers: Record<string, unknown>;
   };
   if (chore !== false) seed.answers['ticket-route:chore'] = { type: 'noul', noul: chore };
+  if (chore !== false) seed.answers['ticket-route:hotfix'] = { type: 'noul', noul: hotfix };
   const sailDir = writeGroomRepo(repo, { jev: chore === false ? false : seed });
   const path = join(sailDir, 'fake', 'harness.json');
   const [answer] = JSON.parse(readFileSync(path, 'utf8')).decide;
@@ -57,6 +59,29 @@ test('a clear yes for the chore criterion runs no plan and no overlap, and label
     expect(attachments(repo.dir)).toBe(0);
     const act = readJournal(dir).entries.find((entry) => entry.key === 'act#1');
     expect(act?.output).toMatchObject({ labelled: ['chore'], attached: null });
+  });
+}, 120_000);
+
+test('a clear yes for hotfix routes the ticket there with no plan', async () => {
+  await withTempRepo(async (repo) => {
+    routedRepo(repo, 0.1, undefined, undefined, 0.95);
+    const dir = await groom(repo);
+    const keys = keysOf(dir);
+    expect(keys).not.toContain('plan#1');
+    const ticket = fakeTicket(repo.dir, 'FAKE-2');
+    expect(ticket.labels).toEqual(['hotfix']);
+    expect(attachments(repo.dir)).toBe(0);
+    const comment = lastComment(repo.dir);
+    expect(comment).toContain('## Ticket route');
+    expect(comment).toContain('`hotfix`, named by Jev (0.95): Does the ticket report a bug in one named place');
+  });
+}, 120_000);
+
+test('a clear yes for chore still routes to chore whatever the hotfix answer', async () => {
+  await withTempRepo(async (repo) => {
+    routedRepo(repo, 0.95, undefined, undefined, 0.95);
+    await groom(repo);
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['chore']);
   });
 }, 120_000);
 
@@ -152,8 +177,11 @@ test("the judge's input holds the criteria and Jev's answers as routes.json", as
     const dir = await groom(repo);
     const call = readdirSync(dir).find((name) => name.endsWith('decide') || name.includes('decide'));
     const routes = JSON.parse(readFileSync(join(dir, call as string, 'call-1', 'in', 'routes.json'), 'utf8'));
-    expect(routes.routes.map((each: { route: string }) => each.route)).toEqual(['chore', 'factory']);
-    expect(routes.answers).toEqual([{ id: 'ticket-route:chore', yes: 0.5 }]);
+    expect(routes.routes.map((each: { route: string }) => each.route)).toEqual(['chore', 'hotfix', 'factory']);
+    expect(routes.answers).toEqual([
+      { id: 'ticket-route:chore', yes: 0.5 },
+      { id: 'ticket-route:hotfix', yes: 0.1 },
+    ]);
     expect(routes.route).toBeNull();
   });
 }, 120_000);
@@ -203,7 +231,7 @@ test('a chore ticket groomed again to open questions or a cancel loses chore, so
   });
 }, 240_000);
 
-test('a ticket the chore workflow handed over before is not routed chore again, even on a clear yes', async () => {
+test('a ticket the chore workflow handed over before is not routed chore again, even on a clear yes: a clear no to hotfix sends it to the factory', async () => {
   await withTempRepo(async (repo) => {
     const sailDir = routedRepo(repo, 0.95, { route: 'chore', reason: 'prose only' }, ['groom']);
     const handOver = [
@@ -220,7 +248,11 @@ test('a ticket the chore workflow handed over before is not routed chore again, 
     repo.git('commit', '-q', '-m', 'handed over');
     const dir = await groom(repo);
     const call = readJournal(dir).entries.find((entry) => entry.key === 'ticket-route#1');
-    expect(call?.output).toMatchObject({ route: null });
+    expect(call?.output).toMatchObject({
+      note: 'chore handed this ticket over before',
+      route: { route: 'factory' },
+      answers: [{ id: 'ticket-route:hotfix', yes: 0.1 }],
+    });
     expect(fakeTicket(repo.dir, 'FAKE-2').labels).toEqual(['planned', 'factory']);
   });
 }, 120_000);

@@ -48,11 +48,12 @@ function sailWith(repo: TempRepo, routes: unknown): string {
   return dir;
 }
 
-test('readRoutes returns the committed file with chore then factory', () => {
+test('readRoutes returns the committed file with chore, hotfix, then factory', () => {
   const routes = lib.readRoutes(SAIL);
-  expect(routes.map((each) => each.route)).toEqual(['chore', 'factory']);
+  expect(routes.map((each) => each.route)).toEqual(['chore', 'hotfix', 'factory']);
   expect(routes[0]?.plan).toBe(false);
-  expect(routes[1]?.criterion).toBeUndefined();
+  expect(routes[1]?.plan).toBe(false);
+  expect(routes[2]?.criterion).toBeUndefined();
 });
 
 test('readRoutes names the file for no catch-all, a catch-all not last, a repeated route and no labels', async () => {
@@ -153,17 +154,30 @@ function runStage(repo: TempRepo): { code: number; output: Routed; stderr: strin
   };
 }
 
+test('the stage names hotfix for a clear yes there with chore at 0.1', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'ticket-route:chore': 0.1, 'ticket-route:hotfix': 0.95 }) });
+    const { code, output } = runStage(repo);
+    expect(code).toBe(0);
+    expect(output.route?.route).toBe('hotfix');
+    expect(output.route?.yes).toBe(0.95);
+  });
+}, 60_000);
+
 test('the stage names chore for 0.95 and factory for 0.1', async () => {
   await withTempRepo(async (repo) => {
-    writeOwnSail(repo, { jev: nouls({ 'ticket-route:chore': 0.95 }) });
+    writeOwnSail(repo, { jev: nouls({ 'ticket-route:chore': 0.95, 'ticket-route:hotfix': 0.1 }) });
     const yes = runStage(repo);
     expect(yes.code).toBe(0);
     expect(yes.output.route?.route).toBe('chore');
     expect(yes.output.route?.yes).toBe(0.95);
-    expect(yes.output.answers).toEqual([{ id: 'ticket-route:chore', yes: 0.95 }]);
+    expect(yes.output.answers).toEqual([
+      { id: 'ticket-route:chore', yes: 0.95 },
+      { id: 'ticket-route:hotfix', yes: 0.1 },
+    ]);
   });
   await withTempRepo(async (repo) => {
-    writeOwnSail(repo, { jev: nouls({ 'ticket-route:chore': 0.1 }) });
+    writeOwnSail(repo, { jev: nouls({ 'ticket-route:chore': 0.1, 'ticket-route:hotfix': 0.1 }) });
     const no = runStage(repo);
     expect(no.code).toBe(0);
     expect(no.output.route?.route).toBe('factory');
@@ -172,7 +186,7 @@ test('the stage names chore for 0.95 and factory for 0.1', async () => {
 
 test('the stage names no route, exiting 0, for an unclear answer', async () => {
   await withTempRepo(async (repo) => {
-    writeOwnSail(repo, { jev: nouls({ 'ticket-route:chore': 0.5 }) });
+    writeOwnSail(repo, { jev: nouls({ 'ticket-route:chore': 0.5, 'ticket-route:hotfix': 0.1 }) });
     const { code, output } = runStage(repo);
     expect(code).toBe(0);
     expect(output).toMatchObject({ asked: true, route: null });
@@ -186,7 +200,7 @@ test('the stage names no route with asked false for a Jev error and with no Jev'
     expect(code).toBe(0);
     expect(output).toMatchObject({ asked: false, route: null });
     expect(output.note).toContain('503');
-    expect(output.routes.map((each) => each.route)).toEqual(['chore', 'factory']);
+    expect(output.routes.map((each) => each.route)).toEqual(['chore', 'hotfix', 'factory']);
   });
   await withTempRepo(async (repo) => {
     writeOwnSail(repo);
