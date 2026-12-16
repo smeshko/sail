@@ -251,7 +251,8 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const answers = new Map((judged.output.criteria ?? []).map((each) => [each.id, each]));
   const unanswered = picked.output.criteria.filter((each) => !answers.has(each.id)).map((each) => each.id);
   if (unanswered.length > 0) return run.fail(`judge left criterion ${unanswered.join(', ')} without a verdict`);
-  // A criterion the judge failed is a high finding the fix pass takes, decided `fix`, after the `D<n>` ones.
+  // A criterion the judge failed is a high finding the fix pass takes, decided `fix`, after the `D<n>` ones. It names no
+  // file: the criteria file is the rule, not where the problem is, and it is no gate file the fix agent is kept from.
   const failedCriteria = picked.output.criteria
     .filter((each) => answers.get(each.id)?.verdict === 'fail')
     .map((each, index) => ({
@@ -259,7 +260,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
         id: `K${index + 1}`,
         source: 'criteria' as const,
         severity: 'high' as const,
-        file: each.file,
+        file: '',
         title: `Criterion ${each.id} fails: ${each.rule}`,
         detail: answers.get(each.id)?.evidence ?? '',
       },

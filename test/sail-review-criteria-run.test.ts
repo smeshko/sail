@@ -49,7 +49,8 @@ test('a picked criterion reaches the judge, and a pass makes no K finding', asyn
   });
 }, 120_000);
 
-test('a failed criterion is finding K1 from criteria, decided fix and sent to the fix pass', async () => {
+// The finding names no file: the criteria file is the rule, not where the problem is, and the fix agent may write it.
+test('a failed criterion is finding K1 from criteria, decided fix and sent to the fix pass, naming no file', async () => {
   await withTempRepo(async (repo) => {
     schemaChange(repo, [{ id: ID, verdict: 'fail', evidence: 'the version stays 1' }]);
     const { code, stderr, dir } = await review(repo);
@@ -60,7 +61,7 @@ test('a failed criterion is finding K1 from criteria, decided fix and sent to th
       id: 'K1',
       source: 'criteria',
       severity: 'high',
-      file: '.sail/expertise/on-disk-state.md',
+      file: '',
       detail: 'the version stays 1',
     });
     expect(k.title).toStartWith(`Criterion ${ID} fails`);
