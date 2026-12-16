@@ -748,7 +748,7 @@ A file `bun run verify` reads: the toolchain configs, the test launcher and prel
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
 So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` and `ship-criteria.mjs` among them.
 So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
-So are the replay set and its cap, `.sail/replay/`, and the code that scores them, `.sail/lib/replay/`, `scripts/replay-set.ts` and the leak check's scan, `.sail/lib/leak-scan.mjs`, since a change to them could loosen what later judges a change to the review.
+So are the replay set and its cap, `.sail/replay/`, and the code that scores them, `scripts/replay/`, `scripts/replay-set.ts` and the leak check's scan, `.sail/lib/leak-scan.mjs`, since a change to them could loosen what later judges a change to the review.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
 _Avoid_: protected file, CI file
 

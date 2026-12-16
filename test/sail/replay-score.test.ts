@@ -24,13 +24,13 @@ interface Scores {
   passRate: { passing: number; total: number };
   perRun: { usd: number; runs: number };
 }
-const set = (await import(join(ROOT, '.sail', 'lib', 'replay', 'set.mjs'))) as {
+const set = (await import(join(ROOT, 'scripts', 'replay', 'set.mjs'))) as {
   SET_DIR: string;
   CAP_FILE: string;
   readSet(dir: string): { entries?: Entry[]; problem?: string };
   readCap(dir: string): { maxUsd?: number; problem?: string };
 };
-const score = (await import(join(ROOT, '.sail', 'lib', 'replay', 'score.mjs'))) as {
+const score = (await import(join(ROOT, 'scripts', 'replay', 'score.mjs'))) as {
   estimate(entries: { recorded: { costUsd: number } }[], trials: number): number;
   overEstimate(estimate: number, cap: number): boolean;
   remaining(cap: number, spent: number): number;

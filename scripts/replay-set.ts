@@ -4,8 +4,8 @@
 // on the configured harness, within the replay cap. `add <run directory> <stage> …` copies one recorded call into the
 // set; see `addEntry`.
 //
-// The scoring and the set's shape live in `.sail/lib/replay/` so they are gate files with the set; this script is the
-// part that calls the engine's trial, and lives here because a `.ts` under `.sail/` cannot import `src/`.
+// The scoring and the set's shape live in `scripts/replay/`, beside this script, which calls the engine's trial: a `.ts` under `.sail/` cannot import
+// `src/`, and a lib under `.sail/lib/` must be reached by a workflow's run test. All are gate files with the set.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -72,7 +72,7 @@ export interface ScoreLib {
   usd(n: number): string;
 }
 
-const LIB = join(import.meta.dir, '..', '.sail', 'lib', 'replay');
+const LIB = join(import.meta.dir, 'replay');
 export const loadSetLib = async (): Promise<SetLib> => (await import(join(LIB, 'set.mjs'))) as SetLib;
 export const loadScoreLib = async (): Promise<ScoreLib> => (await import(join(LIB, 'score.mjs'))) as ScoreLib;
 

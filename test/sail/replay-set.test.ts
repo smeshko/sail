@@ -16,11 +16,11 @@ interface Entry {
   recorded: { costUsd: number };
   settings?: Record<string, string[]>;
 }
-const set = (await import(join(ROOT, '.sail', 'lib', 'replay', 'set.mjs'))) as {
+const set = (await import(join(ROOT, 'scripts', 'replay', 'set.mjs'))) as {
   readSet(dir: string): { entries?: Entry[]; problem?: string };
   readCap(dir: string): { maxUsd?: number; problem?: string };
 };
-const score = (await import(join(ROOT, '.sail', 'lib', 'replay', 'score.mjs'))) as {
+const score = (await import(join(ROOT, 'scripts', 'replay', 'score.mjs'))) as {
   estimate(entries: Entry[], trials: number): number;
 };
 const scan = (await import(join(ROOT, '.sail', 'lib', 'leak-scan.mjs'))) as {

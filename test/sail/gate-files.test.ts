@@ -293,8 +293,8 @@ test('the replay set, its cap and its scoring code are gate files', () => {
     '.sail/replay/pr-1-judge-1/in/diff.patch',
     '.sail/replay/pr-1-judge-1/expected.json',
     '.sail/replay/cap.json',
-    '.sail/lib/replay/score.mjs',
-    '.sail/lib/replay/set.mjs',
+    'scripts/replay/score.mjs',
+    'scripts/replay/set.mjs',
     'scripts/replay-set.ts',
     '.sail/lib/leak-scan.mjs',
   ];

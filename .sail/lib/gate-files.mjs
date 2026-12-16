@@ -73,7 +73,7 @@ export const GUARD_CODE_DIRS = [
 export const GUARD_DIRS = [
   '.sail/memory/',
   '.sail/replay/',
-  '.sail/lib/replay/',
+  'scripts/replay/',
   '.sail/workflows/review-light/',
   '.sail/stages/merge/',
   '.sail/stages/hand-over/',
