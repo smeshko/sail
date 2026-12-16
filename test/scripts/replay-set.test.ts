@@ -223,6 +223,39 @@ test('a session that spends past what is left of the cap ends passed the cap wit
   });
 }, 120_000);
 
+test('a cap spent by earlier trials stops the replay before the agent is called again', async () => {
+  await inWorld(async (world) => {
+    world.entry('pr-1-judge-1', { recorded: { outcome: 'done', costUsd: 0.1 } });
+    world.cap(1.2);
+    world.harness({ outcome: 'done', output: { verdict: 'ok' }, usage: { costUsd: 1.2 } });
+    const { code, lines } = await world.run({ trials: 2 });
+    expect(lines.at(-1)).toBe(
+      'replay: not clean: passed the cap: spent $1.2000 of the cap $1.2000 before pr-1-judge-1',
+    );
+    expect(code).toBe(1);
+    expect(trialDirs(world.repo).filter((dir) => dir.startsWith('pr-1-judge-1'))).toEqual(['pr-1-judge-1-1']);
+  });
+}, 120_000);
+
+test("an agent trial's budget is what is left of the cap, and running out of it ends passed the cap", async () => {
+  await inWorld(async (world) => {
+    world.entry('pr-1-judge-1', { recorded: { outcome: 'done', costUsd: 0.1 } });
+    world.cap(2);
+    world.harness({ outcome: 'done', output: { verdict: 'ok' }, turns: 2, usage: { costUsd: 1.4 } });
+    const { code, lines } = await world.run({ trials: 2 });
+    expect(lines.at(-1)).toBe(
+      'replay: not clean: passed the cap: pr-1-judge-1 ran out of what was left of the cap $2.0000',
+    );
+    expect(code).toBe(1);
+    const [id] = readdirSync(join(world.repo.dir, '.sail-runs', 'replays'));
+    const second = join(world.repo.dir, '.sail-runs', 'replays', id ?? '', 'pr-1-judge-1-2');
+    const [result] = (readdirSync(second, { recursive: true }) as string[]).filter((path) =>
+      path.endsWith('result.json'),
+    );
+    expect(readFileSync(join(second, result ?? ''), 'utf8')).toContain('maxUsd 0.6');
+  });
+}, 120_000);
+
 test('a corrected agent call counts every try it spent, so its first try cannot pass the cap unseen', async () => {
   await inWorld(async (world) => {
     world.cap(1.05);
