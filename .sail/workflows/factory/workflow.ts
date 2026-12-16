@@ -20,6 +20,7 @@ import { type Implemented, implement } from './stages/02-implement/stage';
 import { jevTasks } from './stages/03-jev-tasks/stage';
 import { checkTasks } from './stages/04-check-tasks/stage';
 import { verification } from './stages/06-verification/stage';
+import { keepWork } from './stages/07-keep-work/stage';
 
 const IMPLEMENT_PASSES = 3;
 const LABEL = 'factory';
@@ -28,7 +29,7 @@ export default workflow(
   'factory',
   {
     intake: ticket,
-    version: 15,
+    version: 16,
     settings: Settings,
     watch: { every: '5m' },
     // Two at a time: their broad test runs take turns on the machine's gate lock (ADW-443). Without it, two factory runs
@@ -37,19 +38,27 @@ export default workflow(
     description: "load groom's plan, implement test first, validate, check the tasks, pull request, follow-ups",
   },
   async (run) => {
-    const handOff = async (reason: string) => {
+    // A run that ends after implement committed pushes its branch, with no pull request, and its reason names it.
+    const failKeeping = async (reason: string) => {
+      const kept = await run.stage(keepWork, {}, { onError: 'return' });
+      if (kept.outcome === 'error')
+        return `${reason} (its commits could not be pushed: they are only in the local worktree)`;
+      return kept.output.pushed ? `${reason} (its commits are pushed as ${kept.output.branch})` : reason;
+    };
+    const handOff = async (reason: string, keep = true) => {
+      const full = keep ? await failKeeping(reason) : reason;
       await run.stage(handOverTicket, {
         ticketKey: run.input.ticketKey,
         label: LABEL,
-        reason,
+        reason: full,
         workflow: 'factory',
         unstart: true,
       });
-      return run.fail(reason);
+      return run.fail(full);
     };
     // The plan groom wrote and attached to the ticket: the factory plans nothing itself.
     const p = await run.stage(loadPlan, { ticketKey: run.input.ticketKey });
-    if (p.outcome === 'failed' || p.output.plan === null) return handOff(`no plan: ${p.output.note}`);
+    if (p.outcome === 'failed' || p.output.plan === null) return handOff(`no plan: ${p.output.note}`, false);
     const planFile = p.files['plan.md'];
     const commit = { ticketKey: run.input.ticketKey, slug: p.output.plan.slug, scope: p.output.plan.scope };
 
@@ -80,16 +89,18 @@ export default workflow(
         ...impl.output.tasks.filter((task) => task.commit === null).map(({ id, evidence }) => ({ id, evidence })),
       ];
       let v = await run.stage(validate);
-      if (v.outcome === 'failed' && v.output.baseRed) return run.fail(`staging is red: ${redTests(v.output)}`);
+      if (v.outcome === 'failed' && v.output.baseRed)
+        return run.fail(await failKeeping(`staging is red: ${redTests(v.output)}`));
       // A gate stopped at its time limit with nothing that is the change's, no failure judged `change` and nothing
       // uncommitted, is validated once more in this pass: another implement pass would fix nothing. A second one fails.
       if (v.outcome === 'failed' && timedOutAlone(v.output)) {
         v = await run.stage(validate);
         if (v.outcome === 'failed' && timedOutAlone(v.output)) {
-          return run.fail(`validation timed out twice: ${v.output.verify.tail.split('\n')[0]}`);
+          return run.fail(await failKeeping(`validation timed out twice: ${v.output.verify.tail.split('\n')[0]}`));
         }
       }
-      if (v.outcome === 'failed' && v.output.baseRed) return run.fail(`staging is red: ${redTests(v.output)}`);
+      if (v.outcome === 'failed' && v.output.baseRed)
+        return run.fail(await failKeeping(`staging is red: ${redTests(v.output)}`));
       if (v.outcome === 'failed') {
         if (passes === IMPLEMENT_PASSES) break;
         iteration.fail({ validation: v.output, tasks: null });
@@ -130,7 +141,9 @@ export default workflow(
       break;
     }
     if (!implemented || described === null) {
-      return run.fail(`implement: validation or a task still fails after ${IMPLEMENT_PASSES} passes`);
+      return run.fail(
+        await failKeeping(`implement: validation or a task still fails after ${IMPLEMENT_PASSES} passes`),
+      );
     }
 
     // create-pr, from what the pass that ended the loop wrote.
