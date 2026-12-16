@@ -207,7 +207,7 @@ test("sail's own config reads with no issue, and each alias sets effort, rank an
   for (const alias of ['default', 'deep', 'frontier', 'fast']) {
     const settings = settingsOf(config, alias);
     expect(settings.effort).toBeDefined();
-    expect(settings.rank).toBeDefined();
+    expect(settings.rank).toBe({ default: 'S', deep: 'S+', frontier: 'S+', fast: 'A' }[alias as 'default'] as 'S');
     expect(settings.note).toBeDefined();
     expect(settings).not.toHaveProperty('price');
   }
@@ -218,6 +218,25 @@ test("sail's own config reads with no issue, and each alias sets effort, rank an
     'claude-opus-5-5',
     'claude-haiku-5-5',
   ]);
+});
+
+test("sail models over sail's own aliases lists deep, frontier, default, fast by tier and grade", async () => {
+  await withTempRepo(async (repo) => {
+    cpSync(join(import.meta.dir, '..', '..', '.sail'), join(repo.dir, '.sail'), { recursive: true });
+    const { code, stdout } = await runCaptured(['models'], repo.dir);
+    expect(code).toBe(EXIT_OK);
+    const rows = stdout
+      .trimEnd()
+      .split('\n')
+      .slice(1)
+      .map((line) => line.split(/ {2,}/));
+    expect(rows.map((row) => [row[0], row[4], row[5]])).toEqual([
+      ['deep', 'sota', 'S+'],
+      ['frontier', 'sota', 'S+'],
+      ['default', 'sota', 'S'],
+      ['fast', 'workhorse', 'A'],
+    ]);
+  });
 });
 
 test('check without --list prints only the summary', async () => {
@@ -275,9 +294,15 @@ test('check refuses an alias whose effort is outside the levels, naming its path
 
 test('check accepts an alias that sets effort, rank, note and a full price', async () => {
   const alias =
-    '{ model: claude-opus-5-5, effort: high, rank: 2, note: planning, price: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } }';
+    '{ model: claude-opus-5-5, effort: high, rank: S+, note: planning, price: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } }';
   const { code, stderr } = await checkedWithDeep(alias);
   expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+});
+
+test('check refuses an integer rank, naming the grades', async () => {
+  const { code, stderr } = await checkedWithDeep('{ model: claude-opus-5-5, rank: 2 }');
+  expect(code).toBe(EXIT_REFUSED);
+  expect(stderr).toContain('/models/deep/rank must be a grade: S+, S, A, B, C or D');
 });
 
 test('a tsc that cannot run exits 4 and says so', async () => {

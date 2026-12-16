@@ -1391,7 +1391,7 @@ test('project.yaml: models take a model id or a { harness, model } object, and a
   expect(projectIssues(withDeep('{ model: x, backups: [] }'))).toContain('/models/deep/backups');
   expect(
     projectIssues(
-      withHarnesses('{ harness: second, model: x, effort: high, rank: 1, note: n }', '{ second: { use: fake } }'),
+      withHarnesses('{ harness: second, model: x, effort: high, rank: S, note: n }', '{ second: { use: fake } }'),
     ),
   ).toEqual([]);
   expect(projectIssues(withDeep('{ harness: second, model: x, speed: high }'))).toContain('/models/deep/speed');
