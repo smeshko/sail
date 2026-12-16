@@ -18,6 +18,7 @@ import { FEEDBACK_SOURCE } from '../../src/engine/agent-prompt';
 import { materialisePrepared, type PreparedBindings, prepareBindings, type Supplied } from '../../src/engine/bindings';
 import { type CallPaths, callPaths, createCallDir, stepPaths } from '../../src/engine/call-dir';
 import type { ContractError } from '../../src/engine/contract';
+import { gitCeiling } from '../../src/engine/git-env';
 import { redactor } from '../../src/engine/redact';
 import { buildResult } from '../../src/engine/result';
 import { formatIssue, validateDocument } from '../../src/engine/schemas';
@@ -39,6 +40,7 @@ import {
   z,
 } from '../../src/sdk/index';
 import { type Recorded, recording, scripted, throwing } from '../helpers/scripted-harness';
+import { withTempRepo } from '../helpers/temp-repo';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -377,7 +379,7 @@ test('problems() reports a produced name that is not plain, a budget out of rang
   ]);
 });
 
-test('the harness receives the rendered prompt with its feedback, the preamble alone as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
+test('the harness receives the rendered prompt with its feedback, the preamble and the git ceiling as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
   // A transform and a refinement: the schema the agent submits against is the input's, and says nothing of either.
   const Submission = z.object({
     summary: z.string().max(400),
@@ -416,6 +418,7 @@ test('the harness receives the rendered prompt with its feedback, the preamble a
       TMP: join(dir, 'tmp'),
       TEMP: join(dir, 'tmp'),
       INPUT_BRIEF: join(dir, 'in', 'brief.md'),
+      GIT_CEILING_DIRECTORIES: join(s.workspace, '.sail-runs', RUN_ID),
     },
     model: MODEL,
     permissions,
@@ -1419,4 +1422,76 @@ test('problems() reports an empty and an absolute resumePrompt, and accepts a re
     "resumePrompt must be relative to the stage directory: '/etc/x.md'",
   ]);
   expect(agentKind.problems(spec({ resumePrompt: './resume.md' }))).toEqual([]);
+});
+
+test("the harness request's env carries the git ceiling: the run directory first, then the caller's own value", async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const context = s.context(harness);
+  await agentKind.run(step, { ...context, env: { GIT_CEILING_DIRECTORIES: '/caller/ceiling' } });
+  const expected = `${join(s.workspace, '.sail-runs', RUN_ID)}:/caller/ceiling`;
+  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(expected);
+  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(
+    gitCeiling(context.runDir, { GIT_CEILING_DIRECTORIES: '/caller/ceiling' }),
+  );
+});
+
+/** A harness whose session runs `change` in `cwd` before it answers. */
+function changing(cwd: string, change: (cwd: string) => void): Recorded {
+  const inner = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  return {
+    ...inner,
+    run: async (request) => {
+      change(cwd);
+      return inner.run(request);
+    },
+  };
+}
+
+async function inClone(
+  change: (repo: { dir: string; git: (...args: string[]) => string }) => void,
+): Promise<{ events: CallEvent[]; outcome: string }> {
+  let result: { events: CallEvent[]; outcome: string } | undefined;
+  await withTempRepo(async (repo) => {
+    const step = spec();
+    const s = setup(step);
+    const worktree = join(repo.dir, '.sail-runs', 'wt');
+    repo.git('config', '--local', 'user.name', 'Ada');
+    repo.git('config', '--local', 'user.email', 'ada@example.com');
+    repo.git('worktree', 'add', '--detach', worktree);
+    const harness = changing(worktree, () => change(repo));
+    const run = await agentKind.run(step, { ...s.context(harness), workspace: worktree, env: repo.env });
+    result = { events: s.events, outcome: run.outcome };
+  });
+  return result as { events: CallEvent[]; outcome: string };
+}
+
+test("an agent step whose session changes the clone's git email emits one git:identity_changed, and still ends done", async () => {
+  const { events, outcome } = await inClone((repo) => repo.git('config', '--local', 'user.email', 'd@e.x'));
+  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([
+    {
+      type: 'git:identity_changed',
+      try: 1,
+      before: { name: 'Ada', email: 'ada@example.com' },
+      after: { name: 'Ada', email: 'd@e.x' },
+    },
+  ]);
+  expect(outcome).toBe('done');
+});
+
+test('an agent step that leaves the clone identity alone emits no git:identity_changed', async () => {
+  const { events, outcome } = await inClone(() => {});
+  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
+  expect(outcome).toBe('done');
+});
+
+test('an agent step whose workspace is no git repository emits no git:identity_changed', async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  await withTempRepo(async (repo) => {
+    await agentKind.run(step, { ...s.context(harness), env: repo.env });
+  });
+  expect(s.events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
 });

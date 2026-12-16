@@ -35,6 +35,7 @@
         "tool:start",
         "tool:end",
         "permission:denied",
+        "git:identity_changed",
         "script:exec",
         "script:exit",
         "input:materialised",
@@ -345,6 +346,10 @@
       "then": { "$ref": "#/$defs/permissionDenied" }
     },
     {
+      "if": { "properties": { "type": { "const": "git:identity_changed" } }, "required": ["type"] },
+      "then": { "$ref": "#/$defs/gitIdentityChanged" }
+    },
+    {
       "if": { "properties": { "type": { "const": "usage:update" } }, "required": ["type"] },
       "then": { "$ref": "#/$defs/usageUpdate" }
     },
@@ -534,6 +539,26 @@
         },
         "tools": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       },
+      "additionalProperties": false
+    },
+    "gitIdentityChanged": {
+      "type": "object",
+      "properties": {
+        "seq": true,
+        "ts": true,
+        "type": true,
+        "runId": true,
+        "key": { "type": "string", "pattern": "^[a-z0-9-]+#[0-9]+(/[a-z0-9-]+)?$" },
+        "try": { "type": "integer", "minimum": 1 },
+        "before": { "$ref": "#/$defs/gitIdentity" },
+        "after": { "$ref": "#/$defs/gitIdentity" }
+      },
+      "required": ["key", "try", "before", "after"],
+      "additionalProperties": false
+    },
+    "gitIdentity": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "email": { "type": "string" } },
       "additionalProperties": false
     },
     "stepStalled": {

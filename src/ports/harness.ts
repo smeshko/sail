@@ -38,7 +38,7 @@ export interface HarnessRequest {
    */
   readonly system?: { readonly text: string; readonly mode: SystemMode };
   readonly cwd: string;
-  /** The call's preamble: `STAGE_IN`, `STAGE_OUT` and `INPUT_*`. */
+  /** The call's preamble (`STAGE_IN`, `STAGE_OUT` and `INPUT_*`) and its git ceiling, `GIT_CEILING_DIRECTORIES`. */
   readonly env: Readonly<Record<string, string>>;
   readonly model: string;
   /** The reasoning effort to run the session at. Left out, the harness's own default. */

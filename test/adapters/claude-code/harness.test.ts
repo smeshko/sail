@@ -11,6 +11,7 @@ import {
   createClaudeCodeHarness,
   INTERRUPT_GRACE_MS,
   type QueryFunction,
+  sessionEnv,
   sessionOptions,
   sessionPrompt,
   stepGuide,
@@ -1328,6 +1329,16 @@ test('whereYouWork lists a line for each of $TMPDIR, $TMP and $TEMP of the reque
   );
   expect(lines.map((found) => found.length)).toEqual([1, 1, 1]);
   expect(lines[0]?.[0]).toContain(req.env.TMPDIR ?? '<none>');
+});
+
+test('whereYouWork leaves the git ceiling out of the prompt, which the session environment still gets (review R2)', () => {
+  const req = withScratch(request());
+  const ceiled = { ...req, env: { ...req.env, GIT_CEILING_DIRECTORIES: '/runs/one:/callers/own' } };
+  const text = whereYouWork(ceiled, true);
+  expect(text).not.toContain('GIT_CEILING_DIRECTORIES');
+  expect(text).not.toContain('/callers/own');
+  expect(text).toBe(whereYouWork(req, true));
+  expect(sessionEnv(ceiled.env, {}).GIT_CEILING_DIRECTORIES).toBe('/runs/one:/callers/own');
 });
 
 test('stepGuide names the working temp-file forms for a session with a shell and a scratch folder, and none otherwise', () => {

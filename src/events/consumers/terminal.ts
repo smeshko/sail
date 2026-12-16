@@ -53,6 +53,7 @@ const SHOWN_FROM: Partial<Record<EventType, Verbosity>> = {
   'step:end': 'normal',
   'step:queued': 'normal',
   'step:stalled': 'normal',
+  'git:identity_changed': 'normal',
   'loop:iteration': 'normal',
   'loop:exit': 'normal',
   'all:start': 'normal',
@@ -425,6 +426,13 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
           : [detail(undefined, `${event.key} resumes the session of ${event.resumes}`)];
       case 'step:stalled':
         return [[column(event.key), '    ', ['yellow', `stalled · no event for ${formatDuration(event.idleMs)}`]]];
+      case 'git:identity_changed': {
+        const shown = (value: string | undefined) => (value === undefined ? 'unset' : `'${value}'`);
+        const changes = (['name', 'email'] as const)
+          .filter((field) => event.before[field] !== event.after[field])
+          .map((field) => `user.${field} ${shown(event.before[field])} → ${shown(event.after[field])}`);
+        return [[column(event.key), '    ', ['yellow', `git identity changed · ${changes.join(' · ')}`]]];
+      }
       case 'step:queued':
         return [
           detail(

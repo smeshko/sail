@@ -1509,3 +1509,52 @@ test("SAIL_PORTS holds the step's ports comma-joined, and is empty for a step wi
   expect((await read([])).output).toEqual({ ports: '' });
   expect((await read(['ticket-source', 'codehost'])).output).toEqual({ ports: 'ticket-source,codehost' });
 });
+
+test("a script step's git stops at the run directory: it can't reach the clone from $STAGE_OUT, and the workspace and a repository under $STAGE_OUT still work", async () => {
+  await withTempRepo(async (repo) => {
+    const s = setup();
+    const runDir = join(repo.dir, '.sail-runs', RUN_ID);
+    const workspace = join(runDir, 'workspace');
+    repo.git('worktree', 'add', '--detach', workspace);
+    mkdirSync(join(workspace, 'sub'));
+    const paths = callPaths(runDir, 0, 'tests', 1);
+    createCallDir(paths);
+    s.run(
+      [
+        'mkdir "$STAGE_OUT/not-a-repo"',
+        'git -C "$STAGE_OUT/not-a-repo" config user.email x@example.com >/dev/null 2>&1; config=$?',
+        'git -C "$WORKSPACE" status >/dev/null 2>&1; status=$?',
+        'git -C "$WORKSPACE/sub" status >/dev/null 2>&1; sub=$?',
+        'git init -q "$STAGE_OUT/demo" >/dev/null 2>&1; echo hi > "$STAGE_OUT/demo/f"',
+        'git -C "$STAGE_OUT/demo" add -A >/dev/null 2>&1',
+        'git -C "$STAGE_OUT/demo" -c user.name=demo -c user.email=demo@example.com commit -q -m demo >/dev/null 2>&1; commit=$?',
+        'echo "{\\"config\\":$config,\\"status\\":$status,\\"sub\\":$sub,\\"commit\\":$commit,\\"ceiling\\":\\"$GIT_CEILING_DIRECTORIES\\"}"',
+      ].join('\n'),
+    );
+    const before = readFileSync(join(repo.dir, '.git', 'config'), 'utf8');
+    const step = script('tests', {
+      run: './run.sh',
+      output: z.object({
+        config: z.number(),
+        status: z.number(),
+        sub: z.number(),
+        commit: z.number(),
+        ceiling: z.string(),
+      }),
+    });
+    const run = await scriptKind.run(step, {
+      ...s.context,
+      runDir,
+      workspace,
+      root: repo.dir,
+      paths,
+      env: { ...repo.env, GIT_CEILING_DIRECTORIES: '/caller/ceiling' },
+    });
+    const output = run.output as { config: number; status: number; sub: number; commit: number; ceiling: string };
+    expect(output.config).not.toBe(0);
+    expect(readFileSync(join(repo.dir, '.git', 'config'), 'utf8')).toBe(before);
+    expect([output.status, output.sub, output.commit]).toEqual([0, 0, 0]);
+    expect(output.ceiling).toBe(`${realpathSync(runDir)}:/caller/ceiling`);
+    expect(Object.keys(run.record.env as object)).not.toContain('GIT_CEILING_DIRECTORIES');
+  });
+});

@@ -672,7 +672,15 @@ _Avoid_: scrubbing, censoring, sanitising
 The environment a script step runs with: the allowlist's names that are no credential, `SSH_AUTH_SOCK`, sail's own `SAIL_*` settings, git's identity and the preamble (which sets `TMPDIR`, `TMP` and `TEMP` to its try's scratch folder), plus the variables its `env` names and those the adapters of the ports its `ports` names require.
 Its `script:exec` lists the names it was given, never their values.
 A step in the clone keeps git's repository variables too.
+It always holds `GIT_CEILING_DIRECTORIES`, the git ceiling, which `script:exec` leaves out of its list.
 _Avoid_: inherited environment, env passthrough
+
+**Git ceiling**:
+The run directory, which sail puts first in the `GIT_CEILING_DIRECTORIES` of every step's environment, script and agent alike, before the caller's own value.
+Git started in a call's folders (`$STAGE_IN`, `$STAGE_OUT`, `$TMPDIR`) stops there instead of walking up into the clone and its config.
+The workspace and a repository made under `$STAGE_OUT` are below it and work.
+An agent step whose session leaves the clone's local `user.name` or `user.email` changed is reported as a `git:identity_changed` event, and nothing is put back.
+_Avoid_: git guard, repository fence
 
 **Guardrail**:
 Any limit the engine enforces on a run: permissions, budgets, untrusted-input wrapping, the designation label. Guardrails are enforced by code, never requested in a prompt.

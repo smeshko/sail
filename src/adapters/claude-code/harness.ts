@@ -11,6 +11,7 @@
 // runs it under bash, the shell decide() reads. Each SDK message also goes to the request's onRaw as it comes, for a recording (11.3 D3). The Claude Code process leads a process group of its own, and run() returns only once that group is gone (D7). A session sail cuts short, by its minutes or an aborted request, is interrupted first so the SDK's result records its cost, and aborted after INTERRUPT_GRACE_MS without one.
 import type { Options, SDKMessage, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { allowlisted } from '../../engine/env-allowlist';
+import { GIT_CEILING } from '../../engine/git-env';
 import { deniedCommands } from '../../engine/permissions/guide';
 import { SESSION_ENV_FILE, SHIMS_DIR, shimsFirst } from '../../engine/shims';
 import type { Env } from '../../ports/adapter';
@@ -187,11 +188,14 @@ export function stepGuide(hasShell: boolean, hasScratch: boolean): string {
 
 /**
  * The call's own values, the same text for any harness: the workspace's path and a line for every preamble variable.
+ * The git ceiling is the session's environment alone: no prompt names it, and it may hold the caller's own value.
  * A session without a shell can't read its environment: a prompt that names `$STAGE_OUT` resolves only through the
  * values given here (D23). A session with one has them in its environment too (D16).
  */
 export function whereYouWork(request: HarnessRequest, hasShell: boolean): string {
-  const variables = Object.entries(request.env).map(([name, value]) => `- \`$${name}\`: ${value}`);
+  const variables = Object.entries(request.env)
+    .filter(([name]) => name !== GIT_CEILING)
+    .map(([name, value]) => `- \`$${name}\`: ${value}`);
   const shell = hasShell
     ? [
         `Your working directory is the workspace, ${request.cwd}. Where a prompt names one of these environment`,
