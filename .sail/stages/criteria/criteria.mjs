@@ -3,6 +3,11 @@
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+// A copy of `globToRegExp` and `matchesGlob` in sail's `src/sdk/globs.ts`, which memory entries match paths with. A script
+// stage can't import it: the script runs from the run's copy of `.sail/`, where `sail` resolves to no module: only a stage's
+// or workflow's TypeScript is loaded through sail. `test/sail/criteria.test.ts` compares the two on a table of
+// globs and paths, so a change to sail's matcher fails there until this copy follows it.
+
 /** A glob as a regular expression over a `/`-separated path, with the semantics of `matchesGlob` in `sail`. */
 function globToRegExp(glob) {
   let out = '';

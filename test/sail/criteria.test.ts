@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { matchesGlob } from '../../src/sdk/globs';
 import { writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -221,4 +222,35 @@ test('every file under .sail/expertise parses, and no id is held twice', () => {
     .map((name) => lib.parseCriteriaFile(readFileSync(join(dir, name), 'utf8'), `.sail/expertise/${name}`));
   expect(files.length).toBeGreaterThan(0);
   expect(() => lib.pickCriteria(files, [], lib.matches)).not.toThrow();
+});
+
+test("matches agrees with sail's matchesGlob, which memory entries use, on every glob and path of a table", () => {
+  const globs = [
+    ['src/a/*.ts'],
+    ['src/a/**'],
+    ['**/*.ts'],
+    ['src/**/x.ts'],
+    ['src/?.ts'],
+    ['src?x.ts'],
+    ['schemas/sail.*.v1.json'],
+    ['src/**', '!src/a/**'],
+    ['!src/**'],
+    ['a+b/(c).md'],
+    ['{a,b}.md'],
+    [],
+  ];
+  const paths = [
+    'src/a/b.ts',
+    'src/a/b/c.ts',
+    'src/x.ts',
+    'src/b/x.ts',
+    'x.ts',
+    'schemas/sail.run.v1.json',
+    'a+b/(c).md',
+    '{a,b}.md',
+    'a.md',
+  ];
+  for (const list of globs)
+    for (const path of paths)
+      expect([list, path, lib.matches(path, list)]).toEqual([list, path, matchesGlob(path, list)]);
 });
