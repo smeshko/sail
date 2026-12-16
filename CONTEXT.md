@@ -636,12 +636,48 @@ _Avoid_: override, treatment, config
 **Trial**:
 One execution of a recorded call under one side, on the call's recorded `$STAGE_IN`, in a workspace of its own at the run's base.
 It journals nothing, claims nothing and pushes nothing.
+A set replay's trial has no side: it runs a replay entry under the working tree's definition, at the entry's commit.
 _Avoid_: rerun, replay, try (a call's), attempt
 
 **Agreement**:
 Whether a trial's outcome and agreement key equal the recorded call's.
 The key is every enum, constant and id-like value and every array length of the typed output, found from the output schema, free text ignored.
 _Avoid_: accuracy, match rate, consistency
+
+**Replay set**:
+The committed set of recorded review calls in `.sail/replay/`, one folder per replay entry, beside its replay cap.
+It is a gate file, so a person merges any change to it.
+_Avoid_: golden set, benchmark, fixture set
+
+**Replay entry**:
+One recorded call in the replay set: its recorded stage inputs (`in/`), the commit it saw, where its stage lives, and its expected result.
+_Avoid_: test case, sample, recording (a Recording is a harness's)
+
+**Expected result**:
+The outcome and output a person wrote for a replay entry, `expected.json`, in the shape a call's result has.
+`add` proposes it from the recorded result, and the person who merges corrects it.
+_Avoid_: golden output, label, ground truth
+
+**Set replay**:
+One trial or more of every replay entry under the working tree's definition, ending clean, with three scores, or not clean, with the reason.
+`bun scripts/replay-set.ts` makes one.
+_Avoid_: replay (alone, the journal's word), benchmark run, evaluation
+
+**Expected agreement**:
+The share of a set replay's trials whose outcome and agreement key equal their expected result's.
+Its key also holds every boolean of the output, such as a resolved verdict, which Agreement's leaves out.
+For a stage whose verdict is only in its text, such as jev-fix's clear yes, an empty note, it also compares that verdict.
+It is not Agreement, which compares a trial with the recorded call.
+_Avoid_: accuracy, agreement (alone)
+
+**Pass rate**:
+The share of a set replay's trials that end `done` or `passed`.
+_Avoid_: success rate, completion rate
+
+**Replay cap**:
+The most dollars a set replay may spend, `.sail/replay/cap.json`.
+It is checked on the estimate before the first trial and on the spend during the replay, and a replay that would pass it or has passed it is not clean.
+_Avoid_: replay budget, limit
 
 ### Observability
 
@@ -717,6 +753,7 @@ A file `bun run verify` reads: the toolchain configs, the test launcher and prel
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
 So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` and `ship-criteria.mjs` among them.
 So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
+So are the replay set and its cap, `.sail/replay/`, and the code that scores them, `scripts/replay/`, `scripts/replay-set.ts` and the leak check's scan, `.sail/lib/leak-scan.mjs`, since a change to them could loosen what later judges a change to the review.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
 _Avoid_: protected file, CI file
 

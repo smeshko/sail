@@ -1,0 +1,15 @@
+{
+  "stage": "check-fix",
+  "origin": ".sail/stages/check-fix",
+  "workflow": "review",
+  "kind": "agent",
+  "runId": "pr-374-01M9Y98DP2F9V7FN0PD36T6GYX",
+  "key": "check-fix#1",
+  "call": 1,
+  "commit": "6b24607b09aa23a4b26b97089d5a09dce2d3aa13",
+  "recorded": {
+    "outcome": "done",
+    "costUsd": 0.07511100000000001,
+    "model": "claude-sonnet-5-5"
+  }
+}

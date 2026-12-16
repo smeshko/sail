@@ -1,0 +1,15 @@
+{
+  "outcome": "passed",
+  "output": {
+    "hits": [],
+    "groups": [],
+    "denylist": "$HOME/.sail/leak-denylist.txt",
+    "jev": {
+      "asked": true,
+      "failed": false,
+      "note": "",
+      "threshold": 0.65,
+      "lines": 28
+    }
+  }
+}

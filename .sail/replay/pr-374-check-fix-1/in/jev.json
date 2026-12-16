@@ -1,0 +1,19 @@
+{
+  "asked": true,
+  "note": "not every finding is a clear yes (from 0.8)",
+  "threshold": 0.8,
+  "answers": [
+    {
+      "id": "R1",
+      "yes": 0.46
+    },
+    {
+      "id": "R3",
+      "yes": 0.78
+    },
+    {
+      "id": "R4",
+      "yes": 0.79
+    }
+  ]
+}

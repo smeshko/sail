@@ -1,0 +1,18 @@
+{
+  "outcome": "done",
+  "output": {
+    "items": [
+      {
+        "finding": "R1",
+        "resolved": true,
+        "detail": "git-env.ts no longer imports from src/adapters. cloneIdentity uses a small engine-owned Bun.spawn (readConfig) with repository variables stripped, GIT_TERMINAL_PROMPT=0, a 30 s kill timer, exit 1 mapped to empty and other failures to undefined. This is the same behaviour as before, and the cycle is gone."
+      },
+      {
+        "finding": "R2",
+        "resolved": true,
+        "detail": "whereYouWork in harness.ts now filters GIT_CEILING_DIRECTORIES out of the listed variables. The claude-code and pi harnesses share this function, and sessionEnv still receives the ceiling through request.env. A regression test was added in harness.test.ts. The prompt no longer prints the ceiling or the caller's value."
+      }
+    ],
+    "findings": []
+  }
+}

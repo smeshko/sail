@@ -1,0 +1,40 @@
+{
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "src/engine/git-env.ts",
+      "title": "The engine imports the workspace adapter's git plumbing, creating an engine/adapter cycle",
+      "detail": "`src/engine/git-env.ts:11` imports `gitAsync` from `../adapters/workspace/git`. No other file under `src/engine` or `src/kinds` imports anything from `src/adapters`: the engine reaches adapters only through ports, and adapters import the engine. `src/adapters/workspace/git.ts:24` already imports `withoutRepositoryVariables` from `engine/git-env`, so the two modules now import each other. It works today only because each uses the other inside function bodies. The cost lands on the next change: `git-env.ts` was a leaf with no imports, and it now pulls in the whole workspace adapter file (and `engine/process`, `engine/run-dir`, `ports/errors` behind it) for every module that needs `repositoryVariables` or `gitCeiling`, including `kinds/script.ts`. `gitAsync` is also documented as the workspace adapters' call 'for a call that reaches the network'. A fit would be a small git spawn that the engine owns (as `watch/registry.ts:334` and `cli/sail-change.ts:41` do for their own reads), or moving the identity read behind the Workspace port.",
+      "about": "change",
+      "id": "R1",
+      "source": "architecture"
+    },
+    {
+      "severity": "medium",
+      "file": "src/kinds/agent.ts",
+      "title": "The ceiling in `HarnessRequest.env` is printed into every agent prompt's \"Where you work\" section",
+      "detail": "`agent.ts:378-381` adds `GIT_CEILING_DIRECTORIES` to `request.env`, which the harnesses treat as the preamble (`sessionEnv(preamble, …)`, `bashEnv(preamble, …)`). `whereYouWork()` at `src/adapters/claude-code/harness.ts:194`, used by both the claude-code and pi harnesses, writes a line for every entry of `request.env`. So every agent session's prompt now ends with a `$GIT_CEILING_DIRECTORIES: <run directory>[:<caller's value>]` line: a variable no prompt names, and, when the caller set one, a value from sail's own environment that the comment at `agent.ts:376` says is not the session's to read. This contradicts `whereYouWork`'s doc ('a line for every preamble variable') and the script side, where `script.ts` keeps the ceiling out of `script:exec`'s `envKeys` and the record on purpose. The harness tests build their own requests, so they do not show it. The ceiling needs to reach the session's environment without joining the map the prompt is rendered from: a separate request field, or `whereYouWork` listing only the preamble's names.",
+      "about": "change",
+      "id": "R2",
+      "source": "architecture"
+    },
+    {
+      "severity": "medium",
+      "file": "CONTEXT.md",
+      "title": "The clone-identity concept is folded into Git ceiling and has no glossary entry",
+      "detail": "The Git ceiling entry (line ~682) ends with a sentence about the clone's local user.name and user.email and the git:identity_changed event. That is a different concept from the ceiling. The concept itself is used in src/events/types.ts, schemas/sail.event.v1.json, src/engine/git-env.ts (cloneIdentity), src/kinds/agent.ts and the terminal consumer, but CONTEXT.md has no term for it. AGENTS.md says a missing term is added to CONTEXT.md first, then used. Add a separate entry for the clone's git identity and its change event, and move that sentence there, so a later edit to one concept doesn't rewrite the other.",
+      "about": "change",
+      "id": "R3",
+      "source": "conventions"
+    },
+    {
+      "severity": "medium",
+      "file": "commits.txt (commits 6d96d26b and 236630cb)",
+      "title": "One ticket's work is split into three commits, and the third fixes the second",
+      "detail": "AGENTS.md asks for one commit per task. ADW-644 is one task, and the pull request holds three commits for it. The last, 236630cb, rewrites cloneIdentity (src/engine/git-env.ts, 11 lines) and the call in src/kinds/agent.ts, which the middle commit 6d96d26b had just added (it introduced 30 lines of git-env.ts). A commit that corrects an unmerged commit of the same pull request is history of no use to a reader. Squash the ticket to one commit, or record why the split is the task boundary.",
+      "about": "change",
+      "id": "R4",
+      "source": "conventions"
+    }
+  ]
+}

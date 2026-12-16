@@ -1,0 +1,22 @@
+{
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "src/engine/git-env.ts",
+      "title": "The engine imports the workspace adapter's git plumbing, creating an engine/adapter cycle",
+      "detail": "`src/engine/git-env.ts:11` imports `gitAsync` from `../adapters/workspace/git`. No other file under `src/engine` or `src/kinds` imports anything from `src/adapters`: the engine reaches adapters only through ports, and adapters import the engine. `src/adapters/workspace/git.ts:24` already imports `withoutRepositoryVariables` from `engine/git-env`, so the two modules now import each other. It works today only because each uses the other inside function bodies. The cost lands on the next change: `git-env.ts` was a leaf with no imports, and it now pulls in the whole workspace adapter file (and `engine/process`, `engine/run-dir`, `ports/errors` behind it) for every module that needs `repositoryVariables` or `gitCeiling`, including `kinds/script.ts`. `gitAsync` is also documented as the workspace adapters' call 'for a call that reaches the network'. A fit would be a small git spawn that the engine owns (as `watch/registry.ts:334` and `cli/sail-change.ts:41` do for their own reads), or moving the identity read behind the Workspace port.",
+      "about": "change",
+      "id": "R1",
+      "source": "architecture"
+    },
+    {
+      "severity": "medium",
+      "file": "src/kinds/agent.ts",
+      "title": "The ceiling in `HarnessRequest.env` is printed into every agent prompt's \"Where you work\" section",
+      "detail": "`agent.ts:378-381` adds `GIT_CEILING_DIRECTORIES` to `request.env`, which the harnesses treat as the preamble (`sessionEnv(preamble, …)`, `bashEnv(preamble, …)`). `whereYouWork()` at `src/adapters/claude-code/harness.ts:194`, used by both the claude-code and pi harnesses, writes a line for every entry of `request.env`. So every agent session's prompt now ends with a `$GIT_CEILING_DIRECTORIES: <run directory>[:<caller's value>]` line: a variable no prompt names, and, when the caller set one, a value from sail's own environment that the comment at `agent.ts:376` says is not the session's to read. This contradicts `whereYouWork`'s doc ('a line for every preamble variable') and the script side, where `script.ts` keeps the ceiling out of `script:exec`'s `envKeys` and the record on purpose. The harness tests build their own requests, so they do not show it. The ceiling needs to reach the session's environment without joining the map the prompt is rendered from: a separate request field, or `whereYouWork` listing only the preamble's names.",
+      "about": "change",
+      "id": "R2",
+      "source": "architecture"
+    }
+  ]
+}

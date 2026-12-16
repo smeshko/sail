@@ -12,6 +12,7 @@
       "!test/fixtures/dashboard",
       "!test/fixtures/sessions",
       "!test/fixtures/playback",
+      "!.sail/replay",
       "!types"
     ]
   },

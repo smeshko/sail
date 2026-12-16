@@ -1,7 +1,9 @@
 // runTrial(): one recorded call run again under a side, on the fixture repository's source run and its fakes.
 import { afterAll, expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Supplied } from '../../src/engine/bindings';
+import type { AgentExecution } from '../../src/engine/call';
 import { type ProjectConfig, readConfig } from '../../src/engine/config';
 import { type RecordedStage, recordedCalls } from '../../src/engine/recorded-call';
 import { redactor } from '../../src/engine/redact';
@@ -13,6 +15,7 @@ import { applyVariant, type Variant } from '../../src/engine/variant';
 import { PortError } from '../../src/ports/errors';
 import type { Harness } from '../../src/ports/harness';
 import type { WorkspacePort } from '../../src/ports/workspace';
+import { file, script, value, z } from '../../src/sdk/index';
 import { fakeAdapters } from '../helpers/adapters';
 import { sharedSource } from '../helpers/seeded';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -29,7 +32,12 @@ interface World {
   config: ProjectConfig;
   /** The efforts the harness was asked to run at. */
   efforts: (string | undefined)[];
-  request(side: 'a' | 'b', variant?: Variant, promptFile?: string, side_?: Partial<SideInput>): TrialRequest;
+  request(
+    side: 'a' | 'b',
+    variant?: Variant,
+    promptFile?: string,
+    side_?: Partial<SideInput>,
+  ): TrialRequest & { agent: AgentExecution };
 }
 
 async function inWorld<T>(body: (world: World) => Promise<T>): Promise<T> {
@@ -58,7 +66,7 @@ async function inWorld<T>(body: (world: World) => Promise<T>): Promise<T> {
       variant: Variant = {},
       promptFile?: string,
       overrides: Partial<SideInput> = {},
-    ): TrialRequest => {
+    ): TrialRequest & { agent: AgentExecution } => {
       const call = found.calls[0];
       if (call === undefined) throw new Error('no call');
       const agent = sideExecution(
@@ -219,5 +227,75 @@ test("a trial's result.json is written through its redactor, so a credential its
     const written = readFileSync(join(trial.callDir ?? '', 'result.json'), 'utf8');
     expect(written).toContain('[redacted]');
     expect(written).not.toContain(secret);
+  });
+}, 120_000);
+
+/** A script stage in the repository, and a trial request for it at the repository's head with no agent. */
+async function scriptTrial(body: string, repo: TempRepo, consumes: Record<string, Supplied>) {
+  const fixture = join(import.meta.dir, '..', 'fixtures', 'repo', '.sail');
+  mkdirSync(join(repo.dir, '.sail'), { recursive: true });
+  cpSync(join(fixture, 'project.yaml'), join(repo.dir, '.sail', 'project.yaml'));
+  cpSync(join(fixture, 'fake'), join(repo.dir, '.sail', 'fake'), { recursive: true });
+  const stageDir = join(repo.dir, '.sail', 'stages', 'gate');
+  mkdirSync(stageDir, { recursive: true });
+  writeFileSync(join(stageDir, 'run.sh'), `#!/bin/bash\n${body}\n`);
+  chmodSync(join(stageDir, 'run.sh'), 0o755);
+  const step = script('gate', {
+    run: './run.sh',
+    consumes: { cut: value(z.number()), note: file('note.txt') },
+    output: z.object({ verdict: z.string() }),
+  });
+  const adapters = await fakeAdapters(repo.dir, repo.env);
+  const base = repo.git('rev-parse', 'HEAD');
+  const runId = newRunId('replay');
+  return {
+    request: {
+      dir: join(repo.dir, '.sail-runs', 'replays', runId),
+      runId,
+      header: { branch: 'replay/gate', repository: { baseSha: base } },
+      stageFile: join(stageDir, 'stage.ts'),
+      step,
+      call: 1,
+      stageIndex: 0,
+      supplied: consumes,
+      workspace: adapters.ports.workspace,
+      root: repo.dir,
+      config: join(repo.dir, '.sail', 'project.yaml'),
+      env: repo.env,
+    } satisfies TrialRequest,
+  };
+}
+
+test('a trial of a script step has no agent, runs at the given commit, and leaves its output and no worktree', async () => {
+  await withTempRepo(async (repo) => {
+    const note = join(repo.dir, 'note.txt');
+    writeFileSync(note, 'hello');
+    const { request } = await scriptTrial(
+      'printf \'{"verdict":"%s-%s"}\\n\' "$(cat "$INPUT_CUT")" "$(cat "$INPUT_NOTE")"',
+      repo,
+      {
+        cut: { kind: 'value', value: 0.5, from: 'x' },
+        note: { kind: 'file', path: note, from: note },
+      },
+    );
+    const trial = await runTrial(request);
+    expect(trial.result.outcome).toBe('passed');
+    expect(trial.result.output).toEqual({ verdict: '0.5-hello' });
+    expect(existsSync(join(trial.callDir ?? '', 'result.json'))).toBe(true);
+    expect(worktrees(repo).trim().split('\n')).toHaveLength(1);
+  });
+}, 120_000);
+
+test('a trial of a script step that exits with an unmapped code ends error', async () => {
+  await withTempRepo(async (repo) => {
+    const note = join(repo.dir, 'note.txt');
+    writeFileSync(note, 'hello');
+    const { request } = await scriptTrial('exit 7', repo, {
+      cut: { kind: 'value', value: 0.5, from: 'x' },
+      note: { kind: 'file', path: note, from: note },
+    });
+    const trial = await runTrial(request);
+    expect(trial.result.outcome).toBe('error');
+    expect(worktrees(repo).trim().split('\n')).toHaveLength(1);
   });
 }, 120_000);
