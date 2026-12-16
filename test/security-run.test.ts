@@ -8,8 +8,9 @@ import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
+import { readEvents } from '../src/events/consumers/ndjson';
 import { seedHarness } from './helpers/fixture';
-import { writeOwnSail } from './helpers/own-sail';
+import { nouls, writeOwnSail } from './helpers/own-sail';
 import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
@@ -19,8 +20,8 @@ const SECOND = 'The page renderer builds markup from its title';
 const CLASSES = ['untrusted-input', 'injection', 'permissions', 'secrets', 'new-hosts', 'dependencies'];
 
 /** A repository holding the repository's own `.sail/` and the fixture tree, committed, after `seed` changed the seeds. */
-function securityRepo(repo: TempRepo, seed?: (sail: string) => void): string {
-  const sail = writeOwnSail(repo);
+function securityRepo(repo: TempRepo, seed?: (sail: string) => void, jev?: object): string {
+  const sail = writeOwnSail(repo, jev === undefined ? {} : { jev });
   cpSync(TREE, repo.dir, { recursive: true });
   seed?.(sail);
   repo.git('add', '.sail', 'src');
@@ -62,7 +63,7 @@ test('a tick run checks every class, confirms each candidate, records the areas 
     expect(keys.slice(0, 2)).toEqual(['intake#1', 'pick-areas#1']);
     expect(keys.slice(2, 8).sort()).toEqual(CLASSES.map((_, index) => `check-class#${index + 1}`));
     expect(keys.slice(8, 10).sort()).toEqual(['confirm-finding#1', 'confirm-finding#2']);
-    expect(keys.slice(10)).toEqual(['record-coverage#1']);
+    expect(keys.slice(10)).toEqual(['file-findings#1', 'record-coverage#1']);
     expect((JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')) as { source: { kind: string } }).source.kind).toBe(
       'tick',
     );
@@ -149,5 +150,112 @@ test('the roster gives check-class and confirm-finding no commands', async () =>
     };
     expect(run.stages['check-class']?.permissions.commands).toEqual([]);
     expect(run.stages['confirm-finding']?.permissions.commands).toEqual([]);
+  });
+}, 120_000);
+
+interface FakeTicket {
+  ticketKey: string;
+  title: string;
+  description: string;
+  labels: string[];
+}
+/** The tickets as the fake holds them after a run: its state file, or the seed while nothing has changed it. */
+function ticketsOf(repoDir: string): FakeTicket[] {
+  const state = join(repoDir, '.sail-runs', 'fake', 'tickets.json');
+  const path = existsSync(state) ? state : join(repoDir, '.sail', 'fake', 'tickets.json');
+  return (JSON.parse(readFileSync(path, 'utf8')) as { tickets: FakeTicket[] }).tickets;
+}
+const created = (dir: string) => readEvents(dir).filter((event) => event.type === 'ticket:created');
+const SEEDED = (repoDir: string) =>
+  (JSON.parse(readFileSync(join(repoDir, '.sail', 'fake', 'tickets.json'), 'utf8')) as { tickets: unknown[] }).tickets
+    .length;
+
+test('the confirmed finding is filed as one ticket labelled bug and groom, ending with the run and naming its file', async () => {
+  await withTempRepo(async (repo) => {
+    securityRepo(repo);
+    expect((await security(repo)).code).toBe(EXIT_OK);
+    const dir = lastRun(repo.dir);
+    expect(created(dir)).toHaveLength(1);
+    const tickets = ticketsOf(repo.dir);
+    expect(tickets).toHaveLength(SEEDED(repo.dir) + 1);
+    const filed = tickets.at(-1) as FakeTicket;
+    expect(filed.title).toBe(FIRST);
+    expect(filed.labels).toEqual(['bug', 'groom']);
+    expect(filed.description).toContain('Reached by:');
+    expect(filed.description).toContain('src/shell/run.mjs');
+    expect(filed.description.trimEnd().endsWith(`run ${dir.split('/').at(-1)}.`)).toBe(true);
+    expect(outputOf(dir, 'file-findings#1').filed).toHaveLength(1);
+  });
+}, 120_000);
+
+test('the rejected candidate files no ticket and is listed as dropped', async () => {
+  await withTempRepo(async (repo) => {
+    securityRepo(repo);
+    await security(repo);
+    expect(ticketsOf(repo.dir).some((ticket) => ticket.title === SECOND)).toBe(false);
+    expect((resultOf(lastRun(repo.dir)).dropped as { title: string }[]).map((each) => each.title)).toEqual([SECOND]);
+  });
+}, 120_000);
+
+const REFUSED = { outcome: 'done', output: { confirmed: false, reason: 'refuted' }, messages: ['No.'], turns: 1 };
+
+test('a run in which nothing is confirmed ends completed, files no ticket and calls no file-findings', async () => {
+  await withTempRepo(async (repo) => {
+    securityRepo(repo, (sail) => seedHarness(sail, 'confirm-finding#1', [REFUSED]));
+    expect((await security(repo)).code).toBe(EXIT_OK);
+    const dir = lastRun(repo.dir);
+    expect(created(dir)).toEqual([]);
+    expect(keysOf(dir).some((key) => key.startsWith('file-findings'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')).status).toBe('completed');
+  });
+}, 120_000);
+
+test('a finding Jev answers as the same work as an open ticket is skipped, naming that ticket', async () => {
+  await withTempRepo(async (repo) => {
+    securityRepo(repo, undefined, nouls({ 'follow-up-1:FAKE-1': 0.99, 'follow-up-1:FAKE-2': 0 }));
+    expect((await security(repo)).code).toBe(EXIT_OK);
+    expect(ticketsOf(repo.dir)).toHaveLength(SEEDED(repo.dir));
+    expect(created(lastRun(repo.dir))).toEqual([]);
+    expect(resultOf(lastRun(repo.dir)).skipped).toEqual([{ title: FIRST, duplicateOf: 'FAKE-1', confidence: 0.99 }]);
+  });
+}, 120_000);
+
+test('four confirmed findings file three tickets and note the fourth', async () => {
+  await withTempRepo(async (repo) => {
+    const candidate = (n: number) => ({
+      title: `Finding number ${n}`,
+      file: 'src/shell/run.mjs',
+      line: n,
+      description: `Problem ${n}.`,
+      trigger: `Input ${n}`,
+      fix: 'Mend it.',
+      severity: 'high',
+    });
+    const confirmed = {
+      outcome: 'done',
+      output: { confirmed: true, reason: 'reachable' },
+      messages: ['Yes.'],
+      turns: 1,
+    };
+    securityRepo(repo, (sail) => {
+      seedHarness(sail, 'check-class#1', [
+        {
+          outcome: 'done',
+          output: { candidates: [1, 2, 3, 4].map(candidate), checked: ['.sail'] },
+          messages: ['Four.'],
+          turns: 1,
+        },
+      ]);
+      for (const n of [1, 2, 3, 4]) seedHarness(sail, `confirm-finding#${n}`, [confirmed]);
+    });
+    expect((await security(repo)).code).toBe(EXIT_OK);
+    const dir = lastRun(repo.dir);
+    expect(created(dir)).toHaveLength(3);
+    expect(
+      ticketsOf(repo.dir)
+        .slice(-3)
+        .map((ticket) => ticket.title),
+    ).toEqual(['Finding number 1', 'Finding number 2', 'Finding number 3']);
+    expect(resultOf(dir).noted).toEqual([{ title: 'Finding number 4' }]);
   });
 }, 120_000);

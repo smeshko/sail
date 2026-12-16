@@ -1,13 +1,15 @@
 // security: a scheduled workflow that checks a rotating part of the code against the cookbook's vulnerability classes.
 // Route: pick-areas (fails the run on a broken cookbook) → check-class, once per class in one group → confirm-finding,
-// once per candidate in one group, at most MAX_CONFIRMS → record-coverage. A check or a confirmation that ends in error
+// once per candidate in one group, at most MAX_CONFIRMS → file-findings (with something confirmed) → record-coverage. A check or a confirmation that ends in error
 // is handed back, not the run's failure: the run fails only when pick-areas does or no class could be checked. The
 // result lists what was confirmed, what was dropped with the confirmer's reason, and what was deferred.
-import { workflow } from 'sail';
+import { workflow, type z } from 'sail';
 import { scheduled } from 'sail/intakes';
+import type { Finding } from './schemas';
 import { pickAreas } from './stages/01-pick-areas/stage';
 import { checkClass } from './stages/02-check-class/stage';
 import { confirmFinding } from './stages/03-confirm-finding/stage';
+import { fileFindings } from './stages/04-file-findings/stage';
 import { recordCoverage } from './stages/05-record-coverage/stage';
 
 /** The most candidates one run confirms: the rest are deferred, highest severity first. */
@@ -64,7 +66,7 @@ export default workflow(
                 [confirmFinding, { candidate: each.candidate, klass: each.klass }, { onError: 'return' }] as const,
             ),
           );
-    const confirmed: { classId: string; reason: string; [key: string]: unknown }[] = [];
+    const confirmed: z.infer<typeof Finding>[] = [];
     const dropped: { title: string; reason: string }[] = [];
     taken.forEach((each, index) => {
       const answer = confirmations[index];
@@ -78,6 +80,9 @@ export default workflow(
         });
     });
 
+    const filing = confirmed.length === 0 ? null : await run.stage(fileFindings, { findings: { findings: confirmed } });
+    if (filing !== null && filing.outcome !== 'passed') return run.fail(`file-findings: ${filing.outcome}`);
+
     const recorded = await run.stage(recordCoverage, { areas, known });
     if (recorded.outcome !== 'passed') return run.fail(`record-coverage: ${recorded.outcome}`);
 
@@ -89,6 +94,10 @@ export default workflow(
       confirmed,
       dropped,
       deferred,
+      filed: filing?.output.filed ?? [],
+      skipped: filing?.output.skipped ?? [],
+      noted: filing?.output.noted ?? [],
+      failed: filing?.output.failed ?? [],
     };
   },
 );
