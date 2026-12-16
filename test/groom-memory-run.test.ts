@@ -43,6 +43,6 @@ test('a groom run whose decide proposes an entry calls propose-memory, which com
     const pulls = world.pullRequests.filter((pr: { head: string }) => pr.head === 'sail/memory-groom');
     expect(pulls).toHaveLength(1);
     expect(pulls[0].labels).toEqual(['needs-human']);
-    expect(repo.git('show', 'sail/memory-groom:.sail/memory/groom.yaml')).toContain('id: route-prose');
+    expect(repo.git('show', 'sail/memory-groom:.sail/memory/groom.yaml')).toContain('id: "route-prose"');
   });
 }, 120_000);
