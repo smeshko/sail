@@ -56,11 +56,6 @@ export interface HarnessRequest {
   readonly onRaw?: (raw: unknown) => void;
   /** The session may be resumed by a later request, so the harness keeps what that needs. */
   readonly resumable?: true;
-  /**
-   * This request is the step's memory prompt, sent after the step ended `done`: it submits one memory entry or none, and
-   * is no part of the step's own answer. A harness answers it as it answers any request.
-   */
-  readonly memoryPrompt?: true;
   /** Continue this session: `spent` is what it had spent before this request. */
   readonly resume?: { readonly sessionId: string; readonly spent: Usage };
 }

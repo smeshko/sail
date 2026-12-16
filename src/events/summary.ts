@@ -496,20 +496,7 @@ function foldSession(state: SummaryState, event: EventOf<'harness:session_end'>)
   const call = state.calls.get(callKeyOf(event.key));
   const owner = call?.key === event.key ? call : call?.steps.get(event.key);
   if (owner === undefined) return;
-  // The memory prompt continues its try's session: its figures add to the try's, which a later try's replace.
-  owner.facts = event.memoryPrompt === true ? addFacts(owner.facts, facts) : facts;
-}
-
-/** `into` and `more` summed field by field: a field neither holds stays undefined. */
-function addFacts(into: Facts, more: Facts): Facts {
-  const sum = (a: number | undefined, b: number | undefined): number | undefined =>
-    a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
-  return {
-    turns: sum(into.turns, more.turns),
-    toolCalls: sum(into.toolCalls, more.toolCalls),
-    denials: sum(into.denials, more.denials),
-    costUsd: sum(into.costUsd, more.costUsd),
-  };
+  owner.facts = facts;
 }
 
 /** `into` with one Jev call added: usage is summed only once a call has reported it. */

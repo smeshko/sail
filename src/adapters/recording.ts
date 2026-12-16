@@ -284,8 +284,6 @@ export function recordingHarness(inner: Harness, options: RecordingOptions): Har
     capabilities: () => inner.capabilities(),
     ...(inner.forget === undefined ? {} : { forget: (session) => inner.forget?.(session) ?? Promise.resolve() }),
     async run(request) {
-      // A memory prompt shares its step's key and try: it goes to the inner harness and is never recorded.
-      if (request.memoryPrompt === true) return inner.run(request);
       const { STAGE_IN: stageIn, STAGE_OUT: out } = request.env;
       const events: HarnessEvent[] = [];
       const raw: unknown[] = [];

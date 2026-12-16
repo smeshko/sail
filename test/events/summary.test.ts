@@ -1091,3 +1091,16 @@ test('a call and a step whose latest try ran on a backup carry backup and its mo
   ]);
   expect(validateDocument('sail.summary.v1', JSON.parse(JSON.stringify(summary)))).toEqual([]);
 });
+
+test("a later session end of a key replaces the earlier one's facts, whatever fields it carries", () => {
+  const summary = folded(
+    stamp(
+      [0, runStart()],
+      [100, start('spec#1', { kind: 'agent' })],
+      [200, session('spec#1', { turns: 4, toolCalls: 2, denials: 1, usage: { costUsd: 0.3 } })],
+      [300, session('spec#1', { turns: 2, toolCalls: 1, denials: 0, usage: { costUsd: 0.25 } })],
+      [400, end('spec#1', 'done', 300)],
+    ),
+  );
+  expect(summary?.calls[0]).toMatchObject({ turns: 2, toolCalls: 1, denials: 0, costUsd: 0.25 });
+});
