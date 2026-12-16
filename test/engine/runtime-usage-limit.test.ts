@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { HarnessScript, ScriptedAnswer } from '../../src/adapters/fake/harness';
 import { readJournal } from '../../src/engine/journal';
 import { type RunEnd, resumeWorkflow, runWorkflow } from '../../src/engine/runtime';
+import { validateRunDir } from '../../src/engine/schemas';
 import { readEvents } from '../../src/events/consumers/ndjson';
 import type { SailEvent } from '../../src/events/types';
 import { fakeAdapters } from '../helpers/adapters';
@@ -220,5 +221,30 @@ test('in a group, a member that hits the usage limit is left unjournaled while t
         journal: ['a#1', 'b#1', 'c#1', 'd#1', 'intake#1'],
       });
     });
+  });
+});
+
+test('a model-scoped limit with no backups suspends the run naming the model key, both keys and the model, and the run validates', async () => {
+  await withTempRepo(async (repo) => {
+    copyFixture(repo.dir);
+    const script = scriptIn(repo.dir);
+    script.spec = [{ ...LIMIT, scope: 'model' }, ...(script.spec ?? [])];
+    writeHarnessScript(repo.dir, script);
+    const end = await ran(repo.dir);
+    const suspended = readEvents(end.dir).find((event) => event.type === 'run:suspended');
+    if (suspended?.type !== 'run:suspended') throw new Error('no run:suspended');
+    const model = (
+      JSON.parse(readFileSync(join(end.dir, 'run.json'), 'utf8')) as { stages: Record<string, { model: string }> }
+    ).stages.spec?.model;
+    expect(bare(suspended)).toEqual({
+      type: 'run:suspended',
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: RESETS_AT,
+      harnessKey: `fake:${model}`,
+      harnessKeys: [`fake:${model}`, 'fake'],
+      model: model as string,
+    });
+    expect(validateRunDir(end.dir).issues).toEqual([]);
   });
 });

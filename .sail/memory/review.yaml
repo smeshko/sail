@@ -14,3 +14,9 @@ entries:
     when:
       paths: ["src/engine/open-run.ts", "src/engine/seed-run.ts", "src/engine/runtime.ts"]
       keywords: ["OpenedRun", "reopenRun", "openSeededRun", "start path", "start-paths-covered"]
+  - id: "clean-replay-needs-an-entry-that-reads-the-file"
+    memory: "A clean set replay is evidence for a changed workflow settings file only if some `.sail/replay/` entry runs that workflow (`scripts/replay-set.ts` reads settings from `entry.workflow` alone). A merge rule that trusts a clean replay must hand over a settings file that no entry reads."
+    source: "ADW-654"
+    when:
+      paths: [".sail/lib/review/replay.mjs", ".sail/stages/gate-files/**", ".sail/replay/**", ".sail/workflows/*/settings.json"]
+      keywords: ["gateHandOver", "set replay", "clean replay", "settings.json"]

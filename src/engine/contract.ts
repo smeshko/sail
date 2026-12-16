@@ -24,6 +24,8 @@ export interface ContractError {
   message: string;
   /** When a `usage_limit` resets, if the provider said. */
   resetsAt?: string;
+  /** On a `usage_limit`: whether the provider's limit names the model the call ran on, or the whole account. */
+  scope?: 'model' | 'account';
   /**
    * Set when the call can be retried: a `port` error's provider was `unavailable`; an `exit_code` error's script was
    * `signalled`, ended by a signal sail didn't send.

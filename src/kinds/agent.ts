@@ -487,7 +487,13 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     if (failure !== undefined) {
       const reason = result?.outcome === 'error' ? (result.reason ?? 'harness') : 'harness';
       const resetsAt = result?.outcome === 'error' ? result.resetsAt : undefined;
-      const error = resetsAt === undefined ? { reason, message: failure } : { reason, message: failure, resetsAt };
+      const scope = result?.outcome === 'error' && reason === 'usage_limit' ? result.scope : undefined;
+      const error = {
+        reason,
+        message: failure,
+        ...(resetsAt === undefined ? {} : { resetsAt }),
+        ...(scope === undefined ? {} : { scope }),
+      };
       return ended([error], { ...record, validationFailed: false });
     }
     if (reasonless) {

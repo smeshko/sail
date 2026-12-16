@@ -1601,7 +1601,9 @@ test.each([false, true])(
       const control: Consumer = {
         name: 'stop',
         onEvent(event) {
-          if (event.type === 'step:stalled' && event.key === 'spec#1') {
+          // Only the first stall: the session's last events rearm the 120 ms idle timer, so a loaded machine can
+          // mark the call stalled again while it writes its result, after the stop was asked.
+          if (event.type === 'step:stalled' && event.key === 'spec#1' && observed.length === 0) {
             observed.push(summaryOf(onlyRun(repo.dir))?.stalled);
             if (now) requestStopNow(onlyRun(repo.dir));
             else requestStop(onlyRun(repo.dir));

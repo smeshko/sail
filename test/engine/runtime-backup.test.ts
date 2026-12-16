@@ -569,3 +569,104 @@ test('a seeded run whose first model is limited skips the backup with no login a
     });
   });
 });
+
+/** The fixture with both aliases backed up on `backup-model` of the same default harness, and spec#1 limited first. */
+function sameHarness(repoDir: string, answer: ScriptedAnswer): void {
+  const sail = copyFixture(repoDir);
+  edit(
+    sail,
+    'project.yaml',
+    'models: { default: claude-sonnet-5, deep: claude-opus-5-5 }',
+    'models:\n  default: { model: claude-sonnet-5, backups: [backup-model] }\n  deep: { model: claude-opus-5-5, backups: [backup-model] }',
+  );
+  const script = scriptIn(repoDir);
+  script['spec#1'] = [answer, ...(script['spec#1'] ?? script.spec ?? [])];
+  writeHarnessScript(repoDir, script);
+}
+
+test('a usage limit that names the model holds only its model key, and the call completes on a backup of the same harness', async () => {
+  await withTempRepo(async (repo) => {
+    sameHarness(repo.dir, { ...LIMIT, scope: 'model' });
+    const end = await ran(repo.dir);
+    expect({
+      status: end.status,
+      spec: summarized(end.dir, 'spec#1').map(({ try: tryNumber, model, harness }) => ({ tryNumber, model, harness })),
+      model: readHold(machine, 'fake:claude-opus-5-5'),
+      account: readHold(machine, 'fake'),
+      issues: issuesOf(end.dir),
+    }).toEqual({
+      status: 'completed',
+      spec: [
+        { tryNumber: 1, model: 'claude-opus-5-5', harness: undefined },
+        { tryNumber: 2, model: 'backup-model', harness: undefined },
+      ],
+      model: expect.objectContaining({ model: 'claude-opus-5-5', until: RESETS_AT }),
+      account: undefined,
+      issues: [],
+    });
+  });
+});
+
+test('a usage limit with no scope holds the whole harness, so a backup on the same harness is not tried and the run suspends', async () => {
+  await withTempRepo(async (repo) => {
+    sameHarness(repo.dir, LIMIT);
+    const end = await ran(repo.dir);
+    expect({
+      status: end.status,
+      stopReason: end.stopReason,
+      spec: summarized(end.dir, 'spec#1').length,
+      account: readHold(machine, 'fake')?.until,
+      model: readHold(machine, 'fake:claude-opus-5-5'),
+    }).toEqual({ status: 'suspended', stopReason: 'usage_limit', spec: 1, account: RESETS_AT, model: undefined });
+  });
+});
+
+/** The fixture backed up on `second`, spec#1's first model limited with `first`, and its backup limited with `backup`. */
+async function bothLimited(repoDir: string, first: ScriptedAnswer, backup: ScriptedAnswer) {
+  backedUp(repoDir, []);
+  const script = scriptIn(repoDir);
+  script['spec#1'] = [first, ...(script['spec#1'] ?? script.spec ?? [])];
+  writeHarnessScript(repoDir, script);
+  const second = scriptIn(repoDir, 'second.json');
+  second['spec#1'] = [backup];
+  writeFileSync(scriptPath(repoDir, 'second.json'), JSON.stringify(second));
+  const end = await ran(repoDir);
+  const suspended = readEvents(end.dir).find((event) => event.type === 'run:suspended');
+  if (suspended?.type !== 'run:suspended') throw new Error('no run:suspended');
+  const { type: _t, seq: _s, ts: _ts, runId: _r, ...rest } = suspended;
+  return rest;
+}
+
+const ALL_KEYS = ['fake:claude-opus-5-5', 'fake', 'fake:second:backup-model', 'fake:second'];
+
+test("run:suspended names a held model key though the hold that ends first is another target's harness key (review R2)", async () => {
+  await withTempRepo(async (repo) => {
+    expect(
+      await bothLimited(repo.dir, { ...LIMIT, scope: 'model' }, { ...LIMIT, resetsAt: T1 } as ScriptedAnswer),
+    ).toEqual({
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: T1,
+      harnessKey: 'fake:second',
+      harnessKeys: ALL_KEYS,
+    });
+  });
+});
+
+test('with every target held on its model key, run:suspended names the model key that ends first, its model and every key (review R4)', async () => {
+  await withTempRepo(async (repo) => {
+    expect(
+      await bothLimited(repo.dir, { ...LIMIT, scope: 'model', resetsAt: T1 } as ScriptedAnswer, {
+        ...LIMIT,
+        scope: 'model',
+      }),
+    ).toEqual({
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: T1,
+      harnessKey: 'fake:claude-opus-5-5',
+      harnessKeys: ALL_KEYS,
+      model: 'claude-opus-5-5',
+    });
+  });
+});

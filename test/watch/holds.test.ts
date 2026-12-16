@@ -108,10 +108,28 @@ test('harnessKeysOf lists each key the agent steps reach once, sorted', () => {
   ).toEqual(['pi:openai-codex']);
 });
 
-test('aliasKeysOf gives each agent step its alias keys in order, a backup on the same key once, the lists distinct and sorted', () => {
+test('aliasKeysOf gives each agent step its alias targets in order, a repeated target once, the lists distinct and sorted', () => {
   const loaded = loadedOf([agentOf('a'), agentOf('b', 'safe'), agentOf('c', 'safe'), agentOf('d', 'deep')]);
-  expect(aliasKeysOf(loaded, config)).toEqual([['claude-code'], ['claude-code', 'fake:second'], ['pi:openai-codex']]);
-  expect(aliasKeysOf(loadedOf([agentOf('a')]), config)).toEqual([['claude-code']]);
+  const opus = { key: 'claude-code', model: 'claude-opus-5-5' };
+  expect(aliasKeysOf(loaded, config)).toEqual([
+    [opus],
+    [opus, { key: 'fake:second', model: 'backup-model' }],
+    [{ key: 'pi:openai-codex', model: 'openai-codex/gpt-5' }],
+  ]);
+  expect(aliasKeysOf(loadedOf([agentOf('a')]), config)).toEqual([[opus]]);
+});
+
+test('two models of one harness in an alias are two targets', () => {
+  const twin = {
+    ...config,
+    models: { ...config.models, twin: { model: 'claude-opus-5-5', backups: ['claude-sonnet-5'] } },
+  };
+  expect(aliasKeysOf(loadedOf([agentOf('t', 'twin')]), twin as ProjectConfig)).toEqual([
+    [
+      { key: 'claude-code', model: 'claude-opus-5-5' },
+      { key: 'claude-code', model: 'claude-sonnet-5' },
+    ],
+  ]);
 });
 
 test('harnessKeysOf includes the keys of an alias backups, and is aliasKeysOf flattened', () => {

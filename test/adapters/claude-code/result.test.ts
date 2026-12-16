@@ -281,3 +281,15 @@ test.each<[string, string | undefined, boolean]>([
     costEstimate: estimate,
   });
 });
+
+test('a session that ends on the out-of-credits text is a model-scoped usage_limit, and a five_hour rejection is account-scoped', () => {
+  const credits = "You're out of usage credits. Switch to another model, or manage usage credits, to continue.";
+  const text = resultSuccess({ isError: true, result: credits, cost: 0, models: {} });
+  const byText = ending(text, [init()], { now: NOW });
+  expect(byText.result).toMatchObject({ reason: 'usage_limit', scope: 'model' });
+  const session = resultSuccess({ isError: true, result: LIMIT, cost: 0, models: {} });
+  const byType = ending(session, [init(), rateLimitEvent('rejected', 1_793_200_800, 'five_hour')], { now: NOW });
+  expect(byType.result).toMatchObject({ reason: 'usage_limit', scope: 'account' });
+  const unknown = ending(session, [init()], { now: NOW });
+  expect(unknown.result).not.toHaveProperty('scope');
+});

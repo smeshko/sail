@@ -1581,12 +1581,12 @@ function limitsOf(held: string[] = []) {
   const limited: (readonly [string, string | undefined])[] = [];
   return {
     limited,
-    held: (key: string) => held.includes(key),
+    held: (target: { key: string }) => held.includes(target.key),
     limitedCalls: limited,
     limits: {
-      held: (key: string) => held.includes(key),
-      limited: (key: string, resetsAt?: string) => {
-        limited.push([key, resetsAt]);
+      held: (target: { key: string }) => held.includes(target.key),
+      limited: (target: { key: string }, resetsAt?: string) => {
+        limited.push([target.key, resetsAt]);
       },
     },
   };
