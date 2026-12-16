@@ -3,7 +3,14 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { changedPaths, type MemoryEntry, MemoryProposal, matchEntries, readMemory } from '../../src/engine/memory';
+import {
+  changedPaths,
+  Entry,
+  MEMORY_ENTRY_FIELD,
+  type MemoryEntry,
+  matchEntries,
+  readMemory,
+} from '../../src/engine/memory';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const VALID = `entries:
@@ -186,10 +193,10 @@ test('matchEntries loads nothing when neither a path nor a keyword matches', () 
 
 const ENTRY = { id: 'demo-entry', memory: 'Say so in the report.', source: 'ADW-628', when: { keywords: ['report'] } };
 
-test('MemoryProposal accepts no entry and a valid one, and refuses an entry with no when', () => {
-  expect(MemoryProposal.safeParse({ entry: null }).success).toBe(true);
-  expect(MemoryProposal.safeParse({ entry: ENTRY }).success).toBe(true);
-  expect(MemoryProposal.safeParse({ entry: { ...ENTRY, when: {} } }).success).toBe(false);
-  expect(MemoryProposal.safeParse({ entry: { id: 'Not Valid' } }).success).toBe(false);
-  expect(MemoryProposal.safeParse({}).success).toBe(false);
+test('Entry accepts a valid entry, and refuses one with no when, a bad id or extra keys; the field is memoryEntry', () => {
+  expect(MEMORY_ENTRY_FIELD).toBe('memoryEntry');
+  expect(Entry.safeParse(ENTRY).success).toBe(true);
+  expect(Entry.safeParse({ ...ENTRY, when: {} }).success).toBe(false);
+  expect(Entry.safeParse({ id: 'Not Valid' }).success).toBe(false);
+  expect(Entry.safeParse({ ...ENTRY, extra: 1 }).success).toBe(false);
 });

@@ -29,7 +29,7 @@ test('a review whose judge proposes an entry calls propose-memory after it, whic
     // The committed stage has its memory prompt off until ADW-662.
     edit(sail, 'stages/judge/stage.ts', "// memoryPrompt: './memory.md',", "memoryPrompt: './memory.md',");
     const [answer] = JSON.parse(readFileSync(join(sail, 'fake', 'harness.json'), 'utf8')).judge;
-    seedHarness(sail, 'judge', [{ ...answer, memory: { entry: ENTRY } }]);
+    seedHarness(sail, 'judge', [{ ...answer, output: { ...answer.output, memoryEntry: ENTRY } }]);
     oneRound(repo);
     const { code, stderr, keys, dir } = await review(repo);
     expect({ code, stderr }).toEqual({ code: 0, stderr: '' });

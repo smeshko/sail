@@ -35,7 +35,7 @@ test('a groom run whose decide proposes an entry calls propose-memory, which com
     writeFileSync(jevPath, JSON.stringify(jev));
     const harnessPath = join(sail, 'fake', 'harness.json');
     const harness = JSON.parse(readFileSync(harnessPath, 'utf8'));
-    harness.decide[0].memory = { entry: ENTRY };
+    harness.decide[0].output.memoryEntry = ENTRY;
     writeFileSync(harnessPath, JSON.stringify(harness));
     repo.git('add', '.sail');
     repo.git('commit', '-q', '-m', 'seed a proposal');

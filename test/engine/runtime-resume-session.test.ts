@@ -281,7 +281,7 @@ if [ "$CALL" = 3 ]; then echo '{"ok":true}'; else echo '{"ok":false}'; fi
   });
 });
 
-test("a memory prompt after a resumed pass is told the session's whole spend, the earlier passes' included", async () => {
+test("a resumed pass of a memoryPrompt step sends one request with its first pass's schema, and no rules in its resume prompt", async () => {
   await withTempRepo(async (repo) => {
     demo(repo.dir);
     const sail = join(repo.dir, '.sail');
@@ -298,11 +298,15 @@ test("a memory prompt after a resumed pass is told the session's whole spend, th
     const end = await runWorkflow({ cwd: repo.dir, adapters, workflow: 'passes', ticket: 'FAKE-1' });
     if ('refused' in end) throw new Error(`refused: ${end.refused}`);
     expect(end.status).toBe('completed');
+    const first = requests.filter((request) => request.key === 'work#1');
     const second = requests.filter((request) => request.key === 'work#2');
-    expect(second.map((request) => request.memoryPrompt === true)).toEqual([false, true]);
-    const before = second[0]?.resume?.spent.costUsd ?? Number.NaN;
-    expect(before).toBeGreaterThan(0);
-    // The pass itself spent 0.05 on its resumed session, on top of what the session had spent before it.
-    expect(second[1]?.resume?.spent.costUsd).toBeCloseTo(before + RESUMED.costUsd, 6);
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(first[0]?.prompt).toContain('## Memory proposal');
+    expect(second[0]?.resume?.sessionId).toBeDefined();
+    expect(second[0]?.prompt).toStartWith('Pass again: fix what failed.\n');
+    expect(second[0]?.prompt).not.toContain('## Memory proposal');
+    expect(second[0]?.outputSchema).toEqual(first[0]?.outputSchema as Record<string, unknown>);
+    expect(second[0]?.outputSchema).toHaveProperty('properties.memoryEntry');
   });
 }, 90_000);
