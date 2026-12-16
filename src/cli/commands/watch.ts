@@ -173,30 +173,43 @@ export function taken(file: string, deps: WatchDeps): Promise<boolean> {
   });
 }
 
+/** What `configChecker()` answers: why the runs can't start, and what the config warns of. */
+export interface ConfigCheck {
+  problem?: string;
+  warnings: string[];
+}
+
 /**
- * Why the runs can't start on `sailDir`'s project.yaml as it is now: it doesn't validate, or a model alias names a
- * model its harness can't run. Undefined when they can. The answer is kept until the file's text changes.
+ * Why the runs can't start on `sailDir`'s project.yaml as it is now (`problem`): it doesn't validate, or a model alias
+ * names a model its harness can't run. Left out when they can. `warnings` lists each backup that only lacks a login
+ * or credential. The answer is kept until the file's text changes.
  */
-export function configChecker(io: Io, sailDir: string): () => Promise<string | undefined> {
+export function configChecker(io: Io, sailDir: string): () => Promise<ConfigCheck> {
   const path = join(sailDir, 'project.yaml');
-  let seen: { text: string; problem: string | undefined } | undefined;
+  let seen: { text: string; answer: ConfigCheck } | undefined;
   return async () => {
     let text: string;
     try {
       text = readFileSync(path, 'utf8');
     } catch (error) {
-      return `${at(io, path)} can't be read: ${error instanceof Error ? error.message : String(error)}`;
+      return {
+        problem: `${at(io, path)} can't be read: ${error instanceof Error ? error.message : String(error)}`,
+        warnings: [],
+      };
     }
-    if (seen?.text === text) return seen.problem;
+    if (seen?.text === text) return seen.answer;
     const file = at(io, path);
     const config = readConfig(sailDir);
-    const issues =
+    const { issues, warnings } =
       'issues' in config
-        ? config.issues
-        : (await checkModelAliases({ sailDir, config, builtins: BUILTINS, env: io.env ?? process.env })).issues;
-    const problem = issues.length === 0 ? undefined : issues.map((issue) => formatIssue({ ...issue, file })).join('; ');
-    seen = { text, problem };
-    return problem;
+        ? { issues: config.issues, warnings: [] }
+        : await checkModelAliases({ sailDir, config, builtins: BUILTINS, env: io.env ?? process.env });
+    const answer: ConfigCheck = {
+      ...(issues.length === 0 ? {} : { problem: issues.map((issue) => formatIssue({ ...issue, file })).join('; ') }),
+      warnings: warnings.map((issue) => formatIssue({ ...issue, file })),
+    };
+    seen = { text, answer };
+    return answer;
   };
 }
 
@@ -283,7 +296,7 @@ export function watchCommand(deps: WatchDeps = {}): Command {
     // A model no harness can run would fail every run that reaches it: the watcher refuses to start on one, and
     // pauses its dispatch while an edit of project.yaml names one.
     const checkConfig = configChecker(io, sailDir);
-    const problem = await checkConfig();
+    const { problem } = await checkConfig();
     if (problem !== undefined) return refuse(problem);
     const committed = committedWatches({
       workspace: project.adapters.ports.workspace,
