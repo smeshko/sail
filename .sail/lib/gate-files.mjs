@@ -28,6 +28,8 @@ export const GUARD_FILES = [
   '.sail/lib/gate-files.mjs',
   '.sail/lib/permissions.ts',
   '.sail/lib/jev-check.mjs',
+  '.sail/lib/leak-scan.mjs',
+  '.sail/lib/memory-proposal.mjs',
   '.sail/lib/duplicates.mjs',
   '.sail/lib/gate-lock.mjs',
   '.sail/lib/test-failures.mjs',

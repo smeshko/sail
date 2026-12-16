@@ -7,28 +7,15 @@
 // one per tracker-key prefix, one per denylist term (never named) and one per Jev line, each with its count, its number of
 // files and up to five examples. Every location is also written to `leak-locations.txt` in $STAGE_OUT, one
 // `L<n><TAB><file>:<line>` line per hit, n being the group's place, which is its finding's id.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const { leakLines, commitLines, leakRequests, askNouls, yesses, git } = await import(
   join(dirname(process.env.SAIL_CONFIG), 'lib', 'jev-check.mjs')
 );
+const { denylist, scanLine } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib', 'leak-scan.mjs'));
 
-/** Prefixes that look like tracker keys but are sail's own, or no tracker's at all. */
-const ALLOWED = new Set(['ADW', 'FAKE', 'ADR', 'TASK', 'UTF', 'SHA', 'ISO', 'RFC']);
-const KEY = /\b([A-Z][A-Z]{1,9})-\d+\b/g;
-
-const home = process.env.SAIL_HOME || join(homedir(), '.sail');
-const listed = join(home, 'leak-denylist.txt');
-const terms = existsSync(listed)
-  ? readFileSync(listed, 'utf8')
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '' && !line.startsWith('#'))
-  : [];
-const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const denied = terms.map((term) => ({ term, pattern: new RegExp(`(?<![\\w-])${literal(term)}(?![\\w-])`, 'i') }));
+const { listed, terms, denied } = denylist();
 
 const hits = [];
 const keyOf = [];
@@ -49,17 +36,10 @@ for (const text of diff.split('\n')) {
   if (text.startsWith('-') || text.startsWith('\\')) continue;
   if (text.startsWith('+') && file !== '') {
     const added = text.slice(1);
-    for (const [match, prefix] of file.startsWith('test/') ? [] : added.matchAll(KEY)) {
-      if (!ALLOWED.has(prefix)) {
-        hits.push({ file, line, match, kind: 'key' });
-        keyOf.push(`key:${prefix}`);
-      }
+    for (const { group, ...hit } of scanLine(file, line, added, denied)) {
+      hits.push(hit);
+      keyOf.push(group);
     }
-    for (const { term, pattern } of denied)
-      if (pattern.test(added)) {
-        hits.push({ file, line, match: term, kind: 'denylist' });
-        keyOf.push(`denylist:${term}`);
-      }
   }
   line++;
 }

@@ -230,6 +230,12 @@ One item of a memory: an `id`, the `memory` text, a `when` with `paths` and `key
 It loads when a `when.paths` glob matches a file a patch the step consumes changes, or a `when.keywords` item appears, in any case, in a binding the step consumes.
 _Avoid_: rule, criterion, lesson
 
+**Standing memory pull request**:
+The one open pull request per memory, from the branch `sail/memory-<name>` into `staging`, labelled `needs-human` and never `factory` or `review-light`, through which every proposed entry of that memory reaches `.sail/memory/<name>.yaml`.
+The `propose-memory` stage adds each entry as a commit on that branch, never forced, and opens the pull request only when none is open; a person merges it, which is the only way an entry is loaded by a later run.
+An entry the stage finds the same as another on the branch, one that fails the leak check, or one whose push is refused twice is dropped, and the stage's output says which.
+_Avoid_: memory PR, learning PR
+
 **Script step**:
 A step that runs a command: bindings in, files and an output out, exit code as outcome. No model is involved. Its script environment includes the variables its `env` names and the credentials of the ports its `ports` names.
 _Avoid_: shell step, deterministic stage, hook, tool step

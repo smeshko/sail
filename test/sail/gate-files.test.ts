@@ -269,6 +269,8 @@ test("the review's modules, scripts and shared stages are gate files", () => {
     '.sail/stages/file-follow-ups/file.mjs',
     '.sail/lib/permissions.ts',
     '.sail/lib/jev-check.mjs',
+    '.sail/lib/leak-scan.mjs',
+    '.sail/lib/memory-proposal.mjs',
     '.sail/workflows/review/workflow.ts.bak',
     '.sail/workflows/review/stages/23-new/stage.ts',
     '.sail/lib/prose.mjs',
