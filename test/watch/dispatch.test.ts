@@ -2631,7 +2631,7 @@ test('a hold on one model key holds a workflow whose alias is that model, and no
   });
 });
 
-test("the dispatch's mirrored hold on a model key records the model, so a release of the harness key frees the workflow", async () => {
+test("the dispatch's mirrored hold on a model key records the model, so a release of the harness key releases it (review R3)", async () => {
   await withTempRepo(async (repo) => {
     const machine = mkdtempSync(join(tmpdir(), 'sail-machine-'));
     const alias = [{ key: 'fake', model: 'model-a' }];
@@ -2639,19 +2639,31 @@ test("the dispatch's mirrored hold on a model key records the model, so a releas
       machine: { dir: machine, keys: ['fake'], repository: 'alpha', aliasKeys: [alias] },
     });
     const until = new Date(Date.parse(START) + 3_600_000).toISOString();
-    writeHold(
-      machine,
-      'fake:model-a',
-      { until, reason: 'x', runId: 'run-x', repository: 'gamma', model: 'model-a' },
-      w.clock(),
-    );
     const dispatcher = w.dispatcher();
     await dispatcher.tick();
-    expect(spawnedKeys(w.spawner)).toEqual([]);
+    await w.spawner.end('FAKE-1', { status: 'suspended', stopReason: 'usage_limit' });
+    const run1 = w.spawner.run('FAKE-1').runId;
+    const event = {
+      seq: 1,
+      ts: START,
+      runId: run1,
+      type: 'run:suspended',
+      stopReason: 'usage_limit',
+      key: 'spec#1',
+      resetsAt: until,
+      harnessKey: 'fake:model-a',
+      harnessKeys: ['fake:model-a', 'fake'],
+      model: 'model-a',
+    };
+    writeFileSync(join(w.runs, run1, 'events.ndjson'), `${JSON.stringify(event)}\n`);
+    await dispatcher.tick();
+    expect({ model: readHold(machine, 'fake:model-a')?.model, spawned: spawnedKeys(w.spawner) }).toEqual({
+      model: 'model-a',
+      spawned: ['FAKE-1'],
+    });
     w.clock.advance(1000);
     releaseHold(machine, 'fake', w.clock());
-    await dispatcher.tick();
-    expect(spawnedKeys(w.spawner)).toEqual(['FAKE-1']);
+    expect(readHold(machine, 'fake:model-a')).toBeUndefined();
     rmSync(machine, { recursive: true, force: true });
   });
 });
