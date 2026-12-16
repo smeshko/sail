@@ -71,6 +71,8 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
   repository) gets `manual`: it is never planned, and waits on a person. Once a person answers in the description's `## Rulings` section, `groom` goes back on.
   A ticket too large for one pull request is split into flat tickets, each labelled `groom`, related to the original
   and blocked by the one before it; the original gets `manual`, is blocked by the last slice, and a person closes it.
+  A ticket an open prerequisite blocks is judged, but its plan is held: it ends `groomed` with no plan, and triage puts
+  `groom` back once its prerequisites are done.
 - `chore` starts the chore workflow, which writes a prose-only change. Its pull request is labelled `review-light`, which
   starts the light review, where `factory` starts the full one.
 - `hotfix` starts the hotfix workflow: it scouts the cause, builds a test and the smallest fix, and checks the ship

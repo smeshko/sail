@@ -67,6 +67,13 @@ A chore's pull request is labelled `review-light`, which the light review takes;
 Always said in full, since a bare "route" is a workflow's move after a call.
 _Avoid_: route (alone), lane, track, path
 
+**Held plan**:
+The plan groom withholds from a ticket on the plan-driven ticket route while a prerequisite of it is open.
+Groom still judges the ticket, then ends it `groomed` with no plan attached, and its comment names the blockers under `## Waits on` and ends with the hidden `<!-- sail:groom-waits KEY… -->` line.
+The scheduled `triage` workflow's `regroom` stage reads that line from the latest groom comment, and once every blocker is done puts `groom` back and takes `groomed` off, so groom plans the ticket against the code its blockers changed.
+A `groomed` ticket whose latest groom comment has no such line was ended by an action, and regroom leaves it alone.
+_Avoid_: blocked plan, deferred plan
+
 **Split**:
 The groom action that divides a ticket too large for one pull request into two to five slices, which groom's judge proposes and the workflow files.
 Groom's act stage files each slice, relates it to the original, blocks it by the slice before it, and blocks the original by the last; the original then ends `manual`, with no plan, and a person closes it once the chain is done.
@@ -82,6 +89,7 @@ _Avoid_: child ticket, sub-ticket, part
 A ticket the ticket system says blocks another, reported by TicketSource's `get` with the state it is in now.
 It is *open* while that state is not completed or canceled, and also when the source can't read it.
 A ticket with an open prerequisite waits: it is not dispatched and its start is refused, unless the workflow declares `ignorePrerequisites`, as one that only judges its ticket does.
+Groom judges a ticket with an open prerequisite but holds its plan (see Held plan).
 _Avoid_: blocker, dependency, blocked (an outcome)
 
 **Designated pull request**:
