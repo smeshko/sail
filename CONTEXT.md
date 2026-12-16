@@ -413,6 +413,7 @@ A directory on the machine laid out like a `.sail/` (`stages/`, `workflows/`, `i
 Its `name` is the first part of the specifier a `.sail/` file imports it by, as `<name>/stages/<stage>/stage.ts`.
 A run copies it into `definition/.sail-package/` and resumes from the copy, never rereading the path.
 A watcher reads a changed one only after a restart.
+It checks every minute whether the package its clone's config names is still the one it started on (its path, its version, its module files), and then says a restart is needed, or stops as a login service does.
 _Avoid_: shared library, plugin, dependency
 
 **Shadowing**:
@@ -1023,6 +1024,7 @@ A dispatched run, and every resume of it, reads its `.sail/` and conventions fro
 Before it dispatches it fast-forwards a clean clone of the default branch that has no local commits, and never touches one in any other state, saying why it didn't.
 It re-reads each watched workflow's `watch` and `maxConcurrentRuns` from the committed `.sail/` before every poll and applies a change without a restart, a clashing label refused.
 A watcher started by hand keeps the code it started with through such a change and says once that it needs a restart.
+It says the same, once per change, when its workflow package changed.
 It is sail's home in v1.
 Without one running, nothing starts on its own, unless it is installed as a login service, which is the standing `sail watch`.
 _Avoid_: daemon, monitor, poller, scheduler (for the watcher itself; a workflow may be scheduled)
@@ -1030,7 +1032,7 @@ _Avoid_: daemon, monitor, poller, scheduler (for the watcher itself; a workflow 
 **Login service**:
 A watcher or the dashboard installed as a launchd agent in the user's login session, macOS only: `sail watch --install` writes one per repository, `sail dashboard --install` one for the machine, and `--restart` and `--uninstall` act on it.
 Its plist runs `sail watch --service <workflow…>` (the standing `sail watch`, with no names for every watched workflow) or `sail dashboard --service`, in the clone or the machine directory, with only `PATH` and `SAIL_HOME` in its environment: it holds no credential, which the credential sources fill.
-It starts at login, is started again after any exit but 0, at most once a minute, and stops itself, exiting 6, when its checkout's `HEAD` moves over a change to `src/`, `schemas/`, `package.json` or `bun.lock` (and not over a change to other files alone), so launchd starts the new code.
+It starts at login, is started again after any exit but 0, at most once a minute, and stops itself, exiting 6, when its checkout's `HEAD` moves over a change to `src/`, `schemas/`, `package.json` or `bun.lock` (and not over a change to other files alone), or when the workflow package its clone's config names changes in its path, version or module files, so launchd starts the new code.
 A run it dispatched is detached and carries on, and the next watcher adopts it.
 Its output goes to `services/<label>.log` in the machine directory.
 _Avoid_: daemon, background service, launch agent (as a sail word)

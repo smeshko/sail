@@ -2,7 +2,7 @@
 // that install it. The watcher runs in process on fake timers and a fake spawner, as in watch.test.ts; launchd is a
 // recording `launchctl`, the platform is injected, and HOME and SAIL_HOME are under the test's temp directory.
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type WatchDeps, watchCommand } from '../../src/cli/commands/watch';
 import { EXIT_OK, EXIT_REFUSED, EXIT_RESTART } from '../../src/cli/exit-codes';
@@ -12,6 +12,8 @@ import type { Launchctl } from '../../src/cli/service';
 import { queueDir } from '../../src/watch/queue-store';
 import { readEntry, recordEntry } from '../../src/watch/registry';
 import { fakeTimers } from '../helpers/fake-timers';
+import { edit } from '../helpers/fixture';
+import { copyPackageRepo } from '../helpers/package-repo';
 import { fakeInterrupts, runCaptured } from '../helpers/run-captured';
 import { writeStub } from '../helpers/stub-workflow';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -26,7 +28,39 @@ function repository(repo: TempRepo) {
   writeWatched(sail, 'a', { label: 'sail-a', cap: 2 });
   writeTickets(sail, [{ key: 'FAKE-1', labels: ['sail-a'] }]);
   const sailHome = join(repo.home, 'sail-home');
-  return { sail, sailHome, env: { ...repo.env, SAIL_HOME: sailHome }, registry: join(sailHome, 'watchers') };
+  return {
+    sail,
+    packageDir: '',
+    sailHome,
+    env: { ...repo.env, SAIL_HOME: sailHome },
+    registry: join(sailHome, 'watchers'),
+    entry: 'stub',
+    workflow: 'a',
+  };
+}
+
+/** A repository whose watched workflow imports a real workflow package: the watcher reads its state by default. */
+function packagedRepository(repo: TempRepo) {
+  const { sail, packageDir } = copyPackageRepo(repo.dir);
+  edit(
+    sail,
+    'workflows/packaged/workflow.ts',
+    '{ intake: ticket, version: 1 }',
+    "{ intake: ticket, version: 1, watch: { every: '30s', label: 'sail-pkg' }, maxConcurrentRuns: 1 }",
+  );
+  writeTickets(sail, [{ key: 'FAKE-1', labels: ['sail-pkg'] }]);
+  repo.git('add', '.sail');
+  repo.git('commit', '-m', 'packaged');
+  const sailHome = join(repo.home, 'sail-home');
+  return {
+    sail,
+    packageDir,
+    sailHome,
+    env: { ...repo.env, SAIL_HOME: sailHome },
+    registry: join(sailHome, 'watchers'),
+    entry: 'package-fixture',
+    workflow: 'packaged',
+  };
 }
 
 function io(cwd: string, env: NonNullable<Io['env']>, onInterrupt?: Io['onInterrupt']) {
@@ -50,8 +84,9 @@ function io(cwd: string, env: NonNullable<Io['env']>, onInterrupt?: Io['onInterr
  * `checkout`, the temp repository stands for sail's checkout: the version is its `HEAD`, judged by `sailCodeChanged`,
  * and `commit()` moves it.
  */
-async function serviceWatcher(repo: TempRepo, service: boolean, checkout = false) {
-  const world = repository(repo);
+async function serviceWatcher(repo: TempRepo, service: boolean, checkout = false, real = false) {
+  const world = real ? packagedRepository(repo) : repository(repo);
+  const pkg = { current: undefined as string | undefined };
   const timers = fakeTimers(START);
   const spawner = fakeSpawner(join(repo.dir, '.sail-runs'));
   const isAlive = (pid: number) => pid === WATCHER_PID || spawner.isAlive(pid);
@@ -72,6 +107,7 @@ async function serviceWatcher(repo: TempRepo, service: boolean, checkout = false
         }
       : () => version.current,
     sailVersionEveryMs: 60_000,
+    ...(real ? {} : { packageState: () => pkg.current }),
     ...(checkout
       ? { sailChanged: (before: string, after: string) => sailCodeChanged(before, after, repo.dir, repo.env) }
       : {}),
@@ -89,17 +125,17 @@ async function serviceWatcher(repo: TempRepo, service: boolean, checkout = false
   const watcher = io(repo.dir, world.env, interrupts.onInterrupt);
   let ended = false;
   const exited = Promise.resolve(
-    watchCommand(deps)({ values: service ? { service: true } : {}, positionals: ['a'] }, watcher.io),
+    watchCommand(deps)({ values: service ? { service: true } : {}, positionals: [world.workflow] }, watcher.io),
   ).finally(() => {
     ended = true;
   });
   const deadline = performance.now() + 10_000;
-  while (readEntry(world.registry, 'stub')?.watcher === undefined && !ended && performance.now() < deadline) {
+  while (readEntry(world.registry, world.entry)?.watcher === undefined && !ended && performance.now() < deadline) {
     await Bun.sleep(5);
   }
   // The baseline is the version the first read finds: a commit made before it would be the baseline itself.
   while (checkout && reads.count === 0 && performance.now() < deadline) await Bun.sleep(5);
-  return { ...world, timers, spawner, interrupts, watcher, exited, version, isAlive, commit };
+  return { ...world, timers, spawner, interrupts, watcher, exited, version, pkg, isAlive, commit };
 }
 
 const outcome = (exited: Promise<number>) => Promise.race([exited, Bun.sleep(3000).then(() => 'running' as const)]);
@@ -231,6 +267,108 @@ test('a terminal watcher started without --service keeps running through a sail 
     w.interrupts.interrupt();
     expect(await outcome(w.exited)).toBe(EXIT_OK);
     expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(true);
+  });
+}, 30_000);
+
+// --- the workflow package ---
+
+const stateOf = (name: string, hash: string, extra: { dir?: string; version?: string } = {}) =>
+  JSON.stringify({ name, version: extra.version ?? '1.0.0', dir: extra.dir ?? '/pkg', hash });
+const packageLine = (name: string, what: string, tail: string) =>
+  `sail watch: workflow package '${name}' changed (${what}): ${tail}`;
+const BY_HAND = 'this watcher still reads the old one, restart it to read the new';
+const STOPPING = 'stopping, so the login service starts on the new one';
+
+test('a terminal watcher says once per change that its workflow package changed, and keeps running', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await serviceWatcher(repo, false);
+    w.pkg.current = stateOf('pkg-a', 'a');
+    await w.timers.advance(1000);
+    await w.timers.advance(60_000);
+    w.pkg.current = stateOf('pkg-a', 'b');
+    await w.timers.advance(60_000);
+    await w.timers.advance(180_000);
+    expect(await outcome(w.exited)).toBe('running');
+    const line = packageLine('pkg-a', 'its files changed', BY_HAND);
+    expect(w.watcher.printed.stdout.split(line).length - 1).toBe(1);
+    w.pkg.current = stateOf('pkg-a', 'c');
+    await w.timers.advance(60_000);
+    await w.timers.advance(60_000);
+    expect(w.watcher.printed.stdout.split(line).length - 1).toBe(2);
+    expect(await outcome(w.exited)).toBe('running');
+    w.interrupts.interrupt();
+    expect(await outcome(w.exited)).toBe(EXIT_OK);
+  });
+}, 30_000);
+
+test('a --service watcher whose workflow package changed prints the stopping line, exits 6 and clears its registry field', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await serviceWatcher(repo, true);
+    w.pkg.current = stateOf('pkg-a', 'a');
+    await w.timers.advance(1000);
+    await w.timers.advance(60_000);
+    w.pkg.current = stateOf('pkg-a', 'b');
+    await w.timers.advance(60_000);
+    expect(await outcome(w.exited)).toBe(EXIT_RESTART);
+    expect(w.watcher.printed.stdout).toContain(packageLine('pkg-a', 'its files changed', STOPPING));
+    expect(readEntry(w.registry, 'stub')?.watcher).toBeUndefined();
+  });
+}, 30_000);
+
+test('the notice names a path and a version change', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await serviceWatcher(repo, false);
+    w.pkg.current = stateOf('pkg-a', 'a', { dir: '/one' });
+    await w.timers.advance(1000);
+    await w.timers.advance(60_000);
+    w.pkg.current = stateOf('pkg-a', 'a', { dir: '/two' });
+    await w.timers.advance(60_000);
+    await w.timers.advance(60_000);
+    w.pkg.current = stateOf('pkg-a', 'a', { dir: '/two', version: '1.1.0' });
+    await w.timers.advance(60_000);
+    await w.timers.advance(60_000);
+    expect(w.watcher.printed.stdout).toContain(packageLine('pkg-a', 'path /one → /two', BY_HAND));
+    expect(w.watcher.printed.stdout).toContain(packageLine('pkg-a', 'version 1.0.0 → 1.1.0', BY_HAND));
+    w.interrupts.interrupt();
+    await outcome(w.exited);
+  });
+}, 30_000);
+
+test('a --service watcher keeps running when its package state can not be read or is another package', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await serviceWatcher(repo, true);
+    w.pkg.current = stateOf('pkg-a', 'a');
+    await w.timers.advance(1000);
+    await w.timers.advance(60_000);
+    w.pkg.current = undefined;
+    await w.timers.advance(60_000);
+    w.pkg.current = stateOf('pkg-b', 'z');
+    await w.timers.advance(60_000);
+    await w.timers.advance(60_000);
+    expect(await outcome(w.exited)).toBe('running');
+    expect(w.watcher.printed.stdout).not.toContain('workflow package');
+    w.interrupts.interrupt();
+    await outcome(w.exited);
+  });
+}, 30_000);
+
+test('a --service watcher over a real package exits 6 when a module file changes, and keeps running when only a prose file does', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await serviceWatcher(repo, true, false, true);
+    const name = String(
+      (JSON.parse(readFileSync(join(w.packageDir, 'package.json'), 'utf8')) as { name: string }).name,
+    );
+    await w.timers.advance(1000);
+    await w.timers.advance(60_000);
+    appendFileSync(join(w.packageDir, 'stages', 'hello', 'message.txt'), 'more\n');
+    await w.timers.advance(60_000);
+    await w.timers.advance(60_000);
+    expect(await outcome(w.exited)).toBe('running');
+    expect(w.watcher.printed.stdout).not.toContain('workflow package');
+    appendFileSync(join(w.packageDir, 'stages', 'hello', 'stage.ts'), '\n// edited\n');
+    await w.timers.advance(60_000);
+    expect(await outcome(w.exited)).toBe(EXIT_RESTART);
+    expect(w.watcher.printed.stdout).toContain(packageLine(name, 'its files changed', STOPPING));
   });
 }, 30_000);
 
