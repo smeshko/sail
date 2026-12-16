@@ -28,6 +28,9 @@
 // `package.json` or `bun.lock` stops as on SIGTERM, prints a line starting `sail watch: sail changed (`, and exits 6,
 // so launchd starts the new code. Its runs carry on, and the next watcher adopts them. Without `--service` a watcher
 // keeps running through such a change and prints one line saying it needs a restart.
+// It reads the state of the workflow package the committed `project.yaml` names (path, version, module files), as its
+// re-read does, the same way, and a change of it ends a `--service` watcher with exit 6 too (`sail watch: workflow
+// package '<name>' changed (`), while a watcher started by hand says once per change that a restart is needed.
 //
 // `sail watch --install [<workflow>...]`, `--install --all`, `--uninstall [--all]` and `--restart` run the watcher as a
 // login service, a launchd agent (macOS only): see `watch-service.ts`. At most one of the three is taken, and none of
@@ -73,6 +76,7 @@ import type { SpawnedRun, SpawnResumeOptions, SpawnRunOptions } from '../../watc
 import { holderRefusal, startWatcher } from '../../watch/watcher';
 import { EXIT_OK, EXIT_RESTART, type ExitCode } from '../exit-codes';
 import type { Command, Io, Parsed } from '../index';
+import { configPackageState, workflowPackageChange } from '../package-change';
 import { repositoryEntry } from '../registration';
 import { type CodeChanged, type ReadVersion, sailCodeChanged, sailVersion, watchSailChange } from '../sail-change';
 import type { ServiceDeps } from '../service';
@@ -101,6 +105,11 @@ export interface WatchDeps {
   sailVersionEveryMs?: number;
   /** Whether two code versions differ in sail's code: `sailCodeChanged` on its checkout by default. */
   sailChanged?: CodeChanged;
+  /**
+   * What a start would register of the workflow package: by default, of the one the `project.yaml` committed at the
+   * default branch's tip names, the config the watcher's re-read resolves it from.
+   */
+  packageState?: ReadVersion;
   /** What `--install`, `--uninstall` and `--restart` run on: the system's launchd unless a test hands its own. */
   service?: Partial<ServiceDeps>;
 }
@@ -308,6 +317,7 @@ export function watchCommand(deps: WatchDeps = {}): Command {
       ...(deps.tmp === undefined ? {} : { tmp: deps.tmp }),
     });
     let stopChange: (() => void) | undefined;
+    let stopPackage: (() => void) | undefined;
     let changed = false;
     try {
       const started = await startWatcher({
@@ -354,10 +364,40 @@ export function watchCommand(deps: WatchDeps = {}): Command {
           void started.stop();
         },
       });
+      let stopped = false;
+      const watchPackage = (): void => {
+        stopPackage = watchSailChange({
+          read:
+            deps.packageState ??
+            (async () => {
+              const config = await committed.config();
+              return config === undefined ? undefined : configPackageState(config, dirname(sailDir));
+            }),
+          everyMs: deps.sailVersionEveryMs ?? 60_000,
+          timers: deps.timers ?? systemTimers,
+          changed: (before, after) => workflowPackageChange(before, after) !== undefined,
+          onChange(before, after) {
+            if (stopped) return;
+            const change = workflowPackageChange(before, after);
+            const what = `workflow package '${change?.name}' changed (${change?.what})`;
+            if (!service) {
+              io.stdout(`${command}: ${what}: this watcher still reads the old one, restart it to read the new\n`);
+              watchPackage();
+              return;
+            }
+            changed = true;
+            io.stdout(`${command}: ${what}: stopping, so the login service starts on the new one\n`);
+            void started.stop();
+          },
+        });
+      };
+      watchPackage();
       await started.done;
+      stopped = true;
       unregister();
     } finally {
       stopChange?.();
+      stopPackage?.();
       committed.dispose();
     }
     return changed ? EXIT_RESTART : EXIT_OK;

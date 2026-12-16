@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { registerSail } from '../../src/engine/definitions';
 import {
   copyWorkflowPackage,
+  packageFiles,
   registerWorkflowPackage,
   resolveRunPackage,
   resolveWorkflowPackage,
@@ -168,4 +169,14 @@ test('copyWorkflowPackage copies the package without node_modules and .git', () 
     'package.json',
     'stages/y.ts',
   ]);
+});
+
+test('packageFiles lists the module files sorted and none under node_modules', () => {
+  const dir = root();
+  mkdirSync(join(dir, 'b'), { recursive: true });
+  mkdirSync(join(dir, 'node_modules', 'x'), { recursive: true });
+  for (const file of ['z.ts', 'b/a.mjs', 'a.js', 'notes.md', 'run.sh', 'node_modules/x/i.js']) {
+    writeFileSync(join(dir, file), 'x');
+  }
+  expect(packageFiles(dir)).toEqual(['a.js', 'b/a.mjs', 'z.ts']);
 });
