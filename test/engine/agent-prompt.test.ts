@@ -40,7 +40,7 @@ interface Scratch {
   /** Prepares the `spec` stage's prompt, holding `template`, with what is supplied for `consumes`. */
   prepare(
     template: string,
-    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback' | 'system' | 'memory' | 'wholeMemory'>,
+    options?: Pick<AgentPromptOptions, 'conventions' | 'feedback' | 'system' | 'memory' | 'memoryRules'>,
     consumes?: Consumes,
     supplied?: Record<string, Supplied>,
   ): ReturnType<typeof prepareAgentPrompt>;
@@ -620,19 +620,54 @@ test('a memory file that is missing or invalid fails the prompt, naming the file
   });
 });
 
-test('wholeMemory shows every entry of the memory, matched or not, and an empty memory says so', async () => {
+test('memoryRules end the message after the memory section and before the feedback, with the ids of the whole memory', async () => {
   await withTempRepo((repo) => {
     const s = scratch(repo);
     writeMemory(s);
-    const whole = s.prepare('Remember.\n', { memory: 'review', wholeMemory: true });
-    if (!whole.ok) throw new Error(whole.message);
-    expect(whole.message).toContain('- **src-rule** (source: ADW-1): Keep src/ free of side effects.');
-    expect(whole.message).toContain('- **shout-flag** (source: ADW-2): Upper-casing is a flag.');
-    expect(whole.message).toContain('- **zebra** (source: ADW-3): Never mention zebras.');
-    expect(whole.memory?.loaded).toEqual([]);
+    const rules = write(join(s.sailDir, 'stages', 'spec', 'memory.md'), 'Propose one entry, or none.\n');
+    const brief = write(join(repo.dir, 'brief.md'), 'shout\n');
+    const prompt = s.prepare(
+      'Remember.\n',
+      { memory: 'review', memoryRules: rules, feedback: ['bad'] },
+      { brief: file('brief.md') },
+      { brief: { kind: 'file', path: brief, from: 'brief.md' } },
+    );
+    if (!prompt.ok) throw new Error(prompt.message);
+    expect(prompt.memoryRules).toEqual({ ok: true });
+    const at = places(
+      prompt.message,
+      '## Memory\n',
+      '## Memory proposal\n\nPropose one entry, or none.\n\nThe memory already holds: ',
+      '## Fix your last output',
+    );
+    expect(at.every((place) => place >= 0)).toBe(true);
+    expect(ascending(at)).toEqual(at);
+    expect(prompt.message).toContain('The memory already holds: src-rule, shout-flag, zebra.');
+    // The text of an entry that did not match stays out: only its id is listed.
+    expect(prompt.message).not.toContain('Never mention zebras.');
     write(join(s.sailDir, 'memory', 'review.yaml'), 'entries: []\n');
-    const empty = s.prepare('Remember.\n', { memory: 'review', wholeMemory: true });
+    const empty = s.prepare('Remember.\n', { memory: 'review', memoryRules: rules });
     if (!empty.ok) throw new Error(empty.message);
-    expect(empty.message).toContain('The memory holds no entries yet.');
+    expect(empty.message.trimEnd().endsWith('The memory holds no entries yet.')).toBe(true);
+  });
+});
+
+test('memoryRules are rendered with the call bindings, and a missing rules file is reported with the prompt intact', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    write(join(s.sailDir, 'memory', 'review.yaml'), 'entries: []\n');
+    const rules = write(join(s.sailDir, 'stages', 'spec', 'memory.md'), 'Ticket {{ticket}}.\n');
+    const consumes = { ticket: value(z.string()) } as Consumes;
+    const rendered = s.prepare('Work.\n', { memory: 'review', memoryRules: rules }, consumes, {
+      ticket: given('ADW-9'),
+    });
+    if (!rendered.ok) throw new Error(rendered.message);
+    expect(rendered.message).toContain('## Memory proposal\n\nTicket ADW-9.');
+    const missing = s.prepare('Work.\n', { memory: 'review', memoryRules: join(s.sailDir, 'nope.md') });
+    if (!missing.ok) throw new Error(missing.message);
+    expect(missing.memoryRules?.ok).toBe(false);
+    expect(missing.memoryRules && !missing.memoryRules.ok && missing.memoryRules.message).toContain('nope.md');
+    const plain = s.prepare('Work.\n', { memory: 'review' });
+    expect(plain.ok && missing.message === plain.message).toBe(true);
   });
 });

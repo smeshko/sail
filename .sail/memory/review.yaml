@@ -7,4 +7,10 @@
 #     memory: What a ruling or an earlier review settled.
 #     source: ADW-<n>
 #     when: { paths: ['src/**'], keywords: ['a phrase'] }
-entries: []
+entries:
+  - id: "opened-run-field-needs-a-test-per-start-path"
+    memory: "`OpenedRun` is built separately by `openRun`, `reopenRun` (`src/engine/open-run.ts`) and `openSeededRun` (`src/engine/seed-run.ts`), so a behaviour carried by a new field on it is wired once per start path. Seeing the field set in all three does not meet the start-paths rule: it holds only when a test reaches the behaviour through a resumed run and a seeded run as well as a fresh one, and an optional field makes a dropped line compile and pass."
+    source: "ADW-660"
+    when:
+      paths: ["src/engine/open-run.ts", "src/engine/seed-run.ts", "src/engine/runtime.ts"]
+      keywords: ["OpenedRun", "reopenRun", "openSeededRun", "start path", "start-paths-covered"]

@@ -8,9 +8,9 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { SystemMode } from '../sdk/steps';
 import { inputVar, type PreparedBindings } from './bindings';
-import { changedPaths, matchEntries, readMemory } from './memory';
+import { changedPaths, type MemoryEntry, matchEntries, readMemory } from './memory';
 import { type FragmentName, renderPrompt } from './prompt';
-import { type RenderValues, wrapUntrusted } from './render';
+import { type RenderValues, render, wrapUntrusted } from './render';
 import { markUntrusted } from './untrusted';
 
 /** The convention files a prompt starts with when `project.yaml` names none, in order. One that doesn't exist is skipped. */
@@ -36,8 +36,8 @@ export interface AgentPromptOptions {
   system?: { file: string; mode: SystemMode };
   /** The step's memory name: the entries of `.sail/memory/<name>.yaml` that match the call join the prompt. */
   memory?: string;
-  /** With `memory`: the section lists every entry of the memory, as a memory prompt shows it, and loads none. */
-  wholeMemory?: boolean;
+  /** With `memory`: the absolute path of the step's memory prompt, whose rendered rules end the message, with the ids the memory holds. */
+  memoryRules?: string;
   /** The messages of the validation failure this try corrects, appended last inside one untrusted-input block. */
   feedback?: readonly string[];
 }
@@ -60,6 +60,8 @@ export type AgentPrompt =
       system?: { path: string; mode: SystemMode; text: string };
       /** The step's memory, when it names one: its name, its file relative to the workspace and the ids loaded. */
       memory?: { name: string; path: string; loaded: string[] };
+      /** The memory rules, when the step names them: whether they could be read and rendered, and why not. */
+      memoryRules?: { ok: true } | { ok: false; message: string };
     }
   /** Why there is no prompt: a file that can't be read, a template that can't be rendered. */
   | { ok: false; message: string };
@@ -176,20 +178,9 @@ function loadMemory(
   sailDir: string,
   name: string,
   bindings: PreparedBindings,
-  whole = false,
-): { name: string; path: string; loaded: string[]; section?: string } | { message: string } {
+): { name: string; path: string; loaded: string[]; section?: string; entries: MemoryEntry[] } | { message: string } {
   const read = readMemory(sailDir, name);
   if ('message' in read) return read;
-  if (whole) {
-    const lines = read.entries.map(({ id, source, memory }) => `- **${id}** (source: ${source}): ${memory}`);
-    const body = lines.length === 0 ? 'The memory holds no entries yet.' : lines.join('\n');
-    return {
-      name,
-      path: read.path,
-      loaded: [],
-      section: `## Memory\n\nEvery entry of ${read.path}, as the run holds it:\n\n${body}`,
-    };
-  }
   const paths: string[] = [];
   const texts: string[] = [];
   for (const { name: planned, write } of bindings.planned) {
@@ -203,7 +194,7 @@ function loadMemory(
     if (planned.endsWith('.patch')) paths.push(...changedPaths(text));
   }
   const entries = matchEntries(read.entries, { paths, texts });
-  const record = { name, path: read.path, loaded: entries.map(({ id }) => id) };
+  const record = { name, path: read.path, loaded: entries.map(({ id }) => id), entries: read.entries };
   if (entries.length === 0) return record;
   const lines = entries.map(({ id, source, memory }) => `- **${id}** (source: ${source}): ${memory}`);
   return {
@@ -218,10 +209,7 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   if ('message' in conventions) return { ok: false, message: conventions.message };
   const system = options.system === undefined ? undefined : readSystem(sailDir, options.system);
   if (system !== undefined && 'message' in system) return { ok: false, message: system.message };
-  const memory =
-    options.memory === undefined
-      ? undefined
-      : loadMemory(sailDir, options.memory, bindings, options.wholeMemory === true);
+  const memory = options.memory === undefined ? undefined : loadMemory(sailDir, options.memory, bindings);
   if (memory !== undefined && 'message' in memory) return { ok: false, message: memory.message };
   let rendered: ReturnType<typeof renderPrompt>;
   try {
@@ -229,9 +217,26 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   } catch (error) {
     return { ok: false, message: messageOf(error) };
   }
+  let untrusted = rendered.untrusted;
+  let rules: { ok: true } | { ok: false; message: string } | undefined;
+  const values = bindingValues(bindings, inputs);
   const sections = conventions.files.map(({ path, text }) => `## Repository conventions: ${path}\n\n${text.trimEnd()}`);
   const parts = [rendered.text.trimEnd()];
   if (memory?.section !== undefined) parts.push(memory.section);
+  if (memory !== undefined && options.memoryRules !== undefined) {
+    try {
+      const template = readFileSync(options.memoryRules, 'utf8');
+      const done = render(template, values);
+      const ids = memory.entries.map(({ id }) => id);
+      const held =
+        ids.length === 0 ? 'The memory holds no entries yet.' : `The memory already holds: ${ids.join(', ')}.`;
+      parts.push(`## Memory proposal\n\n${done.text.trimEnd()}\n\n${held}`);
+      untrusted += done.untrusted;
+      rules = { ok: true };
+    } catch (error) {
+      rules = { ok: false, message: messageOf(error) };
+    }
+  }
   if (feedback.length > 0) {
     const intro = 'Your last output was rejected. Fix each problem below, then submit again.';
     const problems = wrapUntrusted(feedback.map((message) => message.trimEnd()).join('\n\n'), FEEDBACK_SOURCE);
@@ -244,10 +249,11 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
     text: promptRecord(conventionsText, message, system),
     message,
     ...(conventionsText === undefined ? {} : { conventionsText }),
-    untrusted: rendered.untrusted + (feedback.length > 0 ? 1 : 0),
+    untrusted: untrusted + (feedback.length > 0 ? 1 : 0),
     fragments: rendered.fragments,
     conventions: conventions.files.map(({ path }) => path),
     ...(system === undefined ? {} : { system }),
     ...(memory === undefined ? {} : { memory: { name: memory.name, path: memory.path, loaded: memory.loaded } }),
+    ...(rules === undefined ? {} : { memoryRules: rules }),
   };
 }

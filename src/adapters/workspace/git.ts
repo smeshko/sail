@@ -475,6 +475,9 @@ export function diffWorkingTree(path: string, range: string, env?: Readonly<Reco
  * Copies the files of commit `sha` under `paths` into `into`, at the same relative paths, and leaves the working tree
  * alone. A path the commit lacks is skipped. A blob keeps its executable bit, a symbolic link stays one, and a
  * submodule is skipped. A `sha` that names no commit is `invalid`.
+ *
+ * The blobs are read through one `git cat-file --batch` process: a process per file held the watcher's event loop for
+ * seconds, since `spawnSync` blocks it.
  */
 export function copyTree(
   repo: string,
@@ -488,24 +491,39 @@ export function copyTree(
   if (paths.length === 0) return;
   const listed = gitSync(repo, ['ls-tree', '-r', '-z', '--full-tree', sha, '--', ...paths], env);
   if (listed.code !== 0) throw new PortError('workspace', 'readTree', 'unavailable', listed.stderr);
+  const blobs: { mode: string | undefined; oid: string; file: string }[] = [];
   for (const entry of listed.stdout.split('\0').filter((each) => each !== '')) {
     const tab = entry.indexOf('\t');
     const [mode, type, oid] = entry.slice(0, tab).split(' ');
-    const file = entry.slice(tab + 1);
     if (type !== 'blob' || oid === undefined) continue;
-    const blob = Bun.spawnSync(['git', 'cat-file', 'blob', oid], {
-      cwd: repo,
-      env: nonInteractive(env ?? inherited()),
-      stdin: 'ignore',
-      timeout: LOCAL_TIMEOUT_MS,
-    });
-    if (blob.exitCode !== 0) {
-      throw new PortError('workspace', 'readTree', 'unavailable', `${file}: ${blob.stderr.toString().trim()}`);
+    blobs.push({ mode, oid, file: entry.slice(tab + 1) });
+  }
+  if (blobs.length === 0) return;
+  const batch = Bun.spawnSync(['git', 'cat-file', '--batch'], {
+    cwd: repo,
+    env: nonInteractive(env ?? inherited()),
+    stdin: Buffer.from(blobs.map((blob) => `${blob.oid}\n`).join('')),
+    timeout: LOCAL_TIMEOUT_MS,
+    maxBuffer: Number.MAX_SAFE_INTEGER,
+  });
+  const out = batch.stdout;
+  if (batch.exitCode !== 0) {
+    throw new PortError('workspace', 'readTree', 'unavailable', `${repo}: ${batch.stderr.toString().trim()}`);
+  }
+  let at = 0;
+  for (const { mode, oid, file } of blobs) {
+    const end = out.indexOf(10, at);
+    const header = end < 0 ? [] : out.subarray(at, end).toString().split(' ');
+    const size = Number(header[2]);
+    if (header[1] !== 'blob' || !Number.isInteger(size) || end + 1 + size > out.length) {
+      throw new PortError('workspace', 'readTree', 'unavailable', `${file}: git cat-file gave no blob for ${oid}`);
     }
+    const content = out.subarray(end + 1, end + 1 + size);
+    at = end + 1 + size + 1;
     const target = join(into, file);
     mkdirSync(dirname(target), { recursive: true });
-    if (mode === '120000') symlinkSync(blob.stdout.toString(), target);
-    else writeFileSync(target, blob.stdout, { mode: mode === '100755' ? 0o755 : 0o644 });
+    if (mode === '120000') symlinkSync(content.toString(), target);
+    else writeFileSync(target, content, { mode: mode === '100755' ? 0o755 : 0o644 });
   }
 }
 

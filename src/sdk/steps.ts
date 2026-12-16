@@ -108,8 +108,9 @@ export interface AgentOptions<C extends Consumes, P extends AgentProduces, O ext
    */
   readonly memory?: string;
   /**
-   * A file for the memory prompt, relative to the stage directory: after the step ends `done`, it is rendered with the
-   * call's bindings and sent to the same session, which may propose one memory entry. It needs `memory`.
+   * A file of rules for proposing a memory entry, relative to the stage directory: it is rendered with the call's
+   * bindings and ends the step's prompt, and the step's output may then hold `memoryEntry`, one memory entry, which the
+   * engine takes out before the workflow reads the output. It needs `memory` and an output that is an object.
    */
   readonly memoryPrompt?: string;
   readonly permissions: Permissions;

@@ -305,8 +305,12 @@ test('prompt:rendered and a result prompt record the system file as a path and a
 });
 
 test('a result records its memory prompt with an outcome, and refuses an outcome outside the five', () => {
-  const memoryPrompt = { outcome: 'proposed', id: 'demo-entry', path: '01-spec/call-1/memory-prompt.md' };
+  const memoryPrompt = { outcome: 'proposed', id: 'demo-entry' };
   expect(paths('sail.result.v1', { ...agentResult, memoryPrompt })).toEqual([]);
+  // A run directory an older sail wrote: its record names the memory request's prompt, and its session end the flag.
+  const older = { ...memoryPrompt, path: '01-spec/call-1/memory-prompt.md' };
+  expect(paths('sail.result.v1', { ...agentResult, memoryPrompt: older })).toEqual([]);
+  expect(paths('sail.event.v1', { ...envelope, ...sessionEnd, memoryPrompt: true })).toEqual([]);
   expect(paths('sail.result.v1', { ...agentResult, memoryPrompt: { ...memoryPrompt, outcome: 'x' } })).toEqual([
     '/memoryPrompt/outcome',
   ]);

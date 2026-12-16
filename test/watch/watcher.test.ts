@@ -1727,6 +1727,185 @@ test("a first poll's committed label is claimed with the labels of the workflows
   });
 });
 
+test('starting three label-watched workflows reads the committed .sail/ once (ADW-661)', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(
+      repo,
+      [
+        { name: 'a', label: 'sail-a', cap: 1 },
+        { name: 'b', label: 'sail-b', cap: 1 },
+        { name: 'c', label: 'sail-c', cap: 1 },
+      ],
+      [],
+    );
+    commitSail(repo, 'watch a, b and c');
+    const real = w.adapters.ports.workspace;
+    let reads = 0;
+    const counting: typeof real = Object.assign(Object.create(Object.getPrototypeOf(real)), real, {
+      async readTree(...args: Parameters<typeof real.readTree>) {
+        reads++;
+        return real.readTree(...args);
+      },
+    });
+    const reader = committedWatches({ workspace: counting });
+    const watcher = await w.start(['a', 'b', 'c'], { rereadWatch: reader.read });
+    try {
+      expect({ reads, watching: watcher.watching() }).toEqual({ reads: 1, watching: ['a', 'b', 'c'] });
+    } finally {
+      await watcher.stop();
+      reader.dispose();
+    }
+  });
+});
+
+test('two first polls that never answer hold the start for one firstPollMs and begin together, not one after the other (ADW-661)', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(
+      repo,
+      [
+        { name: 'a', label: 'sail-a', cap: 1 },
+        { name: 'b', label: 'sail-b', cap: 1 },
+      ],
+      [],
+    );
+    const real = w.adapters.ports.ticketSource;
+    const asked: number[] = [];
+    const hanging: typeof real = Object.assign(Object.create(Object.getPrototypeOf(real)), real, {
+      listDesignated: () => {
+        asked.push(performance.now());
+        return new Promise<never>(() => {});
+      },
+    });
+    const config = readConfig(w.sail);
+    if ('issues' in config) throw new Error('the stub config has issues');
+    const watcher = await startWatcher({
+      sailDir: w.sail,
+      config,
+      adapters: { ...w.adapters.ports, ticketSource: hanging },
+      entry: w.entry,
+      registryDir: w.registryDir,
+      workflows: ['a', 'b'],
+      env: repo.env,
+      now: w.timers.now,
+      timers: w.timers,
+      spawn: w.spawner.spawn,
+      resume: w.spawner.resume,
+      isAlive: w.spawner.isAlive,
+      write: (text) => w.out.push(text),
+      lines: { timeZone: 'UTC' },
+      firstPollMs: 1000,
+    });
+    if ('refused' in watcher) throw new Error(watcher.refused);
+    // Served one after the other, the second first poll would begin a whole firstPollMs after the first.
+    expect({
+      asked: asked.length,
+      together: Math.max(...asked) - Math.min(...asked) < 500,
+      watching: watcher.watching(),
+    }).toEqual({
+      asked: 2,
+      together: true,
+      watching: ['a', 'b'],
+    });
+    await watcher.stop();
+  });
+});
+
+test("at the start a workflow whose first poll answered dispatches while another's first poll is out (ADW-661)", async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(
+      repo,
+      [
+        { name: 'a', label: 'sail-a', cap: 1 },
+        { name: 'b', label: 'sail-b', cap: 1 },
+      ],
+      tickets({ 'FAKE-1': 'sail-a' }),
+    );
+    const real = w.adapters.ports.ticketSource;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const hanging: typeof real = Object.assign(Object.create(Object.getPrototypeOf(real)), real, {
+      async listDesignated(label: string) {
+        const answer = await real.listDesignated(label);
+        if (label === 'sail-b') await gate;
+        return answer;
+      },
+    });
+    let started = false;
+    const starting = w
+      .start(['a', 'b'], { adapters: { ...w.adapters.ports, ticketSource: hanging }, firstPollMs: 60_000 })
+      .finally(() => {
+        started = true;
+      });
+    const polled = async () => {
+      for (let waited = 0; waited < 5000; waited += 10) {
+        if (w.events('a').some((event) => event.type === 'queue:polled')) return true;
+        await Bun.sleep(10);
+      }
+      return false;
+    };
+    expect(await polled()).toBe(true);
+    await w.timers.advance(0);
+    const during = { dispatched: w.order('a'), started, setLine: w.out.join('').includes('watch set:') };
+    open();
+    const watcher = await starting;
+    const after = w.out.join('').includes('watch set: a, b');
+    await watcher.stop();
+    expect({ during, after }).toEqual({
+      during: { dispatched: ['FAKE-1'], started: false, setLine: false },
+      after: true,
+    });
+  });
+});
+
+test("a tick at the start dispatches but leaves a command dropped during the start until the start's set line (review R2)", async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(
+      repo,
+      [
+        { name: 'a', label: 'sail-a', cap: 1 },
+        { name: 'b', label: 'sail-b', cap: 1 },
+      ],
+      tickets({ 'FAKE-1': 'sail-a' }),
+    );
+    const real = w.adapters.ports.ticketSource;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const hanging: typeof real = Object.assign(Object.create(Object.getPrototypeOf(real)), real, {
+      async listDesignated(label: string) {
+        const answer = await real.listDesignated(label);
+        if (label === 'sail-b') await gate;
+        return answer;
+      },
+    });
+    const starting = w.start(['a', 'b'], {
+      adapters: { ...w.adapters.ports, ticketSource: hanging },
+      firstPollMs: 60_000,
+    });
+    for (let waited = 0; waited < 5000; waited += 10) {
+      if (w.events('a').some((event) => event.type === 'queue:polled')) break;
+      await Bun.sleep(10);
+    }
+    dropCommand(w.runs, { op: 'unwatch', workflows: ['a', 'b'] });
+    await w.timers.advance(0);
+    const during = { dispatched: w.order('a'), pending: readdirSync(commandsDir(w.runs)).length };
+    open();
+    const watcher = await starting;
+    const setLines = () => w.out.join('').match(/^.*watch set:.*$/gm);
+    const started = { watching: watcher.watching(), lines: setLines() };
+    await w.timers.advance(1000);
+    await watcher.done;
+    expect({ during, started, lines: setLines() }).toEqual({
+      during: { dispatched: ['FAKE-1'], pending: 1 },
+      started: { watching: ['a', 'b'], lines: ['09:00:00 watch set: a, b'] },
+      lines: ['09:00:00 watch set: a, b', '09:00:01 watch set: empty; the watcher stops'],
+    });
+  });
+});
+
 test('a committed label another live watcher polls is refused once and the old label kept (review R12)', async () => {
   await withTempRepo(async (repo) => {
     const w = await watched(repo, [{ name: 'a', label: 'sail-a', cap: 1 }], []);

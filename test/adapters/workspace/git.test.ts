@@ -360,6 +360,30 @@ test('copyTree keeps an executable blob executable and a symlink a symlink, skip
   });
 });
 
+test('copyTree copies binary, empty, unterminated and many files byte for byte', async () => {
+  await withTempRepo(async (repo) => {
+    mkdirSync(join(repo.dir, 'many'));
+    const files = new Map<string, Uint8Array>([
+      ['many/binary.bin', new Uint8Array([10, 0, 10, 10, 255, 0, 10])],
+      ['many/empty.txt', new Uint8Array()],
+      ['many/no-newline.txt', new TextEncoder().encode('no final newline')],
+    ]);
+    for (let i = 0; i < 50; i++) files.set(`many/small-${i}.txt`, new TextEncoder().encode(`file ${i}\n`));
+    for (const [name, bytes] of files) writeFileSync(join(repo.dir, name), bytes);
+    repo.git('add', 'many');
+    repo.git('commit', '-q', '-m', 'many files');
+    const sha = repo.git('rev-parse', 'HEAD');
+    const into = mkdtempSync(join(tmpdir(), 'sail-copy-tree-'));
+    try {
+      copyTree(repo.dir, sha, ['many'], into, repo.env);
+      const copied = new Map([...files.keys()].map((name) => [name, [...readFileSync(join(into, name))]]));
+      expect(copied).toEqual(new Map([...files].map(([name, bytes]) => [name, [...bytes]])));
+    } finally {
+      rmSync(into, { recursive: true, force: true });
+    }
+  });
+});
+
 test('copyTree of a sha that names no commit is invalid, and copies nothing', async () => {
   await withTempRepo(async (repo) => {
     const into = mkdtempSync(join(tmpdir(), 'sail-copy-tree-'));

@@ -250,8 +250,8 @@ interface Payloads {
   };
   /**
    * What a step's memory prompt came to. `proposed` names the entry's `id`; `dropped` its `reason`: `invalid` for an entry
-   * that fails the memory entry schema. `none` is the normal answer, `failed` a session that did not answer, and
-   * `skipped` a harness that cannot resume a session.
+   * that fails the memory entry schema. `none` is the normal answer, `failed` a rules file that could not be rendered
+   * or a file that could not be written, and `skipped` is given by an older sail only.
    */
   'memory:proposal': {
     key: string;
@@ -317,7 +317,7 @@ interface Payloads {
     toolCalls: number;
     denials: number;
     usage: Usage;
-    /** Set on the memory prompt's request, whose figures add to its call's rather than replacing them. */
+    /** Written by an older sail only, on its memory request's session end, whose figures add to its step's. */
     memoryPrompt?: true;
   };
   'agent:message': { key: string; text: string };

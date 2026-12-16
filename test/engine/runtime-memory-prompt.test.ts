@@ -1,7 +1,8 @@
-// A fake run of an agent step with a memory prompt (ADW-628): the engine sends it to the step's session after the step
-// ended done, and records what came of it as `memory:proposal`, in result.json and, for an entry, as memory-proposal.json.
+// A fake run of an agent step with a memory prompt (ADW-662): its rules end the step's prompt, the entry travels in the
+// optional `memoryEntry` of the step's own output, and the engine records what came of it as `memory:proposal`, in
+// result.json and, for an entry, as memory-proposal.json. One request is sent, and no second one.
 import { expect, test } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTINS } from '../../src/adapters/index';
 import { type RunEnd, runWorkflow } from '../../src/engine/runtime';
@@ -23,7 +24,7 @@ interface Spy {
 }
 
 /** The built-ins plus a `spy` harness: the fake, with `resume` as asked, and what it was sent and told to forget. */
-function spyBuiltins(spy: Spy, options: { resume?: boolean; failMemory?: boolean } = {}): Builtins {
+function spyBuiltins(spy: Spy, options: { resume?: boolean } = {}): Builtins {
   const fake = BUILTINS.fake?.harness;
   if (fake === undefined) throw new Error('no fake harness');
   return {
@@ -37,16 +38,6 @@ function spyBuiltins(spy: Spy, options: { resume?: boolean; failMemory?: boolean
             capabilities: () => ({ ...inner.capabilities(), permissions: true, resume: options.resume ?? true }),
             run: async (request) => {
               spy.requests.push(request);
-              if (request.memoryPrompt === true && options.failMemory === true) {
-                return {
-                  outcome: 'error',
-                  message: 'the provider is down',
-                  sessionId: 'x',
-                  usage: { costUsd: 0 },
-                  transcript: '',
-                  raw: null,
-                };
-              }
               return inner.run(request);
             },
             forget: async ({ sessionId }) => {
@@ -59,8 +50,8 @@ function spyBuiltins(spy: Spy, options: { resume?: boolean; failMemory?: boolean
   };
 }
 
-/** The fixture with `spec` on the memory `review` and a memory prompt, whose scripted answer proposes `memory`. */
-function demo(repoDir: string, memory: unknown, withPrompt = true): void {
+/** The fixture with `spec` on the memory `review` and a memory prompt, whose scripted output holds `entry` as `memoryEntry`. */
+function demo(repoDir: string, entry: unknown, withPrompt = true, memoryFile = 'entries: []\n'): void {
   const sail = copyFixture(repoDir);
   edit(
     sail,
@@ -69,15 +60,16 @@ function demo(repoDir: string, memory: unknown, withPrompt = true): void {
     `model: 'deep', memory: 'review',${withPrompt ? " memoryPrompt: './memory.md'," : ''}`,
   );
   write(sail, `${SPEC}/memory.md`, 'Propose one memory entry, or none.\n');
-  write(sail, 'memory/review.yaml', 'entries: []\n');
+  write(sail, 'memory/review.yaml', memoryFile);
   const file = join(sail, 'fake', 'harness.json');
   const script = JSON.parse(readFileSync(file, 'utf8'));
-  script.spec[0] = { ...script.spec[0], memory, memoryUsage: { costUsd: 0.25 } };
+  const first = script.spec[0];
+  script.spec[0] = { ...first, output: entry === undefined ? first.output : { ...first.output, memoryEntry: entry } };
   writeFileSync(file, JSON.stringify(script));
   edit(sail, 'project.yaml', 'harness: { use: fake }', 'harness: { use: spy }');
 }
 
-async function started(cwd: string, spy: Spy, options: { resume?: boolean; failMemory?: boolean } = {}) {
+async function started(cwd: string, spy: Spy, options: { resume?: boolean } = {}) {
   const adapters = await fakeAdapters(cwd, {}, { builtins: spyBuiltins(spy, options) });
   const end = await runWorkflow({ cwd, adapters, workflow: 'ticket-to-pr', ticket: 'FAKE-1', until: 'spec' });
   if ('refused' in end) throw new Error(`refused: ${end.refused}`);
@@ -90,153 +82,140 @@ const proposals = (end: RunEnd) =>
   );
 const resultOf = (end: RunEnd) => JSON.parse(readFileSync(join(end.dir, '01-spec', 'call-1', 'result.json'), 'utf8'));
 const fresh = (): Spy => ({ forgotten: [], requests: [] });
+const asked = (spy: Spy) => spy.requests.filter((request) => request.key === 'spec#1');
 
-test('a valid entry is proposed: memory:proposal, memory-proposal.json in the call files and journal, and the step still done', async () => {
+test('a valid entry is proposed: memory:proposal, memory-proposal.json in the call files and journal, and no memoryEntry in the output', async () => {
   await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY });
+    demo(repo.dir, ENTRY);
     const end = await started(repo.dir, fresh());
     expect(proposals(end)).toEqual([{ outcome: 'proposed', id: 'demo-entry', reason: undefined }]);
     const result = resultOf(end);
     expect(result.outcome).toBe('done');
     expect(Object.keys(result.files).sort()).toEqual(['memory-proposal.json', 'spec.md']);
-    expect(result.memoryPrompt).toMatchObject({ outcome: 'proposed', id: 'demo-entry' });
+    expect(result.memoryPrompt).toEqual({ outcome: 'proposed', id: 'demo-entry' });
+    expect(result.output).not.toHaveProperty('memoryEntry');
+    expect(result.output.tasks).toHaveLength(2);
     const proposal = JSON.parse(
       readFileSync(join(end.dir, '01-spec', 'call-1', 'out', 'memory-proposal.json'), 'utf8'),
     );
     expect(proposal).toEqual({ memory: 'review', entry: ENTRY });
-    const journal = readFileSync(join(end.dir, 'journal.ndjson'), 'utf8');
-    expect(journal).toContain('memory-proposal.json');
-    expect(readFileSync(join(end.dir, '01-spec', 'call-1', 'memory-prompt.md'), 'utf8')).toContain(
-      'The memory holds no entries yet.',
-    );
+    expect(readFileSync(join(end.dir, 'journal.ndjson'), 'utf8')).toContain('memory-proposal.json');
+    const prompt = readFileSync(join(end.dir, '01-spec', 'call-1', 'prompt.md'), 'utf8');
+    expect(prompt).toContain('## Memory proposal\n\nPropose one memory entry, or none.');
+    expect(prompt.trimEnd().endsWith('The memory holds no entries yet.')).toBe(true);
     expect(validateRunDir(end.dir).issues).toEqual([]);
   });
 }, 90_000);
 
 test.each([
-  ['{ entry: null } gives none and no file', { entry: null }, { outcome: 'none' }, ['spec.md']],
-  [
-    'an entry that fails the schema is dropped as invalid',
-    { entry: { id: 'Not Valid' } },
-    { outcome: 'dropped', reason: 'invalid' },
-    ['spec.md'],
-  ],
-  [
-    'an answer that is no proposal is dropped as invalid',
-    { oops: 1 },
-    { outcome: 'dropped', reason: 'invalid' },
-    ['spec.md'],
-  ],
+  ['no memoryEntry', undefined, { outcome: 'none' }],
+  ['a null memoryEntry', null, { outcome: 'none' }],
+  ['an entry that fails the schema', { id: 'Not Valid' }, { outcome: 'dropped', reason: 'invalid' }],
+  ['an entry that is no object', 'remember this', { outcome: 'dropped', reason: 'invalid' }],
 ])(
-  '%s, and the stage ends done with its own output',
-  async (_name, memory, expected, files) => {
+  '%s is recorded as the proposal, with no file, and the step ends done with its own output and one request',
+  async (_name, entry, expected) => {
     await withTempRepo(async (repo) => {
-      demo(repo.dir, memory);
-      const end = await started(repo.dir, fresh());
+      demo(repo.dir, entry);
+      const spy = fresh();
+      const end = await started(repo.dir, spy);
       expect(
         proposals(end).map(({ outcome, reason }) => ({ outcome, ...(reason === undefined ? {} : { reason }) })),
       ).toEqual([expected] as never);
       const result = resultOf(end);
       expect(result.outcome).toBe('done');
-      expect(Object.keys(result.files).sort()).toEqual(files);
+      expect(Object.keys(result.files)).toEqual(['spec.md']);
       expect(result.output.tasks).toHaveLength(2);
+      expect(asked(spy)).toHaveLength(1);
     });
   },
   90_000,
 );
 
-test('a memory request the harness fails is recorded failed, and the stage ends done', async () => {
+test("a memory prompt step sends one request, with memoryEntry optional in its schema, no kept session and the one session's spend", async () => {
   await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY });
-    const end = await started(repo.dir, fresh(), { failMemory: true });
-    expect(proposals(end)).toEqual([{ outcome: 'failed', id: undefined, reason: 'the provider is down' }]);
-    expect(resultOf(end).outcome).toBe('done');
-    expect(Object.keys(resultOf(end).files)).toEqual(['spec.md']);
-  });
-}, 90_000);
-
-test('a harness that cannot resume a session is sent no memory prompt: skipped', async () => {
-  await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY });
-    const spy = fresh();
-    const end = await started(repo.dir, spy, { resume: false });
-    expect(proposals(end).map(({ outcome }) => outcome)).toEqual(['skipped']);
-    expect(spy.requests.filter((request) => request.key === 'spec#1')).toHaveLength(1);
-    expect(resultOf(end).outcome).toBe('done');
-  });
-}, 90_000);
-
-test("the memory prompt is a second request on the step's session, forgotten after it, and its spend joins the try's usage", async () => {
-  await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY });
+    demo(repo.dir, ENTRY);
     const spy = fresh();
     const end = await started(repo.dir, spy);
-    const asked = spy.requests.filter((request) => request.key === 'spec#1');
-    expect(asked.map((request) => request.memoryPrompt ?? false)).toEqual([false, true]);
-    expect(asked[0]?.resumable).toBe(true);
-    expect(asked[1]?.resume?.sessionId).toBe('fake-session-spec-1');
-    expect(asked[1]?.budget).toEqual({ maxTurns: 5, maxMinutes: 5, maxUsd: 1 });
-    expect(spy.forgotten).toEqual(['fake-session-spec-1']);
-    const events = readEvents(end.dir);
-    const summed = events
+    const [only, ...more] = asked(spy);
+    expect(more).toEqual([]);
+    expect(only?.resumable).toBeUndefined();
+    expect(only).not.toHaveProperty('memoryPrompt');
+    const schema = only?.outputSchema as { properties: Record<string, unknown>; required?: string[] };
+    expect(schema.properties.memoryEntry).toBeDefined();
+    expect(schema.required ?? []).not.toContain('memoryEntry');
+    expect(spy.forgotten).toEqual([]);
+    const summed = readEvents(end.dir)
       .flatMap((event) => (event.type === 'harness:session_end' ? [event.usage.costUsd] : []))
       .reduce((sum, each) => sum + each, 0);
-    // The scripted answer spends 0.3125 and the memory prompt 0.25.
-    expect(resultOf(end).usage.costUsd).toBeCloseTo(0.5625, 6);
-    expect(summed).toBeCloseTo(0.5625, 6);
+    expect(resultOf(end).usage.costUsd).toBeCloseTo(0.3125, 6);
+    expect(summed).toBeCloseTo(0.3125, 6);
     const summary = JSON.parse(readFileSync(join(end.dir, 'summary.json'), 'utf8'));
-    expect(summary.totals.usage.costUsd).toBeCloseTo(0.5625, 6);
+    expect(summary.calls.find((entry: { key: string }) => entry.key === 'spec#1').costUsd).toBeCloseTo(0.3125, 6);
   });
 }, 90_000);
 
-test('a step with no memoryPrompt sends one request, and no memory:proposal', async () => {
+test('a harness that cannot resume a session gets the rules like any other, and the entry is proposed', async () => {
   await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY }, false);
+    demo(repo.dir, ENTRY);
+    const spy = fresh();
+    const end = await started(repo.dir, spy, { resume: false });
+    expect(proposals(end).map(({ outcome }) => outcome)).toEqual(['proposed']);
+    expect(asked(spy)).toHaveLength(1);
+    expect(asked(spy)[0]?.prompt).toContain('## Memory proposal');
+  });
+}, 90_000);
+
+test('a rules file that is missing is recorded failed, and the step runs without the rules and the field', async () => {
+  await withTempRepo(async (repo) => {
+    demo(repo.dir, ENTRY);
+    rmSync(join(repo.dir, '.sail', SPEC, 'memory.md'));
     const spy = fresh();
     const end = await started(repo.dir, spy);
-    expect(spy.requests.filter((request) => request.key === 'spec#1')).toHaveLength(1);
+    expect(proposals(end).map(({ outcome }) => outcome)).toEqual(['failed']);
+    expect(proposals(end)[0]?.reason).toContain('memory.md');
+    const result = resultOf(end);
+    expect(result.outcome).toBe('done');
+    expect(Object.keys(result.files)).toEqual(['spec.md']);
+    expect(asked(spy)[0]?.prompt).not.toContain('## Memory proposal');
+    expect(asked(spy)[0]?.outputSchema).not.toHaveProperty('properties.memoryEntry');
+  });
+}, 90_000);
+
+test('a step with no memoryPrompt is sent its own schema, and emits no memory:proposal', async () => {
+  await withTempRepo(async (repo) => {
+    demo(repo.dir, ENTRY, false);
+    const spy = fresh();
+    const end = await started(repo.dir, spy);
+    expect(asked(spy)).toHaveLength(1);
+    expect(asked(spy)[0]?.outputSchema).not.toHaveProperty('properties.memoryEntry');
     expect(proposals(end)).toEqual([]);
     expect(resultOf(end).memoryPrompt).toBeUndefined();
   });
 }, 90_000);
 
-test("the summary's entry for the call holds the step's figures and the memory prompt's, added", async () => {
+test('a try that ends blocked emits no memory:proposal and forgets no session', async () => {
   await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY });
-    const end = await started(repo.dir, fresh());
-    const summary = JSON.parse(readFileSync(join(end.dir, 'summary.json'), 'utf8'));
-    const call = summary.calls.find((entry: { key: string }) => entry.key === 'spec#1');
-    // The scripted answer spends 0.3125 in 4 turns, and the memory prompt 0.25 in its own turn.
-    expect(call.costUsd).toBeCloseTo(0.5625, 6);
-    expect(call.turns).toBeGreaterThan(4);
-  });
-}, 90_000);
-
-test('the memory request is sent read-only: no write globs and no commands', async () => {
-  await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY });
-    const spy = fresh();
-    await started(repo.dir, spy);
-    const asked = spy.requests.filter((request) => request.key === 'spec#1');
-    expect(asked[0]?.permissions.write.length).toBeGreaterThan(0);
-    expect(asked[1]?.permissions.write).toEqual([]);
-    expect(asked[1]?.permissions.commands).toEqual([]);
-    expect(asked[1]?.permissions.read).toEqual(asked[0]?.permissions.read as string[]);
-  });
-}, 90_000);
-
-test('a try that ends blocked forgets the session it kept for the memory prompt', async () => {
-  await withTempRepo(async (repo) => {
-    demo(repo.dir, { entry: ENTRY });
+    demo(repo.dir, ENTRY);
     const file = join(repo.dir, '.sail', 'fake', 'harness.json');
     const script = JSON.parse(readFileSync(file, 'utf8'));
     script.spec[0] = { outcome: 'blocked', reason: 'the ticket says nothing', usage: { costUsd: 0.1 } };
     writeFileSync(file, JSON.stringify(script));
     const spy = fresh();
+    const end = await started(repo.dir, spy);
+    expect(asked(spy)).toHaveLength(1);
+    expect(proposals(end)).toEqual([]);
+    expect(spy.forgotten).toEqual([]);
+  });
+}, 90_000);
+
+test("the memory's ids, every entry's, end the rules", async () => {
+  await withTempRepo(async (repo) => {
+    const other = { ...ENTRY, id: 'other-entry', when: { keywords: ['nothing-matches'] } };
+    const yaml = `entries:\n${[ENTRY, other].map((e) => `  - ${JSON.stringify(e)}\n`).join('')}`;
+    demo(repo.dir, undefined, true, yaml);
+    const spy = fresh();
     await started(repo.dir, spy);
-    const asked = spy.requests.filter((request) => request.key === 'spec#1');
-    expect(asked).toHaveLength(1);
-    expect(asked[0]?.resumable).toBe(true);
-    expect(spy.forgotten).toEqual(['fake-session-spec-1']);
+    expect(asked(spy)[0]?.prompt.trimEnd().endsWith('The memory already holds: demo-entry, other-entry.')).toBe(true);
   });
 }, 90_000);

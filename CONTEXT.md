@@ -214,14 +214,15 @@ It changes only through a pull request.
 _Avoid_: auto memory, notes, knowledge base
 
 **Memory prompt**:
-The file an agent step's `memoryPrompt` names, relative to its stage directory and needing the step's `memory`: after the step ends `done`, the engine renders it with the call's bindings and the whole memory, and sends it to the same session, which may propose one memory entry.
-It is sent after the step's own output and files are checked, so it changes nothing of the stage's result, and a harness that cannot resume a session gets none.
-Its budget is fixed at 5 turns, 5 minutes and $1, or the step's `maxUsd` when lower.
+The file an agent step's `memoryPrompt` names, relative to its stage directory and needing the step's `memory` and an output that is an object: the engine renders it with the call's bindings and ends the step's prompt with it, under `## Memory proposal`, followed by the ids the memory holds.
+There is no second request and no budget of its own: the step's own session answers it, in the same submission.
+A resumed session is not sent it again, since its first prompt holds it, and a rules file that can't be read or rendered leaves the step to run without it.
 _Avoid_: reflection prompt, learning prompt
 
 **Memory proposal**:
-What a memory prompt submits: one memory entry, or none, which is the normal answer.
-A valid entry is left as the file `memory-proposal.json` in the call's `$STAGE_OUT`, and every outcome (`proposed`, `none`, `dropped`, `failed`, `skipped`) is a `memory:proposal` event and the try's `result.json` under `memoryPrompt`.
+The optional `memoryEntry` of a step's submission: one memory entry, or none, which is the normal answer.
+The engine takes it out before the output is checked, so the workflow reads the stage's own output.
+A valid entry is left as the file `memory-proposal.json` in the call's `$STAGE_OUT`, and every outcome (`proposed`, `none`, `dropped`, `failed`) is a `memory:proposal` event and the try's `result.json` under `memoryPrompt`; `skipped` is given by an older sail only.
 An entry that fails the memory entry schema is dropped, with no corrective try.
 _Avoid_: suggestion, lesson learned
 
@@ -347,6 +348,7 @@ The engine appends both shared fragments, about untrusted input and submitting, 
 The harness puts them in the session's system prompt after its own static text, so sessions with the same conventions and tools share it.
 A step's system file goes there too, after them or in place of the harness's own text.
 A resumed session is sent the resume prompt in its place.
+A step's memory prompt ends it.
 `prompt.md` records the conventions and the prompt together.
 A harness ends the prompt it sends a session with the call's own values, under "Where you work".
 _Avoid_: instructions file; "system prompt" for the prompt (it names the harness's own session text, where the conventions go)

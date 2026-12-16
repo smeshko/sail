@@ -4,7 +4,10 @@
 // It starts in this order: it opens every workflow it is asked to watch, refusing on the first that refuses and on
 // two that poll one label; it empties its inbox, so a command a stopped watcher left changes nothing; it records
 // itself in its repository's registry entry, refusing when a live watcher holds its name or one of its labels; and
-// only then does each workflow get its `watch:added`, a poller of its own and a dispatcher. Its inbox is emptied
+// only then does each workflow get its `watch:added`, a poller of its own and a dispatcher, all of them before any
+// first poll's re-read resumes, so the first polls share one read of the committed `.sail/`, and the start waits for
+// them together, for at most `FIRST_POLL_MS`. A first poll that settles asks for a tick at once, so a ready workflow dispatches while another's first poll is out;
+// until the start has printed its `watch set:` line, such a tick only dispatches, leaving the inbox to the ticks after. Its inbox is emptied
 // before it is live because a second `sail watch` drops its command only once it sees a live watcher in the registry.
 //
 // Before each poll of a workflow, when `rereadWatch` is given, the watcher re-reads its watch declaration as the default
@@ -97,9 +100,9 @@ const QUEUE_LEASE = { remote: 'watcher', branch: 'queue' } as const;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * How long, in real time, adding a workflow waits for its first poll unless told otherwise. A provider that doesn't
- * answer by then can't hold up the tick a `watch` command is applied in: the poll goes on, and records its answer
- * when it comes.
+ * How long, in real time, adding workflows waits for their first polls, together, unless told otherwise. The first polls
+ * start at once and share one read of the committed `.sail/`. A provider that doesn't answer by then can't hold up the
+ * start or the tick a `watch` command is applied in: the poll goes on, and records its answer when it comes.
  */
 export const FIRST_POLL_MS = 10_000;
 
@@ -137,7 +140,7 @@ export interface WatcherOptions {
   resume?: (options: SpawnResumeOptions) => SpawnedRun;
   isAlive?: IsAlive;
   tickMs?: number;
-  /** How long adding a workflow waits for its first poll: `FIRST_POLL_MS` when left out. */
+  /** How long adding workflows waits for their first polls, together: `FIRST_POLL_MS` when left out. */
   firstPollMs?: number;
   /** Receives each formatted line. */
   write: (text: string) => void;
@@ -221,16 +224,18 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
     ...new Set(targets.filter((target) => target.kind === 'ticket').map((target) => target.label)),
   ];
   const watchedTargets = () => [...set.values()].map((watched) => watched.target);
-  /** The targets a start or a `watch` has claimed but not added yet, which a first poll's re-read must count. */
-  let joining: readonly WatchTarget[] = [];
-  /** Adds `targets` one by one, each counting the others while its first poll re-reads its declaration. */
+  /**
+   * Adds `targets` together and waits for their first polls together, for at most `firstPollMs` in all. Every target is
+   * in the set, with its `watch:added`, before any first poll's re-read resumes, so the re-reads join one read of the
+   * committed `.sail/` and the label checks in `reconfigure()` count every target. The wait is for the `watch set:` line
+   * and for a caller that expects the queues polled; it is not for the dispatch: nothing at the start needs every
+   * workflow, so a tick may run, before the sweep of ended runs' worktrees too, while other first polls are out. At the
+   * start such a tick only dispatches (see `starting`). A `watch` command's tick waits for the
+   * new workflows' first polls here too, since a tick is never run beside another.
+   */
   const addAll = async (targets: readonly WatchTarget[]) => {
-    joining = targets;
-    try {
-      for (const target of targets) await add(target);
-    } finally {
-      joining = [];
-    }
+    const firsts = targets.map((target) => add(target));
+    await atMost(Promise.all(firsts), options.firstPollMs ?? FIRST_POLL_MS);
   };
 
   /**
@@ -387,6 +392,12 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
   let timer: unknown;
   let ticking: Promise<void> | undefined;
   let again = false;
+  /**
+   * True until the start has printed its set line and swept. A tick in that time, which a settled first poll asks for,
+   * only dispatches: it leaves the inbox and the lost check to the first tick after the start, so a command dropped
+   * during the start is applied after the start's `watch set:` line and can't stop the watcher before the start returns.
+   */
+  let starting = true;
   let resolveDone = () => {};
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve;
@@ -449,9 +460,7 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
       return;
     }
     if (labelChanged) {
-      const moved = [...watchedTargets(), ...joining.filter((each) => !set.has(each.workflow))].map((each) =>
-        each === target ? { ...each, label: next.label } : each,
-      );
+      const moved = watchedTargets().map((each) => (each === target ? { ...each, label: next.label } : each));
       const clash = labelClash(moved);
       if (clash !== undefined) return keep(clash);
       const refused = claim(labelsOf(moved));
@@ -473,7 +482,8 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
     target.store.watched({ pid, everyMs: target.everyMs, maxConcurrentRuns: target.maxConcurrentRuns });
   };
 
-  const add = async (target: WatchTarget) => {
+  /** Adds `target` to the set and starts its first poll, which it returns. */
+  const add = (target: WatchTarget): Promise<void> => {
     const { workflow } = target;
     target.store.watched({ pid, everyMs: target.everyMs, maxConcurrentRuns: target.maxConcurrentRuns });
     const poller = createPoller({
@@ -520,7 +530,17 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
       ...(options.sail === undefined ? {} : { sail: options.sail }),
     });
     set.set(workflow, { target, poller, dispatcher });
-    await atMost(poller.start(), options.firstPollMs ?? FIRST_POLL_MS);
+    const first = poller.start();
+    // A first poll that has settled asks for a tick, so a ready workflow dispatches while another's first poll is
+    // still out. It is not `kick()`: in a `watch` command the tick that applies it is in flight and dispatches the new
+    // workflow itself, and `kick()` would add a second tick at the same instant.
+    void first.then(
+      () => {
+        if (ticking === undefined) schedule(0);
+      },
+      () => {},
+    );
+    return first;
   };
 
   /**
@@ -655,18 +675,20 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
     }
     ticking = (async () => {
       try {
-        const why = lost();
-        if (why !== undefined) {
-          print(errorLine(undefined, why, now()));
-          finish();
-          return;
-        }
-        const drained = await drainCommands(runs, apply);
-        for (const rejected of drained.rejected) print(errorLine(undefined, rejected.reason, now()));
-        if (set.size === 0) {
-          print(setLine([], now()));
-          finish();
-          return;
+        if (!starting) {
+          const why = lost();
+          if (why !== undefined) {
+            print(errorLine(undefined, why, now()));
+            finish();
+            return;
+          }
+          const drained = await drainCommands(runs, apply);
+          for (const rejected of drained.rejected) print(errorLine(undefined, rejected.reason, now()));
+          if (set.size === 0) {
+            print(setLine([], now()));
+            finish();
+            return;
+          }
         }
         await recheck();
         fastForward();
@@ -728,6 +750,7 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
     } catch (error) {
       print(errorLine(undefined, `the worktrees of ended runs were not swept: ${messageOf(error)}`, now()));
     }
+    starting = false;
     schedule(tickMs);
   } catch (error) {
     try {

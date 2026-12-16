@@ -1,8 +1,9 @@
 // This repository's own memories (ADW-610): the judge and groom's decide name theirs, every memory file reads as
 // valid, and the files are gate files.
 import { expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { registerSail } from '../../src/engine/definitions';
 import { readMemory } from '../../src/engine/memory';
 import { agentKind } from '../../src/kinds/agent';
@@ -44,16 +45,20 @@ test('every memory file of the repository reads as valid, and review and groom h
 test.each([
   ['stages/judge/stage.ts', 'judge', 'stages/judge'],
   ['workflows/groom/stages/05-decide/stage.ts', 'decide', 'workflows/groom/stages/05-decide'],
-])(
-  "%s's step has its memory prompt off until ADW-662, and agentKind accepts the step with it on",
-  async (path, name, folder) => {
-    const step = await stepOf(path, name);
-    expect(step.memoryPrompt).toBeUndefined();
-    expect(readFileSync(join(SAIL, path), 'utf8')).toContain("// memoryPrompt: './memory.md',");
-    expect(existsSync(join(SAIL, folder, 'memory.md'))).toBe(true);
-    expect(agentKind.problems({ ...step, memoryPrompt: './memory.md' })).toEqual([]);
-  },
-);
+])('%s names ./memory.md, which asks for memoryEntry, and agentKind accepts the step', async (path, name, folder) => {
+  const step = await stepOf(path, name);
+  expect(step.memoryPrompt).toBe('./memory.md');
+  const rules = readFileSync(join(SAIL, folder, 'memory.md'), 'utf8');
+  expect(rules).toContain('memoryEntry');
+  expect(rules).not.toContain('"entry": null');
+  const schema = z.toJSONSchema(step.output, { target: 'draft-07', io: 'input' }) as {
+    type?: string;
+    properties?: Record<string, unknown>;
+  };
+  expect(schema.type).toBe('object');
+  expect(schema.properties).not.toHaveProperty('memoryEntry');
+  expect(agentKind.problems(step)).toEqual([]);
+});
 
 test("groom's settings.json holds the leakYes the propose-memory stage takes", () => {
   const settings = JSON.parse(readFileSync(join(SAIL, 'workflows/groom/settings.json'), 'utf8'));
