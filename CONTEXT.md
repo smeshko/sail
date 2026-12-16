@@ -389,6 +389,13 @@ _Avoid_: hook, plugin slot, customisation
 A definition that ships inside sail and is used unless the repository shadows it. A built-in intake's call is recorded under the kind `builtin`.
 _Avoid_: default (that means "used when none is named"), bundled, stock, core
 
+**Workflow package**:
+A directory on the machine laid out like a `.sail/` (`stages/`, `workflows/`, `intakes/`, helper files), named by the config's `workflowPackage: { path, version }`, whose `package.json` must hold that exact version.
+Its `name` is the first part of the specifier a `.sail/` file imports it by, as `<name>/stages/<stage>/stage.ts`.
+A run copies it into `definition/.sail-package/` and resumes from the copy, never rereading the path.
+A watcher reads a changed one only after a restart.
+_Avoid_: shared library, plugin, dependency
+
 **Shadowing**:
 How a repository customises sail. A definition with the same name as a built-in replaces it wholesale, and a new name adds one. There is no layering.
 _Avoid_: override, extend, inherit, stacking
@@ -402,7 +409,7 @@ The intake and stages a run resolved at start: the intake its workflow names and
 _Avoid_: stage list, manifest, plan, registry
 
 **Config**:
-The repository's `.sail/project.yaml`: its `name`, which adapter fills each port, its named harnesses, model aliases, budgets, the conventions, the designation label and the default workflow.
+The repository's `.sail/project.yaml`: its `name`, which adapter fills each port, its named harnesses, model aliases, budgets, the conventions, the designation label, the default workflow and an optional workflow package.
 It is validated against a JSON Schema before anything runs, and every sail command but `sail init` runs only in a clone that has it (ADR-0020).
 _Avoid_: settings, project file, manifest, config.ts
 

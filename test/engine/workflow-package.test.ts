@@ -1,0 +1,100 @@
+import { afterEach, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { resolveWorkflowPackage } from '../../src/engine/workflow-package';
+
+const FIXTURE = join(import.meta.dir, '..', 'fixtures', 'package', 'workflow-package');
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function root(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'sail-wp-'));
+  dirs.push(dir);
+  return dir;
+}
+
+test('an absolute path resolves to the fixture package', () => {
+  expect(resolveWorkflowPackage({ workflowPackage: { path: FIXTURE, version: '1.0.0' } }, '/nowhere')).toEqual({
+    package: { name: 'sail-fixture-package', version: '1.0.0', dir: FIXTURE },
+  });
+});
+
+test('a relative path resolves against the root', () => {
+  const result = resolveWorkflowPackage(
+    { workflowPackage: { path: '../workflow-package', version: '1.0.0' } },
+    join(FIXTURE, '..', 'repo'),
+  );
+  expect(result).toEqual({ package: { name: 'sail-fixture-package', version: '1.0.0', dir: FIXTURE } });
+});
+
+test('a config without the key resolves to no package', () => {
+  expect(resolveWorkflowPackage({}, '/nowhere')).toEqual({});
+});
+
+test('a missing directory is refused naming the path', () => {
+  const missing = join(root(), 'no-such');
+  const result = resolveWorkflowPackage({ workflowPackage: { path: missing, version: '1.0.0' } }, '/x');
+  expect(result).toEqual({ refused: expect.stringContaining(`workflowPackage: ${missing}`) });
+});
+
+test('a path that is a file is refused', () => {
+  const file = join(root(), 'file');
+  writeFileSync(file, 'x');
+  const result = resolveWorkflowPackage({ workflowPackage: { path: file, version: '1.0.0' } }, '/x');
+  expect('refused' in result && result.refused).toContain(file);
+  expect('refused' in result && result.refused).toContain('not a directory');
+});
+
+test('a directory with no package.json is refused', () => {
+  const dir = root();
+  const result = resolveWorkflowPackage({ workflowPackage: { path: dir, version: '1.0.0' } }, '/x');
+  expect('refused' in result && result.refused).toContain('package.json');
+  expect('refused' in result && result.refused).toContain(dir);
+});
+
+function pkgWith(json: string): string {
+  const dir = root();
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'package.json'), json);
+  return dir;
+}
+
+test('an unparsable package.json is refused', () => {
+  const dir = pkgWith('{ nope');
+  const result = resolveWorkflowPackage({ workflowPackage: { path: dir, version: '1.0.0' } }, '/x');
+  expect('refused' in result && result.refused).toContain('package.json');
+});
+
+test('a package.json without a name or version is refused', () => {
+  for (const json of ['{"version":"1.0.0"}', '{"name":"a"}', '{"name":1,"version":"1.0.0"}']) {
+    const dir = pkgWith(json);
+    const result = resolveWorkflowPackage({ workflowPackage: { path: dir, version: '1.0.0' } }, '/x');
+    expect('refused' in result && result.refused).toContain('"name" and a "version"');
+  }
+});
+
+test('a name that is sail, zod or no npm name is refused', () => {
+  for (const name of ['sail', 'zod', 'Bad Name', '']) {
+    const dir = pkgWith(JSON.stringify({ name, version: '1.0.0' }));
+    const result = resolveWorkflowPackage({ workflowPackage: { path: dir, version: '1.0.0' } }, '/x');
+    expect('refused' in result && result.refused).toContain('name');
+  }
+});
+
+test('another version is refused naming both versions and the path', () => {
+  const result = resolveWorkflowPackage({ workflowPackage: { path: FIXTURE, version: '2.0.0' } }, '/x');
+  expect(result).toEqual({ refused: expect.stringContaining('2.0.0') });
+  const message = (result as { refused: string }).refused;
+  expect(message).toContain('1.0.0');
+  expect(message).toContain(FIXTURE);
+});
+
+test('the copy option reads that directory, not the path', () => {
+  const copy = pkgWith('{"name":"copied","version":"1.0.0"}');
+  const result = resolveWorkflowPackage({ workflowPackage: { path: '/gone', version: '1.0.0' } }, '/x', { copy });
+  expect(result).toEqual({ package: { name: 'copied', version: '1.0.0', dir: resolve(copy) } });
+});
