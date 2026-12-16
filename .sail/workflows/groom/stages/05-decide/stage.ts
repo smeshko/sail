@@ -22,6 +22,7 @@ export const decide = agent('decide', {
   },
   output: Decision,
   model: 'frontier',
+  memory: 'groom',
   permissions: readonly,
   budget: { maxTurns: 40, maxUsd: 4, maxMinutes: 20 },
 });

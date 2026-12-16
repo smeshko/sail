@@ -426,3 +426,16 @@ test('--dry-run prints the settings the run would record, after the budget line,
   const without = await dryIn(['FAKE-1', '--dry-run']);
   expect(without.stdout).toBe(ROSTER);
 }, 60_000);
+
+test('--dry-run prints the memory a stage names, and under no other', async () => {
+  const { code, stdout } = await dryIn(['FAKE-1', '--dry-run'], (repo) => {
+    edit(
+      join(repo.dir, '.sail'),
+      'workflows/ticket-to-pr/stages/spec/stage.ts',
+      "model: 'deep',",
+      "model: 'deep', memory: 'review',",
+    );
+  });
+  expect(code).toBe(EXIT_OK);
+  expect(stdout.split('\n').filter((line) => line.includes('memory '))).toEqual(['  memory    review']);
+}, 60_000);

@@ -69,6 +69,7 @@ type Options = Partial<
     | 'effort'
     | 'system'
     | 'systemMode'
+    | 'memory'
   >
 >;
 
@@ -1288,4 +1289,42 @@ test("a step of a multi-step call renders and records its document in its call's
     ['out', 'steps'],
     ['in', 'prompt.md', 'session.log'],
   ]);
+});
+
+test('a step with a memory records the name, file and loaded ids on prompt:rendered and in the prompt record, and lists them in prompt.md', async () => {
+  const step = spec({ memory: 'review' });
+  const s = setup(step);
+  write(
+    join(s.workspace, '.sail', 'memory', 'review.yaml'),
+    'entries:\n  - { id: brief-rule, memory: Briefs are short., source: ADW-9, when: { keywords: [brief] } }\n  - { id: other, memory: Unrelated., source: ADW-8, when: { keywords: [zebra] } }\n',
+  );
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const run = await agentKind.run(step, s.context(harness));
+  expect(run.outcome).toBe('done');
+  const memory = { name: 'review', path: '.sail/memory/review.yaml', loaded: ['brief-rule'] };
+  const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+  expect(rendered && 'memory' in rendered && rendered.memory).toEqual(memory);
+  expect(run.record.prompt).toMatchObject({ memory });
+  expect(s.read('prompt.md')).toContain('- **brief-rule** (source: ADW-9): Briefs are short.');
+  expect(harness.requests[0]?.prompt).toContain('## Memory');
+});
+
+test('a step with no memory records none', async () => {
+  const s = setup(spec());
+  const run = await agentKind.run(
+    spec(),
+    s.context(scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } })),
+  );
+  expect(run.record.prompt).not.toHaveProperty('memory');
+  expect(s.events[0]).not.toHaveProperty('memory');
+});
+
+test('a memory file that is missing ends the try as not_started with no session and an empty transcript, naming the file', async () => {
+  const step = spec({ memory: 'review' });
+  const s = setup(step);
+  const unread = scripted({ resolves: done(VALID) });
+  const run = await agentKind.run(step, s.context(unread));
+  expect(run.outcome).toBe('error');
+  expect(run.errors).toEqual([{ reason: 'not_started', message: expect.stringContaining('.sail/memory/review.yaml') }]);
+  expect([unread.requests, s.events, s.read('session.log')]).toEqual([[], [], '']);
 });

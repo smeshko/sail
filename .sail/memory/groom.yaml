@@ -1,0 +1,9 @@
+# What groom's decide is told before it decides: each entry loads when a `when.keywords` item appears, in any case, in a
+# binding decide reads (it sees no diff, so a path rarely matches). A change to this file reaches `staging` only through
+# a pull request a person merges.
+#
+#   - id: lowercase-with-hyphens
+#     memory: What a ruling settled.
+#     source: ADW-<n>
+#     when: { keywords: ['a phrase'] }
+entries: []

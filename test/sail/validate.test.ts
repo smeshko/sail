@@ -1,10 +1,27 @@
-// The validate stage holds the machine's gate lock and tells the gate it spawns who holds it.
+// The validate stage holds the machine's gate lock for a broad selection of tests, tells the gate it spawns who holds it,
+// and runs a narrow selection of short test files without the lock.
 import { expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
+const VALIDATE = join(ROOT, '.sail/stages/validate/validate.mjs');
+
+/** The stub's answer to `scripts/affected-tests.ts --list`: six test files, a broad selection. */
+const BROAD_LIST = `if [ "$1" = "scripts/affected-tests.ts" ]; then printf 'test/a1.test.ts\\ntest/a2.test.ts\\ntest/a3.test.ts\\ntest/a4.test.ts\\ntest/a5.test.ts\\ntest/a6.test.ts\\n'; exit 0; fi\n`;
+
+/** Commits this checkout's scripts/full-suite.ts into `repo` and records `timings` where scripts/test.ts does. */
+function narrowRepo(repo: { dir: string; git: (...args: string[]) => string }, timings: Record<string, number>) {
+  mkdirSync(join(repo.dir, 'scripts'));
+  copyFileSync(join(ROOT, 'scripts/full-suite.ts'), join(repo.dir, 'scripts/full-suite.ts'));
+  repo.git('add', 'scripts/full-suite.ts');
+  repo.git('commit', '-m', 'full-suite');
+  writeFileSync(join(repo.dir, '.git/sail-test-timings.json'), JSON.stringify({ version: 1, files: timings }));
+}
+
+const narrowLine = (count: number) =>
+  `validate: ${count} affected test file(s), none over 60 s when last run, so the gate runs without the machine's test lock\n`;
 
 test("validate's gate child sees SAIL_GATE_LOCK_HOLDER equal to the pid in the lock's holder file", async () => {
   await withTempRepo(async (repo) => {
@@ -14,7 +31,7 @@ test("validate's gate child sees SAIL_GATE_LOCK_HOLDER equal to the pid in the l
     const stub = join(repo.home, 'bun-stub.sh');
     writeFileSync(
       stub,
-      `#!/bin/sh\nif [ "$1 $2" = "run gate" ]; then\n  printf '%s\\n%s' "$SAIL_GATE_LOCK_HOLDER" "$(cat "$SAIL_HOME/sail-validate.lock/holder")" > ${JSON.stringify(seen)}\nfi\nexit 0\n`,
+      `#!/bin/sh\n${BROAD_LIST}if [ "$1 $2" = "run gate" ]; then\n  printf '%s\\n%s' "$SAIL_GATE_LOCK_HOLDER" "$(cat "$SAIL_HOME/sail-validate.lock/holder")" > ${JSON.stringify(seen)}\nfi\nexit 0\n`,
     );
     chmodSync(stub, 0o755);
     const child = Bun.spawn([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
@@ -45,7 +62,7 @@ test('validate waits without a cap for another holder, printing its wait line, a
     const holder = Bun.spawn(['sleep', '30']);
     writeFileSync(join(tmp, 'sail-validate.lock/holder'), `${holder.pid} /elsewhere\n`);
     const stub = join(repo.home, 'bun-stub.sh');
-    writeFileSync(stub, '#!/bin/sh\nexit 0\n');
+    writeFileSync(stub, `#!/bin/sh\n${BROAD_LIST}exit 0\n`);
     chmodSync(stub, 0o755);
     const child = Bun.spawn([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
       cwd: repo.dir,
@@ -181,4 +198,110 @@ test('namePattern matches a name holding regex characters, and ranCount adds the
   expect(namePattern(['a', 'b'])).toBe('^(?:a|b)$');
   expect(ranCount(' 3 pass\n 1 fail\n')).toBe(4);
   expect(ranCount('nothing\n')).toBeUndefined();
+});
+
+/** Runs validate in `repo` against `stub`, with another process holding the lock when `held`; resolves with what it printed. */
+async function runValidate(repo: { dir: string; home: string; env: Record<string, string> }, stub: string) {
+  const tmp = join(repo.home, 'tmp');
+  const child = Bun.spawn([process.execPath, VALIDATE], {
+    cwd: repo.dir,
+    env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { out, err, code, pid: child.pid };
+}
+
+/** A stub whose `--list` answers `list` (or fails), and whose gate records the lock variable and holder file. */
+function listStub(repo: { home: string }, list: string, extra = '') {
+  const stub = join(repo.home, 'bun-stub.sh');
+  const seen = join(repo.home, 'seen');
+  writeFileSync(
+    stub,
+    `#!/bin/sh
+if [ "$1" = "scripts/affected-tests.ts" ]; then ${list}; fi
+if [ "$1 $2" = "run gate" ]; then
+  printf '%s\\n%s' "$SAIL_GATE_LOCK_HOLDER" "$(cat "$SAIL_HOME/sail-validate.lock/holder" 2>/dev/null)" > ${JSON.stringify(seen)}
+  ${extra}
+fi
+exit 0
+`,
+  );
+  chmodSync(stub, 0o755);
+  return { stub, seen };
+}
+
+test('a validate with one affected test file finishes while another process holds the lock', async () => {
+  await withTempRepo(async (repo) => {
+    const tmp = join(repo.home, 'tmp');
+    mkdirSync(join(tmp, 'sail-validate.lock'), { recursive: true });
+    const holder = Bun.spawn(['sleep', '30']);
+    try {
+      writeFileSync(join(tmp, 'sail-validate.lock/holder'), `${holder.pid} /elsewhere\n`);
+      narrowRepo(repo, { 'test/one.test.ts': 400 });
+      const { stub, seen } = listStub(repo, 'echo test/one.test.ts; exit 0');
+      const { err, code } = await runValidate(repo, stub);
+      expect(code).toBe(0);
+      expect(err).toBe(narrowLine(1));
+      expect(readFileSync(seen, 'utf8')).toBe(`\n${holder.pid} /elsewhere`);
+      expect(readFileSync(join(tmp, 'sail-validate.lock/holder'), 'utf8')).toBe(`${holder.pid} /elsewhere\n`);
+    } finally {
+      holder.kill();
+    }
+  });
+});
+
+for (const [name, timings, list] of [
+  ['a recorded timing over 60 s', { 'test/one.test.ts': 60_001 }, 'echo test/one.test.ts; exit 0'],
+  ['no recorded timing', {}, 'echo test/one.test.ts; exit 0'],
+  ['a list command that fails', { 'test/one.test.ts': 400 }, 'exit 1'],
+] as const) {
+  test(`a validate takes the lock for ${name}`, async () => {
+    await withTempRepo(async (repo) => {
+      mkdirSync(join(repo.home, 'tmp'));
+      narrowRepo(repo, { ...timings });
+      const { stub, seen } = listStub(repo, list);
+      const { err, code, pid } = await runValidate(repo, stub);
+      expect(code).toBe(0);
+      expect(err).not.toContain('without the machine');
+      expect(readFileSync(seen, 'utf8')).toBe(`${pid}\n${pid} ${repo.dir}`);
+    });
+  });
+}
+
+test('a narrow validate reruns its failing file without the lock', async () => {
+  await withTempRepo(async (repo) => {
+    const tmp = join(repo.home, 'tmp');
+    mkdirSync(join(tmp, 'sail-validate.lock'), { recursive: true });
+    const holder = Bun.spawn(['sleep', '30']);
+    try {
+      writeFileSync(join(tmp, 'sail-validate.lock/holder'), `${holder.pid} /elsewhere\n`);
+      narrowRepo(repo, { 'test/one.test.ts': 400 });
+      const reran = join(repo.home, 'reran');
+      const stub = join(repo.home, 'bun-stub.sh');
+      writeFileSync(
+        stub,
+        `#!/bin/sh
+if [ "$1" = "scripts/affected-tests.ts" ]; then echo test/one.test.ts; exit 0; fi
+if [ "$1 $2" = "run gate" ]; then printf 'test/one.test.ts:\\n(fail) one fails\\n'; exit 1; fi
+if [ "$1" = "scripts/test.ts" ]; then printf '%s|%s' "$SAIL_GATE_LOCK_HOLDER" "$*" >> ${JSON.stringify(reran)}; exit 0; fi
+exit 0
+`,
+      );
+      chmodSync(stub, 0o755);
+      const { out, code } = await runValidate(repo, stub);
+      expect(code).toBe(0);
+      expect(JSON.parse(out).verify.failures).toEqual([
+        { test: 'one fails', file: 'test/one.test.ts', verdict: 'flaky' },
+      ]);
+      expect(readFileSync(reran, 'utf8').startsWith('|scripts/test.ts test/one.test.ts')).toBe(true);
+    } finally {
+      holder.kill();
+    }
+  });
 });

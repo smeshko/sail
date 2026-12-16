@@ -2198,3 +2198,50 @@ test('run: a header with settings is valid, and one whose settings is no object 
   expect(validateDocument('sail.run.v1', { ...run, settings: 0.7 })).not.toEqual([]);
   expect(validateDocument('sail.run.v1', { ...run, settings: [0.7] })).not.toEqual([]);
 });
+
+test('a roster entry, a step and the intake take a memory name, in run.json and in run:start; a name that is no lowercase name is refused', () => {
+  const stages = {
+    spec: { kind: 'agent', origin: 'repo:.sail/stages/spec', memory: 'review' },
+    publish: {
+      origin: 'repo:.sail/stages/publish',
+      steps: [
+        { step: 'describe', kind: 'agent', memory: 'groom' },
+        { step: 'open', kind: 'script' },
+      ],
+    },
+  };
+  const intake = { name: 'ticket', origin: 'builtin', memory: 'review' };
+  expect(validateDocument('sail.run.v1', { ...run, intake, stages })).toEqual([]);
+  expect(validateDocument('sail.event.v1', { ...event, roster: { ...runStart.roster, intake, stages } })).toEqual([]);
+  const spec = (value: unknown) => ({ spec: { kind: 'agent', origin: 'repo:.sail/stages/spec', memory: value } });
+  expect(paths('sail.run.v1', { ...run, stages: spec('../x') })).toEqual(['/stages/spec/memory']);
+  expect(paths('sail.event.v1', { ...event, roster: { ...runStart.roster, stages: spec('') } })).toEqual([
+    '/roster/stages/spec/memory',
+  ]);
+});
+
+test('prompt:rendered and a result prompt record a memory as a name, a file and the ids loaded, and refuse one with a field missing or extra', () => {
+  const rendered = {
+    ...envelope,
+    type: 'prompt:rendered',
+    key: SPEC,
+    try: 1,
+    path: '01-spec/call-1/prompt.md',
+    untrusted: 0,
+    fragments,
+    conventions: [],
+  };
+  const memory = { name: 'review', path: '.sail/memory/review.yaml', loaded: ['a'] };
+  expect(paths('sail.event.v1', { ...rendered, memory })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { ...memory, loaded: [] } })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { name: 'review', path: memory.path } })).toEqual([
+    '/memory/loaded',
+  ]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { ...memory, extra: 1 } })).toEqual(['/memory/extra']);
+  const prompt = { path: '01-spec/call-1/prompt.md', untrusted: 0, fragments, conventions: [] };
+  expect(paths('sail.result.v1', { ...agentResult, prompt: { ...prompt, memory } })).toEqual([]);
+  expect(paths('sail.result.v1', { ...agentResult, prompt: { ...prompt, memory: { name: 'review' } } })).toEqual([
+    '/prompt/memory/path',
+    '/prompt/memory/loaded',
+  ]);
+});

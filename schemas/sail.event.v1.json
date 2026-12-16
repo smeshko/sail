@@ -630,6 +630,7 @@
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
         "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
+        "memory": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "network": { "type": "array", "items": { "type": "string" } },
@@ -664,6 +665,7 @@
               "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
               "price": { "$ref": "#/$defs/price" },
               "system": { "$ref": "#/$defs/system" },
+              "memory": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
               "output": { "type": "string" },
               "produces": { "type": "array", "items": { "type": "string" } },
               "permissions": { "$ref": "#/$defs/permissions" },
@@ -1653,7 +1655,18 @@
           }
         },
         "conventions": { "type": "array", "items": { "type": "string" } },
-        "system": { "$ref": "#/$defs/system" }
+        "system": { "$ref": "#/$defs/system" },
+        "memory": {
+          "description": "the step's memory: its name, its file relative to the workspace and the ids of the entries loaded into the prompt",
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "path": { "type": "string", "minLength": 1 },
+            "loaded": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["name", "path", "loaded"],
+          "additionalProperties": false
+        }
       },
       "required": ["try", "path", "untrusted", "fragments", "conventions"],
       "unevaluatedProperties": false

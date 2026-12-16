@@ -236,6 +236,36 @@ test('a diff over <rev>... or <rev>...HEAD whose rev shares no commit with HEAD 
   });
 });
 
+test("a diff keeps git's a/ and b/ prefixes, a new file's too, whatever the clone's diff.noprefix and diff.mnemonicPrefix say (review R1)", async () => {
+  await withTempRepo(async (repo) => {
+    writeFileSync(join(repo.dir, 'tracked.md'), 'x\n');
+    repo.git('add', 'tracked.md');
+    repo.git('commit', '-m', 'tracked');
+    writeFileSync(join(repo.dir, 'tracked.md'), 'y\n');
+    writeFileSync(join(repo.dir, 'new.md'), 'new\n');
+    const headers = (key: string) => {
+      repo.git('config', key, 'true');
+      const lines = diffWorkingTree(repo.dir, 'HEAD', repo.env)
+        .patch.split('\n')
+        .filter((line) => /^(diff --git|--- |\+\+\+ )/.test(line));
+      repo.git('config', '--unset', key);
+      return lines;
+    };
+    const expected = [
+      'diff --git a/tracked.md b/tracked.md',
+      '--- a/tracked.md',
+      '+++ b/tracked.md',
+      'diff --git a/new.md b/new.md',
+      '--- /dev/null',
+      '+++ b/new.md',
+    ];
+    expect({ noprefix: headers('diff.noprefix'), mnemonic: headers('diff.mnemonicPrefix') }).toEqual({
+      noprefix: expected,
+      mnemonic: expected,
+    });
+  });
+});
+
 test.skipIf(process.getuid?.() === 0)(
   'a workspace that survives its removal, under a read-only run directory, is unavailable, naming the path, and stays on disk',
   async () => {

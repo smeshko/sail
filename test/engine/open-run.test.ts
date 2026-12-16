@@ -1988,6 +1988,20 @@ test('openRun refuses an agent step that sets a systemMode with no system, namin
   });
 });
 
+test('openRun refuses an agent step whose memory is no lowercase name, naming the stage, and makes no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    const adapters = await fakeAdapters(repo.dir);
+    edit(sail, 'workflows/ticket-to-pr/stages/spec/stage.ts', "model: 'deep',", "model: 'deep', memory: '../x',");
+    const run = await openRun({ cwd: repo.dir, workflow: 'ticket-to-pr', ticket: 'FAKE-1', adapters });
+    expect(run).toEqual({
+      refused:
+        ".sail/workflows/ticket-to-pr/stages/spec/stage.ts: stage 'spec' sets memory '../x', which is not a lowercase name of letters, digits and hyphens",
+    });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
 test('a pull-request start refuses an agent step whose effort is none of the five levels, and makes no run directory', async () => {
   await withTempRepo(async (repo) => {
     const sail = writeStub(repo.dir);
