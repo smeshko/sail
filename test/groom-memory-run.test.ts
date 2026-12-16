@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { readStatus } from '../src/engine/run-dir';
+import { edit } from './helpers/fixture';
 import { GROOM_RUN, onlyRun, writeGroomRepo } from './helpers/groom-fixture';
 import { runCaptured } from './helpers/run-captured';
 import { withTempRepo } from './helpers/temp-repo';
@@ -20,6 +21,13 @@ const ENTRY = {
 test('a groom run whose decide proposes an entry calls propose-memory, which commits it on sail/memory-groom and opens a pull request labelled needs-human', async () => {
   await withTempRepo(async (repo) => {
     const sail = writeGroomRepo(repo);
+    // The committed stage has its memory prompt off until ADW-662.
+    edit(
+      sail,
+      'workflows/groom/stages/05-decide/stage.ts',
+      "// memoryPrompt: './memory.md',",
+      "memoryPrompt: './memory.md',",
+    );
     // Every leak and sameness question a proposal raises is a clear no.
     const jevPath = join(sail, 'fake', 'jev.json');
     const jev = JSON.parse(readFileSync(jevPath, 'utf8')) as { answers: Record<string, unknown> };

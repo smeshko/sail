@@ -45,12 +45,13 @@ test.each([
   ['stages/judge/stage.ts', 'judge', 'stages/judge'],
   ['workflows/groom/stages/05-decide/stage.ts', 'decide', 'workflows/groom/stages/05-decide'],
 ])(
-  "%s's step names a memory prompt whose file exists in its stage folder, and agentKind accepts it",
+  "%s's step has its memory prompt off until ADW-662, and agentKind accepts the step with it on",
   async (path, name, folder) => {
     const step = await stepOf(path, name);
-    expect(step.memoryPrompt).toBe('./memory.md');
+    expect(step.memoryPrompt).toBeUndefined();
+    expect(readFileSync(join(SAIL, path), 'utf8')).toContain("// memoryPrompt: './memory.md',");
     expect(existsSync(join(SAIL, folder, 'memory.md'))).toBe(true);
-    expect(agentKind.problems(step)).toEqual([]);
+    expect(agentKind.problems({ ...step, memoryPrompt: './memory.md' })).toEqual([]);
   },
 );
 

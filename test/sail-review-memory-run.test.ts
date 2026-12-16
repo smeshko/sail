@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJournal } from '../src/engine/journal';
-import { seedHarness } from './helpers/fixture';
+import { edit, seedHarness } from './helpers/fixture';
 import { oneRound, review, setUp, TARGETS } from './helpers/own-review';
 import { nouls } from './helpers/own-sail';
 import { withTempRepo } from './helpers/temp-repo';
@@ -26,6 +26,8 @@ test('a review whose judge proposes an entry calls propose-memory after it, whic
     });
     setUp(repo, jev);
     const sail = join(repo.dir, '.sail');
+    // The committed stage has its memory prompt off until ADW-662.
+    edit(sail, 'stages/judge/stage.ts', "// memoryPrompt: './memory.md',", "memoryPrompt: './memory.md',");
     const [answer] = JSON.parse(readFileSync(join(sail, 'fake', 'harness.json'), 'utf8')).judge;
     seedHarness(sail, 'judge', [{ ...answer, memory: { entry: ENTRY } }]);
     oneRound(repo);
