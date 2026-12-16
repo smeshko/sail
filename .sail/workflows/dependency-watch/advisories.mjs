@@ -126,6 +126,20 @@ export function fixesOf(advisories, lockText) {
   return fixes.sort((a, b) => rank(a.severity) - rank(b.severity) || byName(a.package, b.package));
 }
 
+/**
+ * Whether a judgment counts as reachable: unless it says unreachable and rests on a trace or on the platform. An
+ * unreachable verdict whose code was not traced is a guess, so it counts as reachable.
+ */
+export const reaches = (judgment) =>
+  !(judgment.reachable === false && (judgment.traced === true || judgment.platform === true));
+
+/** One advisory's line of evidence on a ticket, saying so when its verdict was not traced. */
+export function evidenceLine(advisory, judgment) {
+  if (judgment === undefined) return `- ${advisory.id}: (not judged)`;
+  const guess = judgment.traced === false && judgment.platform === false;
+  return `- ${advisory.id}: ${judgment.evidence}${guess ? ' (not traced, so treated as reachable)' : ''}`;
+}
+
 /** Splits the fixes by their judgments: to file (at most `max`), waiting, unreachable and unjudged. */
 export function pick(fixes, judgments, max) {
   const out = { file: [], waiting: [], unreachable: [], unjudged: [] };
@@ -133,7 +147,7 @@ export function pick(fixes, judgments, max) {
   for (const fix of fixes) {
     const mine = fix.advisories.map((a) => judgments.find((j) => j.package === fix.package && j.advisory === a.id));
     if (mine.some((j) => j === undefined)) out.unjudged.push(fix);
-    else if (mine.every((j) => !j.reachable)) out.unreachable.push(fix);
+    else if (mine.every((j) => !reaches(j))) out.unreachable.push(fix);
     else reachable.push(fix);
   }
   reachable.sort((a, b) => rank(a.severity) - rank(b.severity) || byName(a.package, b.package));

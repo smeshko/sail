@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { ticketedAdvisories, pick, ticketOf } = await import(
+const { ticketedAdvisories, pick, ticketOf, evidenceLine } = await import(
   pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'workflows', 'dependency-watch', 'advisories.mjs')).href
 );
 
@@ -44,7 +44,7 @@ for (const fix of file) {
   const evidence = fix.advisories
     .map((advisory) => {
       const judgment = judgments.find((j) => j.package === fix.package && j.advisory === advisory.id);
-      return `- ${advisory.id}: ${judgment?.evidence ?? '(not judged)'}`;
+      return evidenceLine(advisory, judgment);
     })
     .join('\n');
   const ticket = ticketOf(fix, evidence, process.env.RUN_ID);

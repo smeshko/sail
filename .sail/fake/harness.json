@@ -742,12 +742,16 @@
             "package": "cross-spawn",
             "advisory": "GHSA-ghv9-86vm-4v8m",
             "reachable": true,
+            "traced": true,
+            "platform": false,
             "evidence": "src/engine/script-env.ts imports cross-spawn and spawns a batch file through it."
           },
           {
             "package": "minimatch",
             "advisory": "GHSA-g3hv-75wg-m249",
             "reachable": false,
+            "traced": true,
+            "platform": false,
             "evidence": "only the glob helper in scripts/ uses it, and it never receives a pattern from outside the repository."
           }
         ]

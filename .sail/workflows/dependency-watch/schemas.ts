@@ -48,6 +48,10 @@ export const Reach = z.object({
       /** The advisory's id, as the fix lists it. */
       advisory: z.string(),
       reachable: z.boolean(),
+      /** The agent followed the code from sail's own to the flaw, or showed that no path exists. */
+      traced: z.boolean(),
+      /** The flaw needs a platform other than macOS and Linux, the only ones sail runs on. */
+      platform: z.boolean(),
       evidence: z.string().min(1),
     }),
   ),

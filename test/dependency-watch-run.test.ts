@@ -222,6 +222,8 @@ const reachableAll = {
       package: name,
       advisory: `GHSA-${'abc'[at]?.repeat(4)}-${'abc'[at]?.repeat(4)}-${'abc'[at]?.repeat(4)}`,
       reachable: true,
+      traced: true,
+      platform: false,
       evidence: `${name} is imported`,
     })),
   },
@@ -410,6 +412,8 @@ const reachableSeven = {
       package: `pkg-${id}`,
       advisory: `GHSA-${id.repeat(4)}-${id.repeat(4)}-${id.repeat(4)}`,
       reachable: true,
+      traced: true,
+      platform: false,
       evidence: `pkg-${id} is imported`,
     })),
   },
@@ -617,5 +621,52 @@ test('a reach that ends blocked writes no verdicts file', async () => {
     watchRepo(repo, (sail) => seedHarness(sail, 'reach', [{ outcome: 'blocked', reason: 'node_modules is missing' }]));
     expect((await watch(repo)).code).toBe(EXIT_FAILED);
     expect(existsSync(VERDICTS(repo.dir))).toBe(false);
+  });
+}, 120_000);
+
+/** A reach answer for the committed seeds: cross-spawn judged as given, minimatch unreachable and traced. */
+const seedsReach = (crossSpawn: { reachable: boolean; traced: boolean; platform: boolean }) => ({
+  outcome: 'done',
+  output: {
+    judgments: [
+      { package: 'cross-spawn', advisory: CROSS_SPAWN, ...crossSpawn, evidence: 'cross-spawn evidence' },
+      { package: 'minimatch', advisory: MINIMATCH, reachable: false, traced: true, platform: false, evidence: 'none' },
+    ],
+  },
+  messages: ['judged'],
+  turns: 3,
+  usage: { inputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 10, costUsd: 0.1 },
+});
+
+test('an untraced unreachable judgment is filed and its ticket says it was not traced', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo, (sail) =>
+      seedHarness(sail, 'reach', [seedsReach({ reachable: false, traced: false, platform: false })]),
+    );
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    const filed = filedTickets(repo.dir);
+    expect(filed.map((ticket) => ticket.title)).toEqual(['Update cross-spawn from 7.0.3 to 7.1.0']);
+    expect(filed[0]?.description).toContain('not traced');
+  });
+}, 120_000);
+
+test('an unreachable judgment that rests on the platform files nothing and is remembered', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo, (sail) =>
+      seedHarness(sail, 'reach', [seedsReach({ reachable: false, traced: false, platform: true })]),
+    );
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(filedTickets(repo.dir)).toEqual([]);
+    expect(verdictsOf(repo.dir).verdicts.map((each) => each.package)).toEqual(['cross-spawn', 'minimatch']);
+  });
+}, 120_000);
+
+test("reach's prompt states sail's platforms and no longer says to answer reachable when unsure", async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    await watch(repo);
+    const prompt = readFileSync(join(theRun(repo.dir), '03-reach', 'call-1', 'prompt.md'), 'utf8');
+    expect(prompt).toContain('macOS and Linux');
+    expect(prompt).not.toContain('When you are unsure, answer reachable');
   });
 }, 120_000);

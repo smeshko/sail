@@ -27,6 +27,8 @@ interface Judgment {
   package: string;
   advisory: string;
   reachable: boolean;
+  traced: boolean;
+  platform: boolean;
   evidence: string;
 }
 const mod = (await import(join(DIR, 'verdicts.mjs'))) as {
@@ -173,6 +175,8 @@ test('nextVerdicts records unreachable advisories, replaces, removes reachable, 
     package: p,
     advisory: a,
     reachable,
+    traced: true,
+    platform: false,
     evidence: 'e',
   });
   const judgments = [

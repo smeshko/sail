@@ -36,9 +36,18 @@ const mod = (await import(join(DIR, 'advisories.mjs'))) as {
   fixesOf(advisories: Advisory[], lock: string): Fix[];
   pick(
     fixes: Fix[],
-    judgments: { package: string; advisory: string; reachable: boolean; evidence: string }[],
+    judgments: {
+      package: string;
+      advisory: string;
+      reachable: boolean;
+      traced: boolean;
+      platform: boolean;
+      evidence: string;
+    }[],
     max: number,
   ): { file: Fix[]; waiting: Fix[]; unreachable: Fix[]; unjudged: Fix[] };
+  reaches(judgment: { reachable: boolean; traced: boolean; platform: boolean }): boolean;
+  evidenceLine(advisory: { id: string }, judgment?: { evidence: string; traced: boolean; platform: boolean }): string;
   ticketOf(fix: Fix, evidence: string, runId: string): { title: string; description: string; labels: string[] };
 };
 const audit = readFileSync(join(FAKE, 'audit.json'), 'utf8');
@@ -164,7 +173,14 @@ test('an advisory with no url is no advisory: readAudit leaves it out and an emp
 test('pick files the worst severity first, at most max, and waits the rest', () => {
   const fixes = [fix('d', 'low'), fix('c', 'moderate'), fix('b', 'high'), fix('a', 'critical')];
   const judgments = fixes.flatMap((f) =>
-    f.advisories.map((a) => ({ package: f.package, advisory: a.id, reachable: true, evidence: 'e' })),
+    f.advisories.map((a) => ({
+      package: f.package,
+      advisory: a.id,
+      reachable: true,
+      traced: true,
+      platform: false,
+      evidence: 'e',
+    })),
   );
   const picked = mod.pick(fixes, judgments, 2);
   expect(picked.file.map((f) => f.package)).toEqual(['a', 'b']);
@@ -176,9 +192,9 @@ test('pick puts a fix with every advisory unreachable in unreachable and one wit
   const picked = mod.pick(
     fixes,
     [
-      { package: 'a', advisory: 'GHSA-a', reachable: false, evidence: 'no import' },
-      { package: 'b', advisory: 'GHSA-other', reachable: true, evidence: 'x' },
-      { package: 'c', advisory: 'GHSA-c', reachable: true, evidence: 'imported' },
+      { package: 'a', advisory: 'GHSA-a', reachable: false, traced: true, platform: false, evidence: 'no import' },
+      { package: 'b', advisory: 'GHSA-other', reachable: true, traced: true, platform: false, evidence: 'x' },
+      { package: 'c', advisory: 'GHSA-c', reachable: true, traced: true, platform: false, evidence: 'imported' },
     ],
     2,
   );
@@ -221,4 +237,35 @@ test('fixesOf gives a transitive fix its via and a direct one none', () => {
     ['inner', false, ['host']],
     ['direct', true, []],
   ]);
+});
+
+test('reaches counts an unreachable verdict as reachable unless it was traced or rests on the platform', () => {
+  const j = (reachable: boolean, traced: boolean, platform: boolean) => ({ reachable, traced, platform });
+  expect(mod.reaches(j(true, false, false))).toBe(true);
+  expect(mod.reaches(j(false, true, false))).toBe(false);
+  expect(mod.reaches(j(false, false, true))).toBe(false);
+  expect(mod.reaches(j(false, false, false))).toBe(true);
+});
+
+test('pick files a fix judged unreachable without a trace and lists one judged unreachable on the platform', () => {
+  const fixes = [fix('a', 'high'), fix('b', 'high')];
+  const picked = mod.pick(
+    fixes,
+    [
+      { package: 'a', advisory: 'GHSA-a', reachable: false, traced: false, platform: false, evidence: 'guess' },
+      { package: 'b', advisory: 'GHSA-b', reachable: false, traced: false, platform: true, evidence: 'on Windows' },
+    ],
+    2,
+  );
+  expect(picked.file.map((f) => f.package)).toEqual(['a']);
+  expect(picked.unreachable.map((f) => f.package)).toEqual(['b']);
+});
+
+test('evidenceLine says an untraced verdict was treated as reachable and an absent one was not judged', () => {
+  const a = adv('p', 'GHSA-p', 'high', '<2.0.0');
+  expect(mod.evidenceLine(a, { evidence: 'imported', traced: true, platform: false })).toBe('- GHSA-p: imported');
+  expect(mod.evidenceLine(a, { evidence: 'maybe', traced: false, platform: false })).toBe(
+    '- GHSA-p: maybe (not traced, so treated as reachable)',
+  );
+  expect(mod.evidenceLine(a, undefined)).toBe('- GHSA-p: (not judged)');
 });
