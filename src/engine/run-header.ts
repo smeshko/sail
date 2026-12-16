@@ -49,6 +49,8 @@ export interface RunHeader {
   };
   intake: IntakeEntry;
   stages: Record<string, RosterEntry>;
+  /** The workflow package the run started with: its name and version. Absent when the repository names none. */
+  workflowPackage?: { name: string; version: string };
   budget?: { maxUsd?: number; maxMinutes?: number };
   startedAt: string;
   /** The commit whose `.sail/` the run's definitions were read from. Absent for a run on the clone's `.sail/`. */
@@ -84,6 +86,7 @@ const filesUnder = (dir: string) =>
 /**
  * The sha256 of everything the run executes: the `.sail/` files in the workflow's import graph, every file in each
  * roster stage's folder, where its prompts and scripts live, and the intake's file or folder unless it is built in.
+ * A workflow package's files in that graph, and each reached package stage's folder, count under `package:<name>/<path>`.
  * Each file is hashed, then the sorted lines `<path>\0<sha256>\n` are. Paths are relative to `.sail/`, so a clone and a
  * worktree hash alike. It reads bytes from disk, never modules, so Bun's module cache can't make it stale.
  */
@@ -95,9 +98,16 @@ export function workflowHash(sailDir: string, loaded: LoadedWorkflow): string {
   if (intake !== undefined) {
     for (const file of statSync(intake).isDirectory() ? filesUnder(intake) : [intake]) files.add(file);
   }
+  const workflowPackage = loaded.package;
   const lines = [...files]
-    .filter((file) => file.startsWith(`${sailDir}${sep}`))
-    .map((file) => ({ file, path: relative(sailDir, file).split(sep).join('/') }))
+    .flatMap((file) => {
+      if (file.startsWith(`${sailDir}${sep}`)) return [{ file, path: relative(sailDir, file).split(sep).join('/') }];
+      if (workflowPackage !== undefined && file.startsWith(`${workflowPackage.dir}${sep}`)) {
+        const path = relative(workflowPackage.dir, file).split(sep).join('/');
+        return [{ file, path: `package:${workflowPackage.name}/${path}` }];
+      }
+      return [];
+    })
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     .map(({ file, path }) => `${path}\0${sha256(readFileSync(file))}\n`);
   return sha256(lines.join(''));
@@ -172,6 +182,9 @@ export function buildRunHeader(fields: HeaderFields): RunHeader {
     adapters: { ...adapters, ...(named === undefined || Object.keys(named).length === 0 ? {} : { harnesses: named }) },
     intake,
     stages,
+    ...(loaded.package === undefined
+      ? {}
+      : { workflowPackage: { name: loaded.package.name, version: loaded.package.version } }),
     ...(budget === undefined ? {} : { budget }),
     startedAt: now.toISOString(),
     ...(fields.definitionsSha === undefined ? {} : { definitionsSha: fields.definitionsSha }),

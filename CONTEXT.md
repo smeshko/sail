@@ -389,12 +389,19 @@ _Avoid_: hook, plugin slot, customisation
 A definition that ships inside sail and is used unless the repository shadows it. A built-in intake's call is recorded under the kind `builtin`.
 _Avoid_: default (that means "used when none is named"), bundled, stock, core
 
+**Workflow package**:
+A directory on the machine laid out like a `.sail/` (`stages/`, `workflows/`, `intakes/`, helper files), named by the config's `workflowPackage: { path, version }`, whose `package.json` must hold that exact version.
+Its `name` is the first part of the specifier a `.sail/` file imports it by, as `<name>/stages/<stage>/stage.ts`.
+A run copies it into `definition/.sail-package/` and resumes from the copy, never rereading the path.
+A watcher reads a changed one only after a restart.
+_Avoid_: shared library, plugin, dependency
+
 **Shadowing**:
 How a repository customises sail. A definition with the same name as a built-in replaces it wholesale, and a new name adds one. There is no layering.
 _Avoid_: override, extend, inherit, stacking
 
 **Origin**:
-Where a definition used by a run came from: built-in, or a path in the repository. It is recorded in the roster so a run is explainable after the repository changes.
+Where a definition used by a run came from: built-in, a path in the repository (`repo:<path>`), or a path in its workflow package (`package:<name>/<path>`). It is recorded in the roster so a run is explainable after the repository changes.
 _Avoid_: source, provenance, tier, layer
 
 **Roster**:
@@ -402,7 +409,7 @@ The intake and stages a run resolved at start: the intake its workflow names and
 _Avoid_: stage list, manifest, plan, registry
 
 **Config**:
-The repository's `.sail/project.yaml`: its `name`, which adapter fills each port, its named harnesses, model aliases, budgets, the conventions, the designation label and the default workflow.
+The repository's `.sail/project.yaml`: its `name`, which adapter fills each port, its named harnesses, model aliases, budgets, the conventions, the designation label, the default workflow and an optional workflow package.
 It is validated against a JSON Schema before anything runs, and every sail command but `sail init` runs only in a clone that has it (ADR-0020).
 _Avoid_: settings, project file, manifest, config.ts
 
@@ -560,11 +567,11 @@ Always the git branch, such as the one a run's workspace sits on. A workflow's r
 _Avoid_: using "branch" for a route or a fork in the workflow
 
 **Run directory**:
-Everything a run wrote: the run header, the journal, the events, the summary, `definition/`, a copy of the whole `.sail/` and its conventions as the run started (a dispatched run's from the default branch's commit, any other's from the checkout), which its calls and every resume read from, and one directory per call holding the engine's records of it (result, logs, prompt, transcript, later tries) beside an `out/` with the files it produced.
+Everything a run wrote: the run header, the journal, the events, the summary, `definition/`, a copy of the whole `.sail/` and its conventions as the run started (a dispatched run's from the default branch's commit, any other's from the checkout), which its calls and every resume read from, `definition/.sail-package/`, a copy of the workflow package when the repository names one, and one directory per call holding the engine's records of it (result, logs, prompt, transcript, later tries) beside an `out/` with the files it produced.
 _Avoid_: run folder, output directory, artifacts
 
 **Run header**:
-What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, and the versions and adapters in use.
+What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, the workflow package's name and version when the repository names one, and the versions and adapters in use.
 A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
 _Avoid_: manifest, metadata, config snapshot
 

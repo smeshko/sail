@@ -20,6 +20,7 @@ import { findRun } from '../../engine/open-run';
 import { credentialValues } from '../../engine/redact';
 import { DEFINITION_DIR } from '../../engine/run-dir';
 import { resumeWorkflow } from '../../engine/runtime';
+import { resolveRunPackage } from '../../engine/workflow-package';
 import { readEvents } from '../../events/consumers/ndjson';
 import type { ExitCode } from '../exit-codes';
 import type { Io, Parsed } from '../index';
@@ -82,7 +83,16 @@ export async function resume(args: Parsed, io: Io): Promise<ExitCode> {
   if (typeof project === 'number') return project;
   const workflowFile = findWorkflowFile(project.sailDir, run.header.workflow.name);
   if ('refused' in workflowFile) return refuse(workflowFile.refused);
-  const typed = await typecheckWorkflow(io, COMMAND, project.sailDir, workflowFile.file);
+  const workflowPackage = resolveRunPackage(run.dir, runId, run.header.workflowPackage);
+  if ('refused' in workflowPackage) return refuse(workflowPackage.refused);
+  const typed = await typecheckWorkflow(
+    io,
+    COMMAND,
+    project.sailDir,
+    workflowFile.file,
+    undefined,
+    workflowPackage.package,
+  );
   if (typed !== undefined) return typed;
   await registerRepository(io, COMMAND, clone);
   const recording = recorded(args, io, { sailDir: clone.sailDir, adapters: project.adapters });

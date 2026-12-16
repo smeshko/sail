@@ -20,6 +20,7 @@ import { recordingKeepAwake } from '../../src/engine/keep-awake';
 import { formatIssue, validateDocument } from '../../src/engine/schemas';
 import { SPEC, SPEC_STAGE, submits, TICKET, writeAgentFixture } from '../helpers/agent-fixture';
 import { edit, write } from '../helpers/fixture';
+import { copyPackageRepo } from '../helpers/package-repo';
 import { runCaptured } from '../helpers/run-captured';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -892,3 +893,30 @@ test("an isolated agent stage with no effort of its own starts at its alias's ef
     expect(readFileSync(join(repo.dir, 'effort.txt'), 'utf8')).toBe('high');
   });
 }, 30_000);
+
+test("a stage importing the config's workflow package runs in isolation, and a package of another version is refused before it runs", async () => {
+  await withTempRepo(async (repo) => {
+    const { sail, name, packageDir } = copyPackageRepo(repo.dir);
+    writeFileSync(join(packageDir, 'helper.ts'), 'export const ok = true;\n');
+    const stageDir = join(sail, 'workflows', 'packaged', 'stages', 'local');
+    edit(
+      sail,
+      'workflows/packaged/stages/local/stage.ts',
+      "import { script, z } from 'sail';",
+      `import { script, z } from 'sail';\nimport { ok } from '${name}/helper.ts';`,
+    );
+    edit(
+      sail,
+      'workflows/packaged/stages/local/stage.ts',
+      'z.object({ ok: z.boolean() })',
+      'z.object({ ok: z.literal(ok) })',
+    );
+    const ran = await runCaptured(['stage', 'run', stageDir], repo.dir);
+    expect({ code: ran.code, stderr: ran.stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    edit(sail, 'project.yaml', 'version: 1.0.0', 'version: 2.0.0');
+    const refused = await runCaptured(['stage', 'run', stageDir], repo.dir);
+    expect(refused.code).toBe(EXIT_REFUSED);
+    expect(refused.stderr).toStartWith('sail stage run: workflowPackage: ');
+    expect(refused.stderr).toContain('2.0.0');
+  });
+});

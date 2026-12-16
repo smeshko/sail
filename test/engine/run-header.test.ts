@@ -17,7 +17,9 @@ import {
   workflowHash,
   writeRunHeader,
 } from '../../src/engine/run-header';
+import { resolveWorkflowPackage } from '../../src/engine/workflow-package';
 import { copyFixture, edit, withSettings, write } from '../helpers/fixture';
+import { copyPackageRepo } from '../helpers/package-repo';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const GOLDEN = join(import.meta.dir, '..', 'fixtures', 'runs', 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N');
@@ -87,6 +89,7 @@ test("a new run's header carries layout 3, right after its run id, and validates
   const header = await fixtureHeader();
   expect(header.layout).toBe(3);
   expect(Object.keys(header).slice(0, 3)).toEqual(['schema', 'runId', 'layout']);
+  expect('workflowPackage' in header).toBe(false);
   expect(validateRunHeader(header)).toEqual([]);
 });
 
@@ -486,4 +489,55 @@ test('a tick source validates against sail.run.v1; one without dueAt, one carryi
     withTicketKey: issues({ ...tick, ticketKey: 'FAKE-1' }).length > 0,
     notATime: issues({ ...tick, dueAt: 'soon' }).length > 0,
   }).toEqual({ golden: [], tick: [], undue: true, withTicketKey: true, notATime: true });
+});
+
+/** The package fixture loaded on a fresh copy: its header, and a way to hash it again after the package changes. */
+async function packagedHeader(
+  repoDir: string,
+): Promise<{ header: RunHeader; packageDir: string; hash: () => string; sail: string }> {
+  const copy = copyPackageRepo(repoDir);
+  const config = readConfig(copy.sail);
+  if ('issues' in config) throw new Error(JSON.stringify(config.issues));
+  const resolved = resolveWorkflowPackage(config, repoDir);
+  if ('refused' in resolved) throw new Error(resolved.refused);
+  if (resolved.package === undefined) throw new Error('no package');
+  const loaded = await loadWorkflow(copy.sail, 'packaged', { package: resolved.package });
+  if ('refused' in loaded) throw new Error(loaded.refused);
+  const header = buildRunHeader({
+    runId: RUN_ID,
+    source: FAKE_1,
+    sailDir: copy.sail,
+    loaded,
+    config,
+    adapters: FAKE_ENTRIES,
+    now: NOW,
+  });
+  return { header, packageDir: copy.packageDir, sail: copy.sail, hash: () => workflowHash(copy.sail, loaded) };
+}
+
+test("a package stage's origin is package:<name>/<path>, and the header validates", async () => {
+  await withTempRepo(async (repo) => {
+    const { header, packageDir } = await packagedHeader(repo.dir);
+    const name = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')).name;
+    expect(header.stages.hello?.origin).toBe(`package:${name}/stages/hello`);
+    expect(header.stages.local?.origin).toBe('repo:.sail/workflows/packaged/stages/local');
+    expect(validateRunHeader(header)).toEqual([]);
+  });
+});
+
+test('the workflow hash changes when a package stage file changes, and not for an unreached package file', async () => {
+  await withTempRepo(async (repo) => {
+    const { hash, packageDir } = await packagedHeader(repo.dir);
+    const before = hash();
+    expect(hash()).toBe(before);
+    writeFileSync(join(packageDir, 'stages', 'hello', 'unrelated.txt'), 'x');
+    expect(hash()).not.toBe(before);
+    const again = hash();
+    writeFileSync(join(packageDir, 'stages', 'hello', 'message.txt'), 'changed');
+    expect(hash()).not.toBe(again);
+    const reached = hash();
+    mkdirSync(join(packageDir, 'stages', 'other'));
+    writeFileSync(join(packageDir, 'stages', 'other', 'x.txt'), 'x');
+    expect(hash()).toBe(reached);
+  });
 });

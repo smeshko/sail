@@ -10,6 +10,7 @@ import { loadStageFile } from './definitions';
 import { readJournal } from './journal';
 import { copiedStageFile } from './run-dir';
 import { type RunHeader, readRunHeader } from './run-header';
+import { registerWorkflowPackage, resolveRunPackage } from './workflow-package';
 
 export interface RecordedCall {
   key: string;
@@ -103,6 +104,11 @@ export async function recordedCalls(options: {
     return { refused: `${stage} has ${journal.length} calls in run ${header.runId}, fewer than --last ${last}` };
   }
 
+  // The run's own copy of its workflow package, as a resume loads it, so a stage importing through its name resolves.
+  const workflowPackage = resolveRunPackage(runDir, header.runId, header.workflowPackage);
+  if ('refused' in workflowPackage) return workflowPackage;
+  const clash = workflowPackage.package === undefined ? undefined : registerWorkflowPackage(workflowPackage.package);
+  if (clash !== undefined) return clash;
   const stageFile = copiedStageFile(runDir, entry.origin, join(runDir, 'definition', 'stage.ts'));
   const loaded = await loadStageFile(stageFile);
   if ('problem' in loaded) return { refused: `${stage}: ${loaded.problem}` };

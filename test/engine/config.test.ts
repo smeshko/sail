@@ -319,3 +319,23 @@ test('each bad alias setting is an issue under /models/<alias>', () => {
     expect(config.issues.some((i) => i.path.startsWith('/models/deep'))).toBe(true);
   }
 });
+
+test('workflowPackage is read as written', () => {
+  const dir = sailDir(`name: x\nsail: '>=0.0.0'\n${ADAPTERS}workflowPackage: { path: ../pkg, version: 1.0.0 }\n`);
+  const config = readConfig(dir);
+  expect('issues' in config).toBe(false);
+  expect((config as { workflowPackage?: unknown }).workflowPackage).toEqual({ path: '../pkg', version: '1.0.0' });
+});
+
+test('workflowPackage without a version is an issue at /workflowPackage/version', () => {
+  const dir = sailDir(`name: x\nsail: '>=0.0.0'\n${ADAPTERS}workflowPackage: { path: ../pkg }\n`);
+  const config = readConfig(dir);
+  expect('issues' in config && config.issues.map((i) => i.path)).toContain('/workflowPackage/version');
+});
+
+test('workflowPackage with an unknown property is an issue', () => {
+  const dir = sailDir(
+    `name: x\nsail: '>=0.0.0'\n${ADAPTERS}workflowPackage: { path: ../pkg, version: 1.0.0, extra: 1 }\n`,
+  );
+  expect('issues' in readConfig(dir)).toBe(true);
+});

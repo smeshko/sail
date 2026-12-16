@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   copiedIntakeFile,
+  copiedStageFile,
   copyDefinitions,
   createRunDir,
   RUNS_DIR,
@@ -239,4 +240,18 @@ test("copiedIntakeFile is a file beside the run's copy of the intake's folder, o
     join(runDir, 'definition', '.sail/intakes/shared/intake.ts'),
   );
   expect(copiedIntakeFile(runDir, 'builtin', live)).toBe(live);
+});
+
+test("a package: origin names the stage's folder in the run's .sail-package copy, a scoped package name included", () => {
+  const runDir = tempDir();
+  for (const name of ['pkg', '@scope/pkg']) {
+    const folder = join(runDir, 'definition', '.sail-package', 'stages', 'hello');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'stage.ts'), '');
+    writeFileSync(join(folder, 'run.sh'), '');
+    expect(copiedStageFile(runDir, `package:${name}/stages/hello`, '/live/stage.ts')).toBe(join(folder, 'stage.ts'));
+    expect(copiedIntakeFile(runDir, `package:${name}/stages/hello`, '/live/intake.ts')).toBe(join(folder, 'intake.ts'));
+  }
+  expect(copiedStageFile(runDir, 'package:pkg/stages/gone', '/live/stage.ts')).toBe('/live/stage.ts');
+  expect(copiedStageFile(runDir, 'package:pkg', '/live/stage.ts')).toBe('/live/stage.ts');
 });

@@ -151,9 +151,23 @@ export function removeOpening(runDir: string): void {
 /** The folder of a run directory that holds its copy of the whole `.sail/` and the conventions. */
 export const DEFINITION_DIR = 'definition';
 
-/** The path from the repository root an origin names, or undefined for one that isn't the repository's. */
-const repoPath = (origin: string | undefined) =>
-  origin?.startsWith('repo:') ? origin.slice('repo:'.length) : undefined;
+/** The directory inside a run's `definition/` that holds its copy of the workflow package. */
+export const PACKAGE_COPY = '.sail-package';
+
+/**
+ * The path inside the run's `definition/` an origin names, or undefined for one with no copy: a repository's own is
+ * at its path from the root, and a workflow package's at `.sail-package/<path in the package>`.
+ */
+const repoPath = (origin: string | undefined): string | undefined => {
+  if (origin?.startsWith('repo:')) return origin.slice('repo:'.length);
+  if (origin?.startsWith('package:')) {
+    const parts = origin.slice('package:'.length).split('/');
+    // A scoped name, `@scope/name`, is two segments.
+    const path = parts.slice(parts[0]?.startsWith('@') ? 2 : 1);
+    return path.length === 0 ? undefined : join(PACKAGE_COPY, ...path);
+  }
+  return undefined;
+};
 
 /** The intake's `intake.ts` as a roster origin says: a private intake's origin is the file, a shared one's its folder. */
 const intakeFolder = (path: string): string => (path.endsWith('.ts') ? dirname(path) : path);

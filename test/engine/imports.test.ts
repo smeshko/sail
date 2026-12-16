@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type ImportGraph, importGraph, parseExplainFiles } from '../../src/engine/imports';
+import { copyPackageRepo } from '../helpers/package-repo';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const fixture = join(import.meta.dir, '..', 'fixtures', 'repo', '.sail');
@@ -114,5 +115,28 @@ test('a .sail/ with no TypeScript is an empty graph, without running tsc', async
     const sail = join(repo.dir, '.sail');
     mkdirSync(sail);
     expect(await importGraph(sail, { tsc: failingTsc(repo.dir) })).toEqual({ graph: new Map() });
+  });
+});
+
+test("with the workflow package, the graph holds the workflow's edge to the package's stage", async () => {
+  await withTempRepo(async (repo) => {
+    const { sail, name, packageDir } = copyPackageRepo(repo.dir);
+    const result = await importGraph(sail, { package: { name, dir: packageDir } });
+    if ('internal' in result) throw new Error(result.internal);
+    expect(result.graph.get(join(sail, 'workflows', 'packaged', 'workflow.ts'))).toEqual([
+      join(sail, 'workflows', 'packaged', 'stages', 'local', 'stage.ts'),
+      join(packageDir, 'stages', 'hello', 'stage.ts'),
+    ]);
+  });
+});
+
+test('without the package, the graph holds no edge to it', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail } = copyPackageRepo(repo.dir);
+    const result = await importGraph(sail);
+    if ('internal' in result) throw new Error(result.internal);
+    expect(result.graph.get(join(sail, 'workflows', 'packaged', 'workflow.ts'))).toEqual([
+      join(sail, 'workflows', 'packaged', 'stages', 'local', 'stage.ts'),
+    ]);
   });
 });

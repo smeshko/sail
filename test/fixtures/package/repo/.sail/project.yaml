@@ -1,0 +1,11 @@
+# The package fixture's config: every port on its fake adapter, and a workflow package beside the repository.
+name: package-fixture
+sail: ">=0.0.0 <1"
+label: sail
+defaultWorkflow: packaged
+adapters:
+  ticketSource: { use: fake, seed: ./fake/tickets.json }
+  codeHost: { use: fake, seed: ./fake/prs.json }
+  harness: { use: fake }
+  workspace: { use: fake }
+workflowPackage: { path: ../workflow-package, version: 1.0.0 }

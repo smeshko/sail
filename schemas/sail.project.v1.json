@@ -104,6 +104,16 @@
       "items": { "type": "string", "minLength": 1 },
       "uniqueItems": true
     },
+    "workflowPackage": {
+      "description": "a workflow package: a directory laid out like a .sail/ whose package.json holds this exact version, imported as <name>/<path>",
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      },
+      "required": ["path", "version"],
+      "additionalProperties": false
+    },
     "budgets": {
       "type": "object",
       "properties": {

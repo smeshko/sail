@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
-import { cpSync, rmSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { readConfig } from '../../src/engine/config';
 import { type LoadedWorkflow, loadWorkflow } from '../../src/engine/load-workflow';
+import { registerWorkflowPackage, resolveWorkflowPackage } from '../../src/engine/workflow-package';
 import * as intakes from '../../src/sdk/intakes';
 import { copyFixture, edit, withSettings, write } from '../helpers/fixture';
+import { copyPackageRepo } from '../helpers/package-repo';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const WORKFLOW = 'workflows/ticket-to-pr/workflow.ts';
@@ -289,5 +292,90 @@ test.each<[string, (sail: string) => void, string]>([
     const sail = copyFixture(repo.dir);
     prepare(sail);
     expect(await refused(sail)).toStartWith(reason);
+  });
+});
+
+/** Loads the package fixture's `packaged` workflow, with the package resolved from its project.yaml. */
+async function loadPackaged(repoDir: string) {
+  const copy = copyPackageRepo(repoDir);
+  const config = readConfig(copy.sail);
+  if ('issues' in config) throw new Error(JSON.stringify(config.issues));
+  const resolved = resolveWorkflowPackage(config, repoDir);
+  if ('refused' in resolved) throw new Error(resolved.refused);
+  const pkg = resolved.package;
+  if (pkg === undefined) throw new Error('no package');
+  return {
+    ...copy,
+    config,
+    package: pkg,
+    load: () => loadWorkflow(copy.sail, 'packaged', { package: pkg }),
+  };
+}
+
+test("a workflow importing the package's stage loads with it, whose dir is under the package", async () => {
+  await withTempRepo(async (repo) => {
+    const fixture = await loadPackaged(repo.dir);
+    const result = await fixture.load();
+    if ('refused' in result) throw new Error(result.refused);
+    expect(result.stages.map((stage) => [stage.definition.name, relative(repo.dir, stage.dir)])).toEqual([
+      ['hello', join('..', 'workflow-package', 'stages', 'hello')],
+      ['local', join('.sail', 'workflows', 'packaged', 'stages', 'local')],
+    ]);
+    expect(result.package).toEqual(fixture.package);
+  });
+});
+
+test('a workflow reaching its own stage and the package stage of one name is refused', async () => {
+  await withTempRepo(async (repo) => {
+    const fixture = await loadPackaged(repo.dir);
+    const own = join(fixture.sail, 'workflows', 'packaged', 'stages', 'hello');
+    mkdirSync(own, { recursive: true });
+    writeFileSync(
+      join(own, 'stage.ts'),
+      "import { script, z } from 'sail';\nexport const hello = script('hello', { run: './run.sh', output: z.object({}), exitCodes: { passed: [0], failed: [1] } });\n",
+    );
+    const workflow = join(fixture.sail, 'workflows', 'packaged', 'workflow.ts');
+    writeFileSync(
+      workflow,
+      `import { hello as own } from './stages/hello/stage';\n${readFileSync(workflow, 'utf8')}\nvoid own;\n`,
+    );
+    const result = await fixture.load();
+    expect(result).toEqual({ refused: expect.stringContaining("reaches two stages named 'hello'") });
+  });
+});
+
+test("a package file importing a file private to another of the package's workflows is refused", async () => {
+  await withTempRepo(async (repo) => {
+    const fixture = await loadPackaged(repo.dir);
+    const priv = join(fixture.packageDir, 'workflows', 'other', 'helper.ts');
+    mkdirSync(dirname(priv), { recursive: true });
+    writeFileSync(priv, 'export const x = 1;\n');
+    const stage = join(fixture.packageDir, 'stages', 'hello', 'stage.ts');
+    writeFileSync(stage, `import '../../workflows/other/helper.ts';\n${readFileSync(stage, 'utf8')}`);
+    const result = await fixture.load();
+    expect(result).toEqual({
+      refused: expect.stringContaining(
+        `${fixture.name}/stages/hello/stage.ts: imports workflows/other/helper.ts, which is private to workflow other`,
+      ),
+    });
+  });
+});
+
+test('a package that is not given leaves its import unresolved, so the load fails', async () => {
+  await withTempRepo(async (repo) => {
+    const fixture = await loadPackaged(repo.dir);
+    expect(await loadWorkflow(fixture.sail, 'packaged')).toEqual({ refused: expect.stringContaining('workflow.ts') });
+  });
+});
+
+test('a package whose name this process has registered from another directory is refused, not thrown', async () => {
+  await withTempRepo(async (repo) => {
+    const fixture = await loadPackaged(repo.dir);
+    const other = join(repo.dir, 'other-package');
+    cpSync(fixture.packageDir, other, { recursive: true });
+    expect(registerWorkflowPackage({ ...fixture.package, dir: other })).toBeUndefined();
+    expect(await fixture.load()).toEqual({
+      refused: expect.stringContaining(`workflow package '${fixture.name}' is already registered from ${other}`),
+    });
   });
 });

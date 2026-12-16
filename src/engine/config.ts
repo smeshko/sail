@@ -112,6 +112,8 @@ export interface ProjectConfig {
    * and `CLAUDE.md` are appended where they exist. An empty list appends none.
    */
   conventions?: string[];
+  /** A directory on the machine laid out like a `.sail/`, and the exact version its `package.json` must hold. */
+  workflowPackage?: { path: string; version: string };
 }
 
 /** `project.yaml` as written, where `models` and `budgets` may be left out. */

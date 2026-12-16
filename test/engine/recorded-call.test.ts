@@ -167,3 +167,22 @@ test('a commit in the same second as the call started, and a call whose start ti
     expect('refused' in unread && unread.refused).toContain('start time');
   });
 }, 120_000);
+
+test("a stage of a run that recorded a workflow package loads with its imports through the package's name, from the run's copy", async () => {
+  await inRepo(async ({ runDir, workspace }) => {
+    const name = `sail-ab-package-${process.pid}`;
+    const copy = join(runDir, 'definition', '.sail-package');
+    mkdirSync(copy, { recursive: true });
+    writeFileSync(join(copy, 'package.json'), JSON.stringify({ name, version: '1.0.0' }));
+    writeFileSync(join(copy, 'helper.ts'), "export const extra = 'from the package';\n");
+    const header = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8'));
+    chmodSync(join(runDir, 'run.json'), 0o644);
+    writeFileSync(join(runDir, 'run.json'), JSON.stringify({ ...header, workflowPackage: { name, version: '1.0.0' } }));
+    const stage = join(runDir, 'definition', '.sail', 'workflows', 'ticket-to-pr', 'stages', 'spec', 'stage.ts');
+    chmodSync(stage, 0o644);
+    writeFileSync(stage, `import { extra } from '${name}/helper.ts';\nvoid extra;\n${readFileSync(stage, 'utf8')}`);
+    const found = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    if ('refused' in found) throw new Error(found.refused);
+    expect(found.step.name).toBe('spec');
+  });
+}, 120_000);

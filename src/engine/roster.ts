@@ -301,15 +301,21 @@ function entry(definition: StageDefinition | Intake, origin: string, config: Pro
  * then by any module in the workflow's import graph, and its `output` is left out when none exports it.
  */
 export function buildRoster(loaded: LoadedWorkflow, config: ProjectConfig, base: string): Roster {
+  const pkg = loaded.package;
+  /** `package:<name>/<path>` for a folder of the workflow package, else `repo:<path>`. */
+  const originOf = (path: string): string =>
+    pkg !== undefined && path.startsWith(`${pkg.dir}${sep}`)
+      ? `package:${pkg.name}/${relative(pkg.dir, path).split(sep).join('/')}`
+      : origin(base, path);
   const graph = [...loaded.modules.values()];
   const stages = Object.fromEntries(
     loaded.stages.map((stage) => [
       stage.definition.name,
-      entry(stage.definition, origin(base, stage.dir), config, namer([stage.module, ...graph])),
+      entry(stage.definition, originOf(stage.dir), config, namer([stage.module, ...graph])),
     ]),
   );
   const { definition, path, module } = loaded.intake;
-  const intakeOrigin = path === undefined ? 'builtin' : origin(base, path);
+  const intakeOrigin = path === undefined ? 'builtin' : originOf(path);
   return {
     intake: { name: definition.name, ...entry(definition, intakeOrigin, config, namer([module, ...graph])) },
     stages,

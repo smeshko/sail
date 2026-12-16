@@ -11,15 +11,17 @@ import { basename, dirname, join, relative } from 'node:path';
 import { BUILTINS } from '../../adapters/index';
 import { checkModelAliases } from '../../engine/adapters';
 import { type ProjectConfig, readConfig } from '../../engine/config';
-import { byFile, type Definitions, loadDefinitions, type StageEntry } from '../../engine/definitions';
+import { byFile, type Definitions, type StageEntry } from '../../engine/definitions';
 import { EditorWriteError, writeEditorDeclarations } from '../../engine/editor';
 import { type ImportGraph, importGraph } from '../../engine/imports';
-import { layoutProblems, reach } from '../../engine/layout';
+import { reach } from '../../engine/layout';
+import { packagedDefinitions } from '../../engine/load-workflow';
 import { portCallProblems } from '../../engine/port-calls';
 import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
 import { readSettings } from '../../engine/settings';
 import { typecheck } from '../../engine/typecheck';
+import { registerWorkflowPackage, resolveWorkflowPackage } from '../../engine/workflow-package';
 import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
 import { count, formatDiagnostic } from '../format';
 import type { Io, Parsed } from '../index';
@@ -141,9 +143,17 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
     return EXIT_REFUSED;
   }
 
+  const resolved = resolveWorkflowPackage(config, dirname(found.dir));
+  if ('refused' in resolved) {
+    io.stderr(`sail check: ${resolved.refused}\n`);
+    return EXIT_REFUSED;
+  }
+  const workflowPackage = resolved.package;
+  const packagePaths = workflowPackage === undefined ? {} : { package: workflowPackage };
+
   // Before the type-check, so a stale declaration never reaches it.
   refreshEditorDeclarations(found.dir, io, at);
-  const types = await typecheck(found.dir, io.tsc === undefined ? {} : { tsc: io.tsc });
+  const types = await typecheck(found.dir, { ...(io.tsc === undefined ? {} : { tsc: io.tsc }), ...packagePaths });
   if ('internal' in types) {
     io.stderr(`sail check: could not run tsc\n${types.internal}\n`);
     return EXIT_INTERNAL;
@@ -155,18 +165,19 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
     return EXIT_REFUSED;
   }
 
-  const definitions = await loadDefinitions(found.dir);
-  const imports = await importGraph(found.dir);
+  const clash = workflowPackage === undefined ? undefined : registerWorkflowPackage(workflowPackage);
+  if (clash !== undefined) {
+    io.stderr(`sail check: ${clash.refused}\n`);
+    return EXIT_REFUSED;
+  }
+  const imports = await importGraph(found.dir, packagePaths);
   if ('internal' in imports) {
     io.stderr(`sail check: could not read the import graph\n${imports.internal}\n`);
     return EXIT_INTERNAL;
   }
-  const problems = [
-    ...definitions.problems,
-    ...layoutProblems(found.dir, definitions, imports.graph),
-    ...portCallProblems(found.dir, definitions),
-    ...(await settingsProblems(definitions)),
-  ].sort(byFile);
+  // The rules a start applies, from the one function `loadWorkflow()` calls, so the two can't disagree.
+  const { definitions, own, problems: layout } = await packagedDefinitions(found.dir, imports.graph, workflowPackage);
+  const problems = [...layout, ...portCallProblems(found.dir, own), ...(await settingsProblems(own))].sort(byFile);
   const { workflows, stages } = definitions;
   if (problems.length > 0) {
     for (const problem of problems) io.stderr(`${at(problem.file)}  ${problem.message}\n`);

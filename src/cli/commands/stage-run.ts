@@ -28,6 +28,7 @@ import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue, type SchemaIssue } from '../../engine/schemas';
 import { stepProblems } from '../../engine/stage-call';
 import { typecheck } from '../../engine/typecheck';
+import { registerWorkflowPackage, resolveWorkflowPackage } from '../../engine/workflow-package';
 import type { Harness } from '../../ports/harness';
 import type { AgentStep, Effort, StageDefinition, Step } from '../../sdk/steps';
 import { EXIT_FAILED, EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
@@ -192,9 +193,14 @@ export async function stageRun(args: Parsed, io: Io): Promise<ExitCode> {
   const config = readConfig(found.dir);
   if ('issues' in config) return refuseConfig(config.issues);
 
+  const workflowPackage = resolveWorkflowPackage(config, workspace);
+  if ('refused' in workflowPackage) return refuse(workflowPackage.refused);
+  const clash = workflowPackage.package === undefined ? undefined : registerWorkflowPackage(workflowPackage.package);
+  if (clash !== undefined) return refuse(clash.refused);
   // What runs is type-checked: the stage's own files, so a half-edited workflow elsewhere doesn't block it.
   const types = await typecheck(found.dir, {
     files: [stageFile],
+    ...(workflowPackage.package === undefined ? {} : { package: workflowPackage.package }),
     ...(io.tsc === undefined ? {} : { tsc: io.tsc }),
   });
   if ('internal' in types) {
