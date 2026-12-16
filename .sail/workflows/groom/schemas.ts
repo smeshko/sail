@@ -210,6 +210,11 @@ export const Verdict = z.object({
       yes: z.number().nullable(),
     })
     .optional(),
+  /**
+   * The blockers a held plan waits on, each as `KEY` or `KEY (unreadable)`. A `groomed` verdict with `waitsOn` is a
+   * held plan: the ticket was judged, but an open prerequisite holds its plan back.
+   */
+  waitsOn: z.array(z.string()).optional(),
 });
 
 /**
