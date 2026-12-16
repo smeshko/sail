@@ -257,6 +257,7 @@ One execution of a call's body, in a directory of its own, whose `out/` is its `
 A call has a later try when a resume runs it again after an interruption, and one corrective try when the engine rejects what an agent step handed in: invalid output, a missing declared file or a failed validator.
 A corrective try's prompt ends with the problems of the try it corrects.
 A call also has a later try on each backup of its model alias after a try ends in the usage limit, a new session from the step's start, which its start event, result and summary mark as a backup.
+A backup skipped for a missing login or credential is no try: it is a `backup:skipped` event, and the call goes on to the next backup.
 A first try of a call in a loop that resumes may continue a resumed session, which it records as `resumes`; a resumed try that fails before any turn is followed by one fresh try.
 A try belongs to a call's body, or to one step of a multi-step call: a step's later try sits in that step's own directory, and the call keeps one `out/`.
 _Avoid_: attempt, retry (as a noun)
@@ -438,13 +439,15 @@ A `models` entry that names a harness `adapters.harnesses` doesn't define is ref
 An alias may also be `{ model, harness?, backups }`, listing backups in order, each a model id on the default harness or `{ harness, model }`.
 A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
 While a key is held, every call whose alias reaches it starts on its backup.
-A backup names no backups of its own, and `sail check` and `sail watch` check it as they check an alias.
+A backup names no backups of its own, and `sail check` and `sail watch` ask its harness about it as about a first model.
+A backup that can never run, such as an unknown model, refuses as a first model does; one that only lacks a login or a credential variable is a warning in `sail check`, at the watcher's start and on its re-read of `project.yaml`, and stops nothing.
+A call that reaches such a backup skips it, and a run's preflight requires no variable that only a backup needs.
 The object form also takes `effort`, `price`, `rank` and `note`, all optional.
 Its `effort` is the default effort of an agent step on the alias.
 Its `price` is dollars per million tokens (`input`, `output`, `cacheRead`, `cacheWrite`) and applies to a call on the alias's first model.
 Its `rank` is an integer, 1 the most capable, and orders the listing; its `note` is free text saying what the alias is for.
 `sail models` lists the aliases by rank with their sessions and cost from the clone's runs.
-`sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on one it can't.
+`sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on a first model it can't run and on a backup that can never run.
 _Avoid_: model name, model preset, model profile
 
 **Named harness**:
@@ -805,7 +808,7 @@ _Avoid_: limit, quota, cap, allowance
 The provider refusing more sessions until a reset time.
 A harness reports it as the error reason `usage_limit`, with `resetsAt` when the provider says when.
 It is a limit on the account, not a budget of the run.
-A try that hits it on an alias with backups holds its key machine-wide in `holds/`, as the watcher does, and the call goes on at once on the next backup with no hold.
+A try that hits it on an alias with backups holds its key machine-wide in `holds/`, as the watcher does, and the call goes on at once on the next backup with no hold and with its login or credential.
 With no backup left the run suspends and waits for the earliest reset among its alias's keys, which `run:suspended` names with that key.
 A watcher that finds one holds every watched workflow on the machine that reaches the same harness key, in `holds/` in the machine directory, not only the workflow whose run hit it, unless each alias that reaches the key has a backup on a key with no hold.
 _Avoid_: rate limit, quota, session limit

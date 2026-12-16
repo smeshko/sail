@@ -9,6 +9,7 @@ import {
   type AdapterOptions,
   type Builtins,
   type Env,
+  type ModelProblem,
   PORT_CAPABILITIES,
   PORT_OPERATIONS,
   type PortAdapters,
@@ -56,6 +57,12 @@ export interface ResolvedAdapters<P extends Port = RunPort> {
   harnesses(names: readonly string[]): Promise<NamedHarnesses | { issues: SchemaIssue[] }>;
   /** The environment names the adapter `port` names requires, resolved once from the same options, or why not. */
   portVariables(port: Port): ReturnType<typeof portVariables>;
+  /**
+   * Why a backup of `model` on the named harness `harness` (the default one when undefined) lacks its login or
+   * credential: a variable only it needs that is unset, or the harness's own marked problem. Undefined when it has none,
+   * and when the harness can't say. Asked afresh each time, and never throws.
+   */
+  missingCredential(harness: string | undefined, model: string): Promise<string | undefined>;
   /** The credentials filled from their sources, by variable name: the ports' and those of the named harnesses reached. */
   credentials: Record<string, string>;
 }
@@ -155,6 +162,15 @@ function modelsOf(config: ProjectConfig, harness: string | undefined): string[] 
   return [...new Set(ids)];
 }
 
+/** The model ids that are the first model of some alias, on the named harness `harness` or on the default one when it is undefined. */
+function firstModelsOf(config: ProjectConfig, harness: string | undefined): string[] {
+  const ids = Object.keys(config.models).flatMap((alias) => {
+    const first = targetsOf(config, alias)?.[0];
+    return first !== undefined && first.harness === harness ? [first.model] : [];
+  });
+  return [...new Set(ids)];
+}
+
 /** Required environment names without instantiating an adapter. */
 export async function portVariables(
   options: ResolveOptions<Port>,
@@ -233,6 +249,24 @@ function preflight(
 async function fillRequired(names: ReturnType<typeof requiredNames>, env: Env, lookup: CredentialLookup) {
   if ('problem' in names) return { filled: {}, tried: {}, errors: [] };
   return fillCredentials(names, env, lookup);
+}
+
+/**
+ * Fills the names `all` lists beyond those `hard` lists, and puts them in `into`: a backup's variable its source holds
+ * is there for the call that reaches it, and one it lacks or can't read refuses nothing.
+ */
+async function fillExtra(
+  hard: ReturnType<typeof requiredNames>,
+  all: ReturnType<typeof requiredNames>,
+  env: Env,
+  lookup: CredentialLookup,
+  into: Record<string, string>,
+): Promise<void> {
+  if ('problem' in all) return;
+  const known = new Set('problem' in hard ? [] : hard.map((entry) => JSON.stringify(entry)));
+  const extra = all.filter((entry) => !known.has(JSON.stringify(entry)));
+  if (extra.length === 0) return;
+  Object.assign(into, (await fillRequired(extra, env, lookup)).filled);
 }
 
 /** An object written as `{ … }`: not an array, a promise or any other class's instance. */
@@ -342,12 +376,17 @@ export async function resolveAdapters<P extends Port = RunPort>(
   const required = {} as Record<Port, ReturnType<typeof requiredNames>>;
   const tried = {} as Record<Port, Record<string, string>>;
   for (const port of wanted) {
-    const models = port === 'harness' ? modelsOf(options.config, undefined) : [];
-    required[port] = requiredNames(configs[port].use, found[port], optionsOf(configs[port]), options.env, models);
+    // A harness requires what its first models need; a backup's variable is filled but never required.
+    const first = port === 'harness' ? firstModelsOf(options.config, undefined) : [];
+    const every = port === 'harness' ? modelsOf(options.config, undefined) : [];
+    const names = (models: readonly string[]) =>
+      requiredNames(configs[port].use, found[port], optionsOf(configs[port]), options.env, models);
+    required[port] = names(first);
     const read = await fillRequired(required[port], options.env, lookup);
     Object.assign(credentials, read.filled);
     tried[port] = read.tried;
     for (const text of read.errors) issue(port, text);
+    if (every.length > first.length) await fillExtra(required[port], names(every), options.env, lookup, credentials);
   }
   if (issues.length > 0) return { issues };
 
@@ -388,7 +427,41 @@ export async function resolveAdapters<P extends Port = RunPort>(
     relay,
     harnesses,
     portVariables: portVariableResolver(resolved),
+    missingCredential: missingCredentialResolver(resolved, credentials),
     credentials,
+  };
+}
+
+/**
+ * Answers `ResolvedAdapters.missingCredential()`: why a backup on `harness` lacks its login or credential, or undefined.
+ * It asks again on every call, so a login made during a run is seen by the next call that picks the backup.
+ */
+function missingCredentialResolver(
+  options: ResolveOptions<Port>,
+  credentials: Readonly<Record<string, string>>,
+): ResolvedAdapters['missingCredential'] {
+  return async (harness, model) => {
+    try {
+      const adapter =
+        harness === undefined ? options.config.adapters.harness : options.config.adapters.harnesses?.[harness];
+      if (adapter === undefined) return undefined;
+      const found = await find('harness', adapter.use, options);
+      if (typeof found === 'string') return undefined;
+      const { use, ...rest } = adapter;
+      const env = { ...options.env, ...credentials };
+      const hard = requiredNames(use, found, rest, env, firstModelsOf(options.config, harness));
+      const all = requiredNames(use, found, rest, env, [model]);
+      if (!('problem' in hard) && !('problem' in all)) {
+        const known = new Set(hard.map((entry) => JSON.stringify(entry)));
+        const extra = all.filter((entry) => !known.has(JSON.stringify(entry)));
+        const [unmet] = preflight(extra, env, {});
+        if (unmet !== undefined) return unmet;
+      }
+      const problems = (await found.definition.checkModels?.(rest, env, [model])) ?? [];
+      return problems.find((problem) => problem.model === model && problem.missing === 'credential')?.problem;
+    } catch {
+      return undefined;
+    }
   };
 }
 
@@ -424,12 +497,14 @@ async function resolveHarnesses(
   const required: Record<string, ReturnType<typeof requiredNames>> = {};
   const tried: Record<string, Record<string, string>> = {};
   for (const name of names) {
-    const models = modelsOf(options.config, name);
-    required[name] = requiredNames(configOf(name).use, found[name] as Found, optionsOf(name), options.env, models);
+    const names = (models: readonly string[]) =>
+      requiredNames(configOf(name).use, found[name] as Found, optionsOf(name), options.env, models);
+    required[name] = names(firstModelsOf(options.config, name));
     const read = await fillRequired(required[name], options.env, lookup);
     Object.assign(filled, read.filled);
     tried[name] = read.tried;
     for (const text of read.errors) issue(name, text);
+    await fillExtra(required[name], names(modelsOf(options.config, name)), options.env, lookup, filled);
   }
   if (issues.length > 0) return { issues };
   const env = Object.keys(filled).length === 0 ? options.env : { ...options.env, ...filled };
@@ -471,37 +546,41 @@ async function resolveHarnesses(
  * Every model alias whose harness can't run its model, as an issue at `/models/<alias>`: each harness the aliases
  * route to, the default one or a named one, is asked for the model ids it is routed, the way a session would find
  * them. A harness that can't be found, or whose definition has no `checkModels()`, is the run's to refuse.
+ * A problem a login or credential would fix (`missing: 'credential'`) at a backup is a warning instead, at
+ * `/models/<alias>/backups/<n>`: a call that reaches the backup skips it.
  */
 export async function checkModelAliases(
   options: Pick<ResolveOptions<Port>, 'sailDir' | 'config' | 'builtins' | 'env'>,
-): Promise<SchemaIssue[]> {
+): Promise<{ issues: SchemaIssue[]; warnings: SchemaIssue[] }> {
   const { config } = options;
   const harnesses = new Set(
     Object.keys(config.models).flatMap((alias) => (targetsOf(config, alias) ?? []).map((target) => target.harness)),
   );
   const issues: SchemaIssue[] = [];
+  const warnings: SchemaIssue[] = [];
   for (const name of harnesses) {
     const adapter = name === undefined ? config.adapters.harness : config.adapters.harnesses?.[name];
     if (adapter === undefined) continue;
     const found = await find('harness', adapter.use, options);
     if (typeof found === 'string' || found.definition.checkModels === undefined) continue;
     const { use: _use, ...rest } = adapter;
-    let problems: readonly { model: string; problem: string }[];
+    let problems: readonly ModelProblem[];
     try {
       problems = await found.definition.checkModels(rest, options.env, modelsOf(config, name));
     } catch (error) {
       problems = modelsOf(config, name).map((model) => ({ model, problem: `checkModels() failed: ${message(error)}` }));
     }
-    for (const { model, problem } of problems) {
+    for (const { model, problem, missing } of problems) {
       for (const alias of Object.keys(config.models)) {
         (targetsOf(config, alias) ?? []).forEach((target, index) => {
           if (target.model !== model || target.harness !== name) return;
           const on = name === undefined ? adapter.use : `${name} (${adapter.use})`;
           const path = index === 0 ? `/models/${alias}` : `/models/${alias}/backups/${index - 1}`;
-          issues.push({ path, message: `${model} on ${on}: ${problem}` });
+          const found = { path, message: `${model} on ${on}: ${problem}` };
+          (missing === 'credential' && index > 0 ? warnings : issues).push(found);
         });
       }
     }
   }
-  return issues;
+  return { issues, warnings };
 }

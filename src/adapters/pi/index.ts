@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { AdapterDefinition, AdapterOptions, Env, ModelProblem } from '../../ports/adapter';
 import type { Harness } from '../../ports/harness';
 import { createPiHarness } from './harness';
+import { MissingCredential } from './login';
 import { keyNames } from './providers';
 import { findPiModel, type PiModelParams } from './session';
 
@@ -42,7 +43,10 @@ export async function checkModels(
     try {
       await find({ model, env });
     } catch (error) {
-      problems.push({ model, problem: error instanceof Error ? error.message : String(error) });
+      const problem = error instanceof Error ? error.message : String(error);
+      problems.push(
+        error instanceof MissingCredential ? { model, problem, missing: 'credential' } : { model, problem },
+      );
     }
   }
   return problems;

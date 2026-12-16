@@ -52,6 +52,7 @@ const SHOWN_FROM: Partial<Record<EventType, Verbosity>> = {
   'stage:end': 'normal',
   'step:end': 'normal',
   'step:queued': 'normal',
+  'backup:skipped': 'normal',
   'step:stalled': 'normal',
   'git:identity_changed': 'normal',
   'memory:proposal': 'normal',
@@ -443,6 +444,13 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
           detail(
             event.key,
             `queued for exclusive ${event.exclusive} · held by ${event.holder.runId} ${event.holder.key}`,
+          ),
+        ];
+      case 'backup:skipped':
+        return [
+          detail(
+            event.key,
+            `backup ${event.model}${event.harness === undefined ? '' : ` on ${event.harness}`} skipped: ${event.reason}`,
           ),
         ];
       case 'script:exec':

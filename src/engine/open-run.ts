@@ -134,6 +134,8 @@ export interface OpenedRun {
   relay: ProviderRelay;
   /** The environment names each port's adapter requires: what a script step that declares the port is given. */
   portVariables: ResolvedAdapters['portVariables'];
+  /** Asks whether a backup lacks its login or credential: a call that reaches one that does skips it. */
+  missingCredential?: ResolvedAdapters['missingCredential'];
   /** The credentials sail filled from their sources: given to a script step's environment and masked from the run's files. */
   credentials: ResolvedAdapters['credentials'];
   /** `project.yaml` as it reads now. What the run froze of it, such as each stage's model, is in `header`. */
@@ -864,6 +866,7 @@ export async function openRun(options: OpenRunOptions): Promise<OpenedRun | Refu
     root,
     adapters: options.adapters.ports,
     portVariables: options.adapters.portVariables,
+    missingCredential: options.adapters.missingCredential,
     credentials: options.adapters.credentials,
     harnesses,
     relay,
@@ -1089,6 +1092,7 @@ export async function reopenRun(options: ReopenRunOptions): Promise<OpenedRun | 
     root,
     adapters: options.adapters.ports,
     portVariables: options.adapters.portVariables,
+    missingCredential: options.adapters.missingCredential,
     credentials: options.adapters.credentials,
     harnesses: named.ports,
     relay,

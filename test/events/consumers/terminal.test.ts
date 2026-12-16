@@ -767,6 +767,10 @@ test('at trace, an event of every type prints a line of its own', () => {
       detail('tests#1', 'queued for exclusive verify · held by HOLDER-1 verify#1', w),
     ],
     [
+      { type: 'backup:skipped', key: 'spec#1', model: 'backup-model', harness: 'second', reason: 'no login' },
+      detail('spec#1', 'backup backup-model on second skipped: no login', w),
+    ],
+    [
       { type: 'script:exec', key: 'tests#1', command: 'run.sh', cwd: '.', envKeys: [] },
       detail('tests#1', '$ run.sh', w),
     ],
@@ -1051,6 +1055,16 @@ test.each([
     },
   ]);
   expect(render(events, verbosity)).toBe(expected);
+});
+
+test('a skipped backup prints from normal, naming its model and harness, and not at quiet', () => {
+  const events = stream([
+    { type: 'backup:skipped', key: 'spec#1', model: 'backup-model', harness: 'second', reason: 'no login' },
+  ]);
+  expect(render(events, 'quiet')).toBe('');
+  expect(render(events, 'normal')).toBe(view(detail('spec#1', 'backup backup-model on second skipped: no login')));
+  const bare = stream([{ type: 'backup:skipped', key: 'spec#1', model: 'backup-model', reason: 'no login' }]);
+  expect(render(bare, 'normal')).toBe(view(detail('spec#1', 'backup backup-model skipped: no login')));
 });
 
 test('stalled steps print at normal but not quiet', () => {

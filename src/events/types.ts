@@ -29,6 +29,7 @@ export const EVENT_TYPES = [
   'step:end',
   'step:queued',
   'step:stalled',
+  'backup:skipped',
   'loop:iteration',
   'loop:exit',
   'all:start',
@@ -206,6 +207,15 @@ interface Payloads {
     errors?: ContractError[];
   };
   'step:stalled': { key: string; idleMs: number; since: string };
+  /** A call that reached a backup of its model alias with no login or credential went on without it. */
+  'backup:skipped': {
+    key: string;
+    model: string;
+    /** The named harness the backup runs on. Left out for the default harness. */
+    harness?: string;
+    /** Why the backup can't run: the variable it needs, or the harness's own words. */
+    reason: string;
+  };
   'step:queued': {
     key: string;
     /** The exclusive slot the step waits for. */

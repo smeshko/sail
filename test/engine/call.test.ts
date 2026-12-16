@@ -1864,3 +1864,165 @@ test('a resumable try that is not kept, blocked here, has its session forgotten 
     }).toEqual({ outcome: 'blocked', resumable: true, kept: [], forgotten: ['fake-session-spec-1'] });
   });
 });
+
+// A backup with no login or credential: `missing()` answers a reason, and the call skips it without a try or a hold.
+
+test('a backup that lacks a login is skipped with a backup:skipped event, and the call goes on to the next backup', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [LIMITED]);
+    const loginless = onKey('one', [submits(SPEC, 0.25)]);
+    const working = onKey('two', [submits(SPEC, 0.25)]);
+    const holds = limitsOf();
+    const asked: string[] = [];
+    const { events, emit } = collect();
+    const { result } = await runCall(
+      s.request(specStep(), first.harness, {
+        emit,
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: holds.limits,
+          backups: [
+            {
+              harness: loginless.harness,
+              model: 'm1',
+              harnessName: 'one',
+              key: loginless.key,
+              missing: async () => {
+                asked.push('m1');
+                return 'no login for m1';
+              },
+            },
+            { harness: working.harness, model: 'm2', key: working.key, missing: async () => undefined },
+          ],
+        },
+      }),
+    );
+    expect({
+      outcome: result.outcome,
+      tries: [first.harness.requests.length, loginless.harness.requests.length, working.harness.requests.length],
+      asked,
+      skipped: events.flatMap((event) => (event.type === 'backup:skipped' ? [event] : [])),
+      starts: events.flatMap((event) => (event.type === 'stage:start' ? [[event.try, event.model]] : [])),
+      limited: holds.limited.map(([key]) => key),
+    }).toMatchObject({
+      outcome: 'done',
+      tries: [1, 0, 1],
+      asked: ['m1'],
+      skipped: [{ key: 'spec#1', model: 'm1', harness: 'one', reason: 'no login for m1' }],
+      starts: [
+        [1, 'first-model'],
+        [2, 'm2'],
+      ],
+      limited: ['main'],
+    });
+  });
+});
+
+test('with no other backup, a limited call whose only backup lacks a login ends on the usage-limit result, with one try', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [LIMITED]);
+    const loginless = onKey('one', [submits(SPEC, 0.25)]);
+    const { events, emit } = collect();
+    const { result } = await runCall(
+      s.request(specStep(), first.harness, {
+        emit,
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: limitsOf().limits,
+          backups: [{ harness: loginless.harness, model: 'm1', key: loginless.key, missing: async () => 'no login' }],
+        },
+      }),
+    );
+    expect({
+      outcome: result.outcome,
+      reasons: (result.errors as { reason: string }[] | undefined)?.map((error) => error.reason),
+      starts: events.filter((event) => event.type === 'stage:start').length,
+      skipped: events.filter((event) => event.type === 'backup:skipped').length,
+      backup: loginless.harness.requests.length,
+    }).toEqual({ outcome: 'error', reasons: ['usage_limit'], starts: 1, skipped: 1, backup: 0 });
+  });
+});
+
+test('while the first key is held a call starts on the first working backup after the skip, and on the first model when every backup is skipped', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [submits(SPEC, 0.25)]);
+    const loginless = onKey('one', [submits(SPEC, 0.25)]);
+    const working = onKey('two', [submits(SPEC, 0.25)]);
+    const { events, emit } = collect();
+    await runCall(
+      s.request(specStep(), first.harness, {
+        emit,
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: limitsOf(['main']).limits,
+          backups: [
+            { harness: loginless.harness, model: 'm1', key: loginless.key, missing: async () => 'no login' },
+            { harness: working.harness, model: 'm2', key: working.key },
+          ],
+        },
+      }),
+    );
+    expect({
+      starts: events.flatMap((event) => (event.type === 'stage:start' ? [[event.try, event.model, event.backup]] : [])),
+      skipped: events.filter((event) => event.type === 'backup:skipped').map((event) => event.key),
+      tries: [first.harness.requests.length, loginless.harness.requests.length, working.harness.requests.length],
+    }).toEqual({ starts: [[1, 'm2', true]], skipped: ['spec#1'], tries: [0, 0, 1] });
+  });
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [submits(SPEC, 0.25)]);
+    const loginless = onKey('one', [submits(SPEC, 0.25)]);
+    const { events, emit } = collect();
+    await runCall(
+      s.request(specStep(), first.harness, {
+        emit,
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: limitsOf(['main']).limits,
+          backups: [{ harness: loginless.harness, model: 'm1', key: loginless.key, missing: async () => 'no login' }],
+        },
+      }),
+    );
+    expect({
+      starts: events.flatMap((event) => (event.type === 'stage:start' ? [[event.try, event.model, event.backup]] : [])),
+      tries: [first.harness.requests.length, loginless.harness.requests.length],
+    }).toEqual({ starts: [[1, 'first-model', undefined]], tries: [1, 0] });
+  });
+});
+
+test('the first model is never asked whether it lacks a login', async () => {
+  await withTempRepo(async (repo) => {
+    const s = specStage(repo);
+    const first = onKey('main', [submits(SPEC, 0.25)]);
+    const { events, emit } = collect();
+    await runCall(
+      s.request(specStep(), first.harness, {
+        emit,
+        agent: {
+          harness: first.harness,
+          model: 'first-model',
+          conventions: [],
+          key: first.key,
+          limits: limitsOf().limits,
+          backups: [{ harness: first.harness, model: 'm1', key: 'one', missing: async () => 'no login' }],
+        },
+      }),
+    );
+    expect(events.filter((event) => event.type === 'backup:skipped')).toEqual([]);
+  });
+});

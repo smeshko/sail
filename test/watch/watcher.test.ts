@@ -259,7 +259,7 @@ test('a config the check refuses pauses the dispatch, said once, until the check
     let checks = 0;
     const checkConfig = async () => {
       checks++;
-      return problem;
+      return { ...(problem === undefined ? {} : { problem }), warnings: [] };
     };
     const watcher = await w.start(['a'], { checkConfig });
     await w.timers.advance(1000);
@@ -1838,6 +1838,38 @@ test('two scheduled workflows are watched together: neither polls a label, so th
     expect(watcher.watching()).toEqual(['sweep', 'sweep-two']);
     await w.timers.advance(1000);
     expect(w.spawner.runs.map((run) => run.workflow).sort()).toEqual(['sweep', 'sweep-two']);
+    await watcher.stop();
+  });
+});
+
+test('a config whose check answers a warning dispatches, and prints the warning once, again only when a later answer changes it', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(repo, [{ name: 'a', label: 'sail-a', cap: 2 }], tickets({ 'FAKE-1': 'sail-a' }));
+    let warnings = ['.sail/project.yaml  /models/default/backups/0 m on h (fake): no login'];
+    const checkConfig = async () => ({ warnings });
+    const watcher = await w.start(['a'], { checkConfig });
+    await w.timers.advance(1000);
+    await w.timers.advance(1000);
+    const first = w.out.filter((line) => line.includes('warning:')).length;
+    warnings = ['.sail/project.yaml  /models/deep/backups/0 n on h (fake): no login'];
+    await w.timers.advance(1000);
+    await w.timers.advance(1000);
+    warnings = [];
+    await w.timers.advance(1000);
+    expect({
+      first,
+      spawned: w.order('a'),
+      warned: w.out.filter((line) => line.includes('warning:')).map((line) => line.replace(/^\S+\s+/, '').trim()),
+      paused: w.out.filter((line) => line.includes('dispatch paused')).length,
+    }).toEqual({
+      first: 1,
+      spawned: ['FAKE-1'],
+      warned: [
+        'warning: .sail/project.yaml  /models/default/backups/0 m on h (fake): no login: a call that reaches this backup skips it',
+        'warning: .sail/project.yaml  /models/deep/backups/0 n on h (fake): no login: a call that reaches this backup skips it',
+      ],
+      paused: 0,
+    });
     await watcher.stop();
   });
 });
