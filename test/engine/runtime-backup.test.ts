@@ -495,3 +495,77 @@ test('with no other backup the run suspends with usage_limit as an alias without
     });
   });
 });
+
+test('a resumed run whose call hits the limit again skips the backup with no login and completes on the next one (review R2)', async () => {
+  await withTempRepo(async (from) => {
+    loginlessBackup(from.dir, true);
+    const third = scriptIn(from.dir, 'third.json');
+    third['spec#1'] = [{ ...LIMIT, resetsAt: T1 } as ScriptedAnswer];
+    writeFileSync(scriptPath(from.dir, 'third.json'), JSON.stringify(third));
+    const end = await ran(from.dir);
+    expect(end.status).toBe('suspended');
+    await withTempRepo(async (repo) => {
+      copyRun(from.dir, repo.dir);
+      const fresh = scriptIn(repo.dir, 'third.json');
+      fresh['spec#1'] = [(scriptIn(repo.dir, 'second.json').spec ?? [])[0]] as ScriptedAnswer[];
+      writeFileSync(scriptPath(repo.dir, 'third.json'), JSON.stringify(fresh));
+      const first = scriptIn(repo.dir);
+      first['spec#1'] = [LIMIT, LIMIT, LIMIT];
+      writeHarnessScript(repo.dir, first);
+      const resumed = await resumeWorkflow({
+        cwd: repo.dir,
+        runId: end.runId,
+        adapters: await fakeAdapters(repo.dir),
+        clock: () => new Date('2100-01-01T00:00:00.000Z'),
+      });
+      if ('refused' in resumed) throw new Error(resumed.refused);
+      expect({
+        status: resumed.status,
+        skipped: skippedIn(resumed.dir)
+          .filter((event) => event.key === 'spec#1')
+          .map((event) => [event.key, event.model, event.harness]),
+        spec: summarized(resumed.dir, 'spec#1').slice(2),
+      }).toEqual({
+        status: 'completed',
+        skipped: [
+          ['spec#1', 'no-login-model', 'second'],
+          ['spec#1', 'no-login-model', 'second'],
+        ],
+        spec: [
+          { try: 3, model: 'claude-opus-5-5', harness: undefined, backup: undefined },
+          { try: 4, model: 'backup-model', harness: 'third', backup: true },
+        ],
+      });
+    });
+  });
+});
+
+test('a seeded run whose first model is limited skips the backup with no login and completes on the next one (review R2)', async () => {
+  await withTempRepo(async (from) => {
+    loginlessBackup(from.dir, true);
+    const source = await ran(from.dir);
+    releaseHold(machine, 'fake', new Date());
+    await withTempRepo(async (repo) => {
+      copyRun(from.dir, repo.dir);
+      const end = await runSeededWorkflow({
+        cwd: repo.dir,
+        fromRun: source.runId,
+        stage: 'spec',
+        adapters: await fakeAdapters(repo.dir),
+      });
+      if ('refused' in end) throw new Error(end.refused);
+      expect({
+        skipped: skippedIn(end.dir)
+          .filter((event) => event.key === 'spec#1')
+          .map((event) => [event.key, event.model, event.harness]),
+        spec: summarized(end.dir, 'spec#1'),
+      }).toEqual({
+        skipped: [['spec#1', 'no-login-model', 'second']],
+        spec: [
+          { try: 1, model: 'claude-opus-5-5', harness: undefined, backup: undefined },
+          { try: 2, model: 'backup-model', harness: 'third', backup: true },
+        ],
+      });
+    });
+  });
+});
