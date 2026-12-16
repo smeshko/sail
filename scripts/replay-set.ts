@@ -101,6 +101,20 @@ interface Ready {
 const errorsOf = (result: Record<string, unknown>): { reason?: string; message?: string }[] =>
   Array.isArray(result.errors) ? (result.errors as { reason?: string; message?: string }[]) : [];
 
+/**
+ * The output schema with every boolean made an enum of `true` and `false`, so the agreement key compares it: a set
+ * replay's expected agreement counts a boolean verdict, such as check-fix's `resolved`, which a comparison's agreement
+ * leaves out.
+ */
+function withVerdicts(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(withVerdicts);
+  if (typeof schema !== 'object' || schema === null) return schema;
+  const node = Object.fromEntries(Object.entries(schema).map(([name, sub]) => [name, withVerdicts(sub)]));
+  if (node.type !== 'boolean') return node;
+  const { type: _boolean, ...rest } = node;
+  return { ...rest, enum: [true, false] };
+}
+
 const costOf = (result: Record<string, unknown>): number =>
   (result.usage as { costUsd?: number } | undefined)?.costUsd ?? 0;
 
@@ -236,7 +250,7 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
       step,
       supplied,
       ...(agent === undefined ? {} : { agent }),
-      schema: z.toJSONSchema(step.output, { target: 'draft-07', io: 'input' }) as Record<string, unknown>,
+      schema: withVerdicts(z.toJSONSchema(step.output, { target: 'draft-07', io: 'input' })) as Record<string, unknown>,
     });
   }
 

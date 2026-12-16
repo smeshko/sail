@@ -12,7 +12,7 @@ const JUDGE = `import { agent, file, z } from 'sail';
 export const judge = agent('judge', {
   prompt: './prompt.md',
   consumes: { brief: file('brief.md') },
-  output: z.object({ verdict: z.enum(['ok', 'bad']) }),
+  output: z.object({ verdict: z.enum(['ok', 'bad']), resolved: z.boolean().optional() }),
   permissions: { read: ['**'] },
   budget: { maxTurns: 5, maxUsd: 5, maxMinutes: 5 },
 });
@@ -253,6 +253,20 @@ test("an agent trial's budget is what is left of the cap, and running out of it 
       path.endsWith('result.json'),
     );
     expect(readFileSync(join(second, result ?? ''), 'utf8')).toContain('maxUsd 0.6');
+  });
+}, 120_000);
+
+test('a trial whose boolean verdict differs from the expected result differs', async () => {
+  await inWorld(async (world) => {
+    write(
+      join(world.sail, 'replay', 'pr-1-judge-1', 'expected.json'),
+      JSON.stringify({ outcome: 'done', output: { verdict: 'ok', resolved: true } }),
+    );
+    world.harness({ outcome: 'done', output: { verdict: 'ok', resolved: false }, usage: { costUsd: 0.1 } });
+    const { code, lines } = await world.run();
+    expect(lines).toContain('pr-1-judge-1 done $0.1000 differs');
+    expect(lines).toContain('agreement 1/2 (50%)');
+    expect(code).toBe(0);
   });
 }, 120_000);
 
