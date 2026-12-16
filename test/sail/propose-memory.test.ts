@@ -29,9 +29,12 @@ const jev = (over: Record<string, number> = {}) =>
 /** A repository with sail's own `.sail/` on the fakes, an empty `review` memory, and a `staging` branch. */
 function prepare(repo: TempRepo, options: { jev?: object; memory?: string } = {}): void {
   writeOwnSail(repo, { jev: options.jev ?? jev() });
-  writeFileSync(join(repo.dir, FILE), options.memory ?? 'entries: []\n');
-  repo.git('add', FILE);
-  repo.git('commit', '-q', '-m', 'an empty review memory');
+  // The copy's memories are empty already.
+  if (options.memory !== undefined) {
+    writeFileSync(join(repo.dir, FILE), options.memory);
+    repo.git('add', FILE);
+    repo.git('commit', '-q', '-m', 'a review memory');
+  }
   repo.git('branch', 'staging');
 }
 
