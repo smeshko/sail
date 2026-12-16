@@ -8,7 +8,15 @@ import { readJournal } from '../src/engine/journal';
 import { readStatus } from '../src/engine/run-dir';
 import { readEvents } from '../src/events/consumers/ndjson';
 import { patchTicket } from './helpers/fixture';
-import { fakeTicket, GROOM_RUN, lastComment, onlyRun, reseed, writeGroomRepo } from './helpers/groom-fixture';
+import {
+  fakeTicket,
+  GROOM_RUN,
+  lastComment,
+  onlyRun,
+  reseed,
+  seedDuplicate,
+  writeGroomRepo,
+} from './helpers/groom-fixture';
 import { runCaptured } from './helpers/run-captured';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
@@ -79,8 +87,8 @@ function splitRepo(repo: TempRepo, options: Options = {}): string {
   return sailDir;
 }
 
-async function groom(repo: TempRepo): Promise<string> {
-  const { code, stderr } = await runCaptured(GROOM_RUN, repo.dir, { env: repo.env });
+async function groom(repo: TempRepo, extra: string[] = []): Promise<string> {
+  const { code, stderr } = await runCaptured([...GROOM_RUN, ...extra], repo.dir, { env: repo.env });
   expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
   const dir = onlyRun(repo.dir);
   expect(readStatus(dir)).toEqual({ status: 'completed' });
@@ -166,3 +174,131 @@ test('a split is applied on a run whose checks were skipped', async () => {
     expect(lastComment(repo.dir)).toContain('- applied: split into FAKE-3, FAKE-4 (two pull requests)');
   });
 }, 120_000);
+
+const split = (slices: unknown[] = SLICES) => ({ kind: 'split', reason: 'two pull requests', slices });
+const createdEvents = (dir: string) => readEvents(dir).filter((event) => event.type === 'ticket:created');
+const slice = (title: string) => ({ ...SLICES[0], title });
+
+test.each([
+  ['one slice', [SLICES[0]], '- reported, not marked: split (1 slice, under 2)'],
+  ['six slices', ['a', 'b', 'c', 'd', 'e', 'f'].map(slice), '- reported, not marked: split (6 slices, over 5)'],
+])(
+  'groom reports a split of %s and files nothing',
+  async (_name, slices, line) => {
+    await withTempRepo(async (repo) => {
+      splitRepo(repo, { actions: [split(slices)] });
+      const dir = await groom(repo);
+      expect(createdEvents(dir)).toEqual([]);
+      expect(lastComment(repo.dir)).toContain(line);
+      expect(readJournal(dir).entries.find((entry) => entry.key === 'act#1')?.output).toMatchObject({ filed: [] });
+      expect(keysOf(dir)).toContain('plan#1');
+      expect(fakeTicket(repo.dir, 'FAKE-2').labels).toContain('planned');
+    });
+  },
+  180_000,
+);
+
+test.each([
+  ['a started ticket', { state: { type: 'started', name: 'In Progress' } }],
+  ['an epic', { labels: ['groom', 'feature', 'core', 'epic'] }],
+])(
+  'groom never splits %s',
+  async (_name, options) => {
+    await withTempRepo(async (repo) => {
+      splitRepo(repo, options);
+      // A started ticket is refused unless forced.
+      const dir = await groom(repo, ['--force']);
+      expect(createdEvents(dir)).toEqual([]);
+      expect(lastComment(repo.dir)).toContain('- reported, not marked: split (started or an epic)');
+    });
+  },
+  180_000,
+);
+
+test('groom applies one split per run', async () => {
+  await withTempRepo(async (repo) => {
+    splitRepo(repo, { actions: [split(), split([slice('Other one'), slice('Other two')])] });
+    const dir = await groom(repo);
+    expect(createdEvents(dir)).toHaveLength(2);
+    expect(fakeTicket(repo.dir, 'FAKE-3').title).toBe('Sum the call costs');
+    expect(lastComment(repo.dir)).toContain('- reported, not marked: split (a split is already applied)');
+  });
+}, 180_000);
+
+const MERGE = { kind: 'merge', into: 'FAKE-2', absorb: ['FAKE-1'], description: 'Both asks.' };
+const CANCEL = { kind: 'cancel', reason: 'not worth it' };
+const DUPLICATE = { kind: 'duplicate', of: 'FAKE-1' };
+
+/** A repository whose worth check backs a cancel, names FAKE-1 for a merge, and whose duplicates check names it too. */
+function removalRepo(repo: TempRepo, actions: Action[]): void {
+  const sailDir = splitRepo(repo, { actions });
+  reseed(sailDir, 'worth', (output) => {
+    Object.assign(output, {
+      verdict: 'cancel',
+      confidence: 0.95,
+      merges: [{ ticketKey: 'FAKE-1', confidence: 0.9, why: 'the same footer' }],
+    });
+  });
+  seedDuplicate(sailDir, 0.9);
+  repo.git('add', '.sail/fake');
+  repo.git('commit', '-q', '-m', 'seed a removal');
+}
+
+test('a split and a cancel, a merge or a duplicate never apply together: the first wins', async () => {
+  const cases: [string, Action[], (repoDir: string, comment: string) => void][] = [
+    [
+      'split then cancel',
+      [split(), CANCEL],
+      (repoDir, comment) => {
+        expect(fakeTicket(repoDir, 'FAKE-2').state.type).toBe('unstarted');
+        expect(fakeTicket(repoDir, 'FAKE-3').title).toBe('Sum the call costs');
+        expect(comment).toContain('- reported, not marked: cancel (the ticket is split)');
+      },
+    ],
+    [
+      'cancel then split',
+      [CANCEL, split()],
+      (repoDir, comment) => {
+        expect(fakeTicket(repoDir, 'FAKE-2').state.type).toBe('canceled');
+        expect(() => fakeTicket(repoDir, 'FAKE-3')).toThrow('no ticket FAKE-3');
+        expect(comment).toContain('- reported, not marked: split (the ticket is already canceled)');
+      },
+    ],
+    [
+      'merge then split',
+      [MERGE, split()],
+      (repoDir, comment) => {
+        expect(() => fakeTicket(repoDir, 'FAKE-3')).toThrow('no ticket FAKE-3');
+        expect(comment).toContain('- applied: merge FAKE-1 into FAKE-2');
+        expect(comment).toContain('- reported, not marked: split (a merge is already applied)');
+      },
+    ],
+    [
+      'split then merge',
+      [split(), MERGE],
+      (repoDir, comment) => {
+        expect(fakeTicket(repoDir, 'FAKE-3').title).toBe('Sum the call costs');
+        expect(comment).toContain('- reported, not marked: merge of FAKE-1 into FAKE-2 (the ticket is split)');
+      },
+    ],
+    [
+      'split then duplicate',
+      [split(), DUPLICATE],
+      (repoDir, comment) => {
+        expect(fakeTicket(repoDir, 'FAKE-2').state.name).toBe('Backlog');
+        expect(comment).toContain('- reported, not marked: duplicate of FAKE-1 (confidence 0.90, the ticket is split)');
+      },
+    ],
+  ];
+  for (const [name, actions, check] of cases) {
+    await withTempRepo(async (repo) => {
+      removalRepo(repo, actions);
+      await groom(repo);
+      try {
+        check(repo.dir, lastComment(repo.dir));
+      } catch (error) {
+        throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+  }
+}, 600_000);

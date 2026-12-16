@@ -66,6 +66,10 @@ const SKIPPED: z.infer<typeof Findings> = {
   questions: { questions: [] },
 };
 
+/** The fewest and the most slices one split files. */
+const MIN_SLICES = 2;
+const MAX_SLICES = 5;
+
 type Action = z.infer<typeof Decision>['actions'][number];
 
 /** What the workflow knows besides the judge's actions: the checks' findings and the intake's ticket keys. */
@@ -127,6 +131,15 @@ function heldMerge(action: Extract<Action, { kind: 'merge' }>, context: Context)
   return undefined;
 }
 
+/** Why the workflow holds back the split on its own, or undefined: a started ticket or an epic, or a size outside two to five. */
+function heldSplit(action: Extract<Action, { kind: 'split' }>, context: Context): string | undefined {
+  if (context.kept.includes(context.ticketKey)) return 'started or an epic';
+  const count = action.slices.length;
+  if (count < MIN_SLICES) return `${count} slice${count === 1 ? '' : 's'}, under ${MIN_SLICES}`;
+  if (count > MAX_SLICES) return `${count} slices, over ${MAX_SLICES}`;
+  return undefined;
+}
+
 /** Why the workflow holds back the cancel, or undefined when it lets it through. */
 function heldCancel(context: Context): string | undefined {
   const { worth: judged } = context.findings;
@@ -149,7 +162,9 @@ function heldCancel(context: Context): string | undefined {
  * never for a kept ticket, and one `merge` and one `labels` apply per run. An `edit` that names nothing to change is reported. A relation of any kind (`related`, `blocks`, `blocked_by`) is applied only to one of `others`,
  * never to `ticketKey` itself: the judge and the checks read the ticket's text, which can name any key. A planned ticket
  * is also blocked by the open planned ticket whose plan shares a file with its own, which the workflow adds after the
- * plan is written, under the same rule. A `split` is kept aside and applied last; it ends the run `manual`, with no plan.
+ * plan is written, under the same rule. One `split` applies per run, last, and ends the run `manual` with no plan: of two to
+ * five slices, never for a started ticket or an epic, never after a merge, a cancel or a duplicate that applied, and a
+ * `cancel`, a `duplicate` or a `merge` after it is reported with `the ticket is split`.
  */
 function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<typeof Verdict> {
   const { ticketKey, others, kept, findings, settings } = context;
@@ -181,7 +196,9 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
     }
     if (action.kind === 'cancel') {
       const survives = apply.some((each) => each.kind === 'merge' && each.into === ticketKey);
-      const held = ended ?? (survives ? 'the ticket survives a merge' : heldCancel(context));
+      const held =
+        ended ??
+        (split !== undefined ? 'the ticket is split' : survives ? 'the ticket survives a merge' : heldCancel(context));
       if (held === undefined) {
         apply.push(action);
         ended = 'the ticket is already canceled';
@@ -191,7 +208,14 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       continue;
     }
     if (action.kind === 'split') {
-      split = action;
+      const held =
+        split !== undefined
+          ? 'a split is already applied'
+          : apply.some((each) => each.kind === 'merge')
+            ? 'a merge is already applied'
+            : (ended ?? heldSplit(action, context));
+      if (held === undefined) split = action;
+      else reported.push(`split (${held})`);
       continue;
     }
     if (action.kind === 'merge') {
@@ -199,7 +223,7 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       const absorbsThis = action.absorb.includes(ticketKey);
       const held = apply.some((each) => each.kind === 'merge')
         ? 'a merge is already applied'
-        : (ended ?? heldMerge(action, context));
+        : (ended ?? (split !== undefined ? 'the ticket is split' : heldMerge(action, context)));
       if (held === undefined) {
         apply.push(action);
         if (absorbsThis) ended = 'the ticket is already merged away';
@@ -231,8 +255,10 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       );
     } else if (kept.includes(ticketKey)) {
       reported.push(`duplicate of ${action.of} (started or an epic)`);
-    } else if (ended !== undefined) {
-      const why = apply.some((each) => each.kind === 'duplicate') ? 'a duplicate is already marked' : ended;
+    } else if (ended !== undefined || split !== undefined) {
+      const why = apply.some((each) => each.kind === 'duplicate')
+        ? 'a duplicate is already marked'
+        : (ended ?? 'the ticket is split');
       reported.push(`duplicate of ${action.of} (confidence ${named.confidence.toFixed(2)}, ${why})`);
     } else {
       apply.push(action);
