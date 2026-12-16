@@ -16,6 +16,7 @@ export const LABELS = {
   'review-light': 'review-light',
   'bug-finder': null,
   'dependency-watch': null,
+  security: null,
 };
 
 const MARKER = /<!-- sail:triage run=(\S+) cause=(transient|code|review|workflow|ticket) requeued=(true|false) -->/g;

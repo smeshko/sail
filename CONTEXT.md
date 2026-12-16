@@ -935,6 +935,17 @@ The file is a cache: one that is missing or unreadable only means every fix is j
 Both numbers are the workflow's workflow settings.
 _Avoid_: dependabot, audit bot, security scan
 
+**Cookbook**:
+The security workflow's committed list of vulnerability classes, `.sail/workflows/security/cookbook.md`: one `## <id>: <title>` section per class, each with a `### Find` part saying how to find it and a `### Fix` part saying how to fix it.
+The workflow reads it at run time and checks each class in a call of its own, so adding a class is one section of Markdown.
+_Avoid_: checklist, rules
+
+**Coverage record**:
+The machine-local file `.sail-runs/security-coverage.json` in the clone, outside git, naming the run that last covered each area of the code.
+The security workflow reads it to pick the least recently covered areas, and writes it after a run that checked at least one class.
+Missing or unreadable, it reads as empty and the rotation starts again.
+_Avoid_: cursor, checkpoint, state file
+
 **Watcher**:
 The resident process that automates one repository's watch set: it polls and it dispatches.
 `sail watch <workflow…>` starts it in the clone where it is run, or adds to the live one; `sail watch` with no names does so for every workflow that declares a watch or a schedule.
