@@ -58,7 +58,10 @@ function tipOf(ref) {
   return found.code === 0 ? found.out : undefined;
 }
 
-/** Where the commit starts: the branch's tip while its pull request is open, staging's tip with no branch, or a commit joining the two. */
+/**
+ * Where the commit starts: the branch's tip while its pull request is open or while it holds staging's tip, staging's tip
+ * with no branch, or a commit joining the two.
+ */
 function startPoint() {
   const staging = tipOf('staging') ?? must(git(workspace, 'rev-parse', 'HEAD'), 'rev-parse HEAD');
   const tip = tipOf(branch);
@@ -66,6 +69,9 @@ function startPoint() {
   const open = run('sail', ['port', 'codehost', 'pull-request-from', branch], workspace);
   if (open.code !== 0) throw new Error(`pull-request-from: ${open.err}`);
   if (JSON.parse(open.out.split('\n').at(-1)) !== null) return tip;
+  // A tip that already holds staging's is one another run has just pushed, before it opened its pull request: its entry
+  // is kept by building on it.
+  if (git(workspace, 'merge-base', '--is-ancestor', staging, tip).code === 0) return tip;
   // A branch left with no open pull request is continued, never forced: a commit with staging's tree on both parents.
   const tree = must(git(workspace, 'rev-parse', `${staging}^{tree}`), 'rev-parse tree');
   return must(

@@ -258,6 +258,23 @@ test('a branch left with no open pull request is continued without force: its ol
   });
 }, 90_000);
 
+test("a branch another run just pushed, ahead of staging with no pull request open yet, keeps that run's entry", async () => {
+  await withTempRepo((repo) => {
+    prepare(repo);
+    const first = propose(repo, entry('first-entry'));
+    expect(first.output.outcome).toBe('proposed');
+    // The window between the other run's push and its open-pull-request: the branch is there and no pull request is.
+    const file = join(repo.dir, '.sail-runs', 'fake', 'prs.json');
+    const state = JSON.parse(readFileSync(file, 'utf8'));
+    state.pullRequests = state.pullRequests.filter((pr: { head: string }) => pr.head !== BRANCH);
+    writeFileSync(file, JSON.stringify(state));
+    const second = propose(repo, entry('second-entry', 'Name the file in the finding.'));
+    expect(second.output.outcome).toBe('proposed');
+    const ids = (Bun.YAML.parse(memoryOn(repo, BRANCH)) as { entries: { id: string }[] }).entries.map((e) => e.id);
+    expect(ids).toEqual(['first-entry', 'second-entry']);
+  });
+}, 90_000);
+
 test('with an origin whose staging cannot be fetched, the stage fails rather than start the branch from HEAD', async () => {
   await withTempRepo((repo) => {
     prepare(repo);
