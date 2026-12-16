@@ -659,6 +659,7 @@ _Avoid_: bill, invoice, spend report
 **Usage**:
 The tokens and cost an agent step consumed, reported per turn by the harness.
 A harness that prices turns itself reports that estimate as the running cost, until the provider's own total replaces it.
+The claude-code harness also reports a subagent's tokens as they come, in an update that opens no turn.
 A harness that cannot report usage does not qualify.
 A call on the first model of an alias that sets a `price` is recorded at that price: its tokens at the alias's rates replace the harness's figure in its events, result and summary, and a try on a backup keeps the harness's own.
 A Jev call reports its tokens too, on its `jev:asked`, when its adapter has them.
