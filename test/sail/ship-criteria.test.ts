@@ -1,6 +1,6 @@
 // The ship criteria library: `shipCheck` on changes, `parseNumstat`, and the excluded list's paths.
 import { expect, test } from 'bun:test';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -65,6 +65,15 @@ test('shipCheck names each excluded path with the reason of its group', () => {
     expect(result.ok).toBe(false);
     expect(result.missed).toEqual([`${entry.why}: ${path}`]);
   }
+});
+
+test("shipCheck excludes every path review's on-disk-state criteria file names, so the two lists can't drift", async () => {
+  const { parseCriteriaFile } = await import(join(ROOT, '.sail', 'stages', 'criteria', 'criteria.mjs'));
+  const file = '.sail/expertise/on-disk-state.md';
+  const { paths } = parseCriteriaFile(readFileSync(join(ROOT, file), 'utf8'), file) as { paths: string[] };
+  expect(paths.length).toBeGreaterThan(5);
+  const shipped = paths.map((path) => path.replace('**', 'x.json')).filter((path) => lib.shipCheck([change(path)]).ok);
+  expect(shipped).toEqual([]);
 });
 
 test('shipCheck names each harness adapter file that decides a tool call as a guardrail', () => {
