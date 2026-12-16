@@ -19,6 +19,7 @@ const {
   requeuedBefore,
   runsFolder,
   runsOf,
+  sourceNames,
   untriaged,
 } = (await import(join(import.meta.dir, '../../.sail/workflows/triage/triage.mjs'))) as {
   CAUSES: string[];
@@ -33,6 +34,7 @@ const {
   requeuedBefore: Fn;
   runsFolder: Fn;
   runsOf: Fn;
+  sourceNames: Fn;
   untriaged: Fn;
 };
 
@@ -238,4 +240,17 @@ test('requeuedBefore() counts the last marker of each run, so a correcting reque
   expect(requeuedBefore([m('A', true), m('A', false)])).toBe(false);
   expect(requeuedBefore([m('A', true), m('A', false), m('B', false)])).toBe(false);
   expect(requeuedBefore([m('A', true), m('B', false)])).toBe(true);
+});
+
+test('untriaged() is false when a marker names a run after the last one, as after `sail clean` removed it', () => {
+  const comments = [{ body: marker({ run: `FAKE-7-${ULID_C}`, cause: 'code', requeued: false }) }];
+  expect(untriaged({ comments, lastRun: { runId: `FAKE-7-${ULID_B}` } })).toBe(false);
+});
+
+test('sourceNames() holds only for a run whose source names the item, never one a comment names', () => {
+  expect(sourceNames({ kind: 'ticket', ref: 'FAKE-7' }, run(`FAKE-7-${ULID_A}`, 'failed'))).toBe(true);
+  expect(sourceNames({ kind: 'ticket', ref: 'FAKE-8' }, run(`FAKE-7-${ULID_A}`, 'failed'))).toBe(false);
+  const prRun = run(`pr-12-${ULID_A}`, 'failed', 'stage_error', { source: { kind: 'pr', number: 12 } });
+  expect(sourceNames({ kind: 'pr', ref: '12' }, prRun)).toBe(true);
+  expect(sourceNames({ kind: 'ticket', ref: '12' }, prRun)).toBe(false);
 });

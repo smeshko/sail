@@ -197,6 +197,19 @@ test('a ticket whose marker names its last run is skipped, and one whose marker 
   expect(result.printed.item.requeuedBefore).toBe(true);
 });
 
+test("a comment naming another item's newer run puts it in the trail but never makes it the last run", async () => {
+  const result = await pick({
+    tickets: [{ key: 'FAKE-1', comments: [`see FAKE-2-${ULID_C}`] }],
+    runs: [
+      ticketRun('FAKE-1', ULID_A, { stopReason: 'workflow_failed' }),
+      ticketRun('FAKE-2', ULID_C, { stopReason: 'stage_error' }),
+    ],
+  });
+  expect(result.printed.item.lastRun.runId).toBe(`FAKE-1-${ULID_A}`);
+  expect(result.printed.item.requeueAllowed).toBe(false);
+  expect(result.trail).toContain(`### FAKE-2-${ULID_C}`);
+});
+
 test('a completed or canceled ticket is never picked', async () => {
   const result = await pick({
     tickets: [

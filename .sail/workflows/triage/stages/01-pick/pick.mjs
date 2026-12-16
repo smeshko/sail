@@ -14,6 +14,7 @@ import {
   requeuedBefore,
   runsFolder,
   runsOf,
+  sourceNames,
   untriaged,
 } from '../../triage.mjs';
 
@@ -60,7 +61,7 @@ try {
   const candidates = [];
   const consider = (item, description, comments) => {
     const mine = runsOf(item, runs, comments);
-    const last = mine.at(-1);
+    const last = mine.filter((r) => sourceNames(item, r)).at(-1);
     const lastRun = last
       ? { runId: last.runId, workflow: last.workflow, status: last.status, stopReason: last.stopReason ?? null }
       : null;

@@ -81,19 +81,19 @@ export function readRuns(folder) {
 const ulid = (runId) => ULID.exec(runId)?.[1] ?? runId;
 const byStart = (a, b) => (ulid(a.runId) < ulid(b.runId) ? -1 : ulid(a.runId) > ulid(b.runId) ? 1 : 0);
 
-/** The runs of an item, oldest first: those whose source names it, and those whose id one of its comments holds. */
+/** Whether a run's own source names the item: its ticket key, or its pull request's number. Only such a run can be an
+ * item's last run, so a comment, which anyone may write, never decides what is requeued or whether it was triaged. */
+export function sourceNames(item, run) {
+  const source = run.source ?? {};
+  return item.kind === 'ticket'
+    ? source.kind === 'ticket' && source.ticketKey === item.ref
+    : source.kind === 'pr' && String(source.number) === item.ref;
+}
+
+/** The runs of an item's trail, oldest first: those whose source names it, and those whose id one of its comments holds. */
 export function runsOf(item, runs, comments) {
   const text = comments.map((comment) => String(comment.body)).join('\n');
-  return runs
-    .filter((r) => {
-      const source = r.source ?? {};
-      const named =
-        item.kind === 'ticket'
-          ? source.kind === 'ticket' && source.ticketKey === item.ref
-          : source.kind === 'pr' && String(source.number) === item.ref;
-      return named || text.includes(r.runId);
-    })
-    .sort(byStart);
+  return runs.filter((r) => sourceNames(item, r) || text.includes(r.runId)).sort(byStart);
 }
 
 /** Ruling 2: only a run that failed and did not choose to stop (a hand-over) or was not stopped by a person. */
@@ -102,10 +102,11 @@ export function requeueAllowed(lastRun) {
   return lastRun.status === 'failed' && lastRun.stopReason !== 'workflow_failed' && lastRun.stopReason !== 'stopped';
 }
 
-/** Whether no marker names the item's last run (`none` when it has no run). */
+/** Whether no marker names the item's last run (`none` when it has no run) or a run after it, such as one `sail clean`
+ * has since removed. */
 export function untriaged({ comments, lastRun }) {
   const run = lastRun?.runId ?? 'none';
-  return !markers(comments).some((m) => m.run === run);
+  return !markers(comments).some((m) => m.run === run || (lastRun && ULID.test(m.run) && ulid(m.run) > ulid(run)));
 }
 
 /** Items by the ULID of their last run, ascending; those with no run after them: tickets by key, pull requests by number. */
