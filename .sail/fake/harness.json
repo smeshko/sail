@@ -718,5 +718,24 @@
         "costUsd": 0.3
       }
     }
+  ],
+  "diagnose": [
+    {
+      "outcome": "done",
+      "output": {
+        "cause": "code",
+        "evidence": [{ "quote": "expected 3 but received 4", "from": "run FAKE-1-RUN, validate#2" }],
+        "nextStep": "Fix the off-by-one in the counter."
+      },
+      "messages": ["Diagnosed."],
+      "turns": 4,
+      "usage": {
+        "inputTokens": 3000,
+        "cacheReadTokens": 10000,
+        "cacheWriteTokens": 1000,
+        "outputTokens": 600,
+        "costUsd": 0.3
+      }
+    }
   ]
 }

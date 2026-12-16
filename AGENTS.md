@@ -72,6 +72,7 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
 - `chore` starts the chore workflow on a ticket groom routed there, with no plan: it writes a prose-only change, and its pull request is labelled `review-light`, not `factory`: `review-light` starts the light review of it, where `factory` starts the full review of a factory pull request.
 - `factory` starts the factory on the plan groom attached last. A ticket with no plan attached fails the run: put
   `groom` on it instead.
+- `needs-human` is what a hand-over leaves on a ticket or pull request. The scheduled `triage` workflow comments each such item's cause and next step once per stop, and puts its designation label back once when the last run failed on something transient.
 - The `dependency-watch` workflow files one ticket per reachable vulnerable package, at most two a run, labelled `bug`,
   `core` and `groom`. A person merges its bump, because `package.json` and `bun.lock` are gate files.
 
