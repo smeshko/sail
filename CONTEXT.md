@@ -661,6 +661,8 @@ _Avoid_: golden output, label, ground truth
 **Set replay**:
 One trial or more of every replay entry under the working tree's definition, ending clean, with three scores, or not clean, with the reason.
 `bun scripts/replay-set.ts` makes one.
+The review runs two for a pull request that changes a review stage's prompt or a review workflow's `settings.json`: one under the run's own definition and one under it with those files laid over, its `replay-changes` stage naming them and its `replay` stage scoring them.
+Its report's `### Replay` section shows the three scores for both and which dropped, or `No clean replay` with the reason, and none of it changes a merge or a hand-over.
 _Avoid_: replay (alone, the journal's word), benchmark run, evaluation
 
 **Expected agreement**:
@@ -751,7 +753,7 @@ _Avoid_: consumption, spend, billing, metering
 **Gate file**:
 A file `bun run verify` reads: the toolchain configs, the test launcher and preload, the coverage census, the lint config and `.github/`.
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
-So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` and `ship-criteria.mjs` among them.
+So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix`, `replay-changes`, `replay` and the rest) but a `.md` prompt or template, `.sail/lib/review/replay-limits.json`, which holds the replay's margin on $ per run and its dollar cap, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` and `ship-criteria.mjs` among them.
 So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
 So are the replay set and its cap, `.sail/replay/`, and the code that scores them, `scripts/replay/`, `scripts/replay-set.ts` and the leak check's scan, `.sail/lib/leak-scan.mjs`, since a change to them could loosen what later judges a change to the review.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
