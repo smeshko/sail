@@ -249,6 +249,9 @@ test('stopLiveGroups ends a group whose command is still running', async () => {
   const pid = pidIn(pidFile);
   await stopLiveGroups(500);
   expect(await running).toMatchObject({ started: true, signal: 'SIGTERM' });
+  // The exit can be reported before the leader is reaped, and a zombie still answers signal 0.
+  const deadline = performance.now() + 3_000;
+  while (alive(pid) && performance.now() < deadline) await Bun.sleep(20);
   expect(alive(pid)).toBe(false);
 });
 
