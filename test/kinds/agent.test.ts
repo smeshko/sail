@@ -1516,57 +1516,60 @@ test('problems() accepts a relative memoryPrompt beside a memory', () => {
   expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: './memory.md' }))).toEqual([]);
 });
 
-/** A harness that resumes and answers its memory prompt in a session of another id, noting what it forgets. */
-function renamingHarness(forgotten: string[]): Harness {
-  return {
-    name: 'rename',
-    capabilities: () => ({
-      structuredOutput: true,
-      permissions: true,
-      usage: true,
-      abort: true,
-      budgets: ['turns'],
-      resume: true,
-    }),
-    run: async (request) =>
-      request.memoryPrompt === true
-        ? { ...done({ entry: null }), sessionId: 'session-8', transcript: '' }
-        : done(VALID),
-    forget: async ({ sessionId }) => {
-      forgotten.push(sessionId);
-    },
-  };
-}
+test('problems() refuses a memoryPrompt step whose output is no object or already holds memoryEntry', () => {
+  expect(agentKind.problems(spec({ memory: 'review', memoryPrompt: './memory.md', output: z.string() }))).toEqual([
+    'memoryPrompt needs an output that is an object',
+  ]);
+  expect(
+    agentKind.problems(
+      spec({ memory: 'review', memoryPrompt: './memory.md', output: z.object({ memoryEntry: z.string() }) }),
+    ),
+  ).toEqual(["memoryPrompt reserves the output field 'memoryEntry'"]);
+  expect(agentKind.problems(spec({ output: z.string() }))).toEqual([]);
+});
 
-test('a step with a memory prompt forgets both its sessions, and keeps the memory session when its call resumes for a loop', async () => {
-  const cases: [string, AgentStep, Partial<AgentTry>, string[], string | undefined][] = [
-    [
-      'no loop',
-      spec({ memory: 'review', memoryPrompt: './memory.md', produces: {} }),
-      {},
-      ['session-7', 'session-8'],
-      'session-8',
-    ],
+test("a step with a memory prompt forgets no session, and a loop's call keeps its one session", async () => {
+  const cases: [string, AgentStep, Partial<AgentTry>, true | undefined][] = [
+    ['no loop', spec({ memory: 'review', memoryPrompt: './memory.md', produces: {} }), {}, undefined],
     [
       'a loop that resumes',
       spec({ memory: 'review', memoryPrompt: './memory.md', resumePrompt: './resume.md', produces: {} }),
       { resumable: true },
-      ['session-7'],
-      'session-8',
+      true,
     ],
   ];
-  for (const [name, step, change, forgotten, kept] of cases) {
+  for (const [name, step, change, kept] of cases) {
     const s = setup(step);
     write(join(s.workspace, '.sail', 'stages', 'spec', 'memory.md'), 'Propose one entry.\n');
     write(join(s.workspace, '.sail', 'memory', 'review.yaml'), 'entries: []\n');
     write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
-    const seen: string[] = [];
-    const run = await agentKind.run(step, s.context(renamingHarness(seen), change));
-    expect({ name, outcome: run.outcome, forgotten: seen, kept: run.session?.sessionId }).toEqual({
+    const forgotten: string[] = [];
+    const requests: HarnessRequest[] = [];
+    const harness: Harness = {
+      name: 'rename',
+      capabilities: () => ({
+        structuredOutput: true,
+        permissions: true,
+        usage: true,
+        abort: true,
+        budgets: ['turns'],
+        resume: true,
+      }),
+      run: async (request) => {
+        requests.push(request);
+        return done(VALID);
+      },
+      forget: async ({ sessionId }) => {
+        forgotten.push(sessionId);
+      },
+    };
+    const run = await agentKind.run(step, s.context(harness, change));
+    expect({
       name,
-      outcome: 'done',
+      outcome: run.outcome,
+      requests: requests.length,
       forgotten,
-      kept,
-    });
+      resumable: requests[0]?.resumable,
+    }).toEqual({ name, outcome: 'done', requests: 1, forgotten: [], resumable: kept });
   }
 });

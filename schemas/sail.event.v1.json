@@ -1762,7 +1762,10 @@
         "toolCalls": { "$ref": "#/$defs/count" },
         "denials": { "$ref": "#/$defs/count" },
         "usage": { "$ref": "#/$defs/usage" },
-        "memoryPrompt": { "const": true }
+        "memoryPrompt": {
+          "description": "written by an older sail only, on the session end of its memory request",
+          "const": true
+        }
       },
       "required": ["outcome", "turns", "toolCalls", "denials", "usage"],
       "unevaluatedProperties": false

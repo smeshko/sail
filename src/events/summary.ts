@@ -496,7 +496,7 @@ function foldSession(state: SummaryState, event: EventOf<'harness:session_end'>)
   const call = state.calls.get(callKeyOf(event.key));
   const owner = call?.key === event.key ? call : call?.steps.get(event.key);
   if (owner === undefined) return;
-  // The memory prompt continues its try's session: its figures add to the try's, which a later try's replace.
+  // An older sail's memory request continued its try's session: its figures add to the try's, as that sail summed them.
   owner.facts = event.memoryPrompt === true ? addFacts(owner.facts, facts) : facts;
 }
 

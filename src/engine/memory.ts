@@ -25,8 +25,8 @@ export const Entry = z
 
 export type MemoryEntry = z.infer<typeof Entry>;
 
-/** What a memory prompt submits: one entry, or null for none. */
-export const MemoryProposal = z.object({ entry: Entry.nullable() }).strict();
+/** The optional field of a step's own output that carries a proposed entry; the engine takes it out before the output is checked. */
+export const MEMORY_ENTRY_FIELD = 'memoryEntry';
 
 /** The file a proposed entry is left in, in the call's `$STAGE_OUT`. */
 export const MEMORY_PROPOSAL_FILE = 'memory-proposal.json';

@@ -98,13 +98,16 @@
       "additionalProperties": false
     },
     "memoryPrompt": {
-      "description": "what the step's memory prompt came to: its outcome, the entry's id or the reason it came to nothing",
+      "description": "what the step's memory proposal came to: its outcome, the entry's id or the reason it came to nothing; `skipped` is given by an older sail only",
       "type": "object",
       "properties": {
         "outcome": { "enum": ["proposed", "none", "dropped", "failed", "skipped"] },
         "id": { "type": "string" },
         "reason": { "type": "string" },
-        "path": { "description": "memory-prompt.md, relative to the run directory", "type": "string" }
+        "path": {
+          "description": "memory-prompt.md, relative to the run directory; written by an older sail only",
+          "type": "string"
+        }
       },
       "required": ["outcome"],
       "additionalProperties": false

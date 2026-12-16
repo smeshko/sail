@@ -716,23 +716,3 @@ test("the recorder's forget calls the inner harness's", async () => {
   expect(forgotten).toEqual([{ sessionId: 's1', cwd: '/w' }]);
   expect(recorder(standIn()).harness.forget).toBeUndefined();
 });
-
-test('a memory prompt goes to the inner harness and leaves the try recording as it was', async () => {
-  const req = request();
-  const { dir, harness } = recorder(standIn());
-  await harness.run(req);
-  const before = readFileSync(recordingFile(dir, 'spec#1'), 'utf8');
-  const seen: unknown[] = [];
-  const inner: Harness = {
-    ...standIn({ files: { 'extra.txt': 'x' } }),
-    run: async (r) => {
-      seen.push(r.memoryPrompt);
-      return { outcome: 'done', output: { entry: null }, sessionId: 's1', usage: USAGE, transcript: '', raw: null };
-    },
-  };
-  const second = recordingHarness(inner, { dir, secrets: [], roots: {} });
-  const result = await second.run({ ...req, memoryPrompt: true });
-  expect(result).toMatchObject({ outcome: 'done', output: { entry: null } });
-  expect(seen).toEqual([true]);
-  expect(readFileSync(recordingFile(dir, 'spec#1'), 'utf8')).toBe(before);
-});
