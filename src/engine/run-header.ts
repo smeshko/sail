@@ -84,6 +84,7 @@ const filesUnder = (dir: string) =>
 /**
  * The sha256 of everything the run executes: the `.sail/` files in the workflow's import graph, every file in each
  * roster stage's folder, where its prompts and scripts live, and the intake's file or folder unless it is built in.
+ * A workflow package's files in that graph, and each reached package stage's folder, count under `package:<name>/<path>`.
  * Each file is hashed, then the sorted lines `<path>\0<sha256>\n` are. Paths are relative to `.sail/`, so a clone and a
  * worktree hash alike. It reads bytes from disk, never modules, so Bun's module cache can't make it stale.
  */
@@ -95,9 +96,16 @@ export function workflowHash(sailDir: string, loaded: LoadedWorkflow): string {
   if (intake !== undefined) {
     for (const file of statSync(intake).isDirectory() ? filesUnder(intake) : [intake]) files.add(file);
   }
+  const workflowPackage = loaded.package;
   const lines = [...files]
-    .filter((file) => file.startsWith(`${sailDir}${sep}`))
-    .map((file) => ({ file, path: relative(sailDir, file).split(sep).join('/') }))
+    .flatMap((file) => {
+      if (file.startsWith(`${sailDir}${sep}`)) return [{ file, path: relative(sailDir, file).split(sep).join('/') }];
+      if (workflowPackage !== undefined && file.startsWith(`${workflowPackage.dir}${sep}`)) {
+        const path = relative(workflowPackage.dir, file).split(sep).join('/');
+        return [{ file, path: `package:${workflowPackage.name}/${path}` }];
+      }
+      return [];
+    })
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     .map(({ file, path }) => `${path}\0${sha256(readFileSync(file))}\n`);
   return sha256(lines.join(''));

@@ -2,7 +2,7 @@
 // imports. A workflow is a function, so the stages it will call can't be known without running it. What it imports can
 // be known before the run, so its roster is the stages its imports reach (ADR-0021).
 import { existsSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import type { Intake, StageDefinition, Workflow } from '../sdk/index';
 import * as intakes from '../sdk/intakes';
 import { workflowBudgetProblem } from './budget';
@@ -10,6 +10,7 @@ import { byFile, type Definitions, isStageDefinition, loadDefinitions } from './
 import { type ImportGraph, importGraph } from './imports';
 import { layoutProblems, reach } from './layout';
 import { readSettings } from './settings';
+import { registerWorkflowPackage, type WorkflowPackage } from './workflow-package';
 
 export interface ReachedStage {
   definition: StageDefinition;
@@ -46,6 +47,8 @@ export interface LoadedWorkflow {
   settings?: Record<string, unknown>;
   /** The absolute `settings.json`, when the workflow has one. */
   settingsFile?: string;
+  /** The workflow package the repository names, when it does. */
+  package?: WorkflowPackage;
 }
 
 /** A workflow's name, as `project.yaml`'s `defaultWorkflow` takes it. It can't climb out of `workflows/`. */
@@ -95,19 +98,43 @@ export function findWorkflowFile(sailDir: string, name: string): { file: string 
  * that won't import or holds the wrong definition, a private file of another workflow, or two reached stages of one
  * name. A problem elsewhere under `.sail/` doesn't refuse it. Reading the import graph failing is a crash, and throws.
  */
-export async function loadWorkflow(sailDir: string, name: string): Promise<LoadedWorkflow | { refused: string }> {
+export async function loadWorkflow(
+  sailDir: string,
+  name: string,
+  options: { package?: WorkflowPackage } = {},
+): Promise<LoadedWorkflow | { refused: string }> {
   const found = findWorkflowFile(sailDir, name);
   if ('refused' in found) return found;
   const { file } = found;
   const dir = dirname(file);
-  const at = (path: string) => relative(dirname(sailDir), path);
+  const pkg = options.package;
+  const at = (path: string) =>
+    pkg !== undefined && path.startsWith(`${pkg.dir}${sep}`)
+      ? `${pkg.name}/${relative(pkg.dir, path).split(sep).join('/')}`
+      : relative(dirname(sailDir), path);
 
-  const definitions = await loadDefinitions(sailDir);
-  const imports = await importGraph(sailDir);
+  if (pkg !== undefined) registerWorkflowPackage(pkg);
+  const own = await loadDefinitions(sailDir);
+  const packaged = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
+  // The package's workflows are not the repository's: a run starts only from `.sail/workflows/<name>/`.
+  const definitions: Definitions =
+    packaged === undefined
+      ? own
+      : {
+          ...own,
+          stages: [...own.stages, ...packaged.stages],
+          intakes: [...own.intakes, ...packaged.intakes],
+          problems: [...own.problems, ...packaged.problems],
+        };
+  const imports = await importGraph(sailDir, pkg === undefined ? {} : { package: pkg });
   if ('internal' in imports) throw new Error(`could not read the import graph of ${sailDir}\n${imports.internal}`);
   const files = importedFrom(file, imports.graph);
   const inGraph = new Set(files);
-  const problems = [...definitions.problems, ...layoutProblems(sailDir, definitions, imports.graph)]
+  const problems = [
+    ...definitions.problems,
+    ...layoutProblems(sailDir, definitions, imports.graph),
+    ...(packaged === undefined || pkg === undefined ? [] : layoutProblems(pkg.dir, packaged, imports.graph)),
+  ]
     .filter((problem) => inGraph.has(problem.file))
     .sort(byFile);
   if (problems.length > 0) return { refused: problems.map((p) => `${at(p.file)}: ${p.message}`).join('\n') };
@@ -148,5 +175,6 @@ export async function loadWorkflow(sailDir: string, name: string): Promise<Loade
     intake,
     ...(read.settings === undefined ? {} : { settings: read.settings }),
     ...(read.file === undefined ? {} : { settingsFile: read.file }),
+    ...(pkg === undefined ? {} : { package: pkg }),
   };
 }

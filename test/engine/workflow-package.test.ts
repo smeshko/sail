@@ -2,7 +2,10 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { resolveWorkflowPackage } from '../../src/engine/workflow-package';
+import { registerSail } from '../../src/engine/definitions';
+import { registerWorkflowPackage, resolveWorkflowPackage } from '../../src/engine/workflow-package';
+import { copyPackageRepo } from '../helpers/package-repo';
+import { withTempRepo } from '../helpers/temp-repo';
 
 const FIXTURE = join(import.meta.dir, '..', 'fixtures', 'package', 'workflow-package');
 
@@ -97,4 +100,30 @@ test('the copy option reads that directory, not the path', () => {
   const copy = pkgWith('{"name":"copied","version":"1.0.0"}');
   const result = resolveWorkflowPackage({ workflowPackage: { path: '/gone', version: '1.0.0' } }, '/x', { copy });
   expect(result).toEqual({ package: { name: 'copied', version: '1.0.0', dir: resolve(copy) } });
+});
+
+test('a module imported as <name>/stages/hello/stage.ts is the module imported by its absolute path', async () => {
+  await withTempRepo(async (repo) => {
+    const { name, packageDir } = copyPackageRepo(repo.dir);
+    registerSail();
+    registerWorkflowPackage({ name, version: '1.0.0', dir: packageDir });
+    const bySpecifier = await import(`${name}/stages/hello/stage.ts`);
+    const withoutExtension = await import(`${name}/stages/hello/stage`);
+    const byPath = await import(join(packageDir, 'stages', 'hello', 'stage.ts'));
+    expect(bySpecifier.hello).toBe(byPath.hello);
+    expect(withoutExtension.hello).toBe(byPath.hello);
+    expect(bySpecifier.hello.name).toBe('hello');
+  });
+});
+
+test('registering a package again is a no-op, and a name with another directory throws', async () => {
+  await withTempRepo(async (repo) => {
+    const { name, packageDir } = copyPackageRepo(repo.dir);
+    const pkg = { name, version: '1.0.0', dir: packageDir };
+    registerWorkflowPackage(pkg);
+    expect(() => registerWorkflowPackage(pkg)).not.toThrow();
+    expect(() => registerWorkflowPackage({ ...pkg, dir: join(packageDir, '..') })).toThrow(
+      `workflow package '${name}' is already registered from ${packageDir}`,
+    );
+  });
 });
