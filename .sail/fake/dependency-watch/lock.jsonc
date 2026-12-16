@@ -1,0 +1,19 @@
+{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "sail",
+      "dependencies": {
+        "cross-spawn": "7.0.3"
+      },
+      "devDependencies": {
+        "minimatch": "9.0.5"
+      }
+    }
+  },
+  "packages": {
+    "cross-spawn": ["cross-spawn@7.0.3", "", {}, "sha512-fake"],
+
+    "minimatch": ["minimatch@9.0.5", "", {}, "sha512-fake"]
+  }
+}

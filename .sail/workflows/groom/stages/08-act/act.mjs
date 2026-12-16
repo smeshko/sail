@@ -11,8 +11,14 @@
 // When the report was already posted, `comment` in the output is the ticket's URL, and a plan already attached under
 // this run's title is not attached again. An action
 // the port refuses is listed as failed and stops nothing. The comment goes before the labels, so a run that fails before
-// the end leaves the ticket designated. Every action sets a whole value (a description, a state, a relation, a label), so
-// a retry that applies it again changes nothing. Prints the Acted.
+// the end leaves the ticket designated. A `related` the port kept as `blocks` is listed with the block. Every action sets a whole value (a description, a state, a relation, a label), so
+// a retry that applies it again changes nothing. A `split` files each slice with `create` (the designation label, the
+// original's type, platform and source labels, and a body ending with the line `Split from <KEY> (slice <i> of <n>) by
+// sail run <RUN_ID>.`), relates each to the original, blocks each by the slice before it and the original by the last. It
+// runs after the other actions, and a failure of it stops the step, so the original keeps its label and gets no report.
+// A slice is filed once per run: a later try finds the ones this run filed by their line and reuses them, and a ticket an
+// earlier run split, whose slices are still open, stops the step.
+// Prints the Acted.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,7 +41,7 @@ if (verdict.outcome === 'planned' && (planDoc === null || verdict.plan === null)
 const GROUPS = {
   type: ['feature', 'bug', 'refactoring'],
   platform: ['core', 'cli', 'dashboard'],
-  source: ['dogfooding', 'code-review', 'field-report'],
+  source: ['dogfooding', 'code-review', 'field-report', 'bug-finder'],
 };
 
 /** Runs `sail port …`, failing the step when it fails: its one line of JSON. */
@@ -96,9 +102,11 @@ function apply(action) {
   }
   if (action.kind === 'labels') {
     const chosen = [action.set.type, action.set.platform, action.set.source].filter((name) => name !== undefined);
-    // Linear lets a ticket carry one label of each group, so the group's others come off first.
+    // Linear lets a ticket carry one label of each group, so the group's others it carries come off first. A label the
+    // ticket lacks is left alone: Linear refuses to remove a label the team has none of, such as a new source label.
+    const carried = port(['ticket-source', 'get', ticketKey]).labels;
     for (const name of Object.values(GROUPS).flat()) {
-      if (!chosen.includes(name)) port(['ticket-source', 'remove-label', ticketKey, name]);
+      if (!chosen.includes(name) && carried.includes(name)) port(['ticket-source', 'remove-label', ticketKey, name]);
     }
     for (const name of chosen) port(['ticket-source', 'add-label', ticketKey, name]);
     return `labels ${chosen.join(', ')}`;
@@ -109,13 +117,88 @@ function apply(action) {
     return action.why === undefined ? `blocked_by ${action.to}` : `blocked_by ${action.to} (${action.why})`;
   }
   const other = action.kind === 'duplicate' ? action.of : action.to;
-  port(['ticket-source', 'relate', ticketKey, '--kind', action.kind, '--to', other]);
+  const answer = port(['ticket-source', 'relate', ticketKey, '--kind', action.kind, '--to', other]);
+  // A pair has one relation: a related on a pair that has blocks leaves the block, which the port answers.
+  if (action.kind === 'related' && answer.kind === 'blocks') {
+    return `related ${other} (kept as blocks: ${answer.ticketKey} blocks ${answer.to})`;
+  }
   return `${action.kind} ${other}`;
+}
+
+/** The tickets a `split` filed, in order. */
+const filed = [];
+
+/** A slice's description: its scope, what done means, and the line that names its origin. */
+function sliceBody(slice, index, count) {
+  const done = slice.acceptance.map((each) => `- ${each}`).join('\n');
+  const origin = `Split from ${ticketKey} (slice ${index + 1} of ${count}) by sail run ${process.env.RUN_ID}.`;
+  return `${slice.description.trimEnd()}\n\n## Done when\n\n${done}\n\n${origin}\n`;
+}
+
+const ORIGIN = /^Split from (\S+) \(slice (\d+) of \d+\) by sail run (\S+)\.$/;
+
+/**
+ * The open tickets an earlier split of this ticket filed: this run's, by their slice's number, which a later try reuses
+ * instead of filing again, and another run's, which stop the step.
+ */
+function earlier() {
+  const mine = new Map();
+  const others = [];
+  for (const state of ['unstarted', 'started']) {
+    for (const listed of port(['ticket-source', 'list', '--state', state])) {
+      for (const line of (listed.description ?? '').split('\n')) {
+        const found = ORIGIN.exec(line.trim());
+        if (found === null || found[1] !== ticketKey) continue;
+        if (found[3] === process.env.RUN_ID) mine.set(Number(found[2]), listed);
+        else others.push({ key: listed.ticketKey, run: found[3] });
+      }
+    }
+  }
+  if (others.length > 0) {
+    const runs = [...new Set(others.map((each) => each.run))].join(', ');
+    throw new Error(`already split by sail run ${runs}: ${others.map((each) => each.key).join(', ')}`);
+  }
+  return mine;
+}
+
+/** Files the slices of a split, relates and chains them, and blocks the original by the last: what it did. */
+function split(action) {
+  const carried = port(['ticket-source', 'get', ticketKey]).labels;
+  const labels = [
+    label,
+    ...Object.values(GROUPS)
+      .flat()
+      .filter((name) => carried.includes(name)),
+  ];
+  const count = action.slices.length;
+  const filedBefore = earlier();
+  for (const [index, slice] of action.slices.entries()) {
+    const reused = filedBefore.get(index + 1);
+    if (reused !== undefined) {
+      filed.push({ ticketKey: reused.ticketKey, url: reused.url, title: slice.title });
+      continue;
+    }
+    const bodyFile = join(scratch, `slice-${index + 1}.md`);
+    writeFileSync(bodyFile, sliceBody(slice, index, count));
+    const args = ['ticket-source', 'create', '--title', slice.title, '--body-file', bodyFile];
+    for (const name of labels) args.push('--label', name);
+    const created = port(args);
+    filed.push({ ticketKey: created.ticketKey, url: created.url, title: slice.title });
+  }
+  for (const slice of filed) port(['ticket-source', 'relate', slice.ticketKey, '--kind', 'related', '--to', ticketKey]);
+  for (const [index, slice] of filed.entries()) {
+    const previous = filed[index - 1];
+    if (previous !== undefined)
+      port(['ticket-source', 'relate', previous.ticketKey, '--kind', 'blocks', '--to', slice.ticketKey]);
+  }
+  const last = filed.at(-1);
+  port(['ticket-source', 'relate', last.ticketKey, '--kind', 'blocks', '--to', ticketKey]);
+  return `split into ${filed.map((each) => each.ticketKey).join(', ')} (${action.reason})`;
 }
 
 /** The action as the Actions section names it before it is applied. */
 function named(action) {
-  if (['edit', 'cancel', 'labels', 'manual'].includes(action.kind)) return action.kind;
+  if (['edit', 'cancel', 'labels', 'manual', 'split'].includes(action.kind)) return action.kind;
   if (action.kind === 'merge') return `merge ${action.absorb.join(', ')} into ${action.into}`;
   return `${action.kind} ${action.kind === 'duplicate' ? action.of : action.to}`;
 }
@@ -123,6 +206,11 @@ function named(action) {
 const applied = [];
 const failed = [];
 for (const action of verdict.apply) {
+  // A split that fails stops the step: the original keeps its label, since no slice carries its work.
+  if (action.kind === 'split') {
+    applied.push(split(action));
+    continue;
+  }
   try {
     applied.push(apply(action));
   } catch (error) {
@@ -263,5 +351,6 @@ console.log(
     unlabelled: !relabelled.labels.includes(label),
     labelled: outcomeLabels,
     attached,
+    filed,
   }),
 );

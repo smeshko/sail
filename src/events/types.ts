@@ -42,6 +42,7 @@ export const EVENT_TYPES = [
   'tool:start',
   'tool:end',
   'permission:denied',
+  'git:identity_changed',
   'script:exec',
   'script:exit',
   'input:materialised',
@@ -224,6 +225,10 @@ interface Payloads {
     conventions: string[];
     /** The step's system file, relative to the workspace, and its mode. */
     system?: { path: string; mode: SystemMode };
+    /** The step's memory: its name, its file relative to the workspace and the ids of the entries loaded. */
+    memory?: { name: string; path: string; loaded: string[] };
+    /** The key of the call whose session this try resumes, sent the step's resume prompt. */
+    resumes?: string;
   };
   'script:exec': {
     key: string;
@@ -303,6 +308,16 @@ interface Payloads {
     /** The step's permissions under `rule`. */
     permissions: Partial<Permissions>;
     reason: string;
+  };
+  /**
+   * The clone's local `user.name` or `user.email` differs after an agent step's session. Nothing is put back, and the
+   * step and the run go on: a person decides whether the change was theirs.
+   */
+  'git:identity_changed': {
+    key: string;
+    try: number;
+    before: { name?: string; email?: string };
+    after: { name?: string; email?: string };
   };
   /** Cumulative within its session: the last one before the session's end is what the session spent. */
   'usage:update': {

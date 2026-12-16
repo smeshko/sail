@@ -2,8 +2,8 @@
 // through `list`. Wraps every human-written passage with one `sail port render` call, then writes ticket.json,
 // brief.md and others.md (the other open tickets, their states, labels, titles and description excerpts), and
 // others.json, the same tickets' keys, titles and excerpts unwrapped, for a script that wraps them itself.
-// Makes no claim. Prints the GroomInput, with the other open tickets' keys, the keys groom keeps, and whether a
-// review filed the ticket.
+// Makes no claim. Prints the GroomInput, with the other open tickets' keys, the keys groom keeps, whether a review
+// filed the ticket, and the ticket's split: the ticket it was split from and the tickets of the same split.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -111,6 +111,26 @@ writeFileSync(
   ['# Other open tickets', '', ...(others.length === 0 ? ['None.'] : others.map(lines)), ''].join('\n'),
 );
 
+/** A slice's origin line, as act writes it: `Split from <KEY> (slice <i> of <n>) by sail run <id>.` */
+const ORIGIN = /^Split from (\S+) \(slice \d+ of \d+\) by sail run \S+\.$/;
+/** The ticket a description's origin line names, or null. */
+const originOf = (description) =>
+  (description ?? '')
+    .split('\n')
+    .map((line) => ORIGIN.exec(line.trim())?.[1])
+    .find((key) => key !== undefined) ?? null;
+const from = originOf(ticket.description);
+/** The ticket's origin, its sibling slices, and its own slices: what groom never merges it with or marks it a duplicate of. */
+const family = [
+  ...(from === null ? [] : [from]),
+  ...open
+    .filter((other) => {
+      const origin = originOf(other.description);
+      return origin !== null && (origin === ticketKey || (from !== null && origin === from));
+    })
+    .map((other) => other.ticketKey),
+].filter((key) => key !== ticketKey);
+
 console.log(
   JSON.stringify({
     ticketKey: ticket.ticketKey,
@@ -120,5 +140,6 @@ console.log(
     others: open.map((other) => other.ticketKey),
     kept,
     fromReview: ticket.labels.includes('code-review'),
+    split: { from, family: [...new Set(family)] },
   }),
 );

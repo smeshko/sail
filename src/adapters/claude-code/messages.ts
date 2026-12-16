@@ -1,7 +1,8 @@
 // Reads a Claude Code session's SDK messages as sail's harness events (D3, D4, D14). The SDK sends one assistant
 // message per content block, and the messages of one turn share its `message.id`, each carrying usage that isn't final
 // until the turn is over: so a turn's usage is the last one its messages carried, and its `usage:update` is emitted
-// when the turn closes. Cost is the price table's estimate of the closed turns until the result's own total replaces it. No partial message is asked for, and one that comes anyway
+// when the turn closes. A subagent's messages are no turns: their usage, kept by message id, counts in every update, and
+// each one that changes the totals emits an update of its own. Cost is the price table's estimate until the result's own total replaces it. No partial message is asked for, and one that comes anyway
 // emits nothing, so no chunk ever reaches the bus.
 import type { SDKAssistantMessage, SDKMessage, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { HarnessEvent } from '../../ports/harness';
@@ -25,6 +26,11 @@ export interface SessionReaderOptions {
   readonly model: string;
   /** Milliseconds, for a tool call's duration. */
   readonly now?: () => number;
+  /**
+   * What the session had spent before this request, when it resumes one: the SDK's result totals continue from what
+   * the transcript saved, so the reader subtracts it and reports the request's own spend.
+   */
+  readonly resumedFrom?: Usage;
 }
 
 /** What a session has said so far. */
@@ -34,7 +40,7 @@ export interface ReaderState {
   readonly turns: number;
   readonly toolCalls: number;
   readonly denials: number;
-  /** Tokens over the closed turns with their estimated cost, or the result's totals and cost once it has come. */
+  /** Tokens over the closed turns and the subagent messages with their estimated cost, or the result's totals and cost once it has come. */
   readonly spent: Usage;
   /** The provider's text of every failure the session reported before its result, in order. */
   readonly failures: readonly string[];
@@ -94,6 +100,31 @@ export function resultTokens(result: SDKResultMessage): Tokens {
   );
 }
 
+/**
+ * A resumed session's result totals less what it had spent before, each floored at 0. Tokens decide whether the
+ * transcript saved any spend, since a wrapper may have priced the earlier cost at its own rate: totals whose tokens sum
+ * below the earlier ones mean it saved none, and the totals are the request's own.
+ */
+function ownTotals(tokens: Tokens, costUsd: number, before: Usage | undefined): { tokens: Tokens; costUsd: number } {
+  if (before === undefined) return { tokens, costUsd };
+  const spentTokens =
+    (before.inputTokens ?? 0) +
+    (before.cacheReadTokens ?? 0) +
+    (before.cacheWriteTokens ?? 0) +
+    (before.outputTokens ?? 0);
+  if (tokens.input + tokens.cacheRead + tokens.cacheWrite + tokens.output < spentTokens) return { tokens, costUsd };
+  const less = (total: number, earlier: number | undefined) => Math.max(0, total - (earlier ?? 0));
+  return {
+    tokens: {
+      input: less(tokens.input, before.inputTokens),
+      cacheRead: less(tokens.cacheRead, before.cacheReadTokens),
+      cacheWrite: less(tokens.cacheWrite, before.cacheWriteTokens),
+      output: less(tokens.output, before.outputTokens),
+    },
+    costUsd: less(costUsd, before.costUsd),
+  };
+}
+
 /** The text an assistant message carries, its text blocks joined. */
 const textOf = (message: SDKAssistantMessage): string =>
   message.message.content
@@ -139,6 +170,17 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
   // its id's next message and its usage replaced, never added twice.
   const turnUsage = new Map<string, { usage: TurnUsage; model: string }>();
   let openTurn: string | undefined;
+  // The last usage each subagent message carried, by message id, replaced by a later message of the same id. A
+  // subagent's messages are no turns of the session, but their tokens count in every running total.
+  const subUsage = new Map<string, { usage: TurnUsage; model: string }>();
+
+  /** Tokens and estimated cost over every turn of the session and every subagent message so far. */
+  const totals = (): { tokens: Tokens; cost: number } => {
+    const all = [...turnUsage.values(), ...subUsage.values()];
+    const tokens = all.reduce<Tokens>((sum, entry) => add(sum, tokensOf(entry.usage)), ZERO);
+    const cost = Math.round(all.reduce((sum, entry) => sum + turnCost(entry.model, entry.usage), 0) * 1e7) / 1e7;
+    return { tokens, cost };
+  };
 
   const out = (found: HarnessEvent[]): HarnessEvent[] => {
     events.push(...found);
@@ -150,11 +192,9 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
     if (openTurn === undefined) return [];
     openTurn = undefined;
     turns = turnUsage.size;
-    const all = [...turnUsage.values()];
-    const closed = all.reduce<Tokens>((sum, turn) => add(sum, tokensOf(turn.usage)), ZERO);
-    const cost = Math.round(all.reduce((sum, turn) => sum + turnCost(turn.model, turn.usage), 0) * 1e7) / 1e7;
-    spent = usageOf(closed, cost);
-    return [{ type: 'usage:update', turn: turns, tokens: closed, costUsdSoFar: cost }];
+    const { tokens, cost } = totals();
+    spent = usageOf(tokens, cost);
+    return [{ type: 'usage:update', turn: turns, tokens, costUsdSoFar: cost }];
   };
 
   /** The held denial of `callId`, as its event, once. */
@@ -182,8 +222,25 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
 
   function assistant(message: SDKAssistantMessage): HarnessEvent[] {
     const found: HarnessEvent[] = [];
-    // A subagent's messages are no turns of this session: their tokens reach it through the result's modelUsage.
-    if (message.parent_tool_use_id === null) {
+    // A subagent's messages are no turns of this session: their tokens count in the running totals, in an update that
+    // opens no turn, and the result's modelUsage replaces the estimate at the end.
+    if (message.parent_tool_use_id !== null) {
+      const before = totals();
+      subUsage.set(message.message.id, {
+        usage: message.message.usage,
+        model: message.message.model || model || options.model,
+      });
+      const after = totals();
+      if (JSON.stringify(after) !== JSON.stringify(before)) {
+        spent = usageOf(after.tokens, after.cost);
+        found.push({
+          type: 'usage:update',
+          turn: Math.max(1, turns),
+          tokens: after.tokens,
+          costUsdSoFar: after.cost,
+        });
+      }
+    } else {
       if (openTurn !== undefined && openTurn !== message.message.id) found.push(...closeTurn());
       openTurn = message.message.id;
       turnUsage.set(openTurn, {
@@ -263,9 +320,9 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
       for (const callId of [...held.keys()]) found.push(...denialOf(callId));
       if (result !== undefined) {
         turns = Math.max(turns, result.num_turns);
-        const tokens = resultTokens(result);
-        spent = usageOf(tokens, result.total_cost_usd);
-        found.push({ type: 'usage:update', turn: Math.max(1, turns), tokens, costUsdSoFar: result.total_cost_usd });
+        const own = ownTotals(resultTokens(result), result.total_cost_usd, options.resumedFrom);
+        spent = usageOf(own.tokens, own.costUsd);
+        found.push({ type: 'usage:update', turn: Math.max(1, turns), tokens: own.tokens, costUsdSoFar: own.costUsd });
       }
       return out(found);
     },

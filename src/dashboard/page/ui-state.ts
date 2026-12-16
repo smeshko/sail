@@ -78,6 +78,8 @@ export interface UiState {
   key?: string;
   /** The queue the centre shows in place of the run, as `<repo>/<workflow>`. */
   queue?: string;
+  /** The ticket view the centre shows in place of the run, as `<repo>/<ticket key>`. */
+  ticket?: string;
   /** The repository whose cost report the centre shows, in place of a run or queue. */
   cost?: string;
   /** The Cost view's window. */

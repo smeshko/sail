@@ -2,14 +2,26 @@
 // registry entry and checked to stay inside its run directory. Each refusal first finds what it should, so a resolver
 // that refuses everything fails too.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   callFile,
   findRepo,
   findRunDir,
+  type IndexRepo,
   index,
   intakeTitle,
+  type RunCache,
+  type RunItem,
   readSummary,
   repos,
   runItems,
@@ -45,6 +57,7 @@ const goldenItem = () => ({
   startedAt: golden('run.json').startedAt,
   status: { status: 'completed' as const },
   source: { kind: 'ticket' as const, ticketKey: 'FAKE-1', via: 'cli' as const, forced: [] },
+  ofTicket: 'FAKE-1',
   summary: golden('summary.json'),
 });
 
@@ -460,4 +473,187 @@ test('readSummary gives the summary of a valid file, the problem of an unparsabl
   expect(readSummary(dir).problem).toStartWith('summary.json is not a sail.summary.v1');
   rmSync(file);
   expect(readSummary(dir)).toEqual({});
+});
+
+describe("a run's ticket and whether it merged (ADW-623)", () => {
+  const out = () => join(m.alpha.runDir, '00-intake', 'call-1', 'out');
+  const item = () => runItems(entryOf(m.alpha))[0];
+  /** Makes alpha's run one started from pull request 12, with `pr` as its intake's pr.json. */
+  const asPullRequest = (pr: string) => {
+    const source = { kind: 'pr', number: 12, headSha: 'ab78cf54098a7c45d1b70f4240cf1013784d4036', via: 'watch' };
+    writeFileSync(
+      join(m.alpha.runDir, 'run.json'),
+      JSON.stringify({ ...golden('run.json'), source: { ...source, forced: [] } }),
+    );
+    const { ticket: _, ...summary } = golden('summary.json');
+    writeFileSync(join(m.alpha.runDir, 'summary.json'), JSON.stringify({ ...summary, source }));
+    rmSync(join(out(), 'ticket.json'));
+    writeFileSync(join(out(), 'pr.json'), pr);
+  };
+  const merge = () =>
+    appendEvent(m.alpha.runDir, 'codehost:merged', { number: 12, method: 'squash', sha: 'a'.repeat(40) });
+
+  test("a ticket run's ofTicket is its source's ticket key", () => {
+    expect(item()?.ofTicket).toBe('FAKE-1');
+  });
+
+  test("a pull-request run's ofTicket is the ticketKey of its pr.json", () => {
+    asPullRequest('{"number": 12, "title": "t", "ticketKey": "FAKE-3"}');
+    expect(item()?.ofTicket).toBe('FAKE-3');
+  });
+
+  test.each([
+    ['has no ticketKey', '{"number": 12}'],
+    ['is not JSON', '{"ticketKey": "FAKE'],
+    ['has a ticketKey that is not text', '{"ticketKey": 3}'],
+  ])('a pull-request run whose pr.json %s has no ofTicket', (_, text) => {
+    asPullRequest(text);
+    expect(item() && 'ofTicket' in (item() ?? {})).toBe(false);
+  });
+
+  test('a pull-request run with no pr.json, or one that links out of the run, has no ofTicket', () => {
+    asPullRequest('{"ticketKey": "FAKE-3"}');
+    rmSync(join(out(), 'pr.json'));
+    expect(item()?.ofTicket).toBeUndefined();
+    const outside = join(m.root, 'outside-pr.json');
+    writeFileSync(outside, '{"ticketKey": "FAKE-3"}');
+    symlinkSync(outside, join(out(), 'pr.json'));
+    expect(item()?.ofTicket).toBeUndefined();
+  });
+
+  test('an ended run whose events hold codehost:merged is merged, and one without is not', () => {
+    expect(item()?.merged).toBeUndefined();
+    merge();
+    expect(item()?.merged).toBe(true);
+  });
+
+  test('a running run whose events hold codehost:merged is not merged yet', () => {
+    merge();
+    writeFileSync(join(m.alpha.runDir, 'STATUS'), 'running\n');
+    expect(item()?.merged).toBeUndefined();
+  });
+
+  test('a run whose message only quotes codehost:merged is not merged', () => {
+    appendEvent(m.alpha.runDir, 'run:note', { message: 'the type codehost:merged is not here' });
+    expect(item()?.merged).toBeUndefined();
+  });
+
+  test("a second index of the machine does not read an ended run's events again", () => {
+    merge();
+    expect(item()?.merged).toBe(true);
+    const events = join(m.alpha.runDir, 'events.ndjson');
+    writeFileSync(
+      events,
+      readFileSync(events, 'utf8')
+        .split('\n')
+        .filter((line) => !line.includes('codehost:merged'))
+        .join('\n'),
+    );
+    expect(item()?.merged).toBe(true);
+  });
+});
+
+describe('a cache keeps ended runs between passes (ADW-640)', () => {
+  const STAMP = new Date('2026-10-01T00:00:00Z');
+  const stamp = (dir: string) => {
+    for (const name of ['STATUS', 'summary.json']) utimesSync(join(dir, name), STAMP, STAMP);
+  };
+  /** `count` ended runs in `clone`: only the four files a pass could read, the two it prints stamped alike. */
+  const endedRuns = (clone: string, count: number): string[] => {
+    const dirs: string[] = [];
+    for (let at = 0; at < count; at++) {
+      const dir = join(clone, '.sail-runs', `FAKE-${at}-01M3BWNZM08Q4T6V2XRJ5KWD3N`);
+      mkdirSync(dir, { recursive: true });
+      for (const name of ['run.json', 'STATUS', 'summary.json', 'events.ndjson']) {
+        cpSync(join(GOLDEN_RUN, name), join(dir, name));
+      }
+      const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+      writeFileSync(
+        join(dir, 'run.json'),
+        JSON.stringify({ ...header, runId: `FAKE-${at}-01M3BWNZM08Q4T6V2XRJ5KWD3N` }),
+      );
+      stamp(dir);
+      dirs.push(dir);
+    }
+    return dirs;
+  };
+  const runsOf = (cache?: RunCache) => (index(m.registryDir, cache)[0] as IndexRepo).runs;
+  const find = (runs: RunItem[], dir: string) => runs.find((run) => dir.endsWith(run.runId));
+
+  test('a second pass over 2,000 ended runs reads none of their files, and a pass with no cache does', () => {
+    rmSync(m.alpha.runDir, { recursive: true });
+    const dirs = endedRuns(m.alpha.clone, 2000);
+    const cache: RunCache = new Map();
+    const first = index(m.registryDir, cache);
+    expect((first[0] as IndexRepo).runs).toHaveLength(2000);
+    expect((first[0] as IndexRepo).runs.every((run) => run.problem === undefined && run.summary !== null)).toBe(true);
+    for (const dir of dirs) {
+      writeFileSync(join(dir, 'run.json'), '{');
+      writeFileSync(join(dir, 'events.ndjson'), '{');
+      const text = readFileSync(join(dir, 'summary.json'), 'utf8');
+      writeFileSync(join(dir, 'summary.json'), 'x'.repeat(text.length));
+      stamp(dir);
+    }
+    expect(index(m.registryDir, cache)).toEqual(first);
+    expect(index(m.registryDir, cache)).toEqual(first);
+    expect((index(m.registryDir)[0] as IndexRepo).runs.every((run) => run.problem !== undefined)).toBe(true);
+  }, 120_000);
+
+  test('an ended run whose STATUS is rewritten to running is listed running, and its summary is then read on every pass', () => {
+    stamp(m.alpha.runDir);
+    const cache: RunCache = new Map();
+    expect(runsOf(cache)[0]?.status).toEqual({ status: 'completed' });
+    writeFileSync(join(m.alpha.runDir, 'STATUS'), 'running\n');
+    stamp(m.alpha.runDir);
+    expect(runsOf(cache)[0]?.status).toEqual({ status: 'running' });
+    const text = readFileSync(join(m.alpha.runDir, 'summary.json'), 'utf8');
+    const changed = text.replace('FAKE-1', 'FAKE-9');
+    expect(changed).toHaveLength(text.length);
+    writeFileSync(join(m.alpha.runDir, 'summary.json'), changed);
+    stamp(m.alpha.runDir);
+    expect(JSON.stringify(runsOf(cache)[0]?.summary)).toContain('FAKE-9');
+  });
+
+  test('an ended run whose summary.json is rewritten is listed with the new summary', () => {
+    const cache: RunCache = new Map();
+    expect(runsOf(cache)[0]?.summary).toEqual(golden('summary.json'));
+    const next = { ...golden('summary.json'), totals: { ...golden('summary.json').totals, stageCalls: 99 } };
+    writeFileSync(join(m.alpha.runDir, 'summary.json'), `${JSON.stringify(next, null, 2)}\n`);
+    expect(runsOf(cache)[0]?.summary).toEqual(next);
+  });
+
+  test('a run whose directory is removed leaves the next pass and the cache, and a repository removed from the registry leaves too', () => {
+    const [extra] = endedRuns(m.alpha.clone, 1);
+    const cache: RunCache = new Map();
+    expect(runsOf(cache)).toHaveLength(2);
+    expect(cache.get(m.alpha.sailDir)?.has(extra as string)).toBe(true);
+    rmSync(extra as string, { recursive: true });
+    expect(runsOf(cache).map((run) => run.runId)).toEqual([GOLDEN_RUN_ID]);
+    expect([...(cache.get(m.alpha.sailDir)?.keys() ?? [])]).toEqual([m.alpha.runDir]);
+    rmSync(join(m.registryDir, 'alpha.json'));
+    index(m.registryDir, cache);
+    expect(cache.has(m.alpha.sailDir)).toBe(false);
+    expect(cache.has(m.beta.sailDir)).toBe(true);
+  });
+
+  test('an ended run whose summary.json is replaced by a link out of the run is listed by id and problem alone', () => {
+    const cache: RunCache = new Map();
+    runsOf(cache);
+    rmSync(join(m.alpha.runDir, 'summary.json'));
+    symlinkSync(join(m.outside, 'secret.txt'), join(m.alpha.runDir, 'summary.json'));
+    expect(runsOf(cache)[0]).toEqual({
+      runId: GOLDEN_RUN_ID,
+      summary: null,
+      problem: expect.stringContaining('summary.json'),
+    });
+    expect(JSON.stringify(index(m.registryDir, cache))).not.toContain('SECRET');
+  });
+
+  test('with no cache every call reads every run again', () => {
+    expect(runsOf()[0]?.summary).toEqual(golden('summary.json'));
+    writeFileSync(join(m.alpha.runDir, 'summary.json'), '{');
+    expect(runsOf()[0]?.problem).toContain('summary.json');
+    writeFileSync(join(m.alpha.runDir, 'summary.json'), '{');
+    expect(runItems(entryOf(m.alpha))[0]?.summary).toBeNull();
+  });
 });

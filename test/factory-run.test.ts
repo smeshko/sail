@@ -9,13 +9,12 @@ import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { readStatus } from '../src/engine/run-dir';
 import { readEvents } from '../src/events/consumers/ndjson';
-import { fakeTicket, onlyRun } from './helpers/groom-fixture';
-import { nouls, OWN_SAIL, writeOwnSail } from './helpers/own-sail';
+import { fakeTicket, nouls, OWN_SAIL, onlyRun, writeOwnSail } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
 import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
-const RUN = ['FAKE-1'];
+const RUN = ['FAKE-1', '--workflow', 'factory'];
 
 /** `sail FAKE-1` in `repo`: its exit code and stderr, and the keys its journal holds. */
 async function factory(repo: TempRepo): Promise<{ code: number; stderr: string; keys: string[]; dir: string }> {
@@ -154,8 +153,10 @@ test('with Jev answering every task a clear yes, jev-tasks#1 runs, check-tasks n
     // `open` is a shared stage, which the chore workflow imports too.
     const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')) as {
       stages: Record<string, { origin: string }>;
+      settings: { clearYes: number };
     };
     expect(header.stages.open?.origin).toBe('repo:.sail/stages/open');
+    expect(header.settings).toEqual({ clearYes: 0.8 });
   });
 }, 120_000);
 
@@ -544,7 +545,7 @@ test('an implement pass that submits without pr-body.md gets a corrective try, a
   });
 }, 120_000);
 
-type OpenedPr = { number: number; title: string; body: string };
+type OpenedPr = { number: number; title: string; body: string; labels: string[] };
 const prsIn = (path: string): OpenedPr[] => JSON.parse(readFileSync(path, 'utf8')).pullRequests;
 
 /** The pull requests the run opened: the committed seed holds one of its own, with the seeded title. */
@@ -564,6 +565,7 @@ test("a factory run makes no describe call and opens the pull request with imple
     const opened = openedBy(repo);
     expect(opened.map((pr) => pr.title)).toEqual([seed.output.title]);
     expect(opened[0]?.body).toBe(seed.files['pr-body.md']);
+    expect(opened[0]?.labels).toEqual(['factory']);
     for (const heading of ['## Summary', '## Changes', '## Testing', '## Demonstration']) {
       expect(opened[0]?.body).toContain(`${heading}\n`);
     }
@@ -604,5 +606,27 @@ test("a run of several implement passes opens the pull request with the last pas
     expect(opened.filter((pr) => pr.title === 'feat(cli): first pass (FAKE-1)')).toEqual([]);
     expect(opened.map((pr) => pr.title)).toEqual([seed.output.title]);
     expect(opened[0]?.body).toBe(seed.files['pr-body.md']);
+  });
+}, 120_000);
+
+test("a fake factory run whose validate fails once resumes implement#1's session in implement#2, which is sent the validation failure and not the plan-walking instructions", async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const { code, stderr, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    const rendered = readEvents(dir).flatMap((event) =>
+      event.type === 'prompt:rendered' && event.key.startsWith('implement#') ? [event] : [],
+    );
+    expect(rendered.map((event) => [event.key, event.resumes ?? null])).toEqual([
+      ['implement#1', null],
+      ['implement#2', 'implement#1'],
+      ['implement#3', 'implement#2'],
+    ]);
+    const prompt = readFileSync(join(dir, '02-implement', 'call-2', 'prompt.md'), 'utf8');
+    expect(prompt).toContain('The last pass failed validation');
+    expect(prompt).not.toContain('## For each task, in order');
+    expect(readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8')).toContain(
+      '## For each task, in order',
+    );
   });
 }, 120_000);

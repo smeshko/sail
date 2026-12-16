@@ -43,6 +43,8 @@ import { queueId, renderQueue } from '../src/dashboard/page/queue-view';
 import { foldRun } from '../src/dashboard/page/run-model';
 import { renderRun, runControls } from '../src/dashboard/page/run-view';
 import { renderSidebar } from '../src/dashboard/page/sidebar-view';
+import { ticketId, ticketView } from '../src/dashboard/page/ticket-model';
+import { renderTicket } from '../src/dashboard/page/ticket-view';
 import { renderTimeline } from '../src/dashboard/page/timeline-view';
 import { renderToasts } from '../src/dashboard/page/toast-view';
 import { type InspectorTab, initialUi, type MenuState, type UiState } from '../src/dashboard/page/ui-state';
@@ -64,9 +66,12 @@ import {
   queueDirOf,
   seedDense,
   seedFixtures,
+  seedTicket,
+  TICKET_KEY,
 } from '../test/helpers/dashboard';
 import { FAKE_4_ID } from '../test/helpers/review-fixture';
 import { writeDenseFixture } from './dense-fixture';
+import { writeTicketFixture } from './ticket-fixture';
 
 const root = join(import.meta.dir, '..');
 const FIXTURE_SAIL = join(root, 'test', 'fixtures', 'repo', '.sail');
@@ -74,6 +79,7 @@ const RUNS = join(root, 'test', 'fixtures', 'runs');
 const VIEWS = join(root, 'test', 'fixtures', 'terminal');
 const DASHBOARD_VIEWS = join(root, 'test', 'fixtures', 'dashboard', 'views');
 const DENSE_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'dense');
+const TICKET_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'ticket');
 /** Recordings: the scripted run's, and each real set's. A set carries the `.sail/` it was recorded on, when it has one. */
 export const SESSIONS = join(root, 'test', 'fixtures', 'sessions');
 /** The golden run directory a recorded set plays back to, one folder per set. */
@@ -287,6 +293,19 @@ function renderDenseViews(): Record<string, SafeHtml> {
   }
 }
 
+/** The ticket fixture's ticket view: the four runs of one ticket, its totals and where it stands. */
+function renderTicketViews(): Record<string, SafeHtml> {
+  const machine = seedTicket();
+  try {
+    const repos = listRepos(index(machine.registryDir), VIEWS_NOW);
+    const view = ticketView(repos, ticketId('ticket', TICKET_KEY));
+    if (view === undefined) throw new Error('the ticket fixture lists no ticket view');
+    return { 'ticket.html': renderTicket(view, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW) };
+  } finally {
+    machine.remove();
+  }
+}
+
 export async function renderDashboardViews(outDir: string): Promise<string[]> {
   const machine = seedFixtures();
   try {
@@ -453,7 +472,16 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
         entry === undefined
           ? undefined
           : await runActions(entry, runId, { leasesDir, ports: fakeClonePorts(leasesDir) });
-      views[`run-${name}.html`] = renderRun(model, summaryOf(repo, runId), ui({ repo, runId }), VIEWS_NOW, offers);
+      const ofTicket = repos.find((each) => each.name === repo)?.runs.find((run) => run.runId === runId)?.ofTicket;
+      views[`run-${name}.html`] = renderRun(
+        model,
+        summaryOf(repo, runId),
+        ui({ repo, runId }),
+        VIEWS_NOW,
+        offers,
+        undefined,
+        ofTicket,
+      );
       // What a run offers shows in the list, under its row, once its ⋯ is opened.
       if (offers !== undefined && runControls(offers, ui()) !== undefined) {
         const open = ui({ repo, runId, runMenu: { runId, at: 'row' } });
@@ -579,7 +607,7 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
       const opened = card.timeline.flatMap((entry) => (entry.kind === 'tool' ? [entry.callId] : [])).slice(0, 3);
       views[file] = renderTimeline(card, ui({ key, timeline: true, opened }), VIEWS_NOW);
     }
-    Object.assign(views, renderDenseViews());
+    Object.assign(views, renderDenseViews(), renderTicketViews());
     mkdirSync(outDir, { recursive: true });
     return Object.entries(views).map(([file, view]) => {
       writeFileSync(join(outDir, file), `${view.value}\n`);
@@ -619,6 +647,8 @@ if (import.meta.main) {
   // The dense fixture first, since its views are drawn from it; then, last, since a timeline is drawn from a played-back run.
   rmSync(DENSE_FIXTURE, { recursive: true, force: true });
   for (const file of writeDenseFixture(DENSE_FIXTURE)) console.log(relative(root, join(DENSE_FIXTURE, file)));
+  rmSync(TICKET_FIXTURE, { recursive: true, force: true });
+  for (const file of writeTicketFixture(TICKET_FIXTURE)) console.log(relative(root, join(TICKET_FIXTURE, file)));
   rmSync(DASHBOARD_VIEWS, { recursive: true, force: true });
   for (const file of await renderDashboardViews(DASHBOARD_VIEWS))
     console.log(relative(root, join(DASHBOARD_VIEWS, file)));

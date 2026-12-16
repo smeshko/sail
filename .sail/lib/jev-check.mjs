@@ -1,22 +1,14 @@
-// Shared Jev requests, answer readers and state builders for leak-check, jev-tasks, jev-triage and jev-fix.
+// Shared Jev requests, answer readers and state builders for leak-check, jev-tasks, jev-triage and jev-fix. Their
+// cut-offs (clearYes, triageYes, triageNo, triageChoice, leakYes) are the workflows' settings.json, passed in by the stage.
 // The task check hands the agent's job to Jev only when every item is a clear yes; otherwise the agent checks. Its request
 // is asked with a larger limit than the others, and asked once more with a diff cut when TypeSafe refuses it for its tokens.
 // The fix check never skips its agent: check-fix always runs, with Jev's answers as its hint.
-// Leak-check instead asks whether added lines name other projects and forwards individual LEAK_YES hits to the judge,
+// Leak-check instead asks whether added lines name other projects and forwards the hits at or over a workflow's `leakYes` setting to the judge,
 // with no agent fallback. The agreement script uses these same state builders.
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/**
- * The probability of yes at or above which an answer is clear: just above Jev's highest yes on a task the check agent
- * found not implemented, and never below 0.8 (ADW-396). On 51 live check-tasks calls (123 tasks) the agent said no
- * once, where Jev's yes was 0.58, so the floor holds: no false yeses, and 23 of the 51 calls Jev could have answered.
- * A replay on `jev-1.14.0` (199 calls, 561 tasks) skipped 158 calls with 0 wrong against the agent. But with a task's
- * test diffs emptied, 13 of 245 tasks were still at 0.8 or more and 4 at 0.95, so no threshold closes that hole: the
- * test check (`unchangedTests`) does. And 8 of 60 requests flip across 0.8 over 5 repeats. Measure again as noes come in.
- */
-export const CLEAR_YES = 0.8;
 /** The most characters of one diff in a request, so a large change can't make it unaskable. */
 export const MAX_DIFF = 40_000;
 /** The most bytes of one Jev request, `{ state, questions }` as JSON: TypeSafe answers `max_tokens_exceeded` past its input limit. */
@@ -95,20 +87,14 @@ export function yesses(answers, ids) {
   });
 }
 
-/** Whether every id has an answer at or above CLEAR_YES (or `threshold`). No ids is never clear. */
-export function clearYes(answers, ids, threshold = CLEAR_YES) {
+/** Whether every id has an answer at or above `threshold`, a workflow's `clearYes` setting. No ids is never clear. */
+export function clearYes(answers, ids, threshold) {
   if (ids.length === 0) return false;
   const given = yesses(answers, ids);
   return given.length === ids.length && given.every((each) => each.yes >= threshold);
 }
 
 // --- jev-triage: which findings are clear?
-/** Provisional until ADW-416 calibrates it. */
-export const TRIAGE_YES = 0.9;
-/** Provisional until ADW-416 calibrates it. */
-export const TRIAGE_NO = 0.1;
-/** Provisional until ADW-416 calibrates it. */
-export const TRIAGE_CHOICE = 0.9;
 const MERGE_STOPPING_SOURCES = new Set(['validate', 'leak-check', 'demonstrate', 'checks']);
 export function stopsMerge(finding) {
   return finding.severity === 'high' || MERGE_STOPPING_SOURCES.has(finding.source);
@@ -232,20 +218,16 @@ export function triageAnswers(answers, ids) {
   });
 }
 
-export function triageVerdict(finding, answer) {
-  if (stopsMerge(finding) || !answer || answer.confidence < TRIAGE_CHOICE) return null;
-  if (answer.supported >= TRIAGE_YES && ['fix', 'drop'].includes(answer.verdict)) return answer.verdict;
-  if (answer.supported <= TRIAGE_NO && answer.verdict === 'drop') return 'drop';
+/** The verdict Jev's answer settles, or null for the judge: `thresholds` is review's `triageYes`, `triageNo` and `triageChoice`. */
+export function triageVerdict(finding, answer, thresholds) {
+  if (stopsMerge(finding) || !answer || answer.confidence < thresholds.triageChoice) return null;
+  if (answer.supported >= thresholds.triageYes && ['fix', 'drop'].includes(answer.verdict)) return answer.verdict;
+  if (answer.supported <= thresholds.triageNo && answer.verdict === 'drop') return 'drop';
   return null;
 }
 
 // --- leak-check: does each added line name another project?
 
-/**
- * Measured on 160 synthetic leak lines in real requests: it catches 147 at 0.8, 154 at 0.65 and 158 at 0.5, flagging 1,
- * 1 and 7 of 4,391 real lines, and no real line of 5,952 scored over 0.63.
- */
-export const LEAK_YES = 0.65;
 export const SAIL_NOTE =
   'sail is a public open-source software factory. Its own names are sail, its Linear team ADW, ADW-<n> issues and test keys such as FAKE-1. Its providers and tools include Linear, GitHub, Anthropic, Claude, Claude Code, TypeSafe, Jev, System One, pi, OpenAI, Codex, ChatGPT, Jira, Bun, Node, TypeScript, Biome, Zod, git and macOS.';
 

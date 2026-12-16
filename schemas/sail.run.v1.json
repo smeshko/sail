@@ -119,6 +119,10 @@
       "pattern": "^[0-9a-f]{40}$",
       "description": "the commit whose .sail/ the run's definitions were read from; absent for a run on the clone's .sail/"
     },
+    "settings": {
+      "type": "object",
+      "description": "the workflow's settings.json as its schema parsed it when the run started; absent for a workflow that declares none"
+    },
     "note": { "type": "string" }
   },
   "required": ["schema", "runId", "source", "workflow", "sail", "adapters", "intake", "stages", "startedAt"],
@@ -249,6 +253,18 @@
       "patternProperties": { "^(passed|failed|error)$": { "type": "array", "items": { "type": "integer" } } },
       "additionalProperties": false
     },
+    "price": {
+      "description": "what the model alias charges per million tokens, which a call on the alias's first model is recorded at",
+      "type": "object",
+      "properties": {
+        "input": { "type": "number", "minimum": 0 },
+        "output": { "type": "number", "minimum": 0 },
+        "cacheRead": { "type": "number", "minimum": 0 },
+        "cacheWrite": { "type": "number", "minimum": 0 }
+      },
+      "required": ["input", "output", "cacheRead", "cacheWrite"],
+      "additionalProperties": false
+    },
     "backups": {
       "description": "the targets a call on the step's model alias is retried on, in order, when it hits the usage limit; absent when the alias has none",
       "type": "array",
@@ -278,7 +294,9 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
+        "memory": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "network": { "type": "array", "items": { "type": "string" } },
@@ -308,7 +326,9 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
+        "memory": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "network": { "type": "array", "items": { "type": "string" } },
@@ -338,7 +358,9 @@
         },
         "backups": { "$ref": "#/$defs/backups" },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
+        "memory": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "permissions": { "$ref": "#/$defs/permissions" },

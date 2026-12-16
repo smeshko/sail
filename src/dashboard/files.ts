@@ -2,9 +2,10 @@
 // runs, and a call's files. Every path comes from a registry entry, never from a request, and every file is checked by
 // realpath to lie inside its run directory, so a name with `..`, an encoded separator, a symlink a step left, or an
 // edited `events.ndjson` can't lead out. Nothing here writes.
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { callPaths, isPlainName } from '../engine/call-dir';
+import { foldRunCost } from '../engine/cost';
 import { INTAKE_INDEX, INTAKE_STAGE } from '../engine/intake';
 import { runsDir, type Source } from '../engine/run-dir';
 import { RUN_HEADER_FILE, readRunHeader } from '../engine/run-header';
@@ -26,7 +27,15 @@ export type Repo = RegistryEntry & { problem?: string };
  * One run as the dashboard lists it: `sail runs`' listing, its source, and its summary or null. `title` is the title
  * its intake wrote, read only when the summary names no ticket: a pull-request run's summary never does.
  */
-export type RunItem = Omit<RunListing, 'dir'> & { source?: Source; summary: Summary | null; title?: string };
+export type RunItem = Omit<RunListing, 'dir'> & {
+  source?: Source;
+  summary: Summary | null;
+  title?: string;
+  /** The ticket key the run's work belongs to: its ticket source's, or the `ticketKey` its `pr` intake recorded. */
+  ofTicket?: string;
+  /** Set once the run has ended and its events hold a `codehost:merged`. */
+  merged?: true;
+};
 
 /** A queue view with its workflow's watch state, from the live watcher, and the reason when it isn't watched. */
 export type IndexQueue = OfferedQueue & { watch: QueueWatch };
@@ -150,45 +159,152 @@ export function intakeTitle(dir: string, kind: Source['kind']): string | undefin
   }
 }
 
+/** The ticket keys read so far, by file, as the titles are. */
+const intakeTicketKeys = new Map<string, string>();
+
+/** The `ticketKey` the run's `pr` intake recorded in its `pr.json`, or undefined while there is none or the file isn't the run's own. */
+export function intakeTicketKey(dir: string): string | undefined {
+  const file = join(callPaths(dir, INTAKE_INDEX, INTAKE_STAGE, 1).out, 'pr.json');
+  const known = intakeTicketKeys.get(file);
+  if (known !== undefined) return known;
+  const real = containedFile(dir, file);
+  if (real === undefined) return undefined;
+  try {
+    const key = (JSON.parse(readFileSync(real, 'utf8')) as { ticketKey?: unknown } | null)?.ticketKey;
+    if (typeof key !== 'string' || key === '') return undefined;
+    intakeTicketKeys.set(file, key);
+    return key;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What an ended run's events held, by file: a merge stays known, and an answer of none holds while the file keeps its size and time. */
+const mergedRuns = new Map<string, { merged: boolean; size: number; mtimeMs: number }>();
+
+/** Whether the run's `events.ndjson`, its own regular file, holds a `codehost:merged` event. */
+export function mergedRun(dir: string): boolean {
+  if (eventsProblem(dir) !== undefined) return false;
+  const file = join(dir, EVENTS_FILE);
+  try {
+    const { size, mtimeMs } = statSync(file);
+    const known = mergedRuns.get(file);
+    if (known !== undefined && (known.merged || (known.size === size && known.mtimeMs === mtimeMs)))
+      return known.merged;
+    const merged = foldRunCost(readFileSync(file, 'utf8')).merged.length > 0;
+    mergedRuns.set(file, { merged, size, mtimeMs });
+    return merged;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What an index pass keeps of the runs that ended, by repository (`sailDir`) and run directory: the listing and the
+ * item a pass built, with the print of the run's `STATUS` and `summary.json` it was read under. One caller owns it, and
+ * nobody changes an entry or the item in it.
+ */
+export type RunCache = Map<string, Map<string, { print: string; listing: RunListing; item: RunItem }>>;
+
+/** `size:mtimeMs:ino` of the run's `STATUS` and `summary.json` by `lstat`, `absent` for one that isn't there. */
+function runPrint(dir: string): string {
+  return ['STATUS', 'summary.json']
+    .map((name) => {
+      try {
+        const { size, mtimeMs, ino } = lstatSync(join(dir, name));
+        return `${size}:${mtimeMs}:${ino}`;
+      } catch {
+        return 'absent';
+      }
+    })
+    .join(' ');
+}
+
 /**
  * The repository's runs in `listRuns()` order, each with its header's source and its parsed `summary.json`. A run whose
  * `run.json`, `STATUS` or `summary.json` links out of it, or isn't a regular file, is listed by id and problem alone.
+ * With a `cache`, a run that ended (`completed` or `failed`) is read once and kept until the print of its `STATUS` or
+ * `summary.json` moves, and leaves the cache with its run directory.
  */
-export function runItems(entry: RegistryEntry): RunItem[] {
-  if (!existsSync(entry.sailDir)) return [];
+export function runItems(entry: RegistryEntry, cache?: RunCache): RunItem[] {
+  if (!existsSync(entry.sailDir)) {
+    cache?.delete(entry.sailDir);
+    return [];
+  }
   const refused = new Set<string>();
   const refuse = (dir: string) => {
     const problem = strayFiles(dir);
     if (problem !== undefined) refused.add(dir);
     return problem;
   };
-  return listRuns(entry.sailDir, refuse).map(({ dir, ...listed }) => {
-    const item: RunItem = { ...listed, summary: null };
-    if (refused.has(dir)) return item;
-    const problems = listed.problem === undefined ? [] : [listed.problem];
-    try {
-      item.source = readRunHeader(dir).source;
-    } catch {
-      // listRuns() has already said why the header can't be read.
-    }
-    const read = readSummary(dir);
-    if (read.summary !== undefined) item.summary = read.summary;
-    if (read.problem !== undefined) problems.push(read.problem);
-    if (problems.length > 0) item.problem = problems.join('; ');
-    if (item.source !== undefined && item.summary?.ticket === undefined) {
-      const title = intakeTitle(dir, item.source.kind);
-      if (title !== undefined) item.title = title;
+  const kept = cache?.get(entry.sailDir);
+  const next: NonNullable<ReturnType<NonNullable<typeof cache>['get']>> = new Map();
+  const prints = new Map<string, string>();
+  const known = (dir: string): RunListing | undefined => {
+    const print = runPrint(dir);
+    prints.set(dir, print);
+    const hit = kept?.get(dir);
+    if (hit === undefined || hit.print !== print) return undefined;
+    next.set(dir, hit);
+    return hit.listing;
+  };
+  const listed = listRuns(entry.sailDir, refuse, cache === undefined ? undefined : known);
+  const items = listed.map((each) => {
+    const hit = next.get(each.dir);
+    if (hit !== undefined) return hit.item;
+    const item = buildItem(each, refused.has(each.dir));
+    const ended = each.status?.status;
+    const print = prints.get(each.dir);
+    if (cache !== undefined && print !== undefined && (ended === 'completed' || ended === 'failed')) {
+      next.set(each.dir, { print, listing: each, item });
     }
     return item;
   });
+  cache?.set(entry.sailDir, next);
+  return items;
+}
+
+/** One run as the dashboard lists it, read from its files unless `stray` says they aren't its own. */
+function buildItem({ dir, ...listed }: RunListing, stray: boolean): RunItem {
+  const item: RunItem = { ...listed, summary: null };
+  if (stray) return item;
+  const problems = listed.problem === undefined ? [] : [listed.problem];
+  try {
+    item.source = readRunHeader(dir).source;
+  } catch {
+    // listRuns() has already said why the header can't be read.
+  }
+  const read = readSummary(dir);
+  if (read.summary !== undefined) item.summary = read.summary;
+  if (read.problem !== undefined) problems.push(read.problem);
+  if (problems.length > 0) item.problem = problems.join('; ');
+  if (item.source !== undefined && item.summary?.ticket === undefined) {
+    const title = intakeTitle(dir, item.source.kind);
+    if (title !== undefined) item.title = title;
+  }
+  const ofTicket =
+    item.source?.kind === 'ticket'
+      ? item.source.ticketKey
+      : item.source?.kind === 'pr'
+        ? intakeTicketKey(dir)
+        : undefined;
+  if (ofTicket !== undefined) item.ofTicket = ofTicket;
+  const ended = item.status?.status;
+  if ((ended === 'completed' || ended === 'failed') && mergedRun(dir)) item.merged = true;
+  return item;
 }
 
 /**
  * Every repository with its runs and its queues, each queue with its watch state (src/dashboard/watch-state.ts). A repository whose runs can't be listed has none, nor any queue, and
  * a problem that says why.
  */
-export function index(registryDir: string): IndexRepo[] {
-  return repos(registryDir).repos.map((repo) => {
+export function index(registryDir: string, cache?: RunCache): IndexRepo[] {
+  const listed = repos(registryDir).repos;
+  if (cache !== undefined) {
+    const names = new Set(listed.map((repo) => repo.sailDir));
+    for (const key of [...cache.keys()]) if (!names.has(key)) cache.delete(key);
+  }
+  return listed.map((repo) => {
     try {
       const read = repoWatcher(repo);
       const { watcher } = read;
@@ -196,7 +312,7 @@ export function index(registryDir: string): IndexRepo[] {
         watcher?.sailDir === repo.sailDir
           ? { watching: { pid: watcher.pid, workflows: read.set.map((each) => each.workflow) } }
           : {};
-      const runs = runItems(repo);
+      const runs = runItems(repo, cache);
       const queues = offeredQueues(repo, runs, read).map((view) => ({
         ...view,
         watch: queueWatch(workflowWatch(repo, view.workflow, read)),
@@ -209,6 +325,7 @@ export function index(registryDir: string): IndexRepo[] {
         ...watching,
       };
     } catch (error) {
+      cache?.delete(repo.sailDir);
       return {
         ...repo,
         runs: [],

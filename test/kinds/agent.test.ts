@@ -18,6 +18,7 @@ import { FEEDBACK_SOURCE } from '../../src/engine/agent-prompt';
 import { materialisePrepared, type PreparedBindings, prepareBindings, type Supplied } from '../../src/engine/bindings';
 import { type CallPaths, callPaths, createCallDir, stepPaths } from '../../src/engine/call-dir';
 import type { ContractError } from '../../src/engine/contract';
+import { gitCeiling } from '../../src/engine/git-env';
 import { redactor } from '../../src/engine/redact';
 import { buildResult } from '../../src/engine/result';
 import { formatIssue, validateDocument } from '../../src/engine/schemas';
@@ -39,6 +40,7 @@ import {
   z,
 } from '../../src/sdk/index';
 import { type Recorded, recording, scripted, throwing } from '../helpers/scripted-harness';
+import { withTempRepo } from '../helpers/temp-repo';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -69,6 +71,8 @@ type Options = Partial<
     | 'effort'
     | 'system'
     | 'systemMode'
+    | 'memory'
+    | 'resumePrompt'
   >
 >;
 
@@ -375,7 +379,7 @@ test('problems() reports a produced name that is not plain, a budget out of rang
   ]);
 });
 
-test('the harness receives the rendered prompt with its feedback, the preamble alone as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
+test('the harness receives the rendered prompt with its feedback, the preamble and the git ceiling as its environment, the resolved model, the step permissions and budget, the signal, and a draft-07 schema of what to submit', async () => {
   // A transform and a refinement: the schema the agent submits against is the input's, and says nothing of either.
   const Submission = z.object({
     summary: z.string().max(400),
@@ -414,6 +418,7 @@ test('the harness receives the rendered prompt with its feedback, the preamble a
       TMP: join(dir, 'tmp'),
       TEMP: join(dir, 'tmp'),
       INPUT_BRIEF: join(dir, 'in', 'brief.md'),
+      GIT_CEILING_DIRECTORIES: join(s.workspace, '.sail-runs', RUN_ID),
     },
     model: MODEL,
     permissions,
@@ -440,15 +445,15 @@ test('the harness receives the rendered prompt with its feedback, the preamble a
   expect(run.record).toMatchObject({ try: 3, validationTry: 2, validationFailed: false });
 });
 
-test('the harness request carries the step effort, and has no effort key when the step sets none', async () => {
-  const sent = async (step: AgentStep) => {
-    const s = setup(step, 'Write the spec from {{brief}}.\n');
+test("the harness request carries the context's effort, and none when the context has none", async () => {
+  const sent = async (effort: 'high' | undefined) => {
+    const s = setup(spec(), 'Write the spec from {{brief}}.\n');
     const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
-    await agentKind.run(step, s.context(harness));
+    await agentKind.run(spec(), s.context(harness, effort === undefined ? {} : { effort }));
     return harness.requests[0] ?? ({} as Partial<HarnessRequest>);
   };
-  expect((await sent(spec({ effort: 'xhigh' }))).effort).toBe('xhigh');
-  expect(await sent(spec())).not.toHaveProperty('effort');
+  expect((await sent('high')).effort).toBe('high');
+  expect(await sent(undefined)).not.toHaveProperty('effort');
 });
 
 test('a step with a system file hands its text and mode to the harness, and records the file on prompt:rendered and in the prompt record, with its text in prompt.md', async () => {
@@ -567,6 +572,7 @@ test('a done session gives its output and the hashes of its files, and records i
   const prompt = { path: '01-spec/call-1/prompt.md', untrusted: 0, fragments: BUILTIN, conventions: ['AGENTS.md'] };
   expect(run).toEqual({
     outcome: 'done',
+    session: { sessionId: 'session-7', shape: expect.stringMatching(/^[0-9a-f]{64}$/) },
     output: VALID,
     files: { 'spec.md': { path: '01-spec/call-1/out/spec.md', bytes: 7, sha256: sha256('# Spec\n') } },
     errors: [],
@@ -1288,4 +1294,204 @@ test("a step of a multi-step call renders and records its document in its call's
     ['out', 'steps'],
     ['in', 'prompt.md', 'session.log'],
   ]);
+});
+
+test('a step with a memory records the name, file and loaded ids on prompt:rendered and in the prompt record, and lists them in prompt.md', async () => {
+  const step = spec({ memory: 'review' });
+  const s = setup(step);
+  write(
+    join(s.workspace, '.sail', 'memory', 'review.yaml'),
+    'entries:\n  - { id: brief-rule, memory: Briefs are short., source: ADW-9, when: { keywords: [brief] } }\n  - { id: other, memory: Unrelated., source: ADW-8, when: { keywords: [zebra] } }\n',
+  );
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const run = await agentKind.run(step, s.context(harness));
+  expect(run.outcome).toBe('done');
+  const memory = { name: 'review', path: '.sail/memory/review.yaml', loaded: ['brief-rule'] };
+  const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+  expect(rendered && 'memory' in rendered && rendered.memory).toEqual(memory);
+  expect(run.record.prompt).toMatchObject({ memory });
+  expect(s.read('prompt.md')).toContain('- **brief-rule** (source: ADW-9): Briefs are short.');
+  expect(harness.requests[0]?.prompt).toContain('## Memory');
+});
+
+test('a step with no memory records none', async () => {
+  const s = setup(spec());
+  const run = await agentKind.run(
+    spec(),
+    s.context(scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } })),
+  );
+  expect(run.record.prompt).not.toHaveProperty('memory');
+  expect(s.events[0]).not.toHaveProperty('memory');
+});
+
+test('a memory file that is missing ends the try as not_started with no session and an empty transcript, naming the file', async () => {
+  const step = spec({ memory: 'review' });
+  const s = setup(step);
+  const unread = scripted({ resolves: done(VALID) });
+  const run = await agentKind.run(step, s.context(unread));
+  expect(run.outcome).toBe('error');
+  expect(run.errors).toEqual([{ reason: 'not_started', message: expect.stringContaining('.sail/memory/review.yaml') }]);
+  expect([unread.requests, s.events, s.read('session.log')]).toEqual([[], [], '']);
+});
+
+/** The resume a try is given: the session of `spec#0`, shaped as `step`'s own, unless `shape` says otherwise. */
+async function resumeOf(step: AgentStep) {
+  const probe = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const first = await agentKind.run(step, probe.context(harness, { resumable: true }));
+  return { shape: first.session?.shape ?? '', first, harness };
+}
+
+const RESUME = 'Pass again: fix what failed.\n';
+
+test('a try given resume on a step with a resumePrompt sends the rendered resume file, resumes the session, and records it', async () => {
+  const step = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(step);
+  const s = setup(step);
+  write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const resume = { from: 'spec#0', sessionId: 'session-7', spent: { costUsd: 0.5 }, shape };
+  const run = await agentKind.run(step, s.context(harness, { resume }));
+  const request = harness.requests[0];
+  expect(run.outcome).toBe('done');
+  expect(request?.prompt).toContain('Pass again: fix what failed.');
+  expect(request?.prompt).not.toContain('Write the spec.');
+  expect(request?.resume).toEqual({ sessionId: 'session-7', spent: { costUsd: 0.5 } });
+  expect(s.read('prompt.md')).toContain('Pass again: fix what failed.');
+  expect(s.read('prompt.md')).not.toContain('Write the spec.');
+  const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+  expect(rendered && 'resumes' in rendered && rendered.resumes).toBe('spec#0');
+  expect(run.record.harness).toMatchObject({ resumes: 'spec#0' });
+});
+
+test('a try that may not resume sends the full prompt and no resume: no resumePrompt, another shape, or a corrective try', async () => {
+  const withResume = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(withResume);
+  const given = { from: 'spec#0', sessionId: 'session-7', spent: { costUsd: 0.5 }, shape };
+  const cases: [string, AgentStep, Partial<AgentTry>][] = [
+    ['no resumePrompt', spec(), { resume: given }],
+    ['another shape', withResume, { resume: { ...given, shape: 'other' } }],
+    ['a corrective try', withResume, { resume: given, validationTry: 2 }],
+  ];
+  for (const [name, step, change] of cases) {
+    const s = setup(step);
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+    const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+    await agentKind.run(step, s.context(harness, change));
+    expect({ name, request: harness.requests[0] }).toEqual({
+      name,
+      request: expect.not.objectContaining({ resume: expect.anything() }),
+    });
+    expect(harness.requests[0]?.prompt).toContain('Write the spec.');
+    const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+    expect(rendered).not.toHaveProperty('resumes');
+  }
+});
+
+test('resumable reaches the request only for a step with a resumePrompt, and a done try returns its session', async () => {
+  const plain = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const withoutRun = await agentKind.run(spec(), setup(spec()).context(plain, { resumable: true }));
+  expect(plain.requests[0]).not.toHaveProperty('resumable');
+  const step = spec({ resumePrompt: './resume.md' });
+  const resumable = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const run = await agentKind.run(step, setup(step).context(resumable, { resumable: true }));
+  expect(resumable.requests[0]?.resumable).toBe(true);
+  expect(run.session).toEqual({ sessionId: 'session-7', shape: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(withoutRun.session?.sessionId).toBe('session-7');
+});
+
+test('a resume prompt that is missing ends the try as not_started', async () => {
+  const step = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(step);
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID) });
+  const run = await agentKind.run(
+    step,
+    s.context(harness, { resume: { from: 'spec#0', sessionId: 'x', spent: { costUsd: 0 }, shape } }),
+  );
+  expect({ outcome: run.outcome, reasons: run.errors.map((e) => e.reason), asked: harness.requests.length }).toEqual({
+    outcome: 'error',
+    reasons: ['not_started'],
+    asked: 0,
+  });
+});
+
+test('problems() reports an empty and an absolute resumePrompt, and accepts a relative one', () => {
+  expect(agentKind.problems(spec({ resumePrompt: '' }))).toEqual(["resumePrompt must be a non-empty path: ''"]);
+  expect(agentKind.problems(spec({ resumePrompt: '/etc/x.md' }))).toEqual([
+    "resumePrompt must be relative to the stage directory: '/etc/x.md'",
+  ]);
+  expect(agentKind.problems(spec({ resumePrompt: './resume.md' }))).toEqual([]);
+});
+
+test("the harness request's env carries the git ceiling: the run directory first, then the caller's own value", async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const context = s.context(harness);
+  await agentKind.run(step, { ...context, env: { GIT_CEILING_DIRECTORIES: '/caller/ceiling' } });
+  const expected = `${join(s.workspace, '.sail-runs', RUN_ID)}:/caller/ceiling`;
+  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(expected);
+  expect(harness.requests[0]?.env.GIT_CEILING_DIRECTORIES).toBe(
+    gitCeiling(context.runDir, { GIT_CEILING_DIRECTORIES: '/caller/ceiling' }),
+  );
+});
+
+/** A harness whose session runs `change` in `cwd` before it answers. */
+function changing(cwd: string, change: (cwd: string) => void): Recorded {
+  const inner = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  return {
+    ...inner,
+    run: async (request) => {
+      change(cwd);
+      return inner.run(request);
+    },
+  };
+}
+
+async function inClone(
+  change: (repo: { dir: string; git: (...args: string[]) => string }) => void,
+): Promise<{ events: CallEvent[]; outcome: string }> {
+  let result: { events: CallEvent[]; outcome: string } | undefined;
+  await withTempRepo(async (repo) => {
+    const step = spec();
+    const s = setup(step);
+    const worktree = join(repo.dir, '.sail-runs', 'wt');
+    repo.git('config', '--local', 'user.name', 'Ada');
+    repo.git('config', '--local', 'user.email', 'ada@example.com');
+    repo.git('worktree', 'add', '--detach', worktree);
+    const harness = changing(worktree, () => change(repo));
+    const run = await agentKind.run(step, { ...s.context(harness), workspace: worktree, env: repo.env });
+    result = { events: s.events, outcome: run.outcome };
+  });
+  return result as { events: CallEvent[]; outcome: string };
+}
+
+test("an agent step whose session changes the clone's git email emits one git:identity_changed, and still ends done", async () => {
+  const { events, outcome } = await inClone((repo) => repo.git('config', '--local', 'user.email', 'd@e.x'));
+  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([
+    {
+      type: 'git:identity_changed',
+      try: 1,
+      before: { name: 'Ada', email: 'ada@example.com' },
+      after: { name: 'Ada', email: 'd@e.x' },
+    },
+  ]);
+  expect(outcome).toBe('done');
+});
+
+test('an agent step that leaves the clone identity alone emits no git:identity_changed', async () => {
+  const { events, outcome } = await inClone(() => {});
+  expect(events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
+  expect(outcome).toBe('done');
+});
+
+test('an agent step whose workspace is no git repository emits no git:identity_changed', async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  await withTempRepo(async (repo) => {
+    await agentKind.run(step, { ...s.context(harness), env: repo.env });
+  });
+  expect(s.events.filter((e) => e.type === 'git:identity_changed')).toEqual([]);
 });

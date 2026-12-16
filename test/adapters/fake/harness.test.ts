@@ -608,6 +608,7 @@ test('the fake declares structured output, usage, abort and a turns, dollar and 
     usage: true,
     abort: true,
     budgets: ['turns', 'usd', 'minutes'],
+    resume: true,
   });
 });
 
@@ -697,5 +698,48 @@ test('a delay longer than maxMinutes ends the session at maxMinutes, budget_exce
     exceeded: [{ type: 'budget:exceeded', budget: 'minutes', limit: 50 / 60_000, used: 50 / 60_000 }],
     early: true,
     spare: 'done',
+  });
+});
+
+test('a request that resumes a session runs under that session id and reports it', async () => {
+  const events: HarnessEvent[] = [];
+  const harness = createFakeHarness({ script: { work: [{ outcome: 'done', output: { ok: true } }] } });
+  const result = await harness.run({
+    ...request('work#2'),
+    resume: { sessionId: 'fake-session-work-1', spent: { costUsd: 0.5 } },
+    onEvent: (event) => {
+      events.push(event);
+    },
+  });
+  expect({
+    id: result.sessionId,
+    types: events.map((event) => event.type),
+    ids: events.map((event) => ('sessionId' in event ? event.sessionId : null)),
+  }).toEqual({
+    id: 'fake-session-work-1',
+    types: ['harness:session_start', 'usage:update', 'harness:session_end'],
+    ids: ['fake-session-work-1', null, 'fake-session-work-1'],
+  });
+  expect(harness.capabilities().resume).toBe(true);
+});
+
+test('an answer with resumedUsage reports it on a resumed request and usage on a fresh one', async () => {
+  const harness = createFakeHarness({
+    script: {
+      work: [
+        {
+          outcome: 'done',
+          output: {},
+          usage: { costUsd: 0.5, cacheWriteTokens: 9000 },
+          resumedUsage: { costUsd: 0.05, cacheReadTokens: 9000 },
+        },
+      ],
+    },
+  });
+  const fresh = await harness.run(request('work#1'));
+  const resumed = await harness.run({ ...request('work#2'), resume: { sessionId: 's', spent: { costUsd: 0.5 } } });
+  expect({ fresh: fresh.usage, resumed: resumed.usage }).toEqual({
+    fresh: { costUsd: 0.5, cacheWriteTokens: 9000 },
+    resumed: { costUsd: 0.05, cacheReadTokens: 9000 },
   });
 });

@@ -564,6 +564,13 @@ const AGENT: NewEvent[] = [
     permissions: { commands: ['bun test*', 'git add *', 'git commit *', 'git diff *'] },
     reason: "'git push origin HEAD' matches none of the step's commands",
   },
+  {
+    type: 'git:identity_changed',
+    key: 'implement#1',
+    try: 1,
+    before: { name: 'Ada', email: 'ada@example.com' },
+    after: { name: 'Ada', email: 'd@e.x' },
+  },
   usageUpdate,
   { type: 'budget:warning', key: SPEC, budget: 'usd', limit: 2, used: 1.6 },
   { type: 'budget:exceeded', key: SPEC, budget: 'turns', limit: 40, used: 40 },
@@ -1359,7 +1366,12 @@ test('project.yaml: models take a model id or a { harness, model } object, and a
   expect(projectIssues(withDeep('{ model: x }'))).toEqual([]);
   expect(projectIssues(withDeep('{ model: x, backups: [y, { harness: second, model: z }] }'))).toEqual([]);
   expect(projectIssues(withDeep('{ model: x, backups: [] }'))).toContain('/models/deep/backups');
-  expect(projectIssues(withDeep('{ harness: second, model: x, effort: high }'))).toContain('/models/deep/effort');
+  expect(
+    projectIssues(
+      withHarnesses('{ harness: second, model: x, effort: high, rank: 1, note: n }', '{ second: { use: fake } }'),
+    ),
+  ).toEqual([]);
+  expect(projectIssues(withDeep('{ harness: second, model: x, speed: high }'))).toContain('/models/deep/speed');
   expect(projectIssues(withDeep('{ harness: Second, model: x }'))).toContain('/models/deep/harness');
   expect(projectIssues(withDeep('""'))).toContain('/models/deep');
   expect(projectIssues(withHarnesses('claude-opus-5-5', '{ Second: { use: fake } }'))).toEqual([
@@ -2186,4 +2198,77 @@ test('queue:waiting validates closed in a queue stream with a dedup key and a no
     surprise: ['/surprise'],
     runId: ['/runId'],
   });
+});
+
+test('run: a header with settings is valid, and one whose settings is no object is not', () => {
+  expect(validateDocument('sail.run.v1', { ...run, settings: { threshold: 0.7 } })).toEqual([]);
+  expect(validateDocument('sail.run.v1', { ...run, settings: 0.7 })).not.toEqual([]);
+  expect(validateDocument('sail.run.v1', { ...run, settings: [0.7] })).not.toEqual([]);
+});
+
+test('a roster entry, a step and the intake take a memory name, in run.json and in run:start; a name that is no lowercase name is refused', () => {
+  const stages = {
+    spec: { kind: 'agent', origin: 'repo:.sail/stages/spec', memory: 'review' },
+    publish: {
+      origin: 'repo:.sail/stages/publish',
+      steps: [
+        { step: 'describe', kind: 'agent', memory: 'groom' },
+        { step: 'open', kind: 'script' },
+      ],
+    },
+  };
+  const intake = { name: 'ticket', origin: 'builtin', memory: 'review' };
+  expect(validateDocument('sail.run.v1', { ...run, intake, stages })).toEqual([]);
+  expect(validateDocument('sail.event.v1', { ...event, roster: { ...runStart.roster, intake, stages } })).toEqual([]);
+  const spec = (value: unknown) => ({ spec: { kind: 'agent', origin: 'repo:.sail/stages/spec', memory: value } });
+  expect(paths('sail.run.v1', { ...run, stages: spec('../x') })).toEqual(['/stages/spec/memory']);
+  expect(paths('sail.event.v1', { ...event, roster: { ...runStart.roster, stages: spec('') } })).toEqual([
+    '/roster/stages/spec/memory',
+  ]);
+});
+
+test('prompt:rendered and a result prompt record a memory as a name, a file and the ids loaded, and refuse one with a field missing or extra', () => {
+  const rendered = {
+    ...envelope,
+    type: 'prompt:rendered',
+    key: SPEC,
+    try: 1,
+    path: '01-spec/call-1/prompt.md',
+    untrusted: 0,
+    fragments,
+    conventions: [],
+  };
+  const memory = { name: 'review', path: '.sail/memory/review.yaml', loaded: ['a'] };
+  expect(paths('sail.event.v1', { ...rendered, memory })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { ...memory, loaded: [] } })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { name: 'review', path: memory.path } })).toEqual([
+    '/memory/loaded',
+  ]);
+  expect(paths('sail.event.v1', { ...rendered, memory: { ...memory, extra: 1 } })).toEqual(['/memory/extra']);
+  const prompt = { path: '01-spec/call-1/prompt.md', untrusted: 0, fragments, conventions: [] };
+  expect(paths('sail.result.v1', { ...agentResult, prompt: { ...prompt, memory } })).toEqual([]);
+  expect(paths('sail.result.v1', { ...agentResult, prompt: { ...prompt, memory: { name: 'review' } } })).toEqual([
+    '/prompt/memory/path',
+    '/prompt/memory/loaded',
+  ]);
+});
+
+test('prompt:rendered and a result harness record the call a try resumes, and refuse an empty one', () => {
+  const rendered = {
+    ...envelope,
+    type: 'prompt:rendered',
+    key: SPEC,
+    try: 1,
+    path: '01-spec/call-1/prompt.md',
+    untrusted: 0,
+    fragments,
+    conventions: [],
+  };
+  expect(paths('sail.event.v1', { ...rendered, resumes: 'spec#1' })).toEqual([]);
+  expect(paths('sail.event.v1', { ...rendered, resumes: '' })).toEqual(['/resumes']);
+  const harness = { ...agentResult.harness, resumes: 'spec#1' };
+  expect(paths('sail.result.v1', { ...agentResult, harness })).toEqual([]);
+  expect(paths('sail.result.v1', { ...agentResult, harness: { ...harness, resumes: '' } })).toEqual([
+    '/harness/resumes',
+  ]);
 });

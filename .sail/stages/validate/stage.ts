@@ -13,7 +13,7 @@ export const Validation = z.object({
     ok: z.boolean(),
     exitCode: z.number().int(),
     tail: z.string(),
-    /** Each failing test: the change's, flaky (it passed when its file ran again), or the base's (it fails there). */
+    /** Each failing test: the change's, flaky (it passed when it ran again), or the base's (it fails there). */
     failures: z
       .array(z.object({ test: z.string(), file: z.string(), verdict: z.enum(['change', 'flaky', 'base']) }))
       .optional(),
@@ -25,7 +25,7 @@ export const Validation = z.object({
 export const validate = script('validate', {
   run: './run.sh',
   output: Validation,
-  // The gate waits its turn behind the other runs' gates on the machine.
+  // A broad gate waits its turn behind the other runs' gates on the machine.
   timeoutSeconds: 3600,
 });
 

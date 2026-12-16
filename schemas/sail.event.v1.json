@@ -35,6 +35,7 @@
         "tool:start",
         "tool:end",
         "permission:denied",
+        "git:identity_changed",
         "script:exec",
         "script:exit",
         "input:materialised",
@@ -345,6 +346,10 @@
       "then": { "$ref": "#/$defs/permissionDenied" }
     },
     {
+      "if": { "properties": { "type": { "const": "git:identity_changed" } }, "required": ["type"] },
+      "then": { "$ref": "#/$defs/gitIdentityChanged" }
+    },
+    {
       "if": { "properties": { "type": { "const": "usage:update" } }, "required": ["type"] },
       "then": { "$ref": "#/$defs/usageUpdate" }
     },
@@ -458,6 +463,18 @@
     }
   ],
   "$defs": {
+    "price": {
+      "description": "what the model alias charges per million tokens",
+      "type": "object",
+      "properties": {
+        "input": { "type": "number", "minimum": 0 },
+        "output": { "type": "number", "minimum": 0 },
+        "cacheRead": { "type": "number", "minimum": 0 },
+        "cacheWrite": { "type": "number", "minimum": 0 }
+      },
+      "required": ["input", "output", "cacheRead", "cacheWrite"],
+      "additionalProperties": false
+    },
     "envelope": {
       "description": "the envelope's names, which the root validates: a closed payload $refs this so they count as evaluated",
       "type": "object",
@@ -522,6 +539,26 @@
         },
         "tools": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       },
+      "additionalProperties": false
+    },
+    "gitIdentityChanged": {
+      "type": "object",
+      "properties": {
+        "seq": true,
+        "ts": true,
+        "type": true,
+        "runId": true,
+        "key": { "type": "string", "pattern": "^[a-z0-9-]+#[0-9]+(/[a-z0-9-]+)?$" },
+        "try": { "type": "integer", "minimum": 1 },
+        "before": { "$ref": "#/$defs/gitIdentity" },
+        "after": { "$ref": "#/$defs/gitIdentity" }
+      },
+      "required": ["key", "try", "before", "after"],
+      "additionalProperties": false
+    },
+    "gitIdentity": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "email": { "type": "string" } },
       "additionalProperties": false
     },
     "stepStalled": {
@@ -616,7 +653,9 @@
           }
         },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
+        "memory": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
         "output": { "type": "string" },
         "produces": { "type": "array", "items": { "type": "string" } },
         "network": { "type": "array", "items": { "type": "string" } },
@@ -649,7 +688,9 @@
                 }
               },
               "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+              "price": { "$ref": "#/$defs/price" },
               "system": { "$ref": "#/$defs/system" },
+              "memory": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
               "output": { "type": "string" },
               "produces": { "type": "array", "items": { "type": "string" } },
               "permissions": { "$ref": "#/$defs/permissions" },
@@ -1639,7 +1680,23 @@
           }
         },
         "conventions": { "type": "array", "items": { "type": "string" } },
-        "system": { "$ref": "#/$defs/system" }
+        "system": { "$ref": "#/$defs/system" },
+        "memory": {
+          "description": "the step's memory: its name, its file relative to the workspace and the ids of the entries loaded into the prompt",
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "path": { "type": "string", "minLength": 1 },
+            "loaded": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["name", "path", "loaded"],
+          "additionalProperties": false
+        },
+        "resumes": {
+          "description": "the key of the call whose session this try resumes",
+          "type": "string",
+          "minLength": 1
+        }
       },
       "required": ["try", "path", "untrusted", "fragments", "conventions"],
       "unevaluatedProperties": false

@@ -488,6 +488,14 @@ test('relate blocks makes the blocking ticket a prerequisite of the other, once 
   expect('prerequisites' in (await source.get('FAKE-6'))).toBe(false);
 });
 
+test('relate related on a seeded prerequisite pair answers the block and adds no link to either ticket', async () => {
+  const source = createFakeTicketSource(prerequisiteSeed());
+  const answer = await source.relate('FAKE-2', { kind: 'related', to: 'FAKE-1' });
+  expect([answer.ticketKey, answer.kind, answer.to]).toEqual(['FAKE-1', 'blocks', 'FAKE-2']);
+  expect([(await source.get('FAKE-1')).links, (await source.get('FAKE-2')).links]).toEqual([[], []]);
+  expect((await source.get('FAKE-2')).prerequisites?.map((p) => p.ticketKey)).toEqual(['FAKE-1']);
+});
+
 test('a ticket without prerequisites has no prerequisites key', async () => {
   const source = createFakeTicketSource(prerequisiteSeed());
   expect('prerequisites' in (await source.get('FAKE-1'))).toBe(false);

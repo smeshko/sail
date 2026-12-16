@@ -9,7 +9,7 @@ import { rosterSource, rosterText } from '../../src/cli/commands/dry-run';
 import { EXIT_OK, EXIT_REFUSED, EXIT_WAITING } from '../../src/cli/exit-codes';
 import type { RunHeader } from '../../src/engine/run-header';
 import { fakeAdapters } from '../helpers/adapters';
-import { copyFixture, edit, patchTicket } from '../helpers/fixture';
+import { copyFixture, edit, patchTicket, withSettings } from '../helpers/fixture';
 import { type Captured, runCaptured } from '../helpers/run-captured';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
@@ -295,6 +295,34 @@ test('--dry-run prints an effort field under the model of the agent step that se
   expect(stdout).toBe(ROSTER.replace(specModel, `${specModel}  effort    medium\n`));
 }, 60_000);
 
+test("--dry-run prints the effort of a step's alias when the step sets none", async () => {
+  const { code, stdout } = await dryIn(['FAKE-1', '--dry-run'], (repo) => {
+    edit(
+      join(repo.dir, '.sail'),
+      'project.yaml',
+      'deep: claude-opus-5-5',
+      'deep: { model: claude-opus-5-5, effort: high }',
+    );
+  });
+  expect(code).toBe(EXIT_OK);
+  const specModel = 'stage spec  agent  repo:.sail/workflows/ticket-to-pr/stages/spec\n  model     claude-opus-5-5\n';
+  expect(stdout).toContain(`${specModel}  effort    high\n`);
+}, 60_000);
+
+test('--dry-run prints the price of a priced alias under its stage, in dollars per million tokens', async () => {
+  const { code, stdout } = await dryIn(['FAKE-1', '--dry-run'], (repo) => {
+    edit(
+      join(repo.dir, '.sail'),
+      'project.yaml',
+      'deep: claude-opus-5-5',
+      'deep: { model: claude-opus-5-5, price: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } }',
+    );
+  });
+  expect(code).toBe(EXIT_OK);
+  const specModel = 'stage spec  agent  repo:.sail/workflows/ticket-to-pr/stages/spec\n  model     claude-opus-5-5\n';
+  expect(stdout).toContain(`${specModel}  price     3/15/0.3/3.75 per million tokens (in/out/read/write)\n`);
+}, 60_000);
+
 const waitOnFake2 = (repo: TempRepo) => patchTicket(join(repo.dir, '.sail'), 'FAKE-1', { prerequisites: ['FAKE-2'] });
 
 test('--dry-run on a ticket with an open prerequisite exits 5 naming it, and writes nothing', async () => {
@@ -386,3 +414,28 @@ test('rosterText prints one tools line for an agent stage with no commands, its 
   ]);
   expect(lines.filter((line) => line.includes('tools '))).toHaveLength(1);
 });
+
+test('--dry-run prints the settings the run would record, after the budget line, and prints none for a workflow without', async () => {
+  const withIt = await dryIn(['FAKE-1', '--dry-run'], (repo) => withSettings(join(repo.dir, '.sail')));
+  expect(withIt.code).toBe(EXIT_OK);
+  const lines = withIt.stdout.split('\n');
+  expect(lines.indexOf('  settings  {"threshold":0.7}')).toBe(
+    lines.findIndex((line) => line.startsWith('  budget')) + 1,
+  );
+  expect(withIt.after).toEqual(withIt.before);
+  const without = await dryIn(['FAKE-1', '--dry-run']);
+  expect(without.stdout).toBe(ROSTER);
+}, 60_000);
+
+test('--dry-run prints the memory a stage names, and under no other', async () => {
+  const { code, stdout } = await dryIn(['FAKE-1', '--dry-run'], (repo) => {
+    edit(
+      join(repo.dir, '.sail'),
+      'workflows/ticket-to-pr/stages/spec/stage.ts',
+      "model: 'deep',",
+      "model: 'deep', memory: 'review',",
+    );
+  });
+  expect(code).toBe(EXIT_OK);
+  expect(stdout.split('\n').filter((line) => line.includes('memory '))).toEqual(['  memory    review']);
+}, 60_000);

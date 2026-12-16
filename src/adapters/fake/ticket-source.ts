@@ -369,19 +369,55 @@ export function createFakeTicketSource(options: FakeTicketSourceOptions): Ticket
       const related = store.change((world) => {
         const ticket = find(world, 'relate', ticketKey);
         const other = find(world, 'relate', to);
+        const blocksOther = (other.prerequisites ?? []).includes(ticketKey);
+        const blockedByOther = (ticket.prerequisites ?? []).includes(to);
+        if (kind === 'blocks' && blockedByOther) {
+          throw new PortError(
+            'ticketSource',
+            'relate',
+            'invalid',
+            `${to} already blocks ${ticketKey}: two tickets can't wait on each other`,
+          );
+        }
+        if (kind === 'related' && (blocksOther || blockedByOther)) {
+          // A pair has one relation, so a related would replace the block: the block stands and is the answer.
+          const [prerequisite, blocked] = blocksOther ? [ticket, other] : [other, ticket];
+          return {
+            ticketKey: prerequisite.ticketKey,
+            kind: 'blocks' as const,
+            to: blocked.ticketKey,
+            state: { ...prerequisite.state },
+            raw: bare(prerequisite),
+          };
+        }
+        if (kind === 'blocks') {
+          const dropRelated = (from: typeof ticket, key: string) => {
+            from.links = from.links.filter(
+              (link) => !(link.url === `fake://tickets/${key}` && link.title?.startsWith('related ')),
+            );
+          };
+          dropRelated(ticket, to);
+          dropRelated(other, ticketKey);
+        }
         ticket.links.push({ url: `fake://tickets/${to}`, title: `${kind} ${to}: ${other.title}` });
         other.links.push({
           url: `fake://tickets/${ticketKey}`,
           title: `${INVERSE[kind]} ${ticketKey}: ${ticket.title}`,
         });
-        if (kind === 'blocks' && !(other.prerequisites ?? []).includes(ticketKey)) {
+        if (kind === 'blocks' && !blocksOther) {
           other.prerequisites = [...(other.prerequisites ?? []), ticketKey];
         }
         if (kind === 'duplicate') ticket.state = { ...DUPLICATE };
-        return { state: { ...ticket.state }, raw: bare(ticket) };
+        return { ticketKey, kind, to, state: { ...ticket.state }, raw: bare(ticket) };
       });
-      emit({ type: 'ticket:related', ticketKey, kind, to, state: related.state });
-      return { ticketKey, kind, to, ...related };
+      emit({
+        type: 'ticket:related',
+        ticketKey: related.ticketKey,
+        kind: related.kind,
+        to: related.to,
+        state: related.state,
+      });
+      return related;
     },
     async edit(ticketKey, { title, description }) {
       if (title === undefined && description === undefined) {

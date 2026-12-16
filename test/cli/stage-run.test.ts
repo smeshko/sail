@@ -703,6 +703,11 @@ test.each<[string, Change, string]>([
     "stage 'spec' sets systemMode 'replace' with no system",
   ],
   [
+    'a memory that is no lowercase name',
+    (sail) => edit(sail, `${SPEC_STAGE}/stage.ts`, "model: 'deep'", "model: 'deep', memory: '../x'"),
+    "stage 'spec' sets memory '../x'",
+  ],
+  [
     'a harness whose credential is not set',
     (sail) => edit(sail, 'project.yaml', 'harness: { use: fake }', 'harness: { use: ./adapters/echo-harness.ts }'),
     'ECHO_HARNESS_TOKEN',
@@ -863,3 +868,27 @@ test("a multi-step stage whose open picks an output key describe's schema doesn'
     expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
   });
 }, 60_000);
+
+const EFFORT_HARNESS = `// A harness that records the effort of its request beside the repository, then answers with the fixture's spec.
+export default {
+  create: () => ({
+    name: 'effort',
+    capabilities: () => ({ structuredOutput: true, permissions: true, usage: true, abort: true, budgets: [] }),
+    run: async (request: { effort?: string; cwd: string }) => {
+      await Bun.write(request.cwd + '/effort.txt', request.effort ?? 'none');
+      return { outcome: 'blocked', reason: 'recorded', sessionId: 'e-1', usage: { costUsd: 0 }, transcript: '', raw: null };
+    },
+  }),
+};
+`;
+
+test("an isolated agent stage with no effort of its own starts at its alias's effort", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = agentRepo(repo, [submits(SPEC, 0.25)]);
+    write(sail, 'adapters/effort-harness.ts', EFFORT_HARNESS);
+    edit(sail, 'project.yaml', 'harness: { use: fake }', 'harness: { use: ./adapters/effort-harness.ts }');
+    edit(sail, 'project.yaml', 'deep: claude-opus-5-5', 'deep: { model: claude-opus-5-5, effort: high }');
+    await runCaptured(SPEC_ARGV, repo.dir, { env: {} });
+    expect(readFileSync(join(repo.dir, 'effort.txt'), 'utf8')).toBe('high');
+  });
+}, 30_000);

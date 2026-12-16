@@ -112,7 +112,12 @@ export function inboxRow(store: Store): AttentionRow | undefined {
   const row = rowOf(store, store.ui.listCursor);
   if (row?.kind === 'attention') return row;
   const open =
-    store.run === undefined || store.ui.queue !== undefined || store.ui.cost !== undefined ? undefined : store.run;
+    store.run === undefined ||
+    store.ui.queue !== undefined ||
+    store.ui.cost !== undefined ||
+    store.ui.ticket !== undefined
+      ? undefined
+      : store.run;
   if (open === undefined) return undefined;
   return shown(store)
     .flatMap((group) => group.rows)

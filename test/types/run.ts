@@ -92,6 +92,11 @@ export const compiles = workflow('compiles', { intake: ticket }, async (run) => 
     iteration.fail();
   }
 
+  // A loop may resume its stages' sessions, and only with a boolean.
+  for (const iteration of run.loop('resumed', { max: 2, resume: true })) iteration.fail();
+  // @ts-expect-error TS2769: a loop's resume is a boolean
+  for (const _ of run.loop('resumed-twice', { max: 2, resume: 'yes' })) break;
+
   // A value binding takes what its schema parses, and a loop's feedback goes in raw and comes back parsed.
   await run.stage(measure, { text: 'abc' });
   // An untrusted() field is still a string to read, and a workflow supplies a plain string for it.

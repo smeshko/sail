@@ -116,7 +116,8 @@ export const PORT_OPERATIONS = {
     'updatePullRequest',
     'capabilities',
   ]),
-  harness: operations<Harness>()(['run', 'capabilities']),
+  // `forget` is optional: a harness that keeps no session leaves it out.
+  harness: operations<Omit<Harness, 'forget'>>()(['run', 'capabilities']),
   // `fastForward` and `commits` are optional: an adapter without a clone of its own, or that can't say what a run
   // committed, leaves them out.
   workspace: operations<Omit<WorkspacePort, 'fastForward' | 'commits'>>()([

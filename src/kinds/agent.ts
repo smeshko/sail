@@ -13,7 +13,9 @@ import { runRelative, stageOut, writeOwnFile } from '../engine/call-dir';
 import { systemClock } from '../engine/clock';
 import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
 import { documentProblems, renderDocuments, validateDocuments } from '../engine/documents';
+import { cloneIdentity, GIT_CEILING, gitCeiling } from '../engine/git-env';
 import { preamble } from '../engine/preamble';
+import { sessionShape } from '../engine/sessions';
 import type { CallEmit } from '../events/types';
 import type { Harness, HarnessEvent, HarnessRequest } from '../ports/harness';
 import { HarnessResult, Usage } from '../ports/types';
@@ -60,6 +62,13 @@ function problems(step: AgentStep): string[] {
       found.push(`system must be a non-empty path: '${String(step.system)}'`);
     } else if (isAbsolute(step.system)) {
       found.push(`system must be relative to the stage directory: '${step.system}'`);
+    }
+  }
+  if (step.resumePrompt !== undefined) {
+    if (typeof step.resumePrompt !== 'string' || step.resumePrompt === '') {
+      found.push(`resumePrompt must be a non-empty path: '${String(step.resumePrompt)}'`);
+    } else if (isAbsolute(step.resumePrompt)) {
+      found.push(`resumePrompt must be relative to the stage directory: '${step.resumePrompt}'`);
     }
   }
   if (step.systemMode !== undefined && !SYSTEM_MODES.includes(step.systemMode)) {
@@ -281,17 +290,41 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
 
     // The step's own conventions replace the project's.
     const conventions = step.conventions ?? agent.conventions;
-    const prompt = prepareAgentPrompt({
+    const promptOptions = (file: string, withMemory: boolean) => ({
       sailDir: dirname(context.config),
-      file: resolve(context.stageDir, step.prompt),
+      file: resolve(context.stageDir, file),
       bindings: agent.bindings,
       inputs: context.inputs,
       ...(step.system === undefined
         ? {}
         : { system: { file: resolve(context.stageDir, step.system), mode: step.systemMode ?? 'append' } }),
+      ...(step.memory === undefined || !withMemory ? {} : { memory: step.memory }),
       ...(conventions === undefined ? {} : { conventions }),
       ...(agent.feedback === undefined ? {} : { feedback: agent.feedback }),
     });
+    const full = prepareAgentPrompt(promptOptions(step.prompt, true));
+    const shape = full.ok
+      ? sessionShape({
+          harness: agent.harness.name,
+          model: agent.model,
+          effort: agent.effort,
+          permissions: step.permissions,
+          conventions: full.conventionsText,
+          system: full.system === undefined ? undefined : { text: full.system.text, mode: full.system.mode },
+        })
+      : '';
+    // A first try of a step with a resume prompt, whose session was made the way this one would be, continues it.
+    const resuming =
+      agent.resume !== undefined &&
+      step.resumePrompt !== undefined &&
+      agent.validationTry === 1 &&
+      agent.resume.shape === shape
+        ? agent.resume
+        : undefined;
+    const prompt =
+      resuming === undefined || step.resumePrompt === undefined
+        ? full
+        : prepareAgentPrompt(promptOptions(step.resumePrompt, false));
     /** A try that never reached a session: there is nothing to say of one, so an empty transcript and nothing spent. */
     const unstarted = (message: string): StepRun => {
       writeFileSync(sessionLog, '');
@@ -313,6 +346,8 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       replace: true,
     });
     if (!templates.ok) return unstarted(templates.message);
+    // Read before the prompt is rendered, which arms the stall timer: the git spawn must not eat into the session's silence.
+    const identityBefore = await cloneIdentity(context.workspace, context.env ?? process.env);
     const promptPath = join(context.paths.dir, 'prompt.md');
     writeFileSync(promptPath, prompt.text);
     const rendered = {
@@ -321,8 +356,14 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       fragments: prompt.fragments,
       conventions: prompt.conventions,
       ...(prompt.system === undefined ? {} : { system: { path: prompt.system.path, mode: prompt.system.mode } }),
+      ...(prompt.memory === undefined ? {} : { memory: prompt.memory }),
     };
-    emit({ type: 'prompt:rendered', try: context.try, ...rendered });
+    emit({
+      type: 'prompt:rendered',
+      try: context.try,
+      ...rendered,
+      ...(resuming === undefined ? {} : { resumes: resuming.from }),
+    });
 
     const { seen, onEvent } = listen(emit);
     const { result, reasonless, broken, reported } = await ask(agent.harness, {
@@ -332,16 +373,30 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       ...(prompt.conventionsText === undefined ? {} : { conventions: prompt.conventionsText }),
       ...(prompt.system === undefined ? {} : { system: { text: prompt.system.text, mode: prompt.system.mode } }),
       cwd: context.workspace,
-      // The preamble alone: what sail's own process inherited, credentials included, is not the session's to read.
-      env: Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),
+      // The preamble and the git ceiling: what sail's own process inherited, credentials included, is not the
+      // session's to read.
+      env: {
+        ...Object.fromEntries(preamble(context).map(({ name, value }) => [name, value])),
+        [GIT_CEILING]: gitCeiling(context.runDir, context.env ?? process.env),
+      },
       model: agent.model,
-      ...(step.effort === undefined ? {} : { effort: step.effort }),
+      ...(agent.effort === undefined ? {} : { effort: agent.effort }),
       permissions: step.permissions,
       budget: step.budget,
       outputSchema: submission.schema,
+      ...(agent.resumable === true && step.resumePrompt !== undefined ? { resumable: true as const } : {}),
+      ...(resuming === undefined ? {} : { resume: { sessionId: resuming.sessionId, spent: resuming.spent } }),
       ...(context.signal === undefined ? {} : { signal: context.signal }),
       onEvent,
     });
+    // A session that leaves the clone's git identity changed is reported, whatever its outcome. Nothing is put back.
+    const identityAfter = await cloneIdentity(context.workspace, context.env ?? process.env);
+    if (
+      identityBefore !== undefined &&
+      identityAfter !== undefined &&
+      (identityBefore.name !== identityAfter.name || identityBefore.email !== identityAfter.email)
+    )
+      emit({ type: 'git:identity_changed', try: context.try, before: identityBefore, after: identityAfter });
 
     // What the harness returned is the authority on its session, and what its events said stands in where it gave none:
     // a session that reported what it had spent, and then failed to return, still spent it.
@@ -358,7 +413,12 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     const record = {
       ...place,
       prompt: rendered,
-      harness: { ...on, ...(sessionId === undefined ? {} : { sessionId }), ...counters },
+      harness: {
+        ...on,
+        ...(sessionId === undefined ? {} : { sessionId }),
+        ...counters,
+        ...(resuming === undefined ? {} : { resumes: resuming.from }),
+      },
       usage,
     };
     const rawTranscript = reported.transcript ?? seen.messages.map((text) => `assistant: ${text}`).join('\n');
@@ -408,7 +468,14 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     const { files, derived } = checkFiles(step, context, emit, errors, templates.placeholders);
     const checked = { ...record, ...(Object.keys(derived).length > 0 ? { derived } : {}) };
     if (errors.length > 0 || !output.ok) return ended(errors, { ...checked, validationFailed: true }, files);
-    return { outcome: 'done', output: output.data, files, errors: [], record: { ...checked, validationFailed: false } };
+    return {
+      outcome: 'done',
+      output: output.data,
+      files,
+      errors: [],
+      record: { ...checked, validationFailed: false },
+      ...(sessionId === undefined ? {} : { session: { sessionId, shape } }),
+    };
   } finally {
     clearTimeout(timer);
   }

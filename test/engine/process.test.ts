@@ -60,16 +60,41 @@ function scratch(): Scratch {
   };
 }
 
-/** True while `pid` names a live process. */
+/**
+ * True while `pid` names a live process. Signal 0 also reaches a zombie, a process that exited and that its parent hasn't
+ * reaped, and Bun sometimes never reaps one (ADW-633), so `ps` is asked for the state of a process that answers.
+ */
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    return true;
+    const state = Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(pid)])
+      .stdout.toString()
+      .trim();
+    return state !== '' && !state.startsWith('Z');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
     throw error;
   }
 }
+
+test('alive is true for a running process and false for one that exited and was never reaped', async () => {
+  // The shell starts a child, then becomes a sleep that never waits for it, so the child stays a zombie.
+  const parent = Bun.spawn(['bash', '-c', 'true & echo $!; exec sleep 30'], { stdout: 'pipe' });
+  try {
+    const { value } = await parent.stdout.getReader().read();
+    const zombie = Number(new TextDecoder().decode(value).trim());
+    const state = () =>
+      Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(zombie)])
+        .stdout.toString()
+        .trim();
+    while (!state().startsWith('Z')) await Bun.sleep(20);
+    expect(() => process.kill(zombie, 0)).not.toThrow();
+    expect({ zombie: alive(zombie), parent: alive(parent.pid) }).toEqual({ zombie: false, parent: true });
+  } finally {
+    parent.kill('SIGKILL');
+    await parent.exited;
+  }
+});
 
 const pidIn = (path: string): number => Number(readFileSync(path, 'utf8').trim());
 

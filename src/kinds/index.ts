@@ -9,7 +9,8 @@ import type { Redactor } from '../engine/redact';
 import type { CallEmit } from '../events/types';
 import type { Env } from '../ports/adapter';
 import type { Harness } from '../ports/harness';
-import type { Step } from '../sdk/steps';
+import type { Usage } from '../ports/types';
+import type { Effort, Step } from '../sdk/steps';
 import { agentKind } from './agent';
 import { scriptKind } from './script';
 
@@ -20,6 +21,8 @@ export interface AgentTry {
   model: string;
   /** The try runs on a backup of the step's model alias, which its result records. */
   backup?: true;
+  /** The effort the step runs at, sent to the harness. Left out, the harness's default. */
+  effort?: Effort;
   /** The call's bindings, parsed once: the prompt's values come from them. */
   bindings: PreparedBindings;
   /** `project.yaml`'s `conventions`. Left out, the defaults are appended. */
@@ -28,6 +31,13 @@ export interface AgentTry {
   validationTry: 1 | 2;
   /** The messages of the validation failure this try corrects, appended to its prompt as they are. */
   feedback?: readonly string[];
+  /** The call may be resumed by a later pass: the harness keeps its session. Sent only for a step with a `resumePrompt`. */
+  resumable?: true;
+  /**
+   * The session of `from`, the previous pass's call, which this try may continue: its id, what it had spent and its
+   * shape. The try resumes only when it is a first try of a step with a `resumePrompt` and its shape is the same.
+   */
+  resume?: { from: string; sessionId: string; spent: Usage; shape: string };
 }
 
 /** Everything a kind needs to run one step of one call. Paths are absolute. */
@@ -85,6 +95,8 @@ export interface StepRun {
   /** Every contract problem found. Non-empty exactly when the outcome is `error`. */
   errors: ContractError[];
   record: Record<string, unknown>;
+  /** The session a done agent step left, which its call may keep. Never written to `result.json`. */
+  session?: { sessionId: string; shape: string };
 }
 
 export interface StepKind<S extends Step> {

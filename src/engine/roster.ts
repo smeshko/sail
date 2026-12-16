@@ -9,6 +9,7 @@ import {
   type Budget,
   EFFORTS,
   type Effort,
+  MEMORY_NAME,
   type Permissions,
   type ScriptStep,
   type StageDefinition,
@@ -16,7 +17,7 @@ import {
   SYSTEM_MODES,
   type SystemMode,
 } from '../sdk/steps';
-import { aliasOf, type ProjectConfig, targetsOf } from './config';
+import { aliasOf, type ModelPrice, type ProjectConfig, settingsOf, targetsOf } from './config';
 import type { LoadedWorkflow } from './load-workflow';
 
 /** One step of a multi-step stage or intake. */
@@ -28,10 +29,14 @@ export interface StepRosterEntry {
   harness?: string;
   /** The targets tried in order after a usage limit, left out when the alias has none. */
   backups?: { model: string; harness?: string }[];
-  /** An agent step's reasoning effort, when it sets one. */
+  /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
+  /** What the step's model alias charges per million tokens, which a call on its first model is recorded at. */
+  price?: ModelPrice;
   /** An agent step's system file, as declared, and the mode it runs in. */
   system?: { path: string; mode: SystemMode };
+  /** An agent step's memory name, as declared. */
+  memory?: string;
   output?: string;
   produces?: string[];
   network?: readonly string[];
@@ -50,10 +55,14 @@ export interface RosterEntry {
   harness?: string;
   /** The targets tried in order after a usage limit, left out when the alias has none. */
   backups?: { model: string; harness?: string }[];
-  /** An agent step's reasoning effort, when it sets one. */
+  /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
+  /** What the step's model alias charges per million tokens, which a call on its first model is recorded at. */
+  price?: ModelPrice;
   /** An agent step's system file, as declared, and the mode it runs in. */
   system?: { path: string; mode: SystemMode };
+  /** An agent step's memory name, as declared. */
+  memory?: string;
   output?: string;
   produces?: string[];
   network?: readonly string[];
@@ -183,6 +192,28 @@ export function systemProblems(loaded: LoadedWorkflow): string[] {
   ];
 }
 
+/** The agent steps of `definition` whose `memory` is no lowercase name of letters, digits and hyphens, as one line each. */
+export function memoryProblemsOf(where: string, definition: StageDefinition | Intake): string[] {
+  const steps: readonly Step[] =
+    definition.kind === 'agent' || definition.kind === 'script' ? [definition] : (definition.steps ?? []);
+  return steps.flatMap((step) => {
+    if (step.kind !== 'agent' || step.memory === undefined) return [];
+    if (typeof step.memory === 'string' && MEMORY_NAME.test(step.memory)) return [];
+    const at = steps.length > 1 ? `${where} step '${step.name}'` : where;
+    return [`${at} sets memory '${String(step.memory)}', which is not a lowercase name of letters, digits and hyphens`];
+  });
+}
+
+/** The agent steps of `loaded` whose memory is malformed: the intake first, then the stages by name. */
+export function memoryProblems(loaded: LoadedWorkflow): string[] {
+  const { definition } = loaded.intake;
+  const stages = [...loaded.stages].sort((a, b) => (a.definition.name < b.definition.name ? -1 : 1));
+  return [
+    ...memoryProblemsOf(`intake '${definition.name}'`, definition),
+    ...stages.flatMap((stage) => memoryProblemsOf(`stage '${stage.definition.name}'`, stage.definition)),
+  ];
+}
+
 /** The named harnesses the agent steps of `loaded` reach through their model aliases: sorted, each once. */
 export function harnessesReached(loaded: LoadedWorkflow, config: ProjectConfig): string[] {
   const definitions = [loaded.intake.definition, ...loaded.stages.map((stage) => stage.definition)];
@@ -209,6 +240,7 @@ function stepFields(
   const own = { ...field('output', name(step.output)), ...field('produces', produces) };
   if (step.kind === 'agent') {
     const { model, harness } = aliasOf(config, step.model ?? 'default') ?? {};
+    const settings = settingsOf(config, step.model ?? 'default');
     const backups = (targetsOf(config, step.model ?? 'default') ?? []).slice(1);
     // An empty list is recorded: it appends none, where a step that names none gets the project's.
     const conventions = step.conventions === undefined ? {} : { conventions: [...step.conventions] };
@@ -217,8 +249,10 @@ function stepFields(
       ...field('model', model),
       ...field('harness', harness),
       ...field('backups', backups),
-      ...field('effort', step.effort),
+      ...field('effort', step.effort ?? settings.effort),
+      ...field('price', settings.price),
       ...(step.system === undefined ? {} : { system: { path: step.system, mode: step.systemMode ?? 'append' } }),
+      ...(step.memory === undefined ? {} : { memory: step.memory }),
       ...own,
       permissions: step.permissions,
       budget: step.budget,

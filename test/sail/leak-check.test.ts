@@ -10,7 +10,6 @@ interface Line {
   text: string;
 }
 interface Lib {
-  LEAK_YES: number;
   SAIL_NOTE: string;
   leakLines(diff: string): Line[];
   commitLines(log: string): Line[];
@@ -25,14 +24,21 @@ const lines = [
   { file: 'a.ts', line: 4, text: '// comment' },
 ];
 
-function stage(repo: TempRepo, diff: string, base = repo.git('rev-parse', 'HEAD').trim()) {
+function stage(
+  repo: TempRepo,
+  diff: string,
+  base = repo.git('rev-parse', 'HEAD').trim(),
+  thresholds: object = { leakYes: 0.65 },
+) {
   const out = join(repo.home, 'out');
   mkdirSync(out);
   const patch = join(repo.home, 'diff');
   writeFileSync(patch, diff);
   const baseFile = join(repo.home, 'base.txt');
   writeFileSync(baseFile, `${base}\n`);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/workflows/review/stages/03-leak-check/run.sh')], {
+  const thresholdsFile = join(repo.home, 'thresholds.json');
+  writeFileSync(thresholdsFile, JSON.stringify(thresholds));
+  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/leak-check/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
@@ -43,6 +49,7 @@ function stage(repo: TempRepo, diff: string, base = repo.git('rev-parse', 'HEAD'
       STAGE_OUT: out,
       INPUT_DIFF: patch,
       INPUT_BASE: baseFile,
+      INPUT_THRESHOLDS: thresholdsFile,
     },
   });
   return {
@@ -53,6 +60,22 @@ function stage(repo: TempRepo, diff: string, base = repo.git('rev-parse', 'HEAD'
   };
 }
 const doc = '+++ b/note.md\n@@ -0,0 +1 @@\n+Some project\n';
+
+test('a leakYes of 0.9 in INPUT_THRESHOLDS drops a 0.7 Jev hit, which 0.65 keeps', async () => {
+  await withTempRepo((repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'leak-1': 0.7 }) });
+    const strict = stage(repo, doc, undefined, { leakYes: 0.9 });
+    expect([strict.output.hits, strict.output.jev.threshold]).toEqual([[], 0.9]);
+  });
+}, 60_000);
+
+test('a leakYes of 0.65 in INPUT_THRESHOLDS keeps a 0.7 Jev hit', async () => {
+  await withTempRepo((repo) => {
+    writeOwnSail(repo, { jev: nouls({ 'leak-1': 0.7 }) });
+    const lax = stage(repo, doc);
+    expect(lax.output.hits).toMatchObject([{ kind: 'jev', yes: 0.7 }]);
+  });
+}, 60_000);
 
 test('the stage, with Jev answering a doc line 0.97, adds a jev hit with its yes', async () => {
   await withTempRepo((repo) => {
@@ -201,7 +224,6 @@ test('leakQuestions asks one noul per line named leak-<n>', () => {
   expect(Object.keys(questions)).toEqual(['leak-1', 'leak-2']);
   expect(questions['leak-1']?.type).toBe('noul');
   expect(questions['leak-2']?.instructions).toContain('lines.leak-2');
-  expect(lib.LEAK_YES).toBe(0.65);
 });
 test('leakRequests splits the lines into requests under the byte limit, each as full as it can be, numbered across them', () => {
   const many = Array.from({ length: 900 }, (_, i) => ({

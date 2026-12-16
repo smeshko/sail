@@ -553,3 +553,17 @@ test("raiseProblem refuses a raise of a budget the run doesn't have, and a resum
     undefined,
   ]);
 });
+
+test("the budget wrapper's forget calls the inner harness's, and is absent when the inner has none", async () => {
+  const { tracker } = tracked({ maxUsd: 1, maxMinutes: 90 });
+  const forgotten: unknown[] = [];
+  const inner = {
+    ...heldHarness(),
+    forget: async (session: { sessionId: string; cwd: string }) => {
+      forgotten.push(session);
+    },
+  };
+  await tracker.harness(inner).forget?.({ sessionId: 's1', cwd: '/w' });
+  expect(forgotten).toEqual([{ sessionId: 's1', cwd: '/w' }]);
+  expect(tracker.harness(heldHarness()).forget).toBeUndefined();
+});

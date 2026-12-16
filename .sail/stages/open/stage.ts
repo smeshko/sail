@@ -1,4 +1,4 @@
-// open: shared by the factory and the chore workflow. Pushes the run's branch and opens the pull request into staging, on the code host the repository configures.
+// open: shared by the factory and the chore workflow. Each caller names the review its pull request gets, by the label: `factory` for the full review, `review-light` for the light one. Pushes the run's branch and opens the pull request into staging, on the code host the repository configures.
 // A ticket comment or move that still fails after its retries is reported in the output with its backfill command, not
 // fatal: the pull request is open by then.
 import { file, script, value, z } from 'sail';
@@ -13,7 +13,12 @@ export const open = script('open', {
   run: './run.sh',
   ports: ['codehost', 'ticket-source'],
   // The title and the ticket key as plain text, so the script reads them with no JSON parser.
-  consumes: { title: value(z.string().max(120)), body: file('pr-body.md'), ticketKey: value(z.string()) },
+  consumes: {
+    title: value(z.string().max(120)),
+    body: file('pr-body.md'),
+    ticketKey: value(z.string()),
+    label: value(z.string().min(1)),
+  },
   output: Opened,
   // A pull request that could not be opened is an error, never a verdict: no exit code means failed.
   exitCodes: { passed: [0], failed: [] },

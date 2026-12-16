@@ -63,8 +63,20 @@ _Avoid_: ready state, eligible state
 The path groom picks for a ticket it would plan, named by the first entry of its routing criteria whose criterion holds, the last entry being the catch-all.
 Jev is asked first, and groom's judge names it when Jev's answer isn't clear.
 Its labels start the workflow that watches them: `chore` takes a ticket that is prose only, with no plan, and `factory` the plan-driven path.
+A chore's pull request is labelled `review-light`, which the light review takes; it sends one that changes a file that is not prose to the full review.
 Always said in full, since a bare "route" is a workflow's move after a call.
 _Avoid_: route (alone), lane, track, path
+
+**Split**:
+The groom action that divides a ticket too large for one pull request into two to five slices, which groom's judge proposes and the workflow files.
+Groom's act stage files each slice, relates it to the original, blocks it by the slice before it, and blocks the original by the last; the original then ends `manual`, with no plan, and a person closes it once the chain is done.
+The workflow holds back a split of under two or over five slices, of a started ticket or an epic, of a slice, a second one in a run, and one beside a merge, a cancel or a duplicate.
+_Avoid_: breakdown, decomposition, child tickets
+
+**Slice**:
+One ticket a split files: its own title, scope and acceptance criteria, labelled `groom` with the original's type, platform and source labels, and a description ending `Split from <KEY> (slice <i> of <n>) by sail run <run id>.`
+That line tells a run's own slices from another run's, and groom never splits a slice again, nor merges it with, or marks it a duplicate of, its origin or another slice of the same split.
+_Avoid_: child ticket, sub-ticket, part
 
 **Prerequisite**:
 A ticket the ticket system says blocks another, reported by TicketSource's `get` with the state it is in now.
@@ -78,9 +90,20 @@ A workflow that opens a pull request adds the label to hand it to a workflow tha
 The watcher polls these, and the built-in `pr` intake accepts them.
 _Avoid_: tagged PR, labelled PR, bot PR
 
+**Light review**:
+The `review-light` workflow: a designated pull request labelled `review-light` whose changed files are all prose is reviewed by validation, the leak check, the conventions reviewer and the judge alone, then fixed and merged by the same loops as the full review.
+Its `prose-changes` stage checks the files before any reviewer and again on the head about to merge; a pull request that changes any other file goes to the full review, `review-light` taken off and `factory` put on, and the run completes.
+_Avoid_: quick review, chore review
+
 **Ticket marker**:
 The hidden `<!-- sail:ticket KEY -->` line in a pull request's body. It names the ticket only when the head branch is that ticket's branch; a mismatch is refused, and `--force` does not override it.
 _Avoid_: ticket tag, PR link
+
+**Triage marker**:
+The hidden `<!-- sail:triage run=<run id|none> cause=<cause> requeued=<true|false> -->` line that ends the `triage` workflow's comment on an item left at `needs-human`.
+`run` is the item's last run when it was triaged, `cause` the one the diagnosis named and `requeued` whether triage put the item back.
+An item is triaged again when its last run is not the one a marker names, and a person deletes the comment to have it triaged again.
+_Avoid_: triage tag, triage label
 
 **Claim**:
 Moving a designated ticket to In Progress through TicketSource, and commenting on it with the run id.
@@ -144,16 +167,26 @@ A shim passes over another copy of itself on the `PATH`.
 It is never one of the editor declarations.
 _Avoid_: wrapper, stub, shim (for the editor declarations)
 
+**Workflow settings**:
+The `settings.json` in a workflow's folder, a JSON object checked against the schema the workflow declares as its `settings` option.
+Its values are the numbers a workflow routes on, such as a confidence cut-off, so a retune is an edit to the file, not to code.
+The run header records the checked values, the workflow hash covers the file, and the workflow body reads them as `run.settings` from the header, a resume included.
+A workflow that declares `settings` needs the file, and a file beside a workflow that declares none is refused, on every start path and by `sail check`.
+Always said in full, since a bare "settings" is the config.
+_Avoid_: thresholds file, tunables, config (the `project.yaml` one)
+
 **Kind**:
 What a step is. v1 ships two kinds: `agent` and `script`. Kinds belong to steps; a stage has steps, not a kind. Kinds are an extension point: a new kind implements one interface. A built-in intake's call records the kind `builtin`, though no step runs: the engine runs its body in process.
 _Avoid_: type, mode, flavour
 
 **Agent step**:
-A step a harness runs. It has a prompt, an optional system file, the workspace, permissions, a budget, an optional `effort`, and a schema the agent submits its output against.
+A step a harness runs. It has a prompt, an optional system file, an optional memory, the workspace, permissions, a budget, an optional `effort`, an optional resume prompt, and a schema the agent submits its output against.
 _Avoid_: LLM step, AI step, prompt step, non-deterministic stage
 
 **Effort**:
-How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`. The roster records it, and the harness runs the session at it; left out, the harness's default.
+How hard an agent step's model reasons: `low`, `medium`, `high`, `xhigh` or `max`, declared as the step's `effort`.
+A step's `effort` is its own, else its model alias's, else the harness's default.
+The roster records the one it runs at, and the harness runs the session at it.
 _Avoid_: thinking level, reasoning budget
 
 **System file**:
@@ -161,6 +194,18 @@ The static text file an agent step's `system` names, relative to its stage direc
 Its `systemMode` is `append`, the default, which puts it after sail's text and the conventions, behind the harness's own prompt, or `replace`, which puts it in place of the harness's own prompt, sail's text and the conventions staying.
 A file that is missing, outside `.sail/` or empty stops the call before it starts.
 _Avoid_: role prompt, system prompt (the harness's own session text)
+
+**Memory**:
+What a repository keeps for agent steps across runs: `.sail/memory/<name>.yaml`, a list of memory entries.
+An agent step names one with `memory`, a lowercase name of letters, digits and hyphens.
+The engine loads the entries that match the call into its prompt and records their ids.
+It changes only through a pull request.
+_Avoid_: auto memory, notes, knowledge base
+
+**Memory entry**:
+One item of a memory: an `id`, the `memory` text, a `when` with `paths` and `keywords`, and its `source`.
+It loads when a `when.paths` glob matches a file a patch the step consumes changes, or a `when.keywords` item appears, in any case, in a binding the step consumes.
+_Avoid_: rule, criterion, lesson
 
 **Script step**:
 A step that runs a command: bindings in, files and an output out, exit code as outcome. No model is involved. Its script environment includes the variables its `env` names and the credentials of the ports its `ports` names.
@@ -183,6 +228,7 @@ One execution of a call's body, in a directory of its own, whose `out/` is its `
 A call has a later try when a resume runs it again after an interruption, and one corrective try when the engine rejects what an agent step handed in: invalid output, a missing declared file or a failed validator.
 A corrective try's prompt ends with the problems of the try it corrects.
 A call also has a later try on each backup of its model alias after a try ends in the usage limit, a new session from the step's start, which its start event, result and summary mark as a backup.
+A first try of a call in a loop that resumes may continue a resumed session, which it records as `resumes`; a resumed try that fails before any turn is followed by one fresh try.
 A try belongs to a call's body, or to one step of a multi-step call: a step's later try sits in that step's own directory, and the call keeps one `out/`.
 _Avoid_: attempt, retry (as a noun)
 
@@ -192,6 +238,7 @@ _Avoid_: id, path, name
 
 **Loop**:
 A named, bounded repetition in a workflow, such as implement, test, implement again. Its iterations carry feedback forward.
+A loop declared with `resume` lets a stage's call continue the session of its call in the previous pass.
 _Avoid_: cycle, retry loop, while; and "loop" for a watched workflow
 
 **Iteration**:
@@ -269,9 +316,15 @@ An agent step's instructions, rendered with the step's bindings.
 The engine appends both shared fragments, about untrusted input and submitting, and hands the repository's conventions to the harness apart from the prompt.
 The harness puts them in the session's system prompt after its own static text, so sessions with the same conventions and tools share it.
 A step's system file goes there too, after them or in place of the harness's own text.
+A resumed session is sent the resume prompt in its place.
 `prompt.md` records the conventions and the prompt together.
 A harness ends the prompt it sends a session with the call's own values, under "Where you work".
 _Avoid_: instructions file; "system prompt" for the prompt (it names the harness's own session text, where the conventions go)
+
+**Resume prompt**:
+The file an agent step's `resumePrompt` names, relative to its stage directory, rendered with the call's bindings and sent to a resumed session in place of the prompt.
+Only a step that names one is resumed.
+_Avoid_: follow-up prompt, feedback prompt
 
 **Fragment**:
 A piece of prompt text sail appends to every agent step's prompt: one about untrusted input, one about submitting. Each is a built-in that a repository may shadow.
@@ -291,7 +344,13 @@ _Avoid_: finish, return, report, done tool
 
 **Session**:
 What the harness starts for one try of an agent step: the agent works in turns until it submits, is blocked or fails, and the session ends once, with its usage. The harness names it with a session id. A try that fails before the harness is called has no session.
+A later call's try may resume it, as a resumed session.
 _Avoid_: conversation, thread, chat, run (the workflow's word)
+
+**Resumed session**:
+A session a loop's later pass continues, in the same process, sent the step's resume prompt in place of its prompt.
+It reads its prefix from the prompt cache, and the harness reports only what the resumed pass spent.
+_Avoid_: continued session, warm session, thread
 
 **Transcript**:
 What was said in a session, as the harness returns it. The engine keeps it as `session.log` beside the try's result.
@@ -344,6 +403,11 @@ An alias may also be `{ model, harness?, backups }`, listing backups in order, e
 A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
 While a key is held, every call whose alias reaches it starts on its backup.
 A backup names no backups of its own, and `sail check` and `sail watch` check it as they check an alias.
+The object form also takes `effort`, `price`, `rank` and `note`, all optional.
+Its `effort` is the default effort of an agent step on the alias.
+Its `price` is dollars per million tokens (`input`, `output`, `cacheRead`, `cacheWrite`) and applies to a call on the alias's first model.
+Its `rank` is an integer, 1 the most capable, and orders the listing; its `note` is free text saying what the alias is for.
+`sail models` lists the aliases by rank with their sessions and cost from the clone's runs.
 `sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on one it can't.
 _Avoid_: model name, model preset, model profile
 
@@ -420,6 +484,7 @@ _Avoid_: paused run, frozen run
 
 **Resume**:
 Continuing a suspended or interrupted run from its journal. Every journaled call is replayed, and the first one that is not journaled runs. A resume runs the run's own copy of `.sail/` in its `definition/`, never the checkout's, so a workflow edited since the run started changes nothing for it.
+A resume of the run keeps no session in memory, so every session it starts is fresh, as a seeded run's and a watcher's resume do.
 _Avoid_: restart, rerun, retry, continue
 
 **Raise**:
@@ -488,7 +553,8 @@ Everything a run wrote: the run header, the journal, the events, the summary, `d
 _Avoid_: run folder, output directory, artifacts
 
 **Run header**:
-What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, and the versions and adapters in use. A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
+What was asked, written once at start and never changed: the source, the workflow and its hash, the roster, the budgets, the workflow settings it ran with, and the versions and adapters in use.
+A run started from committed definitions also records `definitionsSha`, the commit its `.sail/` was read from.
 _Avoid_: manifest, metadata, config snapshot
 
 **Journal**:
@@ -599,7 +665,9 @@ _Avoid_: bill, invoice, spend report
 **Usage**:
 The tokens and cost an agent step consumed, reported per turn by the harness.
 A harness that prices turns itself reports that estimate as the running cost, until the provider's own total replaces it.
+The claude-code harness also reports a subagent's tokens as they come, in an update that opens no turn.
 A harness that cannot report usage does not qualify.
+A call on the first model of an alias that sets a `price` is recorded at that price: its tokens at the alias's rates replace the harness's figure in its events, result and summary, and a try on a backup keeps the harness's own.
 A Jev call reports its tokens too, on its `jev:asked`, when its adapter has them.
 _Avoid_: consumption, spend, billing, metering
 
@@ -608,9 +676,24 @@ _Avoid_: consumption, spend, billing, metering
 **Gate file**:
 A file `bun run verify` reads: the toolchain configs, the test launcher and preload, the coverage census, the lint config and `.github/`.
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
-So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, the shared `validate` and `file-follow-ups` stages but a `.md` prompt or template, every file of its merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` among them.
+So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix` and the rest) but a `.md` prompt or template, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` among them.
+So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
 _Avoid_: protected file, CI file
+
+**Criteria file**:
+`.sail/expertise/<area>.md`: YAML frontmatter with the file's `paths` (globs) and its `criteria`, each an `id`, a `rule`, the `evidence` that shows it holds and an optional `always`.
+Review's `criteria` stage picks the criteria whose file's `paths` match the pull request's changed paths, plus every one marked `always`, from the run's own copy of `.sail/`.
+The judge answers each picked criterion by its id, `pass` or `fail` with evidence, and the report lists every answer.
+A malformed file, or an id two files hold, ends the stage in `error`.
+It is not a gate file.
+_Avoid_: rule file, checklist, expertise (alone)
+
+**Product vision**:
+`.sail/product-vision.md`: the product-level rules a person writes, loaded whole as a convention by review's judge and groom's plan stage.
+A finding that contradicts one is real, and a plan stays within them.
+It is a gate file.
+_Avoid_: mission, roadmap
 
 **Redaction**:
 Masking credential-named values of at least eight characters from the run's environment and those sail filled from a credential source, their parts and URL userinfo, raw, URL-encoded and in base64, as `[redacted]` in the run header, events, summary, journal, results, completed script logs, port events and transcripts, and the terminal view.
@@ -621,7 +704,15 @@ _Avoid_: scrubbing, censoring, sanitising
 The environment a script step runs with: the allowlist's names that are no credential, `SSH_AUTH_SOCK`, sail's own `SAIL_*` settings, git's identity and the preamble (which sets `TMPDIR`, `TMP` and `TEMP` to its try's scratch folder), plus the variables its `env` names and those the adapters of the ports its `ports` names require.
 Its `script:exec` lists the names it was given, never their values.
 A step in the clone keeps git's repository variables too.
+It always holds `GIT_CEILING_DIRECTORIES`, the git ceiling, which `script:exec` leaves out of its list.
 _Avoid_: inherited environment, env passthrough
+
+**Git ceiling**:
+The run directory, which sail puts first in the `GIT_CEILING_DIRECTORIES` of every step's environment, script and agent alike, before the caller's own value.
+Git started in a call's folders (`$STAGE_IN`, `$STAGE_OUT`, `$TMPDIR`) stops there instead of walking up into the clone and its config.
+The workspace and a repository made under `$STAGE_OUT` are below it and work.
+An agent step whose session leaves the clone's local `user.name` or `user.email` changed is reported as a `git:identity_changed` event, and nothing is put back.
+_Avoid_: git guard, repository fence
 
 **Guardrail**:
 Any limit the engine enforces on a run: permissions, budgets, untrusted-input wrapping, the designation label. Guardrails are enforced by code, never requested in a prompt.
@@ -671,6 +762,7 @@ _Avoid_: hung, stuck, frozen
 
 **Budget**:
 An agent step's budget also names its idle limit, which warns rather than ends it. The most a step may spend (turns, dollars, minutes) and the most a run may spend overall. A step over budget ends in `error`; a run over budget is suspended, and a raise lets it resume.
+A priced step's dollar budget counts its tokens at its alias's price, and ends its session when it is reached.
 _Avoid_: limit, quota, cap, allowance
 
 **Usage limit**:
@@ -717,6 +809,7 @@ _Avoid_: base sha, review sha
 **Harness**:
 The port that runs an agent step: a session with tools, permissions enforced on every tool call, a way to submit output, and mandatory usage reporting.
 A step runs on the config's default harness, or on the named harness its model alias names, and the harness composes the session's system prompt from its own text, sail's text, the conventions and the step's system file. v1 adapters: Claude Code, and pi, whose providers include non-Anthropic and local models.
+It may declare the optional `resume` capability, which lets a request resume a session an earlier one left resumable, and `forget`, which discards what such a session kept.
 _Avoid_: agent provider, runner, executor, model
 
 **Jev port**:
@@ -798,6 +891,22 @@ _Avoid_: prompt, query, question kind (Kind is a step's word)
 Jev's typed reply to one question, with its confidence and probabilities where Jev reports them. A call's answers are keyed by their questions' names.
 _Avoid_: output, result, verdict
 
+**Jev-first check**:
+A groom check, worth or questions, that asks Jev before its agent: the `jev-worth` and `jev-questions` stages.
+The `jev-settled` stage records, for each, Jev's probabilities, the thresholds in force, whether Jev would settle it, the agent's verdict and whether the agent *agreed*, that is, reached the verdict Jev's answers point to.
+Its switch and thresholds are groom's workflow settings' `jevFirst`.
+_Avoid_: Jev gate, pre-check, Jev check (review's word)
+
+**Settle**:
+Jev's answers deciding a Jev-first check alone, so its agent need not run: only a clear keep that is not stale (`worth-keep` at or over `keep`, `worth-stale` at or under `stale`), or a clear "no question is open" (`questions-none` at or over `none`), never a cancel, a stale verdict or a merge.
+A check Jev *would settle* is counted whether or not the switch is on; one it *settled* ran no agent.
+_Avoid_: decide (the judge's stage), skip, clear
+
+**Shadow mode**:
+A Jev-first check run with `jevFirst.settle` false: Jev is asked and recorded, the agent still runs, and the agent's output alone reaches the judge, so Jev's answers cannot move a verdict.
+It has nothing to do with shadowing, a repository's definition replacing a built-in.
+_Avoid_: shadow (alone), dry run, observe mode
+
 ### Watching
 
 **Watched workflow**:
@@ -814,6 +923,48 @@ Its poll is a clock check that queues one tick when `every` has passed since the
 Its tick item's dedup key is `tick:<workflow>@<dueAt>`.
 A seeded run cannot start from a tick run.
 _Avoid_: cron workflow, periodic job
+
+**Dependency watch**:
+sail's own scheduled workflow, `dependency-watch`, which once a day audits `bun.lock` against the security advisories with `bun audit`.
+It judges whether sail reaches each advisory's vulnerable code, and files one ticket per reachable fix with `bug`, `core` and `groom`, at most two a run, worst severity first.
+It skips an advisory a ticket of any state already names, and ends completed when the advisory feed can't be read or holds nothing new.
+A run judges at most five fixes, worst severity first and direct dependencies before transitive ones, and the rest wait for a later tick.
+An unreachable verdict is remembered for 30 days by package, advisory id and pinned versions, in the clone's runs folder, outside git.
+A remembered fix is not judged again until its verdict expires or its pinned versions change, and expired ones are judged after those never judged.
+The file is a cache: one that is missing or unreadable only means every fix is judged again.
+Both numbers are the workflow's workflow settings.
+_Avoid_: dependabot, audit bot, security scan
+
+**Cookbook**:
+The security workflow's committed list of vulnerability classes, `.sail/workflows/security/cookbook.md`: one `## <id>: <title>` section per class, each with a `### Find` part saying how to find it and a `### Fix` part saying how to fix it.
+The workflow reads it at run time and checks each class in a call of its own, so adding a class is one section of Markdown.
+_Avoid_: checklist, rules
+
+**Coverage record**:
+The machine-local file `.sail-runs/security-coverage.json` in the clone, outside git, naming the run that last covered each area of the code.
+The security workflow reads it to pick the least recently covered areas, and writes it only after a run that checked every class and had every candidate it took answered, so a run an error cut short leaves its areas to the next.
+Missing or unreadable, it reads as empty and the rotation starts again.
+_Avoid_: cursor, checkpoint, state file
+
+**Area**:
+One part of the code the security workflow checks as a unit: each directory under `src/`, and every other top-level directory but `test/`, `types/` and `docs/`.
+A run checks two, the least recently covered first, as the coverage record names them.
+_Avoid_: module, component, scope
+
+**Candidate**:
+A possible vulnerability one class's check reports in the areas of its run: a title, the `file` and `line`, a description, its trigger, a fix and a severity (`high`, `medium` or `low`).
+It is no finding until a confirmation confirms it.
+_Avoid_: finding (before it is confirmed), hit, issue
+
+**Confirmation**:
+A second agent's answer on one candidate, read afresh from the code: `confirmed` with its reason, or not, with the reason it is refuted.
+A candidate it refutes is dropped; one whose confirmation ended in error or blocked is unconfirmed, refuting nothing, and its run records no coverage.
+_Avoid_: verification, validation, second opinion
+
+**Security finding**:
+A candidate a confirmation confirmed, with its class and the confirmer's reason: the security workflow files each as a bug follow-up through the shared `file-follow-ups` stage.
+Said in full, since a bare "finding" is a review's.
+_Avoid_: finding (alone), vulnerability (the class), alert
 
 **Watcher**:
 The resident process that automates one repository's watch set: it polls and it dispatches.
@@ -955,7 +1106,7 @@ Everything else is the CLI's.
 The status bar under the centre is never blank once an index lists a repository: a run's calls, tools, denials, tokens and cost; with a queue open, its repository and workflow, its watch state and how many items wait and run; with nothing open, the view's name and the line the empty centre holds.
 A view opens with its first row selected, on the page's first load and on every change of view, except where the URL names a run or queue, which wins, and under 800px, where the list and the centre are two screens.
 Esc closes the open run or queue and leaves an empty state in the centre, a headline, the view's counts and the keys, with no row selected until one is opened or the view changes; the list keeps its width.
-Its URL names what the centre shows (a run or a queue), the selected call, inspector tab and open file, and the list's view and filters (the repository, the text, History's status and workflow); Back and forward move through a person's selections and chosen filters (typing in the filter field adds no entry), and a Copy link button in the top bar copies it.
+Its URL names what the centre shows (a run, a queue or a ticket view), the selected call, inspector tab and open file, and the list's view and filters (the repository, the text, History's status and workflow); Back and forward move through a person's selections and chosen filters (typing in the filter field adds no entry), and a Copy link button in the top bar copies it.
 A URL naming a run or queue that is not listed opens none and says so in a toast.
 Under 1210px, where the sidebar, the list, the centre's 320px floor and the inspector no longer fit side by side, the inspector lies over the centre; under 900px the sidebar folds behind a button so the list keeps its width; and under 800px the list and the open run or queue are two screens, a queue item's title runs under its key, the status bar wraps, and an open timeline's back control replaces the list's.
 _Avoid_: UI, console, monitor, board
@@ -1002,7 +1153,7 @@ The list of ended runs, failed and completed together: one newest-first list gro
 _Avoid_: archive, past runs
 
 **View header**:
-The top line of the dashboard's run view or queue view, naming what it shows and carrying its actions: a run's, two rows that never wrap (its ticket key, title and status, then its id, workflow and actions: a button for each its status has and a ⋯ for the rest, a disabled button's reason being its tooltip), or a queue's poll and its workflow's watch or unwatch.
+The top line of the dashboard's run view, queue view or ticket view, naming what it shows and carrying its actions: a run's, two rows that never wrap (its ticket key, title and status, then its id, workflow and actions: a button for each its status has and a ⋯ for the rest, a disabled button's reason being its tooltip), a queue's poll and its workflow's watch or unwatch, or a ticket view's ticket key, title, where the ticket stands and totals.
 It is drawn on the page and is not the run header, the `run.json` a run writes at start.
 _Avoid_: run header (the `run.json` one), title bar, toolbar
 
@@ -1016,6 +1167,15 @@ _Avoid_: spend view, billing view
 The list of every workflow's queue: one group per repository, its header carrying the repository's watch buttons, and one row per queue under it.
 A queue's row names its watch state, what waits, runs, failed and is parked (a zero count left out), when it was last polled, a paused poll and a held dispatch, and carries poll, watch and unwatch beside its open button, which opens its queue view beside the list.
 _Avoid_: queue list, watchers view
+
+**Ticket view**:
+The dashboard's view of one ticket in one repository, drawn in the centre where a run or queue is.
+It lists every run whose source is the ticket, or a pull request whose `pr` intake recorded the ticket's key, oldest first, each with its workflow, status, stop reason, duration and cost.
+Its header carries the ticket key, its title and where the ticket stands, and the body under it the total cost and time, the sums of the runs' own, above the runs.
+The ticket stands `merged` once a run holds `codehost:merged`, else the latest run's workflow, status and stop reason.
+It reads run directories alone, asking neither the ticket system nor the code host.
+The ticket key in a run's view header opens it, and its URL is `ticket=<repo>/<ticket key>`.
+_Avoid_: ticket timeline (a Timeline is one call's), trail, ticket history
 
 **Offer**:
 What the dashboard's server says a subject (a run, a queue item, a workflow, a repository) can have done to it now: each action it gives is `enabled`, or carries a `why` it is not, and an action it leaves out is not offered.

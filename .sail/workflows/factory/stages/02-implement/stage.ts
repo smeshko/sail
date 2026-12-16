@@ -40,6 +40,8 @@ export const Implemented = z.object({
 
 export const implement = agent('implement', {
   prompt: './prompt.md',
+  // A later pass of the implement loop continues the previous pass's session and is sent this, not the whole prompt.
+  resumePrompt: './resume.md',
   consumes: {
     plan: file('plan.md'),
     commit: value(CommitInfo),

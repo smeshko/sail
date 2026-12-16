@@ -2,13 +2,16 @@
 // typecheck, lint and the affected tests. The full suite with its coverage gate is CI's `verify` check on the pull
 // request, which the run doesn't wait for. The gate's output goes to stderr as it comes, so the call's log fills while the
 // gate runs. A validation tests what changed since the branch's last validated commit, when it has one, so the
-// validation after a fix tests only what the fix changed: typecheck and lint still check everything. One gate runs at a
-// time on the machine: its test files already take a worker per core, and two runs' gates side by side slow each other.
-// The lock is lib/gate-lock.mjs's, and the gate and the reruns carry validate's pid in SAIL_GATE_LOCK_HOLDER, so the
+// validation after a fix tests only what the fix changed: typecheck and lint still check everything. One broad gate runs
+// at a time on the machine: its test files already take a worker per core, and two broad gates side by side slow each
+// other.
+// Only a broad selection takes the lock: one of BROAD_FILES test files or fewer, none long by its recorded timing, runs
+// without it, as scripts/test.ts lets any such run, and so do its reruns. A selection that can't be read takes the lock.
+// The lock is lib/gate-lock.mjs's, and a broad validate's gate and reruns carry its pid in SAIL_GATE_LOCK_HOLDER, so the
 // test launcher knows the lock it finds is validate's own.
 // A gate that outlasts GATE_SECONDS is stopped and fails the validation, so a hung gate never holds the lock for good.
-// A failing test is judged before it goes back to the implementer: one that passes when its file runs again is flaky,
-// and one that also fails on the branch's merge-base is the base's. Failures that are all flaky pass; failures that are
+// A failing test is judged before it goes back to the implementer: one that passes when it runs again, by name, is
+// flaky, and one that also fails on the branch's merge-base is the base's. Failures that are all flaky pass; failures that are
 // all the base's, or flaky, set baseRed, which ends the run instead of another pass: no change of the branch fixes it.
 // Bun's output is read by lib/test-failures.mjs, which review's merge stage reads a CI log with too.
 import { spawn, spawnSync } from 'node:child_process';
@@ -21,6 +24,8 @@ const bun = process.env.SAIL_BUN ?? 'bun';
 const tail = (text, lines = 80) => text.split('\n').slice(-lines).join('\n').slice(-8000);
 const GATE_SECONDS = Number(process.env.SAIL_GATE_SECONDS ?? 1500);
 const RERUN_SECONDS = Number(process.env.SAIL_RERUN_SECONDS ?? 600);
+// More failing tests than this are a broken change, not a flake: their files run again whole, with no name filter.
+const MAX_NAMED = 40;
 
 const status = spawnSync('git', ['-c', 'core.quotePath=false', 'status', '--porcelain=v1', '--untracked-files=all'], {
   cwd: root,
@@ -116,9 +121,49 @@ function gate() {
 }
 
 const { HOLDER_ENV, lock } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib/gate-lock.mjs'));
-const { failingTests, failures } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib/test-failures.mjs'));
-const holderEnv = { ...process.env, [HOLDER_ENV]: String(process.pid) };
-await lock({ label: 'validate', waiting: (dir) => `waiting for the validation in ${dir}` });
+const { failingTests, failures, namePattern, ranCount } = await import(
+  join(dirname(process.env.SAIL_CONFIG), 'lib/test-failures.mjs')
+);
+
+/** The test files `bun run gate` would run, or undefined when the list can't be read. */
+function selection() {
+  const result = spawnSync(bun, ['scripts/affected-tests.ts', '--list', ...(since ? ['--base', since] : [])], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL',
+  });
+  if (result.status !== 0) return undefined;
+  return result.stdout.split('\n').filter(Boolean);
+}
+
+/** The selection's files when they may run without the lock, else undefined. */
+async function narrow() {
+  try {
+    const { LONG_FILE_MS, TIMINGS_FILE, narrowSelection, readTimings } = await import(
+      join(root, 'scripts', 'full-suite.ts')
+    );
+    const files = selection();
+    if (files === undefined) return undefined;
+    const timings = readTimings(join(resolve(root, git('rev-parse', '--git-common-dir') ?? '.git'), TIMINGS_FILE));
+    return narrowSelection(files, timings) ? { files, seconds: LONG_FILE_MS / 1000 } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const light = await narrow();
+let holderEnv;
+if (light) {
+  holderEnv = { ...process.env };
+  delete holderEnv[HOLDER_ENV];
+  process.stderr.write(
+    `validate: ${light.files.length} affected test file(s), none over ${light.seconds} s when last run, so the gate runs without the machine's test lock\n`,
+  );
+} else {
+  holderEnv = { ...process.env, [HOLDER_ENV]: String(process.pid) };
+  await lock({ label: 'validate', waiting: (dir) => `waiting for the validation in ${dir}` });
+}
 const { code, log } = await gate();
 const failing = code === 1 ? failingTests(log) : [];
 const judged = failing.length > 0 ? await classify(failing) : [];
@@ -147,11 +192,12 @@ const onlyFlaky = judged.length > 0 && flaky.length === judged.length;
 const baseRed = red.length > 0 && red.length + flaky.length === judged.length;
 
 /**
- * The tests that failed in a run of `files` in `cwd`, by name, or undefined when it didn't end, or failed naming no
- * test: Bun prints a failing test's name, but not always a passing one's.
+ * Runs `files` in `cwd` through the test launcher, only the tests `names` when given, by name. Undefined when the limit
+ * stopped it; else the tests that failed, by name (Bun prints a failing test's name, but not always a passing one's),
+ * `ran`, the tests Bun reports it ran, and `verdict`, false when it failed naming no test.
  */
-function rerun(files, cwd) {
-  const result = spawnSync(bun, ['run', 'test', ...files], {
+function rerun(files, cwd, names) {
+  const result = spawnSync(bun, ['scripts/test.ts', ...files, ...(names ? ['-t', namePattern(names)] : [])], {
     cwd,
     env: holderEnv,
     encoding: 'utf8',
@@ -159,25 +205,33 @@ function rerun(files, cwd) {
     killSignal: 'SIGKILL',
   });
   if (result.signal !== null || result.status === null) return undefined;
+  const output = `${result.stdout}\n${result.stderr}`;
   const failed = new Set(
-    `${result.stdout}\n${result.stderr}`
+    output
       .split('\n')
       .filter((line) => line.startsWith('(fail) '))
       .map((line) => line.slice('(fail) '.length).replace(/ \[[\d.]+m?s\]$/, '')),
   );
-  return result.status !== 0 && failed.size === 0 ? undefined : failed;
+  return { failed, ran: ranCount(output), verdict: !(result.status !== 0 && failed.size === 0) };
 }
 
 /**
- * Each failing test's verdict: `flaky` when a rerun of its file in the workspace doesn't fail it, `base` when it fails
- * on the branch's merge-base with the base too, and `change` otherwise. The base is checked out in a scratch worktree
- * with its own dependencies, and removed after.
+ * Each failing test's verdict: `flaky` when a rerun of it by name in the workspace doesn't fail it, `base` when it fails
+ * on the branch's merge-base with the base too, and `change` otherwise. A rerun by name that gives no verdict, short of
+ * the limit, runs the whole files instead. The base is checked out in a scratch worktree with its own dependencies, and
+ * removed after.
  */
 async function classify(failing) {
   const files = [...new Set(failing.map((each) => each.file))];
-  process.stderr.write(`validate: running ${files.length} failing test file(s) again\n`);
-  const again = rerun(files, root);
-  const still = failing.filter((each) => again === undefined || again.has(each.test));
+  const named = failing.length <= MAX_NAMED;
+  process.stderr.write(`validate: running ${failing.length} failing test(s) in ${files.length} file(s) again\n`);
+  let again = rerun(files, root, named ? failing.map((each) => each.test) : undefined);
+  if (named && again !== undefined && (!again.verdict || again.ran === undefined || again.ran < failing.length)) {
+    process.stderr.write('validate: the rerun by name gave no verdict, so the whole files run again\n');
+    again = rerun(files, root);
+  }
+  const failedAgain = again?.verdict ? again.failed : undefined;
+  const still = failing.filter((each) => failedAgain === undefined || failedAgain.has(each.test));
   const verdict = (each, base) => ({
     ...each,
     verdict: !still.includes(each) ? 'flaky' : base?.has(each.test) ? 'base' : 'change',
@@ -196,7 +250,12 @@ async function classify(failing) {
       return failing.map((each) => verdict(each, undefined));
     }
     const installed = spawnSync(bun, ['install', '--frozen-lockfile'], { cwd: dir, encoding: 'utf8' });
-    const base = installed.status === 0 ? rerun(onBase, dir) : undefined;
+    let base;
+    if (installed.status === 0) {
+      let onBaseAgain = rerun(onBase, dir, named ? still.map((each) => each.test) : undefined);
+      if (named && onBaseAgain !== undefined && !onBaseAgain.verdict) onBaseAgain = rerun(onBase, dir);
+      base = onBaseAgain?.verdict ? onBaseAgain.failed : undefined;
+    }
     return failing.map((each) => verdict(each, base));
   } finally {
     spawnSync('git', ['worktree', 'remove', '--force', dir], { cwd: root });

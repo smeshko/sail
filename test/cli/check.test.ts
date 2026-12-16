@@ -18,9 +18,10 @@ import { dirname, join } from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
 import { jevListing } from '../../src/cli/commands/check';
 import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
-import { readConfig } from '../../src/engine/config';
+import { readConfig, settingsOf } from '../../src/engine/config';
 import { editorDeclarations } from '../../src/engine/editor';
 import { withCatalog } from '../helpers/catalog-harness';
+import { withSettings } from '../helpers/fixture';
 import { dropReview, dropSweep } from '../helpers/review-fixture';
 import { runCaptured } from '../helpers/run-captured';
 import { copyRun, writeStub } from '../helpers/stub-workflow';
@@ -198,6 +199,25 @@ test("sail's own config pins the typesafe Jev to jev-1.14.0", () => {
   expect(jevListing(config)).toEqual(['', 'jev', '  typesafe  jev-1.14.0']);
 });
 
+test("sail's own config reads with no issue, and each alias sets effort, rank and a note and none sets a price", () => {
+  const config = readConfig(join(import.meta.dir, '..', '..', '.sail'));
+  if ('issues' in config) throw new Error(JSON.stringify(config.issues));
+  expect(Object.keys(config.models).sort()).toEqual(['deep', 'default', 'fast', 'frontier']);
+  for (const alias of ['default', 'deep', 'frontier', 'fast']) {
+    const settings = settingsOf(config, alias);
+    expect(settings.effort).toBeDefined();
+    expect(settings.rank).toBeDefined();
+    expect(settings.note).toBeDefined();
+    expect(settings).not.toHaveProperty('price');
+  }
+  expect(Object.values(config.models).map((alias) => (alias as { model: string }).model)).toEqual([
+    'claude-sonnet-5-5',
+    'claude-opus-5-5',
+    'claude-fable-5-2',
+    'claude-haiku-5-5',
+  ]);
+});
+
 test('check without --list prints only the summary', async () => {
   expect(await runCaptured(['check'], inRepoFixture)).toEqual({
     code: EXIT_OK,
@@ -233,6 +253,29 @@ test('a model alias whose harness cannot run its model is refused last, naming t
       stderr: '.sail/project.yaml  /models/deep gpt-typo on cat (./adapters/catalog-harness.ts): no model gpt-typo\n',
     });
   });
+});
+
+/** `sail check` in a copy of the fixture whose `deep` alias is `alias`. */
+async function checkedWithDeep(alias: string) {
+  return await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    const config = join(sail, 'project.yaml');
+    writeFileSync(config, readFileSync(config, 'utf8').replace('deep: claude-opus-5-5', `deep: ${alias}`));
+    return await runCaptured(['check'], repo.dir);
+  });
+}
+
+test('check refuses an alias whose effort is outside the levels, naming its path', async () => {
+  const { code, stderr } = await checkedWithDeep('{ model: claude-opus-5-5, effort: huge }');
+  expect(code).toBe(EXIT_REFUSED);
+  expect(stderr).toContain('/models/deep');
+});
+
+test('check accepts an alias that sets effort, rank, note and a full price', async () => {
+  const alias =
+    '{ model: claude-opus-5-5, effort: high, rank: 2, note: planning, price: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } }';
+  const { code, stderr } = await checkedWithDeep(alias);
+  expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
 });
 
 test('a tsc that cannot run exits 4 and says so', async () => {
@@ -631,3 +674,31 @@ test('only sail check writes them: a run and a resume in a clone that lacks them
     });
   });
 }, 60_000);
+
+test('a settings.json that breaks its workflow’s schema is refused, naming the file and the key', async () => {
+  await withTempRepo(async (repo) => {
+    withSettings(copyFixture(repo.dir), '{"threshold":2}');
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toStartWith(
+      ".sail/workflows/ticket-to-pr/settings.json  breaks the workflow's settings schema: threshold: ",
+    );
+  });
+});
+
+test('a valid settings.json passes check', async () => {
+  await withTempRepo(async (repo) => {
+    withSettings(copyFixture(repo.dir));
+    expect((await runCaptured(['check'], repo.dir)).code).toBe(EXIT_OK);
+  });
+});
+
+test('check refuses a stage whose memory is no lowercase name, naming the stage and the value', async () => {
+  await withTempRepo(async (repo) => {
+    const stage = join(copyFixture(repo.dir), ...SPEC_STAGE_FILE);
+    writeFileSync(stage, readFileSync(stage, 'utf8').replace("model: 'deep',", "model: 'deep', memory: '../x',"));
+    const { code, stdout, stderr } = await runCaptured(['check'], repo.dir);
+    expect({ code, stdout }).toEqual({ code: EXIT_REFUSED, stdout: '' });
+    expect(stderr).toContain("stage 'spec' sets memory '../x'");
+  });
+});

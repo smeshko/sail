@@ -1,6 +1,7 @@
 // file-follow-ups: files at most two follow-ups as tickets of their own through `sail port ticket-source create`, bugs
 // first, and notes the rest; duplicates of open tickets or earlier follow-ups are skipped. Then it lists
-// what it did on the pull request. It runs once the pull request is open, so a ticket that can't be filed is reported,
+// what it did on the pull request; a call with no `pr` (a scheduled workflow's) says it came from its run and posts
+// no comment, and its `labels` go on each ticket before `groom`. It runs once the pull request is open, so a ticket that can't be filed is reported,
 // not fatal. Shared: the factory files what its run found, and review what its judge set aside for a ticket.
 import { script, value, z } from 'sail';
 
@@ -34,8 +35,13 @@ export const Filed = z.object({
 export const fileFollowUps = script('file-follow-ups', {
   run: './run.sh',
   ports: ['ticket-source', 'jev', 'codehost'],
-  // `origin` ends each ticket's description: "From <origin>: <pull request url>".
-  consumes: { followUps: value(FollowUps), pr: value(PullRequestRef), origin: value(z.string()) },
+  // `origin` ends each ticket's description: "From <origin>: <pull request url>", or "<origin>: sail run <run id>" with no `pr`.
+  consumes: {
+    followUps: value(FollowUps),
+    pr: value(PullRequestRef).optional(),
+    origin: value(z.string()),
+    labels: value(z.array(z.string())).optional(),
+  },
   output: Filed,
   exitCodes: { passed: [0], failed: [] },
 });

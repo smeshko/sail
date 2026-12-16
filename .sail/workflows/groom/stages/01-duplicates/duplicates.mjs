@@ -13,6 +13,7 @@ const { askSameWork, closest, excerpt, wrapAll } = await import(
 
 const ticket = JSON.parse(readFileSync(process.env.INPUT_TICKET, 'utf8'));
 const others = JSON.parse(readFileSync(process.env.INPUT_OTHERS, 'utf8'));
+const { rankLimit, rankFloor } = JSON.parse(readFileSync(process.env.INPUT_THRESHOLDS, 'utf8'));
 
 /** The ticket's title and description as the library wraps them. */
 const passages = (each) => [
@@ -39,7 +40,7 @@ try {
     }));
     const answers = askSameWork(state, pairs);
     const scores = others.map((other) => ({ ticketKey: other.ticketKey, confidence: answers[name(other)]?.noul ?? 0 }));
-    console.log(JSON.stringify({ candidates: closest(scores) }));
+    console.log(JSON.stringify({ candidates: closest(scores, rankLimit, rankFloor) }));
   }
 } catch (error) {
   const unchecked = String(error?.message ?? error).split('\n')[0];

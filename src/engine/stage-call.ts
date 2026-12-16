@@ -395,7 +395,7 @@ export async function runStageCall(request: CallRequest, stage: Stage, hooks: St
                 ? {}
                 : { harness: on.harness }),
             ...(on === undefined ? {} : { backup: true as const }),
-            ...(step.effort === undefined ? {} : { effort: step.effort }),
+            ...(request.agent?.efforts?.[step.name] === undefined ? {} : { effort: request.agent.efforts[step.name] }),
           }
         : { command: checkoutPath(request.root, request.runDir, join(dirname(request.stageFile), step.run)) }),
     });
@@ -431,12 +431,22 @@ export async function runStageCall(request: CallRequest, stage: Stage, hooks: St
       };
       const agent = request.agent as AgentExecution;
       const own = agent.steps?.[step.name];
-      const { harnessName: _stage, steps: _steps, stepBackups, key: _key, backups: _backups, ...rest } = agent;
+      const {
+        harnessName: _stage,
+        steps: _steps,
+        stepBackups,
+        key: _key,
+        backups: _backups,
+        efforts,
+        effort: _effort,
+        ...rest
+      } = agent;
       const onName = own === undefined ? agent.harnessName : own.name;
       const backed = stepBackups?.[step.name];
       const on: AgentExecution = {
         ...rest,
         model: modelOf(agent, step),
+        ...(efforts?.[step.name] === undefined ? {} : { effort: efforts[step.name] }),
         harness: own?.harness ?? agent.harness,
         ...(onName === undefined ? {} : { harnessName: onName }),
         ...(backed === undefined ? {} : { key: backed.key, backups: backed.backups }),

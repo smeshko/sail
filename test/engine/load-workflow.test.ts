@@ -3,7 +3,7 @@ import { cpSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type LoadedWorkflow, loadWorkflow } from '../../src/engine/load-workflow';
 import * as intakes from '../../src/sdk/intakes';
-import { copyFixture, edit, write } from '../helpers/fixture';
+import { copyFixture, edit, withSettings, write } from '../helpers/fixture';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const WORKFLOW = 'workflows/ticket-to-pr/workflow.ts';
@@ -246,4 +246,48 @@ test('a workflow whose budget is negative, not a number or holds another field i
     `.sail/${WORKFLOW}: its budget has maxTurns, which no run budget has`,
     `.sail/${WORKFLOW}: its budget must be an object of maxUsd and maxMinutes`,
   ]);
+});
+
+const SETTINGS = '.sail/workflows/ticket-to-pr/settings.json';
+
+test('a workflow with a valid settings.json loads with its checked values and the absolute file', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    withSettings(sail);
+    const workflow = await loaded(sail);
+    expect(workflow.settings).toEqual({ threshold: 0.7 });
+    expect(workflow.settingsFile).toBe(join(sail, 'workflows', 'ticket-to-pr', 'settings.json'));
+  });
+});
+
+test('a workflow with no settings loads without them', async () => {
+  await withTempRepo(async (repo) => {
+    const workflow = await loaded(copyFixture(repo.dir));
+    expect('settings' in workflow || 'settingsFile' in workflow).toBe(false);
+  });
+});
+
+test.each<[string, (sail: string) => void, string]>([
+  [
+    'breaks the schema',
+    (sail) => withSettings(sail, '{"threshold":2}'),
+    `${SETTINGS}: breaks the workflow's settings schema: threshold: `,
+  ],
+  ['is not JSON', (sail) => withSettings(sail, '{nope'), `${SETTINGS}: not valid JSON`],
+  [
+    'is missing',
+    (sail) => withSettings(sail, null),
+    `${SETTINGS}: the workflow declares settings, and this file is missing`,
+  ],
+  [
+    'sits beside a workflow that declares none',
+    (sail) => write(sail, 'workflows/ticket-to-pr/settings.json', '{}'),
+    `${SETTINGS}: the workflow declares no settings, so nothing reads this file`,
+  ],
+])('a settings.json that %s refuses the workflow, naming the file', async (_, prepare, reason) => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    prepare(sail);
+    expect(await refused(sail)).toStartWith(reason);
+  });
 });

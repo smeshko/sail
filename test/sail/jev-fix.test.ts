@@ -81,9 +81,14 @@ interface Asked {
 }
 
 /** Runs the stage's run.sh in `repo`'s copy of `.sail/`: its exit code, and its last stdout line parsed. */
-function runStage(repo: TempRepo, findings: Finding[], port?: string): { code: number; stderr: string; output: Asked } {
+function runStage(
+  repo: TempRepo,
+  findings: Finding[],
+  port?: string,
+  thresholds: object = { clearYes: 0.8 },
+): { code: number; stderr: string; output: Asked } {
   if (port) writeFileSync(join(repo.home, 'sail'), port, { mode: 0o755 });
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'review', 'stages', '12-jev-fix');
+  const stageDir = join(repo.dir, '.sail', 'stages', 'jev-fix');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const files = {
@@ -94,6 +99,8 @@ function runStage(repo: TempRepo, findings: Finding[], port?: string): { code: n
   writeFileSync(files.findings, JSON.stringify({ findings }));
   writeFileSync(files.fixed, JSON.stringify(FIXED));
   writeFileSync(files.since, 'HEAD\n');
+  const thresholdsFile = join(repo.home, 'thresholds.json');
+  writeFileSync(thresholdsFile, JSON.stringify(thresholds));
   const child = Bun.spawnSync([join(stageDir, 'run.sh')], {
     cwd: repo.dir,
     env: {
@@ -104,6 +111,7 @@ function runStage(repo: TempRepo, findings: Finding[], port?: string): { code: n
       INPUT_FINDINGS: files.findings,
       INPUT_FIXED: files.fixed,
       INPUT_SINCE: files.since,
+      INPUT_THRESHOLDS: thresholdsFile,
       STAGE_OUT: out,
     },
   });
@@ -161,6 +169,23 @@ test.each([
   },
   60_000,
 );
+
+test('a clearYes of 0.9 in INPUT_THRESHOLDS makes a 0.85 answer unclear, and the note and threshold say so', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: seed({ R2: 0.85 }) });
+    const { output } = runStage(repo, FINDINGS, undefined, { clearYes: 0.9 });
+    expect(output.threshold).toBe(0.9);
+    expect(output.note).toBe('not every finding is a clear yes (from 0.9)');
+  });
+}, 60_000);
+
+test('a clearYes of 0.8 in INPUT_THRESHOLDS leaves a 0.85 answer clear', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo, { jev: seed({ R2: 0.85 }) });
+    const { output } = runStage(repo, FINDINGS);
+    expect([output.threshold, output.note]).toEqual([0.8, '']);
+  });
+}, 60_000);
 
 test('the stage, with no adapters.jev configured, exits 0 with asked false and no checked', async () => {
   await withTempRepo(async (repo) => {

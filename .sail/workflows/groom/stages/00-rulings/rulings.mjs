@@ -1,5 +1,5 @@
 // Reads the ticket in $INPUT_TICKET and prints the Ruled. With a `## Rulings` section and earlier open questions on
-// record, asks Jev one noul per question; skip is true only when every answer is at or over RULED_YES. Jev
+// record, asks Jev one noul per question; skip is true only when every answer is at or over `ruledYes` of $INPUT_THRESHOLDS, groom's settings.json. Jev
 // unreachable, or an answer missing, is not an error: `asked` is false with a note, and the full path runs.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,8 @@ const lib = await import(pathToFileURL(join(libDir, 'rulings.mjs')).href);
 const jev = await import(pathToFileURL(join(libDir, 'jev-check.mjs')).href);
 
 const ticket = JSON.parse(readFileSync(process.env.INPUT_TICKET, 'utf8'));
-const ruled = { skip: false, asked: false, note: '', threshold: lib.RULED_YES, questions: 0, answers: [] };
+const { ruledYes } = JSON.parse(readFileSync(process.env.INPUT_THRESHOLDS, 'utf8'));
+const ruled = { skip: false, asked: false, note: '', threshold: ruledYes, questions: 0, answers: [] };
 
 const rulings = lib.rulingsOf(ticket.description);
 if (rulings === '') {
@@ -45,9 +46,9 @@ if (rulings === '') {
       ruled.note = failure;
     } else {
       ruled.asked = true;
-      const short = ruled.answers.filter((each) => each.yes < lib.RULED_YES).map((each) => each.id);
+      const short = ruled.answers.filter((each) => each.yes < ruledYes).map((each) => each.id);
       ruled.skip = short.length === 0;
-      if (!ruled.skip) ruled.note = `${short.join(', ')} not answered by the rulings (under ${lib.RULED_YES})`;
+      if (!ruled.skip) ruled.note = `${short.join(', ')} not answered by the rulings (under ${ruledYes})`;
     }
   }
 }

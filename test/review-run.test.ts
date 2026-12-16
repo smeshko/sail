@@ -16,10 +16,10 @@ import type { Summary } from '../src/events/summary';
 import type { SailEvent } from '../src/events/types';
 import {
   failReviewer,
-  REVIEW_DELAYS,
   REVIEW_KEYS,
   REVIEWER_ERROR,
   REVIEWERS,
+  sequenceReviewers,
   setReviewerDelays,
   swapReviewers,
   waitForJournaled,
@@ -43,6 +43,16 @@ const ofType = <T extends SailEvent['type']>(list: readonly SailEvent[], type: T
   list.filter((event): event is Extract<SailEvent, { type: T }> => event.type === type);
 const isReviewer = (event: SailEvent) => REVIEW_KEYS.includes((event as { key?: string }).key ?? '');
 
+/**
+ * How many reviewers started, and whether every one started before the first reviewer ended: the order of the events
+ * alone, so no elapsed time decides it.
+ */
+function startedAtOnce(events: readonly SailEvent[]): { starts: number; before: boolean } {
+  const starts = events.flatMap((event, i) => (event.type === 'stage:start' && isReviewer(event) ? [i] : []));
+  const firstEnd = events.findIndex((event) => event.type === 'stage:end' && isReviewer(event));
+  return { starts: starts.length, before: starts.every((i) => i < firstEnd) };
+}
+
 /** `sail FAKE-1 --workflow review` in `repo`, in this process: its exit code and its run's directory. */
 async function review(repo: TempRepo): Promise<{ code: number; stderr: string; dir: string }> {
   const { code, stderr } = await runCaptured(RUN, repo.dir, { env: repo.env });
@@ -63,19 +73,14 @@ async function killedAt(repo: TempRepo, lines: number): Promise<string> {
   return dir;
 }
 
-test('six reviewers with staggered delays run at once: every one starts before the first ends, the group takes well under the sum of their delays, the journal holds them as they completed, and the workflow gets them in the order declared', async () => {
+test('six reviewers with staggered delays run at once: every one starts before the first ends, the journal holds them as they completed, and the workflow gets them in the order declared', async () => {
   await withTempRepo(async (repo) => {
     writeReviewFixture(repo.dir);
     const { code, stderr, dir } = await review(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
 
     const events = readEvents(dir);
-    const starts = events.flatMap((event, i) => (event.type === 'stage:start' && isReviewer(event) ? [i] : []));
-    const firstEnd = events.findIndex((event) => event.type === 'stage:end' && isReviewer(event));
-    expect({ starts: starts.length, before: starts.every((i) => i < firstEnd) }).toEqual({ starts: 6, before: true });
-    const [ended] = ofType(events, 'all:end');
-    const sum = REVIEW_DELAYS.reduce((total, ms) => total + ms, 0);
-    expect(ended?.durationMs).toBeLessThan(sum * 0.6);
+    expect(startedAtOnce(events)).toEqual({ starts: 6, before: true });
     // As they completed, by their stage:end: the order their delays predict is one a loaded machine can swap.
     const completed = ofType(events, 'stage:end').flatMap((event) => (isReviewer(event) ? [event.key] : []));
     expect([...completed].sort()).toEqual([...REVIEW_KEYS].sort());
@@ -83,6 +88,18 @@ test('six reviewers with staggered delays run at once: every one starts before t
     const harness = JSON.parse(readFileSync(join(repo.dir, '.sail', 'fake', 'harness.json'), 'utf8'));
     const summaries = REVIEWERS.map((name) => harness[name][0].output.summary);
     expect(ofType(events, 'run:end')[0]?.result).toEqual({ summaries });
+  });
+}, 60_000);
+
+test('six reviewers called one after the other do not pass for running at once: the second starts only after the first ends', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeReviewFixture(repo.dir);
+    sequenceReviewers(sail);
+    setReviewerDelays(repo.dir, Object.fromEntries(REVIEWERS.map((name) => [name, 10])));
+    const { code, stderr, dir } = await review(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keysOf(dir)).toEqual(['intake#1', ...REVIEW_KEYS]);
+    expect(startedAtOnce(readEvents(dir))).toEqual({ starts: 6, before: false });
   });
 }, 60_000);
 

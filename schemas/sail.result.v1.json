@@ -85,6 +85,11 @@
         "provider": { "type": "string" },
         "backup": { "description": "the try ran on a backup of its step's model alias", "const": true },
         "sessionId": { "type": "string" },
+        "resumes": {
+          "description": "the key of the call whose session this try resumed",
+          "type": "string",
+          "minLength": 1
+        },
         "turns": { "type": "integer", "minimum": 0 },
         "toolCalls": { "type": "integer", "minimum": 0 },
         "denials": { "type": "integer", "minimum": 0 }
@@ -116,6 +121,17 @@
             "mode": { "enum": ["append", "replace"] }
           },
           "required": ["path", "mode"],
+          "additionalProperties": false
+        },
+        "memory": {
+          "description": "the step's memory: its name, its file relative to the workspace and the ids of the entries loaded into the prompt",
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "path": { "type": "string", "minLength": 1 },
+            "loaded": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["name", "path", "loaded"],
           "additionalProperties": false
         }
       },

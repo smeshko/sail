@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
+import type { Effort } from '../sdk/steps';
 import { projectIssues } from './sail-dir';
 import type { SchemaIssue } from './schemas';
 
@@ -30,7 +31,40 @@ export type ModelBackup = string | { harness: string; model: string };
  * A model id on the default harness, or a model id on the harness `adapters.harnesses` names, with the backups a call
  * is retried on, in order, when it hits the usage limit.
  */
-export type ModelAlias = string | { model: string; harness?: string; backups?: ModelBackup[] };
+export type ModelAlias = string | ({ model: string; harness?: string; backups?: ModelBackup[] } & ModelSettings);
+
+/** What an alias's tokens cost, in dollars per million tokens. */
+export interface ModelPrice {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+/** The optional settings of an alias's object form. */
+export interface ModelSettings {
+  /** The default effort of an agent step on the alias. */
+  effort?: Effort;
+  /** Replaces the harness's figure for a call on the alias's first model. */
+  price?: ModelPrice;
+  /** 1 is the most capable; orders `sail models`. */
+  rank?: number;
+  note?: string;
+}
+
+/** The settings `alias` carries: empty for a string alias or one `models` doesn't define. */
+export function settingsOf(config: Pick<ProjectConfig, 'models'>, alias: string): ModelSettings {
+  if (!Object.hasOwn(config.models, alias)) return {};
+  const value = config.models[alias] as ModelAlias;
+  if (typeof value === 'string') return {};
+  const { effort, price, rank, note } = value;
+  return {
+    ...(effort !== undefined && { effort }),
+    ...(price !== undefined && { price }),
+    ...(rank !== undefined && { rank }),
+    ...(note !== undefined && { note }),
+  };
+}
 
 /** One model a call may run on: its id, and its named harness when it has one. */
 export interface ModelTarget {

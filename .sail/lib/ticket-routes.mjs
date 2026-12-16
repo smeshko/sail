@@ -2,10 +2,10 @@
 // criterion, and picked from Jev's answers. This file names no ticket route itself.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CLEAR_YES, cut, noul } from './jev-check.mjs';
+import { cut, noul } from './jev-check.mjs';
 
 /** Provisional: no routed tickets exist yet to calibrate it against. Jev's yes at or over it names a ticket route. */
-export const ROUTE_YES = CLEAR_YES;
+export const ROUTE_YES = 0.8;
 /** Provisional, the mirror of ROUTE_YES: every answer at or under it names the catch-all. */
 export const ROUTE_NO = 0.2;
 

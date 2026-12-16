@@ -349,6 +349,7 @@ export function trackBudget(options: BudgetOptions): BudgetTracker | undefined {
       return {
         name: inner.name,
         capabilities: () => inner.capabilities(),
+        ...(inner.forget === undefined ? {} : { forget: (session) => inner.forget?.(session) ?? Promise.resolve() }),
         async run(request) {
           const { key } = request;
           const own = request.budget;

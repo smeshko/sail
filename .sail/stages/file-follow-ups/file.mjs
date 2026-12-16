@@ -3,9 +3,10 @@
 // follow-ups in groups bounded by question count and serialized bytes; duplicates are skipped. When Jev can't be asked, as in a repository
 // with no Jev adapter, every follow-up is filed unchecked. A ticket gets its type as a label, `code-review` too for a
 // deferred review finding, and `groom`, so the groom workflow judges whether it earns its place; never the factory's
-// designation label, which would hand it to the next run. Each description ends with how the problem is reached and
-// where it came from. A pull request comment then lists the tickets, duplicates, notes and failures. Prints
-// the Filed.
+// designation label, which would hand it to the next run. `INPUT_LABELS`, when set, adds labels before `groom`. Each
+// description ends with how the problem is reached and where it came from: the pull request, or with no `INPUT_PR`,
+// `sail run <RUN_ID>`. A pull request comment then lists the tickets, duplicates, notes and failures; with no pull
+// request there is none. Prints the Filed.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,8 +22,11 @@ const MAX_FILED = 2;
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const { followUps } = JSON.parse(read('INPUT_FOLLOWUPS'));
-const pr = JSON.parse(read('INPUT_PR'));
+const pr = process.env.INPUT_PR ? JSON.parse(read('INPUT_PR')) : null;
+const extraLabels = process.env.INPUT_LABELS ? JSON.parse(read('INPUT_LABELS')) : [];
 const origin = read('INPUT_ORIGIN');
+/** Where the tickets came from: the pull request, or with none, this run. */
+const where = pr ? pr.url : `sail run ${process.env.RUN_ID}`;
 const scratch = mkdtempSync(join(tmpdir(), 'follow-ups-'));
 
 /** Runs `sail port …`, with the body in a file when there is one: its one line of JSON, or the error it printed. */
@@ -120,7 +124,7 @@ const resolved = [];
 const failed = [];
 let slots = 0;
 ordered.forEach(({ title, description, type, trigger, fromReview }, index) => {
-  const body = `${description}\n\nReached by: ${trigger}\n\nFrom ${origin}: ${pr.url}`;
+  const body = `${description}\n\nReached by: ${trigger}\n\nFrom ${origin}: ${where}`;
   const matches = same.get(index);
   const batch = matches?.batch?.filter((each) => resolved[each.index]).sort((a, b) => b.confidence - a.confidence)[0];
   const twin = matches?.open ?? (batch && { ...resolved[batch.index], confidence: batch.confidence });
@@ -128,7 +132,7 @@ ordered.forEach(({ title, description, type, trigger, fromReview }, index) => {
     if (matches?.open) {
       const { error } = port(
         ['ticket-source', 'comment', twin.ticketKey],
-        `${origin} found this again (${pr.url}), and it was not filed as a ticket of its own:\n\n**${title}**\n\n${description}\n\nReached by: ${trigger}\n`,
+        `${origin} found this again (${where}), and it was not filed as a ticket of its own:\n\n**${title}**\n\n${description}\n\nReached by: ${trigger}\n`,
       );
       if (error !== undefined) process.stderr.write(`comment on ${twin.ticketKey} failed: ${error}\n`);
     }
@@ -143,7 +147,10 @@ ordered.forEach(({ title, description, type, trigger, fromReview }, index) => {
     return;
   }
   slots++;
-  const labels = [type, ...(fromReview ? ['code-review'] : []), 'groom'].flatMap((label) => ['--label', label]);
+  const labels = [type, ...(fromReview ? ['code-review'] : []), ...extraLabels, 'groom'].flatMap((label) => [
+    '--label',
+    label,
+  ]);
   const { answer, error } = port(['ticket-source', 'create', '--title', title, ...labels], body);
   if (answer) {
     filed.push({ title, ticketKey: answer.ticketKey, url: answer.url });
@@ -152,7 +159,7 @@ ordered.forEach(({ title, description, type, trigger, fromReview }, index) => {
   process.stderr.write(answer ? `filed ${answer.ticketKey}: ${title}\n` : `failed: ${title}: ${error}\n`);
 });
 
-if (followUps.length > 0) {
+if (pr && followUps.length > 0) {
   const lines = [
     'Follow-ups:',
     '',

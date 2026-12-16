@@ -1,0 +1,17 @@
+{
+  "number": 71,
+  "url": "https://example.com/fixture/pull/71",
+  "title": "Greet in the reader’s language when LANG is set",
+  "body": "Greets in the reader’s language.",
+  "author": "sail",
+  "base": "staging",
+  "head": "sail/FAKE-7001-greet-in-the-readers-language",
+  "headSha": "3f1c9a07d2b84e65a0c1f7d93b8e2a46c5d07e18",
+  "baseSha": "4203211311dad98c507528d05a25fff53b821b31",
+  "draft": false,
+  "labels": [
+    "sail"
+  ],
+  "comments": [],
+  "ticketKey": "FAKE-7001"
+}

@@ -703,3 +703,16 @@ describe('writeJournalKeys', () => {
     );
   });
 });
+
+test("the recorder's forget calls the inner harness's", async () => {
+  const forgotten: unknown[] = [];
+  const inner: Harness = {
+    ...standIn(),
+    forget: async (session) => {
+      forgotten.push(session);
+    },
+  };
+  await recorder(inner).harness.forget?.({ sessionId: 's1', cwd: '/w' });
+  expect(forgotten).toEqual([{ sessionId: 's1', cwd: '/w' }]);
+  expect(recorder(standIn()).harness.forget).toBeUndefined();
+});

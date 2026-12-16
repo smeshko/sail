@@ -70,6 +70,9 @@ export type Effort = (typeof EFFORTS)[number];
 /** Where an agent step's system file goes: after sail's text and the conventions, or in place of the harness's own prompt. */
 export const SYSTEM_MODES = ['append', 'replace'] as const;
 
+/** The name of a memory: lowercase letters, digits and hyphens, so it can't leave `.sail/memory/`. */
+export const MEMORY_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 export type SystemMode = (typeof SYSTEM_MODES)[number];
 
 export interface AgentOptions<C extends Consumes, P extends AgentProduces, O extends z.ZodType> {
@@ -94,6 +97,16 @@ export interface AgentOptions<C extends Consumes, P extends AgentProduces, O ext
    * sail's step guide, the submit contract and the conventions stay. It needs `system`.
    */
   readonly systemMode?: SystemMode;
+  /**
+   * A file for a resumed session, relative to the stage directory: what a later pass of a `resume` loop is sent in
+   * place of `prompt`, rendered with the call's bindings. Only a step that names one is resumed.
+   */
+  readonly resumePrompt?: string;
+  /**
+   * The name of a memory, `.sail/memory/<name>.yaml`: the entries of it that match the call are loaded into its prompt.
+   * Lowercase letters, digits and hyphens.
+   */
+  readonly memory?: string;
   readonly permissions: Permissions;
   readonly budget: Budget;
   /**

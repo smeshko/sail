@@ -7,8 +7,7 @@ import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { patchTicket, seedHarness } from './helpers/fixture';
-import { fakeTicket, onlyRun } from './helpers/groom-fixture';
-import { writeOwnSail } from './helpers/own-sail';
+import { fakeTicket, onlyRun, writeOwnSail } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
@@ -49,11 +48,13 @@ test('a chore run writes, checks prose, validates twice as the seed drives it, a
     expect(feedback).toMatchObject({ ok: false, verify: { ok: false } });
 
     const { pullRequests } = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8')) as {
-      pullRequests: { body: string; title: string }[];
+      pullRequests: { body: string; title: string; labels: string[] }[];
     };
     const opened = pullRequests.filter((pr) => pr.body.includes('Surface: none'));
     expect(opened).toHaveLength(1);
     expect(opened[0]?.title).toBe('docs(sail): say how the cost total is read (FAKE-2)');
+    // The light review takes the chore's pull request, and the full review does not.
+    expect(opened[0]?.labels).toEqual(['review-light']);
     expect(fakeTicket(repo.dir, 'FAKE-2').state.type).toBe('started');
   });
 }, 120_000);

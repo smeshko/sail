@@ -18,7 +18,7 @@ Bun `>=1.4.2` is the only runtime. No command needs Node.
   suite, refused locally as above. Each test gets 60 s unless you pass `--timeout`. The files run in parallel, a worker
   per core, slowest first by the timings the last runs recorded; `--parallel=1` runs them one at a time.
   Inside a sail run (`RUN_ID` set), a run of more than 5 files, a folder or the whole selection waits up to 3 minutes
-  (`SAIL_TEST_LOCK_SECONDS`) for the machine's gate lock, which validate holds, then stops with exit 2.
+  (`SAIL_TEST_LOCK_SECONDS`) for the machine's gate lock, which a validate of a broad selection holds, then stops with exit 2.
   On CI, or with `SAIL_TEST_SILENCE_SECONDS` set, a run that prints nothing for 600 s is stopped, after printing its
   process tree and the test file each worker was in. When no test had failed before the silence, the whole selection
   then runs once more with the same options and the run takes that result; a test that had failed, or a second silence,
@@ -31,7 +31,10 @@ Bun `>=1.4.2` is the only runtime. No command needs Node.
   that reach it through imports or a path they name, such as a helper or a fixture, at the fewest steps that reach any.
   The tests further out are CI's. A change to `package.json`, `bun.lock`, `bunfig.toml`, `tsconfig.json`, `scripts/test.ts`, `test/setup.ts`
   or the coverage census, or a branch with no merge-base, affects every test, and the gate leaves those to CI. A
-  prose-only change runs none.
+  prose-only change runs none. A change under sail's own `.sail/` selects a union instead: a workflow's file the tests
+  that run that workflow (they name `'--workflow', '<name>'` and copy `.sail/` through `test/helpers/own-sail.ts`), a
+  shared stage or lib those of the workflows that reach it, each also its own unit test, a `.md` none, and any other
+  `.sail/` file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`.
 - `bun run types`: regenerates `types/`, the SDK's committed declarations. Run it after changing `src/sdk`: `verify`
   fails while they're stale.
 - `bun run golden`: regenerates the golden run in `test/fixtures/runs/` and the four views in `test/fixtures/terminal/`
@@ -58,15 +61,21 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
 
 - Type: `feature`, `bug`, `refactoring`
 - Platform: `core`, `cli`, `dashboard`
-- Source: `dogfooding`, `code-review`, `field-report`
+- Source: `dogfooding`, `code-review`, `field-report`, `bug-finder` (the bug finder workflow puts it on the tickets it files and counts its open ones)
 - `groom` goes on every ticket filed into the backlog, as sail's follow-up filing does. The groom workflow judges the
   ticket, then plans one worth doing: it attaches `plan.md` and puts `planned` and `factory` on, or puts
   `open-questions` on. Groom names a ticket route first (`.sail/workflows/groom/ticket-routes.json`): a ticket that is
   prose only gets `chore` and no plan, any other `planned` and `factory`. A ticket that is real work but not the factory's (no code change, a measurement or walkthrough,
   another repository) gets `manual`: it is never planned, and waits on a person. Once a person answers in the description's `## Rulings` section, `groom` goes back on.
-- `chore` starts the chore workflow on a ticket groom routed there, with no plan: it writes a prose-only change.
+  A ticket too large for one pull request is split into flat tickets, each labelled `groom`, related to the original
+  and blocked by the one before it; the original gets `manual`, is blocked by the last slice, and a person closes it.
+- `chore` starts the chore workflow on a ticket groom routed there, with no plan: it writes a prose-only change, and its pull request is labelled `review-light`, not `factory`: `review-light` starts the light review of it, where `factory` starts the full review of a factory pull request.
 - `factory` starts the factory on the plan groom attached last. A ticket with no plan attached fails the run: put
   `groom` on it instead.
+- `needs-human` is what a hand-over leaves on a ticket or pull request. The scheduled `triage` workflow comments each such item's cause and next step once per stop, and puts its designation label back once when the last run failed on something transient.
+- The `dependency-watch` workflow files one ticket per reachable vulnerable package, at most two a run, labelled `bug`,
+  `core` and `groom`. A run judges at most five fixes and remembers unreachable verdicts for 30 days, both numbers in the
+  workflow's `settings.json`. A person merges its bump, because `package.json` and `bun.lock` are gate files.
 
 ## Vocabulary
 
@@ -137,6 +146,6 @@ or a pull request body.
 - `test/fixtures/`: `repo/` is the fixture repository, `runs/` the golden run directory, `terminal/` the golden
   terminal views, one per verbosity, `render/` the templates and their expected renders, and `dashboard/` the
   dashboard's recorded runs and queue, a folder per clone holding what its `.sail-runs/` holds. `runs/`, `terminal/`,
-  `dashboard/dense/` (the busy machine, five clones and 44 runs, made by `scripts/dense-fixture.ts`) and
-  `dashboard/views/` are generated by `bun run golden`; the rest is data, edited by hand when a schema or a line format
+  `dashboard/dense/` (the busy machine, five clones and 44 runs, made by `scripts/dense-fixture.ts`),
+  `dashboard/ticket/` (one ticket's four runs, made by `scripts/ticket-fixture.ts`) and `dashboard/views/` are generated by `bun run golden`; the rest is data, edited by hand when a schema or a line format
   changes.

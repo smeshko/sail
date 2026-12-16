@@ -7,7 +7,7 @@
 // before a close with 1000, `{ kind: 'error', message }` before a close with 1011, or `{ kind: 'index', repos }`.
 import { followEvents } from '../events/follow';
 import type { QueueEvent, SailEvent } from '../events/types';
-import { eventsProblem, findRepo, findRunDir, followProblem, type IndexRepo, index } from './files';
+import { eventsProblem, findRepo, findRunDir, followProblem, type IndexRepo, index, type RunCache } from './files';
 import { findQueueDir } from './queues';
 
 /** What a socket is opened on: one run's events, one queue's events, or the index. */
@@ -118,21 +118,29 @@ export function openQueueFollow(socket: Socket, dir: string, pollMs: number): ()
   return follow(socket, dir, pollMs, wrap, () => eventsProblem(dir));
 }
 
-/** The index stream: one poller shared by every index socket, running only while one is open. */
+/**
+ * The index stream: one poller shared by every index socket, running only while one is open. It keeps the runs that
+ * ended between passes, and waits `pollMs` from the end of a pass to the start of the next.
+ */
 export interface IndexFeed {
   add(socket: Socket): void;
   remove(socket: Socket): void;
   stop(): void;
 }
 
-export function createIndexFeed(registryDir: string, pollMs: number): IndexFeed {
+export function createIndexFeed(
+  registryDir: string,
+  pollMs: number,
+  read: (registryDir: string, cache: RunCache) => IndexRepo[] = index,
+): IndexFeed {
+  const cache: RunCache = new Map();
   const sockets = new Set<Socket>();
   let last = '';
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   /** The index message, or undefined while the registry can't be read: the next poll tries again. */
   const current = () => {
     try {
-      return JSON.stringify({ kind: 'index', repos: index(registryDir) } satisfies Message);
+      return JSON.stringify({ kind: 'index', repos: read(registryDir, cache) } satisfies Message);
     } catch {
       return undefined;
     }
@@ -147,15 +155,26 @@ export function createIndexFeed(registryDir: string, pollMs: number): IndexFeed 
     for (const socket of changed ? sockets : waiting) socket.send(text);
     waiting.clear();
   };
+  /** The next pass, `pollMs` from now: the wait counts from the end of a pass, so a slow one is never followed at once. */
+  const schedule = () => {
+    timer = setTimeout(() => {
+      timer = undefined;
+      try {
+        tick();
+      } finally {
+        if (sockets.size > 0) schedule();
+      }
+    }, pollMs);
+  };
   const stop = () => {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = undefined;
   };
   return {
     add(socket) {
       const text = current();
       sockets.add(socket);
-      timer ??= setInterval(tick, pollMs);
+      if (timer === undefined) schedule();
       if (text === undefined) {
         waiting.add(socket);
         return;

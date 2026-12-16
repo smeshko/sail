@@ -136,3 +136,25 @@ test('listedPrice answers the table entry of a listed model and nothing for an u
   expect(listedPrice('gpt-9')).toBeUndefined();
   expect(priceOf('gpt-9')).toBe(DEAREST);
 });
+
+/** Every `cache_creation` object in `value`, however deep. */
+function cacheWrites(value: unknown): { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number }[] {
+  if (Array.isArray(value)) return value.flatMap(cacheWrites);
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) =>
+    key === 'cache_creation' && typeof inner === 'object' && inner !== null
+      ? [inner as { ephemeral_5m_input_tokens?: number }]
+      : cacheWrites(inner),
+  );
+}
+
+test('a 5-minute cache write in a recorded session means the cache needs a keepalive between loop passes (ADW-605)', async () => {
+  const { readdirSync } = await import('node:fs');
+  const writes: { file: string; fiveMinute: number }[] = [];
+  for (const file of readdirSync(SESSIONS).filter((name) => name.endsWith('.json'))) {
+    const parsed = JSON.parse(await Bun.file(`${SESSIONS}/${file}`).text());
+    for (const write of cacheWrites(parsed)) writes.push({ file, fiveMinute: write.ephemeral_5m_input_tokens ?? 0 });
+  }
+  expect(writes.length).toBeGreaterThan(0);
+  expect(writes.filter((write) => write.fiveMinute > 0)).toEqual([]);
+});

@@ -11,6 +11,7 @@ import {
   createClaudeCodeHarness,
   INTERRUPT_GRACE_MS,
   type QueryFunction,
+  sessionEnv,
   sessionOptions,
   sessionPrompt,
   stepGuide,
@@ -23,13 +24,15 @@ import { decide } from '../../../src/engine/permissions';
 import { deniedCommands } from '../../../src/engine/permissions/guide';
 import { SESSION_ENV_FILE, SHIMS_DIR } from '../../../src/engine/shims';
 import type { HarnessEvent, HarnessRequest } from '../../../src/ports/harness';
-import { HarnessCapabilities, type HarnessResult } from '../../../src/ports/types';
+import { HarnessCapabilities, type HarnessResult, type Usage } from '../../../src/ports/types';
 import {
   assistantText,
   assistantToolUse,
   COST,
   done,
   init,
+  MODEL,
+  modelUsage,
   resultError,
   resultSuccess,
   SESSION_ID,
@@ -770,7 +773,7 @@ test("the transcript renders the session's events and how it ended", async () =>
 
 test('claude-code declares structured output, permissions, usage and abort', () => {
   const { budgets: _budgets, ...rest } = createClaudeCodeHarness({ env: {} }).capabilities();
-  expect(rest).toEqual({ structuredOutput: true, permissions: true, usage: true, abort: true });
+  expect(rest).toEqual({ structuredOutput: true, permissions: true, usage: true, abort: true, resume: true });
   expect(createClaudeCodeHarness({ env: {} }).name).toBe('claude-code');
 });
 
@@ -1328,6 +1331,16 @@ test('whereYouWork lists a line for each of $TMPDIR, $TMP and $TEMP of the reque
   expect(lines[0]?.[0]).toContain(req.env.TMPDIR ?? '<none>');
 });
 
+test('whereYouWork leaves the git ceiling out of the prompt, which the session environment still gets (review R2)', () => {
+  const req = withScratch(request());
+  const ceiled = { ...req, env: { ...req.env, GIT_CEILING_DIRECTORIES: '/runs/one:/callers/own' } };
+  const text = whereYouWork(ceiled, true);
+  expect(text).not.toContain('GIT_CEILING_DIRECTORIES');
+  expect(text).not.toContain('/callers/own');
+  expect(text).toBe(whereYouWork(req, true));
+  expect(sessionEnv(ceiled.env, {}).GIT_CEILING_DIRECTORIES).toBe('/runs/one:/callers/own');
+});
+
 test('stepGuide names the working temp-file forms for a session with a shell and a scratch folder, and none otherwise', () => {
   const scratched = stepGuide(true, true);
   expect(scratched).toContain('A temporary file goes in `$TMPDIR`, which is removed when the step ends.');
@@ -1347,4 +1360,154 @@ test('stepGuide names the working temp-file forms for a session with a shell and
   // The deny guide names the section the values are in, which no longer holds the advice.
   expect(append(shell)).toContain('A variable listed under "Where you work"');
   expect(whereYouWork(withScratch(shell), true)).not.toContain('mktemp');
+});
+
+test('a request with neither resumable nor resume gets persistSession false and no resume', () => {
+  const options = sessionOptions(request(), {}) as Record<string, unknown>;
+  expect({ persist: options.persistSession, resume: 'resume' in options }).toEqual({ persist: false, resume: false });
+});
+
+test('a resumable request persists its session, and one that resumes names the session and persists it', () => {
+  const resumable = sessionOptions(request('p', { resumable: true }), {}) as Record<string, unknown>;
+  const resumed = sessionOptions(request('p', { resume: { sessionId: 'abc', spent: { costUsd: 0.5 } } }), {}) as Record<
+    string,
+    unknown
+  >;
+  expect({
+    resumable: [resumable.persistSession, 'resume' in resumable],
+    resumed: [resumed.persistSession, resumed.resume],
+  }).toEqual({ resumable: [true, false], resumed: [true, 'abc'] });
+});
+
+test("a resumed session reports only what it spent: the result's totals less what the session had spent before", async () => {
+  const events: HarnessEvent[] = [];
+  const query = scriptedQuery([
+    session(
+      resultSuccess({
+        structured: done(SPEC),
+        cost: 0.7,
+        models: { [MODEL]: modelUsage({ input: 120, output: 300, cacheRead: 9000, cacheWrite: 1200 }, 0.7) },
+      }),
+    ),
+  ]);
+  const result = await createClaudeCodeHarness({ env: {}, query }).run({
+    ...request('Pass again.', {
+      resume: {
+        sessionId: SESSION_ID,
+        spent: { costUsd: 0.5, inputTokens: 100, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 1000 },
+      },
+    }),
+    onEvent: (event) => {
+      events.push(event);
+    },
+  });
+  const end = events.find((event) => event.type === 'harness:session_end');
+  const expected = {
+    costUsd: expect.closeTo(0.2, 6),
+    inputTokens: 20,
+    outputTokens: 200,
+    cacheReadTokens: 9000,
+    cacheWriteTokens: 200,
+  };
+  expect(result.usage).toEqual(expected);
+  expect(end?.type === 'harness:session_end' ? end.usage : undefined).toEqual(expected);
+  expect(query.calls[0]?.options.resume).toBe(SESSION_ID);
+});
+
+test('forget deletes the session under its directory, and resolves when the deletion throws', async () => {
+  const calls: [string, { dir: string }][] = [];
+  const forgetting = createClaudeCodeHarness({
+    env: {},
+    deleteSession: async (id, options) => {
+      calls.push([id, options]);
+    },
+  });
+  await forgetting.forget?.({ sessionId: 'abc', cwd: '/work' });
+  const failing = createClaudeCodeHarness({
+    env: {},
+    deleteSession: async () => {
+      throw new Error('gone');
+    },
+  });
+  await expect(failing.forget?.({ sessionId: 'abc', cwd: '/work' })).resolves.toBeUndefined();
+  expect(calls).toEqual([['abc', { dir: '/work' }]]);
+});
+
+/** A resumed session over a result of `tokens` and `cost` in all, after `spent`, under `maxUsd`. */
+async function resumedOver(
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number },
+  cost: number,
+  spent: Usage,
+  maxUsd = 2,
+) {
+  const events: HarnessEvent[] = [];
+  const query = scriptedQuery([
+    session(resultSuccess({ structured: done(SPEC), cost, models: { [MODEL]: modelUsage(tokens, cost) } })),
+  ]);
+  const result = await createClaudeCodeHarness({ env: {}, query }).run({
+    ...request('Pass again.', {
+      resume: { sessionId: SESSION_ID, spent },
+      budget: { maxTurns: 40, maxUsd, maxMinutes: 10 },
+    }),
+    onEvent: (event) => {
+      events.push(event);
+    },
+  });
+  return { result, events };
+}
+
+const EARLIER: Usage = {
+  costUsd: 0.5,
+  inputTokens: 100,
+  outputTokens: 100,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 1000,
+};
+
+test("a resumed session whose earlier spend a wrapper priced above the result's total still subtracts the earlier tokens", async () => {
+  const { result } = await resumedOver({ input: 120, output: 300, cacheRead: 9000, cacheWrite: 1200 }, 0.7, {
+    ...EARLIER,
+    costUsd: 0.9,
+  });
+  expect(result.usage).toEqual({
+    costUsd: 0,
+    inputTokens: 20,
+    outputTokens: 200,
+    cacheReadTokens: 9000,
+    cacheWriteTokens: 200,
+  });
+});
+
+test("a resumed session whose result's tokens sum below the earlier ones saved none: its totals are the request's own", async () => {
+  const { result } = await resumedOver({ input: 10, output: 20, cacheRead: 0, cacheWrite: 500 }, 0.1, EARLIER);
+  expect(result.usage).toEqual({
+    costUsd: 0.1,
+    inputTokens: 10,
+    outputTokens: 20,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 500,
+  });
+});
+
+test('a resumed token count below its earlier count is floored at 0, never negative', async () => {
+  const { result } = await resumedOver({ input: 50, output: 300, cacheRead: 9000, cacheWrite: 1200 }, 0.7, EARLIER);
+  expect(result.usage).toEqual({
+    costUsd: expect.closeTo(0.2, 6),
+    inputTokens: 0,
+    outputTokens: 200,
+    cacheReadTokens: 9000,
+    cacheWriteTokens: 200,
+  });
+});
+
+test("a resumed session settles its budget on the request's own cost: a session total past 80% of maxUsd gives no warning", async () => {
+  const tokens = { input: 120, output: 300, cacheRead: 9000, cacheWrite: 1200 };
+  const own = await resumedOver(tokens, 0.9, EARLIER, 1);
+  const over = await resumedOver(tokens, 1.4, EARLIER, 1);
+  const warned = (events: HarnessEvent[]) =>
+    events.filter((event) => event.type === 'budget:warning' && event.budget === 'usd').length;
+  expect({ own: [own.result.outcome, warned(own.events)], over: [over.result.outcome, warned(over.events)] }).toEqual({
+    own: ['done', 0],
+    over: ['done', 1],
+  });
 });

@@ -664,6 +664,10 @@ test('at trace, an event of every type prints a line of its own', () => {
       detail('spec#1', 'stalled · no event for 1.2s', w),
     ],
     [
+      { type: 'git:identity_changed', key: 'spec#1', try: 1, before: { email: 'a@b.c' }, after: { email: 'd@e.x' } },
+      detail('spec#1', "git identity changed · user.email 'a@b.c' → 'd@e.x'", w),
+    ],
+    [
       { type: 'intake:start', key: 'intake#1', intake: 'ticket', kind: 'script', origin: 'builtin', consumed: {} },
       head('intake#1', '▶ intake ticket · script', w),
     ],
@@ -1048,6 +1052,26 @@ test.each([
 test('stalled steps print at normal but not quiet', () => {
   const events = stream([{ type: 'step:stalled', key: 'spec#1', idleMs: 1200, since: '2026-10-27T09:00:00.000Z' }]);
   expect(render(events, 'normal')).toBe(view(detail('spec#1', 'stalled · no event for 1.2s')));
+  expect(render(events, 'quiet')).toBe('');
+});
+
+test('a changed git identity prints at normal, naming only what changed and unset for a missing value, and not at quiet', () => {
+  const events = stream([
+    {
+      type: 'git:identity_changed',
+      key: 'spec#1',
+      try: 1,
+      before: { name: 'Ada', email: 'ada@example.com' },
+      after: { name: 'Ada', email: 'd@e.x' },
+    },
+    { type: 'git:identity_changed', key: 'spec#2', try: 1, before: {}, after: { name: 'd' } },
+  ]);
+  expect(render(events, 'normal')).toBe(
+    view(
+      detail('spec#1', "git identity changed · user.email 'ada@example.com' → 'd@e.x'"),
+      detail('spec#2', "git identity changed · user.name unset → 'd'"),
+    ),
+  );
   expect(render(events, 'quiet')).toBe('');
 });
 
@@ -1523,4 +1547,21 @@ test('a start line of a try on a backup ends with · backup after its harness, a
     '▶ implement · agent · claude-sonnet-5 · backup',
     '▶ tests · agent · claude-sonnet-5',
   ]);
+});
+
+test('a prompt that resumes a session prints which call it resumes at normal, and a prompt that does not prints nothing there', () => {
+  const rendered: NewEvent = {
+    type: 'prompt:rendered',
+    key: 'work#2',
+    try: 1,
+    path: '01-work/call-2/prompt.md',
+    untrusted: 0,
+    fragments: [],
+    conventions: [],
+  };
+  const w = 12;
+  const resumed = render(stream([{ ...rendered, resumes: 'work#1' } as NewEvent]), 'normal');
+  expect(resumed).toBe(view(detail('', 'work#2 resumes the session of work#1', w)));
+  expect(render(stream([rendered]), 'normal')).toBe('');
+  expect(render(stream([rendered]), 'trace')).toContain('prompt:rendered');
 });

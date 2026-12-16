@@ -10,6 +10,7 @@ import { type Dashboard, startDashboard } from '../../src/dashboard/server';
 import {
   betaWatcher,
   FAKE_2_ID,
+  FAKE_3_ID,
   fakeClonePorts,
   GOLDEN_RUN_ID,
   type Machine,
@@ -463,4 +464,18 @@ test('on the real bundle, typing in the filter replaces the entry and choosing a
   page.type('list-status', 'failed');
   expect(await until(() => page.history.at(-1)?.url.includes('status=failed') === true)).toBe(true);
   expect(page.history.at(-1)?.kind).toBe('push');
+}, 30_000);
+
+test('the real bundle loaded at ?ticket=beta/FAKE-3 draws the ticket view with a row for its run, and at a ticket no run has says so in a toast (ADW-623)', async () => {
+  m = seedFixtures();
+  const started = startDashboard({ registryDir: m.registryDir, port: 0, followPollMs: 20, indexPollMs: 50 });
+  if ('refused' in started) throw new Error(started.refused);
+  server = started;
+  const page = await bootHeadless(server, '?ticket=beta%2FFAKE-3');
+  expect(await until(() => page.text('main').includes('class="tk-run"'))).toBe(true);
+  expect(page.text('main')).toContain(`data-run="${FAKE_3_ID}"`);
+  expect(page.history.at(-1)?.url).toContain('ticket=beta%2FFAKE-3');
+  const missing = await bootHeadless(server, '?ticket=beta%2FFAKE-999');
+  expect(await until(() => missing.text('toasts').includes('ticket FAKE-999 of beta is not listed'))).toBe(true);
+  expect(missing.text('main')).not.toContain('class="tk-run"');
 }, 30_000);
