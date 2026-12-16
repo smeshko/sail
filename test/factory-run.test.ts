@@ -722,3 +722,35 @@ test('a timed-out validation whose failures are red on the base fails the run as
     expect(JSON.stringify(end)).toContain('staging is red: test/a.test.ts: a slow test');
   });
 }, 120_000);
+
+const failingReport = {
+  exit: 1,
+  output: { ok: false, uncommitted: [], verify: { ok: false, exitCode: 1, tail: ' 1 fail', failures: [] } },
+};
+
+test('a run that fails after implement committed pushes its branch, opens no pull request and names the branch in its reason', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    seedValidate(repo, [failingReport]);
+    const { code, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    const events = readEvents(dir);
+    const pushed = events.find((event) => event.type === 'codehost:pushed') as unknown as { branch: string };
+    expect(pushed.branch).toMatch(/^sail\/FAKE-1/);
+    expect(events.some((event) => event.type === 'codehost:pr_opened')).toBe(false);
+    const end = readEvents(dir).find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain(`its commits are pushed as ${pushed.branch}`);
+  });
+}, 120_000);
+
+test('a run that fails before any commit pushes no branch', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    attachToFake1(repo, []);
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    const { code, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(readEvents(dir).some((event) => event.type === 'codehost:pushed')).toBe(false);
+  });
+}, 120_000);

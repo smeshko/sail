@@ -1,0 +1,12 @@
+// keep-work: pushes the run's branch, $BRANCH, when it holds commits beyond origin/staging, so a failed run's work isn't
+// lost with its worktree. It opens no pull request. A branch with nothing beyond the base, or a push that fails, is no error.
+import { script, z } from 'sail';
+
+export const KeptWork = z.object({ pushed: z.boolean(), branch: z.string() });
+
+export const keepWork = script('keep-work', {
+  run: './run.sh',
+  ports: ['codehost'],
+  output: KeptWork,
+  exitCodes: { passed: [0], failed: [] },
+});
