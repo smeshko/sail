@@ -884,6 +884,12 @@ Its tick item's dedup key is `tick:<workflow>@<dueAt>`.
 A seeded run cannot start from a tick run.
 _Avoid_: cron workflow, periodic job
 
+**Dependency watch**:
+sail's own scheduled workflow, `dependency-watch`, which once a day audits `bun.lock` against the security advisories with `bun audit`.
+It judges whether sail reaches each advisory's vulnerable code, and files one ticket per reachable fix with `bug`, `core` and `groom`, at most two a run, worst severity first.
+It skips an advisory a ticket of any state already names, and ends completed when the advisory feed can't be read or holds nothing new.
+_Avoid_: dependabot, audit bot, security scan
+
 **Watcher**:
 The resident process that automates one repository's watch set: it polls and it dispatches.
 `sail watch <workflow…>` starts it in the clone where it is run, or adds to the live one; `sail watch` with no names does so for every workflow that declares a watch or a schedule.
