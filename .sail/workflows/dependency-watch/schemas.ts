@@ -37,3 +37,27 @@ export const Audit = z.object({
   ticketed: z.array(z.string()),
   fixes: z.array(Fix),
 });
+
+/** The reach stage's answer: one judgment per advisory, with the paths that show it. */
+export const Reach = z.object({
+  judgments: z.array(
+    z.object({
+      package: z.string(),
+      /** The advisory's id, as the fix lists it. */
+      advisory: z.string(),
+      reachable: z.boolean(),
+      evidence: z.string().min(1),
+    }),
+  ),
+});
+
+/** What the file-fixes stage did: the tickets it filed and the fixes it left out, each by package. */
+export const Filed = z.object({
+  filed: z.array(z.object({ package: z.string(), ticketKey: z.string(), url: z.string() })),
+  /** Reachable fixes past the cap: the next run files them. */
+  waiting: z.array(z.string()),
+  unreachable: z.array(z.string()),
+  /** Fixes with an advisory the agent left out. */
+  unjudged: z.array(z.string()),
+  failed: z.array(z.object({ package: z.string(), error: z.string() })),
+});

@@ -2,14 +2,15 @@
 // in a temporary repository that holds a copy of the repository's own `.sail/`. The audit reads the recorded advisories
 // and lockfile in `.sail/fake/dependency-watch/`.
 import { expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EXIT_OK } from '../src/cli/exit-codes';
+import { EXIT_FAILED, EXIT_OK } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
-import { patchTicket } from './helpers/fixture';
+import { patchTicket, seedHarness } from './helpers/fixture';
 import { onlyRun } from './helpers/groom-fixture';
 import { writeOwnSail } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
+import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
 const CROSS_SPAWN = 'GHSA-ghv9-86vm-4v8m';
@@ -24,7 +25,8 @@ function watchRepo(repo: TempRepo, seed?: (sail: string) => void): string {
   return sail;
 }
 
-const watch = (repo: TempRepo) => runCaptured(['run', '--workflow', 'dependency-watch'], repo.dir, { env: repo.env });
+// A process of its own: a process opens one run per `.sail/`, and some cases run twice.
+const watch = (repo: TempRepo) => sail(repo.dir, repo.env, ['run', '--workflow', 'dependency-watch']);
 
 const journal = (dir: string) => readJournal(dir).entries;
 const keysOf = (dir: string) => journal(dir).map((entry) => entry.key);
@@ -107,5 +109,161 @@ test('sail check finds no problem with dependency-watch: its stages, schemas and
     // The other workflows' own findings (a stage that calls `sail port jev` without naming it) are not this one's.
     expect(`${checked.stdout}${checked.stderr}`).not.toContain('dependency-watch');
     expect(checked.stderr).not.toContain('type error');
+  });
+}, 120_000);
+
+interface Created {
+  ticketKey: string;
+  title: string;
+  description: string;
+  labels: string[];
+  state: { type: string };
+}
+/** The tickets the fake world holds after a run, but its seed's. */
+function filedTickets(repoDir: string): Created[] {
+  // The fake writes its state file with its first change: no file, no ticket made.
+  if (!existsSync(join(repoDir, '.sail-runs', 'fake', 'tickets.json'))) return [];
+  const world = JSON.parse(readFileSync(join(repoDir, '.sail-runs', 'fake', 'tickets.json'), 'utf8')) as {
+    tickets: Created[];
+  };
+  return world.tickets.filter((ticket) => !['FAKE-1', 'FAKE-2'].includes(ticket.ticketKey));
+}
+const FULL = ['intake#1', 'audit#1', 'reach#1', 'file-fixes#1'];
+
+test('on the committed seeds one ticket is filed for the reachable package, unstarted, labelled bug core groom', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    expect(await watch(repo)).toMatchObject({ code: EXIT_OK, stderr: '' });
+    expect(keysOf(onlyRun(repo.dir))).toEqual(FULL);
+    const filed = filedTickets(repo.dir);
+    expect(filed).toHaveLength(1);
+    expect(filed[0]).toMatchObject({ title: 'Update cross-spawn from 7.0.3 to 7.1.0', state: { type: 'unstarted' } });
+    expect([...(filed[0]?.labels ?? [])].sort()).toEqual(['bug', 'core', 'groom']);
+    expect(filed[0]?.description).toContain(CROSS_SPAWN);
+    expect(filed[0]?.description).toContain('src/engine/script-env.ts imports cross-spawn');
+  });
+}, 120_000);
+
+test('a second run adds no ticket and reports the filed advisory under ticketed', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    await watch(repo);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(filedTickets(repo.dir)).toHaveLength(1);
+    const dirs = readdirSync(join(repo.dir, '.sail-runs'))
+      .filter((name) => name.startsWith('tick-'))
+      .sort();
+    expect(dirs).toHaveLength(2);
+    const second = join(repo.dir, '.sail-runs', dirs.at(-1) as string);
+    expect(outputOf(second, 'audit#1').ticketed).toEqual([CROSS_SPAWN]);
+  });
+}, 120_000);
+
+test('the package judged unreachable has no ticket, is listed unreachable, and its evidence stays in reach#1', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    await watch(repo);
+    const dir = onlyRun(repo.dir);
+    expect(
+      filedTickets(repo.dir)
+        .map((ticket) => ticket.title)
+        .join('\n'),
+    ).not.toContain('minimatch');
+    const filed = journal(dir).find((entry) => entry.key === 'file-fixes#1')?.output as { unreachable: string[] };
+    expect(filed.unreachable).toEqual(['minimatch']);
+    const reach = journal(dir).find((entry) => entry.key === 'reach#1');
+    const result = readFileSync(join(dir, reach?.resultPath as string), 'utf8');
+    expect(result).toContain('only the glob helper in scripts/ uses it');
+  });
+}, 120_000);
+
+const THREE = {
+  audit: {
+    alpha: [
+      {
+        url: 'https://github.com/advisories/GHSA-aaaa-aaaa-aaaa',
+        title: 'a',
+        severity: 'low',
+        vulnerable_versions: '<2.0.0',
+      },
+    ],
+    beta: [
+      {
+        url: 'https://github.com/advisories/GHSA-bbbb-bbbb-bbbb',
+        title: 'b',
+        severity: 'critical',
+        vulnerable_versions: '<2.0.0',
+      },
+    ],
+    gamma: [
+      {
+        url: 'https://github.com/advisories/GHSA-cccc-cccc-cccc',
+        title: 'c',
+        severity: 'high',
+        vulnerable_versions: '<2.0.0',
+      },
+    ],
+  },
+  lock: '{"workspaces":{"":{"dependencies":{"alpha":"1.0.0","beta":"1.0.0","gamma":"1.0.0"}}},"packages":{"alpha":["alpha@1.0.0"],"beta":["beta@1.0.0"],"gamma":["gamma@1.0.0"]}}',
+};
+const reachableAll = {
+  outcome: 'done',
+  output: {
+    judgments: ['alpha', 'beta', 'gamma'].map((name, at) => ({
+      package: name,
+      advisory: `GHSA-${'abc'[at]?.repeat(4)}-${'abc'[at]?.repeat(4)}-${'abc'[at]?.repeat(4)}`,
+      reachable: true,
+      evidence: `${name} is imported`,
+    })),
+  },
+  messages: ['judged'],
+  turns: 3,
+  usage: { inputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 10, costUsd: 0.1 },
+};
+
+test('with three reachable fixes two are filed, the worst severity first, and the next run files the third', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo, (sail) => {
+      recorded(sail, 'audit.json', JSON.stringify(THREE.audit));
+      recorded(sail, 'lock.jsonc', THREE.lock);
+      seedHarness(sail, 'reach', [reachableAll]);
+    });
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(filedTickets(repo.dir).map((ticket) => ticket.title)).toEqual([
+      'Update beta from 1.0.0 to 2.0.0',
+      'Update gamma from 1.0.0 to 2.0.0',
+    ]);
+    const first = onlyRun(repo.dir);
+    const filed = journal(first).find((entry) => entry.key === 'file-fixes#1')?.output as { waiting: string[] };
+    expect(filed.waiting).toEqual(['alpha']);
+    expect((await watch(repo)).code).toBe(EXIT_OK);
+    expect(filedTickets(repo.dir).map((ticket) => ticket.title)).toEqual([
+      'Update beta from 1.0.0 to 2.0.0',
+      'Update gamma from 1.0.0 to 2.0.0',
+      'Update alpha from 1.0.0 to 2.0.0',
+    ]);
+  });
+}, 120_000);
+
+test('a reach that ends blocked fails the run and files no ticket', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo, (sail) => seedHarness(sail, 'reach', [{ outcome: 'blocked', reason: 'node_modules is missing' }]));
+    expect((await watch(repo)).code).toBe(EXIT_FAILED);
+    expect(keysOf(onlyRun(repo.dir))).toEqual(['intake#1', 'audit#1', 'reach#1']);
+    expect(filedTickets(repo.dir)).toEqual([]);
+  });
+}, 120_000);
+
+test('each filed ticket is one ticket:created event under the key file-fixes#1', async () => {
+  await withTempRepo(async (repo) => {
+    watchRepo(repo);
+    await watch(repo);
+    const events = readFileSync(join(onlyRun(repo.dir), 'events.ndjson'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { type: string; key?: string });
+    expect(events.filter((event) => event.type === 'ticket:created').map((event) => event.key)).toEqual([
+      'file-fixes#1',
+    ]);
   });
 }, 120_000);
