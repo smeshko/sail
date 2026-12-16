@@ -870,7 +870,10 @@ test('a named harness whose requires() lacks a variable is an issue at /adapters
     const resolved = resolvedOrThrow(
       await resolveAdapters({
         sailDir,
-        config: withHarnesses({ echo: { use: './adapters/echo.ts' } }),
+        config: {
+          ...withHarnesses({ echo: { use: './adapters/echo.ts' } }),
+          models: { deep: { harness: 'echo', model: 'm' } },
+        },
         builtins: BUILTINS,
         env,
       }),
@@ -1237,4 +1240,118 @@ test('portVariables resolves on the filled environment', async () => {
     ),
   );
   expect(await resolved.portVariables('ticketSource')).toEqual([]);
+});
+
+// A backup's variable: preflight requires no variable that only a backup needs, and missingCredential() says when a
+// backup lacks its login or credential.
+
+/** A harness whose requires() names KEY_<model> for each model it is given, and whose checkModels() answers `check`. */
+const perModel = (check?: (model: string) => object | undefined) =>
+  harness({
+    requires: (_options: unknown, _env: Env, models: readonly string[] = []) => models.map((model) => `KEY_${model}`),
+    ...(check === undefined
+      ? {}
+      : {
+          checkModels: async (_options: unknown, _env: Env, models: readonly string[]) =>
+            models.flatMap((model) => {
+              const problem = check(model);
+              return problem === undefined ? [] : [{ model, ...problem }];
+            }),
+        }),
+  });
+
+async function resolveKeyed(
+  models: ProjectConfig['models'],
+  env: Env,
+  definition: object = perModel(),
+  credentials?: CredentialLookup,
+  harnesses?: Record<string, AdapterConfig>,
+) {
+  const { sailDir } = repo();
+  const config = configOf({ harness: { use: 'keyed' } });
+  return await resolveAdapters({
+    sailDir,
+    config: { ...config, models, adapters: { ...config.adapters, ...(harnesses === undefined ? {} : { harnesses }) } },
+    builtins: { ...BUILTINS, ...builtin('keyed', 'harness', definition) },
+    env,
+    ...(credentials === undefined ? {} : { credentials }),
+  });
+}
+
+test("preflight requires the variable of a first model and not one only a backup needs, and a first model's still refuses", async () => {
+  const models = { default: { model: 'a', backups: ['b'] } };
+  const resolved = resolvedOrThrow(await resolveKeyed(models, { KEY_a: 'x' }));
+  expect(resolved.ports.harness?.name).toBe('stub');
+  expect(await resolveKeyed(models, { KEY_b: 'x' })).toEqual(issue('harness', 'needs KEY_a, which is not set'));
+});
+
+test("a backup's variable that its credential source holds is filled, and one it lacks refuses nothing", async () => {
+  const models = { default: { model: 'a', backups: ['b', 'c'] } };
+  const lookup: CredentialLookup = async (name) =>
+    name === 'KEY_b' ? { value: 'from-keychain' } : { unset: 'no item' };
+  const resolved = resolvedOrThrow(await resolveKeyed(models, { KEY_a: 'x' }, perModel(), lookup));
+  expect(resolved.credentials).toEqual({ KEY_b: 'from-keychain' });
+});
+
+test("a named harness that only backups route to resolves with its variable unset, and one an alias's first model routes to refuses", async () => {
+  const harnesses = { backupOnly: { use: 'keyed' }, firstToo: { use: 'keyed' } };
+  const models = {
+    default: { model: 'a', backups: [{ harness: 'backupOnly', model: 'b' }] },
+    deep: { harness: 'firstToo', model: 'c' },
+  };
+  const resolved = resolvedOrThrow(await resolveKeyed(models, { KEY_a: 'x' }, perModel(), undefined, harnesses));
+  const only = await resolved.harnesses(['backupOnly']);
+  if ('issues' in only) throw new Error(JSON.stringify(only.issues));
+  expect(Object.keys(only.ports)).toEqual(['backupOnly']);
+  expect(await resolved.harnesses(['firstToo'])).toEqual({
+    issues: [{ path: '/adapters/harnesses/firstToo', message: 'needs KEY_c, which is not set' }],
+  });
+});
+
+test('missingCredential() names the variable only a backup needs, passes on the marked problem of checkModels(), and answers undefined otherwise', async () => {
+  const models = { default: { model: 'a', backups: ['b', 'marked', 'plain', 'fine'] } };
+  const check = (model: string) =>
+    model === 'marked'
+      ? { problem: 'no login for marked', missing: 'credential' }
+      : model === 'plain'
+        ? { problem: 'no model plain' }
+        : undefined;
+  const resolved = resolvedOrThrow(
+    await resolveKeyed(models, { KEY_a: 'x', KEY_marked: 'y', KEY_plain: 'y', KEY_fine: 'y' }, perModel(check)),
+  );
+  expect({
+    unset: await resolved.missingCredential(undefined, 'b'),
+    marked: await resolved.missingCredential(undefined, 'marked'),
+    plain: await resolved.missingCredential(undefined, 'plain'),
+    fine: await resolved.missingCredential(undefined, 'fine'),
+  }).toEqual({
+    unset: 'needs KEY_b, which is not set',
+    marked: 'no login for marked',
+    plain: undefined,
+    fine: undefined,
+  });
+});
+
+test('missingCredential() answers undefined for a definition with no checkModels() or one that throws, and sees a variable set later', async () => {
+  const models = { default: { model: 'a', backups: ['b'] } };
+  const env: Record<string, string> = { KEY_a: 'x' };
+  const bare = resolvedOrThrow(await resolveKeyed(models, env, harness({ requires: () => [] })));
+  expect(await bare.missingCredential(undefined, 'b')).toBeUndefined();
+  const throwing = resolvedOrThrow(
+    await resolveKeyed(
+      models,
+      { KEY_a: 'x', KEY_b: 'y' },
+      perModel(() => {
+        throw new Error('down');
+      }),
+    ),
+  );
+  expect(await throwing.missingCredential(undefined, 'b')).toBeUndefined();
+  const later = resolvedOrThrow(await resolveKeyed(models, env));
+  const before = await later.missingCredential(undefined, 'b');
+  env.KEY_b = 'now';
+  expect({ before, after: await later.missingCredential(undefined, 'b') }).toEqual({
+    before: 'needs KEY_b, which is not set',
+    after: undefined,
+  });
 });

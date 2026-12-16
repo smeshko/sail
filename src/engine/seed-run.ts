@@ -410,6 +410,7 @@ export async function openSeededRun(options: SeededRunOptions): Promise<OpenedRu
     root,
     adapters: options.adapters.ports,
     portVariables: options.adapters.portVariables,
+    missingCredential: options.adapters.missingCredential,
     credentials: options.adapters.credentials,
     harnesses: harnesses.ports,
     relay,
