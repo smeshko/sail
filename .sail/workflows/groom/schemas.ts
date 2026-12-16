@@ -22,6 +22,11 @@ export const GroomInput = z.object({
    * duplicate of.
    */
   split: z.object({ from: z.string().nullable(), family: z.array(z.string()) }),
+  /**
+   * The ticket's open prerequisites, each as its ticket key or `KEY (unreadable)`. Optional so a run journaled before
+   * this field still replays; read as none when it is missing.
+   */
+  waitingOn: z.array(z.string()).optional(),
 });
 
 /**
