@@ -4,7 +4,7 @@
 // are untriaged. Writes trail.md. A list that fails exits 1; an item that can't be read is skipped, said on stderr.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   LABELS,
   markers,
@@ -46,6 +46,7 @@ function read(describe, get) {
 }
 
 const clip = (text) => (text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}…` : text);
+const tail = (text) => (text.length > TEXT_LIMIT ? `…${text.slice(-TEXT_LIMIT)}` : text);
 
 try {
   const folder = runsFolder(process.env.SAIL_CONFIG);
@@ -116,11 +117,21 @@ try {
     port(['render', '--untrusted', '--each'], JSON.stringify(passages)).trim().split('\n').at(-1),
   );
 
-  /** A call's result.json, when its summary entry names one inside the run directory. */
-  const resultOf = (run, call) => {
+  /** A file beside a call's result.json, when its summary entry names one inside the run directory. */
+  const besideResult = (run, call, name) => {
     if (!folder || typeof call.resultPath !== 'string' || call.resultPath.includes('..')) return null;
     try {
-      return JSON.parse(readFileSync(join(folder, run.runId, call.resultPath), 'utf8'));
+      return readFileSync(join(folder, run.runId, dirname(call.resultPath), name), 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  /** A call's result.json: the engine keeps a call's errors, output and blocked reason there, not in summary.json. */
+  const resultOf = (run, call) => {
+    const text = besideResult(run, call, 'result.json');
+    if (text === null) return null;
+    try {
+      return JSON.parse(text);
     } catch {
       return null;
     }
@@ -150,13 +161,23 @@ try {
   for (const run of chosen.runs) {
     lines.push(`### ${run.runId}`, '', '~~~~', `workflow: ${run.workflow}`, `status: ${run.status}`);
     lines.push(`stop reason: ${run.stopReason ?? 'none'}`);
+    if (run.message) lines.push(`message: ${clip(run.message)}`);
     for (const call of run.calls) {
       const result = resultOf(run, call);
       if (call.outcome === 'error' || call.outcome === 'failed' || call.outcome === 'blocked') {
         lines.push(`${call.key}: ${call.outcome}`);
-        for (const e of call.errors ?? result?.errors ?? [])
-          lines.push(`  ${e.reason ?? 'error'}: ${clip(String(e.message ?? ''))}`);
+        for (const e of result?.errors ?? []) lines.push(`  ${e.reason ?? 'error'}: ${clip(String(e.message ?? ''))}`);
         if (call.outcome === 'blocked' && result?.reason) lines.push(`  blocked: ${clip(String(result.reason))}`);
+        if (call.outcome === 'failed' && result?.output !== undefined && result.output !== null)
+          lines.push(`  output: ${clip(JSON.stringify(result.output))}`);
+        const stderr = call.outcome === 'blocked' ? null : besideResult(run, call, 'stderr.log');
+        if (stderr?.trim())
+          lines.push(
+            '  stderr:',
+            ...tail(stderr.trimEnd())
+              .split('\n')
+              .map((l) => `    ${l}`),
+          );
       }
       if (call.key.startsWith('judge#') && result?.output !== undefined)
         lines.push(`${call.key} output: ${clip(JSON.stringify(result.output))}`);

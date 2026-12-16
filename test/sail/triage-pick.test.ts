@@ -42,7 +42,10 @@ interface RunSeed {
   source: object;
   status?: string;
   stopReason?: string;
+  message?: string;
   calls?: object[];
+  /** Files written inside the run directory, by run-relative path: result.json and logs. */
+  files?: Record<string, string | object>;
 }
 
 /** Runs pick on the seeds: its exit code, printed output, trail and the stderr. */
@@ -113,9 +116,14 @@ async function pick(
           source: r.source,
           status: r.status ?? 'failed',
           stopReason: r.stopReason ?? 'stage_error',
+          ...(r.message === undefined ? {} : { message: r.message }),
           calls: r.calls ?? [],
         }),
       );
+      for (const [path, content] of Object.entries(r.files ?? {})) {
+        mkdirSync(join(runs, r.id, path, '..'), { recursive: true });
+        writeFileSync(join(runs, r.id, path), typeof content === 'string' ? content : JSON.stringify(content));
+      }
     }
     const sailConfig =
       config === 'run'
@@ -208,13 +216,15 @@ test('trail.md wraps each comment as untrusted input and holds the last run stat
         status: 'failed',
         stopReason: 'stage_error',
         calls: [
-          { key: 'intake#1', outcome: 'passed' },
-          {
-            key: 'implement#1',
+          { key: 'intake#1', outcome: 'passed', durationMs: 1, resultPath: '00-intake/call-1/result.json' },
+          { key: 'implement#1', outcome: 'error', durationMs: 1, resultPath: '02-implement/call-1/result.json' },
+        ],
+        files: {
+          '02-implement/call-1/result.json': {
             outcome: 'error',
             errors: [{ reason: 'harness', message: 'the provider answered 529 overloaded' }],
           },
-        ],
+        },
       }),
     ],
   });
@@ -225,6 +235,27 @@ test('trail.md wraps each comment as untrusted input and holds the last run stat
   expect(result.trail).toContain('implement#1: error');
   expect(result.trail).toContain('the provider answered 529 overloaded');
   expect(result.trail).not.toContain('intake#1');
+});
+
+test('a failed script call gets its output and the tail of its stderr.log, and the run its message', async () => {
+  const result = await pick({
+    tickets: [{ key: 'FAKE-8' }],
+    runs: [
+      ticketRun('FAKE-8', ULID_A, {
+        stopReason: 'workflow_failed',
+        message: 'validate failed twice',
+        calls: [{ key: 'validate#2', outcome: 'failed', durationMs: 1, resultPath: '06-validate/call-2/result.json' }],
+        files: {
+          '06-validate/call-2/result.json': { kind: 'script', outcome: 'failed', output: { failed: ['counter'] } },
+          '06-validate/call-2/stderr.log': 'running counter.test.ts\nexpected 3 but received 4\n',
+        },
+      }),
+    ],
+  });
+  expect(result.trail).toContain('message: validate failed twice');
+  expect(result.trail).toContain('validate#2: failed');
+  expect(result.trail).toContain('expected 3 but received 4');
+  expect(result.trail).toContain('{"failed":["counter"]}');
 });
 
 test('a pull request is found by source.number though no comment names a run', async () => {

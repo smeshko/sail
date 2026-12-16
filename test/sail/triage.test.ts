@@ -220,6 +220,7 @@ test('readRuns() reads each summary.json, skipping triage runs and a file that c
         source: { kind: 'ticket', ticketKey: 'FAKE-7' },
         status: 'failed',
         stopReason: 'stage_error',
+        message: null,
         calls: [{ key: 'implement#1', outcome: 'error' }],
       },
     ]);

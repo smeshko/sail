@@ -47,8 +47,13 @@ function failedRun(repo: TempRepo, runId: string, stopReason: string): void {
       source: { kind: 'ticket', ticketKey: 'FAKE-1' },
       status: 'failed',
       stopReason,
-      calls: [{ key: 'implement#1', outcome: 'error', errors: [{ reason: 'harness', message: QUOTE }] }],
+      calls: [{ key: 'implement#1', outcome: 'error', durationMs: 1, resultPath: '02-implement/call-1/result.json' }],
     }),
+  );
+  mkdirSync(join(dir, '02-implement', 'call-1'), { recursive: true });
+  writeFileSync(
+    join(dir, '02-implement', 'call-1', 'result.json'),
+    JSON.stringify({ outcome: 'error', errors: [{ reason: 'harness', message: QUOTE }] }),
   );
 }
 

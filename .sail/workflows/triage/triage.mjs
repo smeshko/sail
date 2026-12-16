@@ -41,7 +41,7 @@ export function runsFolder(sailConfig) {
   return dirname(dirname(dirname(dirname(sailConfig))));
 }
 
-/** Each run's summary as `{ runId, workflow, source, status, stopReason, calls }`, less triage's own and unreadable ones. */
+/** Each run's summary as `{ runId, workflow, source, status, stopReason, message, calls }`, less triage's own and unreadable ones. */
 export function readRuns(folder) {
   if (folder === null || !existsSync(folder)) return [];
   const runs = [];
@@ -63,6 +63,7 @@ export function readRuns(folder) {
       source: summary.source,
       status: summary.status,
       stopReason: summary.stopReason,
+      message: typeof summary.message === 'string' ? summary.message : null,
       calls: Array.isArray(summary.calls) ? summary.calls : [],
     });
   }
