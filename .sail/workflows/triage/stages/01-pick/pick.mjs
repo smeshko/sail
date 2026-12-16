@@ -7,11 +7,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   LABELS,
-  markers,
   NEEDS_HUMAN,
   oldestFirst,
   readRuns,
   requeueAllowed,
+  requeuedBefore,
   runsFolder,
   runsOf,
   untriaged,
@@ -71,7 +71,7 @@ try {
         lastRun,
         label: lastRun ? (LABELS[lastRun.workflow] ?? null) : null,
         requeueAllowed: requeueAllowed(lastRun),
-        requeuedBefore: markers(comments).some((m) => m.requeued),
+        requeuedBefore: requeuedBefore(comments),
       },
       description,
       comments,

@@ -1,7 +1,8 @@
 // act: comments the diagnosis on the item (the cause, each quote with where it is from, the next step and the triage
 // marker) and, when code allows it, requeues the item: the designation label back, `needs-human` off, and a ticket
 // moved to unstarted. The comment goes first, so the marker exists before the item can run again. A comment that
-// fails ends the stage `failed` and changes no label.
+// fails ends the stage `failed` and changes no label; a requeue call that fails puts back what the requeue changed,
+// posts a correcting comment and ends the stage `failed`.
 import { file, script, value } from 'sail';
 import { Acted, Diagnosis, Item } from '../../schemas';
 

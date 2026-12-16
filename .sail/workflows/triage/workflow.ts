@@ -29,7 +29,7 @@ export default workflow(
     if (diagnosed.outcome === 'blocked') return run.fail(`diagnose blocked: ${diagnosed.reason}`);
 
     const acted = await run.stage(act, { item, diagnosis: diagnosed.output, trail });
-    if (acted.outcome === 'failed') return run.fail('act: the comment could not be posted');
+    if (acted.outcome === 'failed') return run.fail(`act: ${acted.output.why}`);
     return { triaged: item.ref, cause: diagnosed.output.cause, requeued: acted.output.requeued };
   },
 );

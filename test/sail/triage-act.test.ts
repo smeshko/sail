@@ -171,9 +171,35 @@ test('a comment that fails exits 1 and makes no label call', async () => {
   expect(result.stderr).toContain('comment refused');
 });
 
-test('a label call that fails is said on stderr and the item is reported as not requeued', async () => {
-  const result = await act(ticket(), diagnosis('transient'), { STUB_FAIL_OP: 'remove-label' });
-  expect(result.code).toBe(0);
-  expect(result.stderr).toContain('remove-label refused');
+test('an add-label that fails stops the requeue, leaves needs-human on and says so in a correcting comment, exit 1', async () => {
+  const result = await act(ticket(), diagnosis('transient'), { STUB_FAIL_OP: 'add-label' });
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain('add-label refused');
+  expect(result.calls.map((c) => c.split(' --body-file')[0])).toEqual([
+    'port ticket-source comment FAKE-7',
+    'port ticket-source add-label FAKE-7 factory',
+    'port ticket-source comment FAKE-7',
+  ]);
+  expect(result.body).toContain('Requeue failed');
+  expect(result.body).toContain('add-label refused');
+  expect(result.body.trimEnd()).toEndWith(`<!-- sail:triage run=${RUN} cause=transient requeued=false -->`);
+  expect(result.printed).toEqual({ commented: true, requeued: false, why: expect.stringContaining('add-label') });
+});
+
+test('an update that fails puts the labels back as they were before the correcting comment, exit 1', async () => {
+  const result = await act(ticket(), diagnosis('transient'), { STUB_FAIL_OP: 'update' });
+  expect(result.code).toBe(1);
+  expect(result.calls.map((c) => c.split(' --body-file')[0])).toEqual([
+    'port ticket-source comment FAKE-7',
+    'port ticket-source add-label FAKE-7 factory',
+    'port ticket-source remove-label FAKE-7 needs-human',
+    'port ticket-source update FAKE-7 --state unstarted',
+    'port ticket-source add-label FAKE-7 needs-human',
+    'port ticket-source remove-label FAKE-7 factory',
+    'port ticket-source comment FAKE-7',
+  ]);
+  expect(result.body).toContain('Requeue failed');
+  expect(result.body).toContain('`needs-human` is back on');
+  expect(result.body).toContain('requeued=false -->');
   expect(result.printed.requeued).toBe(false);
 });

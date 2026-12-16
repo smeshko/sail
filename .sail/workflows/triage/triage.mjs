@@ -33,6 +33,14 @@ export function markers(comments) {
   );
 }
 
+/** Whether a requeue was made: the last marker of some run says `requeued=true`. A requeue that failed is followed by a
+ * correcting comment whose `requeued=false` marker names the same run, which undoes it. */
+export function requeuedBefore(comments) {
+  const last = new Map();
+  for (const m of markers(comments)) last.set(m.run, m.requeued);
+  return [...last.values()].some(Boolean);
+}
+
 /** The runs folder a run's `$SAIL_CONFIG` sits in, or null when the path is not a run directory's. */
 export function runsFolder(sailConfig) {
   if (typeof sailConfig !== 'string') return null;
@@ -148,4 +156,17 @@ export function commentBody({ item, diagnosis, decision }) {
   else lines.push(`Not requeued: it waits on a person, and \`${NEEDS_HUMAN}\` stays on.`);
   lines.push('', marker({ run: item.lastRun?.runId ?? null, cause: diagnosis.cause, requeued: decision.requeue }), '');
   return lines.join('\n');
+}
+
+/** The comment that corrects a requeue whose port call failed: what failed, that the item is back at `needs-human`, and a
+ * `requeued=false` marker for the same run, so the failed requeue does not count as the one the item gets. */
+export function requeueFailedBody({ item, diagnosis, failed }) {
+  return [
+    '## sail triage',
+    '',
+    `Requeue failed: ${failed}. The requeue the comment above announced did not happen: \`${NEEDS_HUMAN}\` is back on${item.kind === 'ticket' ? ' and the ticket was not moved' : ''}, and it waits on a person.`,
+    '',
+    marker({ run: item.lastRun?.runId ?? null, cause: diagnosis.cause, requeued: false }),
+    '',
+  ].join('\n');
 }

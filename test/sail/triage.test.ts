@@ -16,6 +16,7 @@ const {
   oldestFirst,
   readRuns,
   requeueAllowed,
+  requeuedBefore,
   runsFolder,
   runsOf,
   untriaged,
@@ -29,6 +30,7 @@ const {
   oldestFirst: Fn;
   readRuns: Fn;
   requeueAllowed: Fn;
+  requeuedBefore: Fn;
   runsFolder: Fn;
   runsOf: Fn;
   untriaged: Fn;
@@ -225,4 +227,15 @@ test('readRuns() reads each summary.json, skipping triage runs and a file that c
       },
     ]);
   });
+});
+
+test('requeuedBefore() counts the last marker of each run, so a correcting requeued=false marker undoes a failed requeue', () => {
+  const m = (run: string, requeued: boolean) => ({
+    body: `<!-- sail:triage run=${run} cause=transient requeued=${requeued} -->`,
+  });
+  expect(requeuedBefore([])).toBe(false);
+  expect(requeuedBefore([m('A', true)])).toBe(true);
+  expect(requeuedBefore([m('A', true), m('A', false)])).toBe(false);
+  expect(requeuedBefore([m('A', true), m('A', false), m('B', false)])).toBe(false);
+  expect(requeuedBefore([m('A', true), m('B', false)])).toBe(true);
 });
