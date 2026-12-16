@@ -1,7 +1,7 @@
 // dependency-watch's verdict rules: where the verdicts file is, reading it as a cache, choosing the fixes one run
 // judges and computing the verdicts to remember. No spawn and no port: the stages around it read and write the file.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join, parse } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { byName, pick, rank } from './advisories.mjs';
 
 export const VERSION = 1;
@@ -9,15 +9,18 @@ export const VERSION = 1;
 const DAY = 24 * 60 * 60 * 1000;
 const RUNS_DIR = '.sail-runs';
 
-/** The clone's `.sail-runs/dependency-watch/verdicts.json`, found from the config's path. */
+/**
+ * The clone's `.sail-runs/dependency-watch/verdicts.json`, found from the config's path as the engine finds a run's
+ * repository: a config at `<runs>/<run>/definition/.sail/project.yaml` is that runs folder's clone's, and any other
+ * is the repository holding its `.sail/`.
+ */
 export function verdictsFile(configPath) {
   const tail = ['dependency-watch', 'verdicts.json'];
-  let at = dirname(configPath);
-  while (at !== parse(at).root) {
-    if (parse(at).base === RUNS_DIR) return join(at, ...tail);
-    at = dirname(at);
-  }
-  return join(dirname(dirname(configPath)), RUNS_DIR, ...tail);
+  const sailDir = dirname(configPath);
+  const definition = dirname(sailDir);
+  const runs = dirname(dirname(definition));
+  if (basename(definition) === 'definition' && basename(runs) === RUNS_DIR) return join(runs, ...tail);
+  return join(definition, RUNS_DIR, ...tail);
 }
 
 const isEntry = (entry) =>

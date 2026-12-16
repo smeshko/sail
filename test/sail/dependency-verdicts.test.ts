@@ -218,10 +218,17 @@ test('nextVerdicts records unreachable advisories, replaces, removes reachable, 
   ]);
 });
 
-test('verdictsFile finds the nearest .sail-runs ancestor, else the directory holding .sail', () => {
+test("verdictsFile is the run's clone's for a run's definition copy, else beside the directory holding .sail", () => {
   expect(mod.verdictsFile('/c/.sail-runs/tick-1/definition/.sail/project.yaml')).toBe(
     '/c/.sail-runs/dependency-watch/verdicts.json',
   );
   expect(mod.verdictsFile('/c/.sail/project.yaml')).toBe('/c/.sail-runs/dependency-watch/verdicts.json');
+  // A checkout nested in another clone's runs folder, such as a run's workspace, keeps its own cache.
+  expect(mod.verdictsFile('/c/.sail-runs/run-1/workspace/.sail/project.yaml')).toBe(
+    '/c/.sail-runs/run-1/workspace/.sail-runs/dependency-watch/verdicts.json',
+  );
+  expect(mod.verdictsFile('/c/.sail-runs/x/other/.sail/project.yaml')).toBe(
+    '/c/.sail-runs/x/other/.sail-runs/dependency-watch/verdicts.json',
+  );
   expect(mod.VERSION).toBe(1);
 });
