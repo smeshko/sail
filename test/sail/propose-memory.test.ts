@@ -228,3 +228,13 @@ test('an entry with the id of one on the branch replaces it, and is not compared
     expect(text).toContain('cite the file');
   });
 }, 60_000);
+
+test('with an origin whose staging cannot be fetched, the stage fails rather than start the branch from HEAD', async () => {
+  await withTempRepo((repo) => {
+    prepare(repo);
+    repo.git('remote', 'add', 'origin', join(repo.home, 'no-such-remote.git'));
+    const { code } = propose(repo, entry('demo-entry'));
+    expect(code).not.toBe(0);
+    expect(repo.git('branch', '--list', BRANCH)).toBe('');
+  });
+}, 90_000);

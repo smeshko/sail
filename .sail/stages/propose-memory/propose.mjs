@@ -41,11 +41,18 @@ const dropped = (reason) => done({ outcome: 'dropped', reason });
 const workspace = process.cwd();
 const hasOrigin = git(workspace, 'remote', 'get-url', 'origin').code === 0;
 
-/** The tip of `ref` as the remote has it, or as this repository does when there is no remote; undefined when there is none. */
+/**
+ * The tip of `ref` as the remote has it, or as this repository does when there is no remote; undefined when there is none.
+ * A remote that can't be read throws, so a failed fetch never passes for an absent branch.
+ */
 function tipOf(ref) {
   if (hasOrigin) {
-    if (git(workspace, 'fetch', '-q', 'origin', `refs/heads/${ref}`).code !== 0) return undefined;
-    return git(workspace, 'rev-parse', 'FETCH_HEAD').out;
+    // Absence is told apart from a remote that can't be read: `--exit-code` exits 2 only for a ref that isn't there.
+    const listed = git(workspace, 'ls-remote', '--exit-code', 'origin', `refs/heads/${ref}`);
+    if (listed.code === 2) return undefined;
+    must(listed, `ls-remote origin ${ref}`);
+    must(git(workspace, 'fetch', '-q', 'origin', `refs/heads/${ref}`), `fetch origin ${ref}`);
+    return must(git(workspace, 'rev-parse', 'FETCH_HEAD'), 'rev-parse FETCH_HEAD');
   }
   const found = git(workspace, 'rev-parse', '--verify', '--quiet', `refs/heads/${ref}^{commit}`);
   return found.code === 0 ? found.out : undefined;
