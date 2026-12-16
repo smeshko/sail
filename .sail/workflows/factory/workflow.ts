@@ -45,8 +45,8 @@ export default workflow(
         return `${reason} (its commits could not be pushed: they are only in the local worktree)`;
       return kept.output.pushed ? `${reason} (its commits are pushed as ${kept.output.branch})` : reason;
     };
-    const handOff = async (reason: string) => {
-      const full = await failKeeping(reason);
+    const handOff = async (reason: string, keep = true) => {
+      const full = keep ? await failKeeping(reason) : reason;
       await run.stage(handOverTicket, {
         ticketKey: run.input.ticketKey,
         label: LABEL,
@@ -58,7 +58,7 @@ export default workflow(
     };
     // The plan groom wrote and attached to the ticket: the factory plans nothing itself.
     const p = await run.stage(loadPlan, { ticketKey: run.input.ticketKey });
-    if (p.outcome === 'failed' || p.output.plan === null) return handOff(`no plan: ${p.output.note}`);
+    if (p.outcome === 'failed' || p.output.plan === null) return handOff(`no plan: ${p.output.note}`, false);
     const planFile = p.files['plan.md'];
     const commit = { ticketKey: run.input.ticketKey, slug: p.output.plan.slug, scope: p.output.plan.scope };
 
