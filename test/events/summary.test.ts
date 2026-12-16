@@ -1104,3 +1104,18 @@ test("a later session end of a key replaces the earlier one's facts, whatever fi
   );
   expect(summary?.calls[0]).toMatchObject({ turns: 2, toolCalls: 1, denials: 0, costUsd: 0.25 });
 });
+
+test("an older sail's memory request adds its session's facts to its step's", () => {
+  const summary = folded(
+    stamp(
+      [0, runStart()],
+      [100, start('decide#1', { kind: 'agent' })],
+      [200, session('decide#1', { turns: 4, toolCalls: 2, denials: 1, usage: { costUsd: 0.91 } })],
+      [300, session('decide#1', { turns: 2, toolCalls: 1, denials: 0, usage: { costUsd: 0.8 }, memoryPrompt: true })],
+      [400, end('decide#1', 'done', 300)],
+    ),
+  );
+  expect(summary?.calls[0]).toMatchObject({ turns: 6, toolCalls: 3, denials: 1 });
+  expect(summary?.calls[0]?.costUsd).toBeCloseTo(1.71, 10);
+  expect(summary?.totals.usage.costUsd).toBeCloseTo(1.71, 10);
+});

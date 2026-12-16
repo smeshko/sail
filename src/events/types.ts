@@ -310,6 +310,8 @@ interface Payloads {
     toolCalls: number;
     denials: number;
     usage: Usage;
+    /** Written by an older sail only, on its memory request's session end, whose figures add to its step's. */
+    memoryPrompt?: true;
   };
   'agent:message': { key: string; text: string };
   'agent:thinking': { key: string; text: string };
