@@ -20,7 +20,10 @@ const { verdictDays } = read('INPUT_LIMITS');
 const recorded = process.env.DEPENDENCY_WATCH_RECORDED;
 const lock = readFileSync(recorded ? join(recorded, 'lock.jsonc') : 'bun.lock', 'utf8');
 
-/** The recorded trial of a family: its versions and its second audit, as `readTrial` reads a real one. */
+/**
+ * The recorded trial of a group, a family or a set of families tried together: its versions and its second audit, as
+ * `readTrial` reads a real one.
+ */
 function recordedTrial(key) {
   let all;
   try {

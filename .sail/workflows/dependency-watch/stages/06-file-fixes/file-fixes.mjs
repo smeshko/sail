@@ -1,6 +1,6 @@
 // Lists the tickets again and drops any fix whose advisories are now all ticketed (a later try of this step after a
-// crash files nothing twice), picks the tickets (one per direct dependency family whose update clears a reachable fix,
-// one per reachable direct package), and files at most MAX_FILED. A ticket that can't be
+// crash files nothing twice), picks the tickets (one per group, a family or a set of families tried together, whose
+// update clears a reachable fix, one per reachable direct package), and files at most MAX_FILED. A ticket that can't be
 // created goes under `failed`: its advisory has no ticket, so the next run tries again. Prints the Filed.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
