@@ -6,11 +6,13 @@ import { quietOnClosedPipe } from './output';
 import { detectTty } from './tty';
 
 const tty = detectTty(process.stdout, process.env);
+const stdout = quietOnClosedPipe(process.stdout);
+const stderr = quietOnClosedPipe(process.stderr);
 
 const code = await run(process.argv.slice(2), {
   cwd: process.cwd(),
-  stdout: quietOnClosedPipe(process.stdout),
-  stderr: quietOnClosedPipe(process.stderr),
+  stdout,
+  stderr,
   onInterrupt: (handler) => {
     process.on('SIGINT', handler);
     process.on('SIGTERM', handler);
@@ -43,7 +45,5 @@ process.on('SIGTERM', hurry);
 await stopLiveGroups();
 
 // Workflow code may still hold timers or I/O handles open after the command ends.
-await Promise.all(
-  [process.stdout, process.stderr].map((stream) => new Promise<void>((resolve) => stream.write('', () => resolve()))),
-);
+await Promise.all([stdout.flushed(), stderr.flushed()]);
 process.exit(code);

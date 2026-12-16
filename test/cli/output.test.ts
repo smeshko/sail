@@ -64,3 +64,31 @@ test('an error event other than EPIPE is rethrown', () => {
   write('still open\n');
   expect(stream.written).toEqual(['still open\n']);
 });
+
+test('flushed waits for the callback of every write, and for none when nothing was written', async () => {
+  const done: (() => void)[] = [];
+  const write = quietOnClosedPipe({ write: (_text, callback) => done.push(callback), on: () => {} });
+  await write.flushed();
+  write('one\n');
+  write('two\n');
+  let flushed = false;
+  const waiting = write.flushed().then(() => {
+    flushed = true;
+  });
+  done[0]?.();
+  await Bun.sleep(0);
+  expect(flushed).toBe(false);
+  done[1]?.();
+  await waiting;
+  expect(flushed).toBe(true);
+});
+
+test('flushed resolves when the pipe closes before its writes are taken', async () => {
+  const stream = fakeStream();
+  const write = quietOnClosedPipe(stream);
+  write('never taken\n');
+  const waiting = write.flushed();
+  stream.emit(errno('EPIPE'));
+  await waiting;
+  await write.flushed();
+});
