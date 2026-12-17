@@ -131,6 +131,8 @@ export interface CallRequest {
   branch: string;
   /** `project.yaml`. */
   config: string;
+  /** The run's copy of its workflow package: what `SAIL_PACKAGE` names. Left out when the run names none. */
+  workflowPackage?: string;
   supplied: Record<string, Supplied>;
   signal?: AbortSignal;
   graceMs?: number;
@@ -298,6 +300,7 @@ export async function runScriptTry(
       root: request.root,
       branch: request.branch,
       config: request.config,
+      ...(request.workflowPackage === undefined ? {} : { workflowPackage: request.workflowPackage }),
       paths,
       inputs,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
@@ -635,6 +638,7 @@ export async function runAgentTries(
         root: request.root,
         branch: request.branch,
         config: request.config,
+        ...(request.workflowPackage === undefined ? {} : { workflowPackage: request.workflowPackage }),
         paths,
         inputs,
         ...(request.signal === undefined ? {} : { signal: request.signal }),

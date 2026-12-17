@@ -169,3 +169,79 @@ export default workflow('other', { intake: ticket, version: 1 }, async (run) => 
     expect(stdout + stderr).toContain('which is private to workflow packaged');
   });
 });
+
+test("a script step sees SAIL_PACKAGE as the run's copy of the package, and its result records it relative to the root", async () => {
+  await withTempRepo(async (repo) => {
+    const { name, sail, packageDir } = copyPackageRepo(repo.dir);
+    const dir = join(packageDir, 'stages', 'where');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'stage.ts'),
+      `import { script, z } from 'sail';
+export const where = script('where', {
+  run: './run.sh',
+  output: z.object({ package: z.string(), hasManifest: z.boolean() }),
+  exitCodes: { passed: [0], failed: [1] },
+});
+`,
+    );
+    writeFileSync(
+      join(dir, 'run.sh'),
+      `#!/usr/bin/env bash
+set -euo pipefail
+manifest=false
+[ -f "$SAIL_PACKAGE/package.json" ] && manifest=true
+printf '{"package":"%s","hasManifest":%s}\\n' "$SAIL_PACKAGE" "$manifest"
+`,
+      { mode: 0o755 },
+    );
+    const file = join(sail, 'workflows', 'packaged', 'workflow.ts');
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8')
+        .replace(
+          "import { local } from './stages/local/stage';",
+          `import { local } from './stages/local/stage';\nimport { where } from '${name}/stages/where/stage.ts';`,
+        )
+        .replace('  const greeted', '  await run.stage(where);\n  const greeted'),
+    );
+    const { code, stderr } = await runCaptured(START, repo.dir);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    const [runId = ''] = runIds(repo.dir);
+    const runDir = join(repo.dir, '.sail-runs', runId);
+    const result = JSON.parse(readFileSync(join(runDir, '02-where', 'call-1', 'result.json'), 'utf8'));
+    expect(result.output).toEqual({ package: join(runDir, 'definition', '.sail-package'), hasManifest: true });
+    expect(result.env.SAIL_PACKAGE).toBe(join('.sail-runs', runId, 'definition', '.sail-package'));
+  });
+});
+
+test('a step of the run that names no package has no SAIL_PACKAGE: the local stage of the fixture sees none', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail } = copyPackageRepo(repo.dir);
+    // The same fixture without its package: the config line goes, and the workflow keeps only its own stage.
+    writeFileSync(
+      join(sail, 'project.yaml'),
+      readFileSync(join(sail, 'project.yaml'), 'utf8').replace(/^workflowPackage:.*\n/m, ''),
+    );
+    writeFileSync(
+      join(sail, 'workflows', 'packaged', 'stages', 'local', 'run.sh'),
+      '#!/usr/bin/env bash\nset -euo pipefail\n[ -z "${SAIL_PACKAGE+x}" ]\necho \'{"ok":true}\'\n',
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(sail, 'workflows', 'packaged', 'workflow.ts'),
+      `import { workflow } from 'sail';
+import { ticket } from 'sail/intakes';
+import { local } from './stages/local/stage';
+
+export default workflow('packaged', { intake: ticket, version: 1 }, async (run) => {
+  const first = await run.stage(local);
+  if (first.outcome === 'failed') return run.fail('SAIL_PACKAGE was set');
+  return { ok: true };
+});
+`,
+    );
+    const { code, stderr } = await runCaptured(START, repo.dir);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+  });
+});

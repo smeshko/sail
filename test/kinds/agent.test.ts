@@ -1583,3 +1583,14 @@ test("a step with a memory prompt forgets no session, and a loop's call keeps it
     }).toEqual({ name, outcome: 'done', requests: 1, forgotten: [], resumable: kept });
   }
 });
+
+test("the harness request's env carries SAIL_PACKAGE when the step's context names a workflow package, and none otherwise", async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  await agentKind.run(step, { ...s.context(harness), workflowPackage: '/run/definition/.sail-package' });
+  expect(harness.requests[0]?.env.SAIL_PACKAGE).toBe('/run/definition/.sail-package');
+  const bare = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  await agentKind.run(step, s.context(bare));
+  expect(bare.requests[0]?.env.SAIL_PACKAGE).toBeUndefined();
+});

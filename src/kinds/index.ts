@@ -71,6 +71,8 @@ export interface StepContext {
   branch: string;
   /** `project.yaml`. */
   config: string;
+  /** The run's copy of its workflow package, `$SAIL_PACKAGE`; left out when the run names none. */
+  workflowPackage?: string;
   paths: CallPaths;
   /** The `INPUT_<NAME>` variables, pointing into `$STAGE_IN`. */
   inputs: Record<string, string>;
