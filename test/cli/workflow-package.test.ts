@@ -3,7 +3,7 @@
 // exists. Each case has a temp repository of its own: the package is a process-global virtual module by name, so each
 // copy of the fixture takes a unique package name.
 import { expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import type { RunHeader } from '../../src/engine/run-header';
@@ -108,5 +108,64 @@ test('the dry run prints the package stage with its package: origin', async () =
     const { code, stdout } = await runCaptured([...START, '--dry-run'], repo.dir);
     expect(code).toBe(EXIT_OK);
     expect(stdout).toContain(`stage hello  script  package:${name}/stages/hello`);
+  });
+});
+
+const PACKAGE_STAGE = `import { script, z } from 'sail';
+export const greet = script('greet', {
+  run: './run.sh',
+  output: z.object({ ok: z.boolean() }),
+  exitCodes: { passed: [0], failed: [1] },
+});
+`;
+
+/** Writes a `greet` stage under the package's `workflows/packaged/stages/` and makes the `packaged` workflow call it. */
+function addPackagedStage(sail: string, packageDir: string, name: string): void {
+  const dir = join(packageDir, 'workflows', 'packaged', 'stages', 'greet');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'stage.ts'), PACKAGE_STAGE);
+  writeFileSync(join(dir, 'run.sh'), '#!/bin/sh\necho \'{"ok":true}\'\n', { mode: 0o755 });
+  const file = join(sail, 'workflows', 'packaged', 'workflow.ts');
+  const text = readFileSync(file, 'utf8')
+    .replace(
+      "import { local } from './stages/local/stage';",
+      `import { local } from './stages/local/stage';\nimport { greet } from '${name}/workflows/packaged/stages/greet/stage.ts';`,
+    )
+    .replace('  const greeted', '  await run.stage(greet);\n  const greeted');
+  writeFileSync(file, text);
+}
+
+test("a .sail/ workflow imports the package's folder of the same name: the start runs and the stage's origin is package:", async () => {
+  await withTempRepo(async (repo) => {
+    const { name, sail, packageDir } = copyPackageRepo(repo.dir);
+    addPackagedStage(sail, packageDir, name);
+    const { code, stderr } = await runCaptured(START, repo.dir);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    const [runId = ''] = runIds(repo.dir);
+    expect(readHeader(repo.dir, runId).stages.greet?.origin).toBe(`package:${name}/workflows/packaged/stages/greet`);
+  });
+});
+
+test("another workflow's import of the package's private folder is refused by sail check", async () => {
+  await withTempRepo(async (repo) => {
+    const { name, sail, packageDir } = copyPackageRepo(repo.dir);
+    addPackagedStage(sail, packageDir, name);
+    const other = join(sail, 'workflows', 'other');
+    mkdirSync(other, { recursive: true });
+    writeFileSync(
+      join(other, 'workflow.ts'),
+      `import { workflow } from 'sail';
+import { ticket } from 'sail/intakes';
+import { greet } from '${name}/workflows/packaged/stages/greet/stage.ts';
+
+export default workflow('other', { intake: ticket, version: 1 }, async (run) => {
+  await run.stage(greet);
+  return {};
+});
+`,
+    );
+    const { code, stdout, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).not.toBe(EXIT_OK);
+    expect(stdout + stderr).toContain('which is private to workflow packaged');
   });
 });

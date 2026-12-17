@@ -240,3 +240,18 @@ test('two workflows may each have a private stage of the same name', async () =>
     });
   });
 });
+
+test("a .sail/ workflow file may import its package's folder of the same name, and no other workflow's", () => {
+  const sail = '/repo/.sail';
+  const pkg = '/pkg';
+  const roots = [sail, pkg];
+  const empty = { workflows: [], intakes: [], stages: [], problems: [] };
+  const own = `${sail}/workflows/probe/workflow.ts`;
+  const same = `${pkg}/workflows/probe/stages/greet/stage.ts`;
+  const other = `${pkg}/workflows/other/stages/x/stage.ts`;
+  const graph = new Map([[own, [same]]]);
+  expect(layoutProblems(sail, empty, graph, roots)).toEqual([]);
+  expect(layoutProblems(sail, empty, new Map([[own, [other]]]), roots)).toEqual([
+    { file: own, message: 'imports workflows/other/stages/x/stage.ts, which is private to workflow other' },
+  ]);
+});

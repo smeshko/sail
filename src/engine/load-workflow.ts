@@ -115,11 +115,22 @@ export async function packagedDefinitions(
           intakes: [...own.intakes, ...packaged.intakes],
           problems: [...own.problems, ...packaged.problems],
         };
-  const problems = [
+  // A `.sail/workflows/<name>/` file and the package's `workflows/<name>/` share one owner, so both roots are read.
+  const roots = pkg === undefined ? [sailDir] : [sailDir, pkg.dir];
+  const all = [
     ...definitions.problems,
-    ...layoutProblems(sailDir, definitions, graph),
-    ...(packaged === undefined || pkg === undefined ? [] : layoutProblems(pkg.dir, packaged, graph)),
-  ].sort(byFile);
+    ...layoutProblems(sailDir, definitions, graph, roots),
+    ...(packaged === undefined || pkg === undefined ? [] : layoutProblems(pkg.dir, packaged, graph, roots)),
+  ];
+  const seen = new Set<string>();
+  const problems = all
+    .filter((problem) => {
+      const key = `${problem.file}\0${problem.message}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort(byFile);
   return { definitions, own, problems };
 }
 
