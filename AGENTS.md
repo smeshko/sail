@@ -41,6 +41,8 @@ Bun `>=1.4.5` is the only runtime. No command needs Node.
 - `bun scripts/replay-set.ts [-n <trials>]`: a set replay of `.sail/replay/` under the working tree's definition. It spends real dollars.
 - `bun run pack`: packs the package from the files git doesn't ignore into a tarball. Publish that tarball (ADR-0011),
   never the checkout.
+- `bun scripts/install-workflow-package.ts`: copies `packages/sail-workflows/` to `<machine dir>/packages/sail-workflows@<version>/`,
+  refusing a different snapshot of the same version and leaving an identical one as it is.
 - `npm link`, then `sail --version` from any directory: puts this checkout's `sail` bin on the `PATH`. `bun link` does
   the same once `~/.bun/bin` is on the `PATH`.
 
@@ -144,6 +146,8 @@ or a pull request body.
 - `src/cli`: the `sail` command. `src/cli/main.ts` is the bin, `src/cli/commands/` holds one module per subcommand,
   and `src/cli/exit-codes.ts` holds the exit codes every command returns.
 - `bin/sail`: the `sail` a script step finds first on its `PATH`: this checkout's CLI, on the Bun that runs the run.
+- `packages/sail-workflows/`: sail's shared workflow package, which `.sail/project.yaml` names. Every file in it is a gate
+  file, and each change raises its version.
 - `schemas/`: the JSON Schemas for a run directory, `project.yaml` and a registry entry, `sail.*.v1`.
 - `types/`: generated from `src/sdk` by `bun run types`. `sail check` type-checks a repository against it.
 - `test/fixtures/`: `repo/` is the fixture repository, `runs/` the golden run directory, `terminal/` the golden
