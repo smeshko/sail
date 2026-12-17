@@ -377,6 +377,7 @@ The config lists them, and an empty list adds none.
 With no list, they are `AGENTS.md` and `CLAUDE.md`, where those exist.
 An agent step may name its own list, which replaces the config's for that step.
 A call's `conventions` option replaces its agent steps' lists, and so the config's, for that one call, and a stage with no agent step refuses it.
+A workflow may declare extra files its calls may name as its `conventions` option, which the run copies at its start and which a start or `sail check` refuses when one is missing, and a call naming any file the run wasn't given fails before its session.
 _Avoid_: rules, guidelines, context files, memory
 
 **Submit**:

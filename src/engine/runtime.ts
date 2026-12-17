@@ -159,6 +159,7 @@ import { type KeepAwake, type KeepAwakeHold, systemKeepAwake } from './keep-awak
 import type { LoadedIntake } from './load-workflow';
 import { machineDir } from './machine-dir';
 import {
+  conventionPaths,
   type OpenedRun,
   type OpenRunOptions,
   openRun,
@@ -904,6 +905,16 @@ async function drive(
   }
   /** The call's agent execution, its gitDiff patches and its contract's check, or why it can't run. */
   const prepare = async (call: PendingCall, finished: JournalEntry[]): Promise<Ready | { failed: string }> => {
+    // A call's path must be one the run was given at its start: copied into `definition/` from the config, a step or the workflow.
+    if (call.conventions !== undefined) {
+      const given = new Set(conventionPaths(opened.config, header));
+      const undeclared = call.conventions.find((path) => !given.has(path));
+      if (undeclared !== undefined) {
+        return {
+          failed: `convention ${undeclared} is not one the run was given: declare it in the workflow's conventions`,
+        };
+      }
+    }
     const base = runsAgent(call.definition)
       ? executionOf(opened, call.stage, header.stages[call.stage], tracker, clock)
       : undefined;
