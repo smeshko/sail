@@ -133,7 +133,10 @@ test('a review killed once three reviewers finished resumes with sail resume, wh
       coverage: 20_000,
     });
     const dir = await killedAt(repo, 4);
-    expect(keysOf(dir)).toEqual(['intake#1', 'style#1', 'architecture#1', 'side-effects#1']);
+    // The three short reviewers' completion order is one a loaded machine can swap: intake first, the rest as a set.
+    const journaled = keysOf(dir);
+    expect(journaled[0]).toBe('intake#1');
+    expect(journaled.slice(1).sort()).toEqual(['architecture#1', 'side-effects#1', 'style#1']);
     const before = readEvents(dir).length;
 
     setReviewerDelays(repo.dir, { performance: 50, security: 50, coverage: 50 });

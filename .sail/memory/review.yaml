@@ -20,3 +20,9 @@ entries:
     when:
       paths: [".sail/lib/review/replay.mjs", ".sail/stages/gate-files/**", ".sail/replay/**", ".sail/workflows/*/settings.json"]
       keywords: ["gateHandOver", "set replay", "clean replay", "settings.json"]
+  - id: "ticket-ruled-no-schema-bump-overrides-clean-break"
+    memory: "When a ticket's requirements or grooming assumptions keep a config change on the existing schema version (for example, `sail.project.v1` when `project.yaml` has no version field), a tested refusal of the older form with a clear message satisfies the clean break. A finding that demands a version bump contradicts the requirements: drop it, and pass the on-disk-clean-break criterion."
+    source: "ADW-669"
+    when:
+      paths: ["schemas/sail.project.v1.json", "src/engine/schemas.ts"]
+      keywords: ["schema version bump", "clean break", "sail.project.v1"]
