@@ -430,6 +430,12 @@ A watcher reads a changed one only after a restart.
 It checks every minute whether the package its clone's config names is still the one it started on (its path, its version, its module files), and then says a restart is needed, or stops as a login service does.
 _Avoid_: shared library, plugin, dependency
 
+**Builder**:
+A function in a workflow package that returns a workflow or a stage, so several repositories run one definition.
+It takes the builder arguments, `BuilderArguments` in the package's `lib/builder.ts`: a label suffix (`web` makes `factory` `factory-web`), the conventions file its agent calls are given, and extra stages before or after a named step.
+Each defaults to sail's own value, which `builderSettings()` fills in, so a repository passes only what differs from sail's.
+_Avoid_: factory (a ticket route's label), template (a document's skeleton), generator
+
 **Shadowing**:
 How a repository customises sail. A definition with the same name as a built-in replaces it wholesale, and a new name adds one. There is no layering.
 _Avoid_: override, extend, inherit, stacking
