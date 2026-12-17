@@ -74,6 +74,8 @@ export const GUARD_DIRS = [
   '.sail/memory/',
   '.sail/replay/',
   'scripts/replay/',
+  // sail's shared workflow package: its code and prompts steer every repository that names it (ADR-0022).
+  'packages/sail-workflows/',
   '.sail/workflows/review-light/',
   '.sail/stages/merge/',
   '.sail/stages/hand-over/',
