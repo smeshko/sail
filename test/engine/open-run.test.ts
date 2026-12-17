@@ -1445,6 +1445,22 @@ test("a run opened with definitions runs the committed workflow while the clone'
   });
 });
 
+test("a run opened with definitions copies the workflow's declared convention from the commit into definition/", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    edit(sail, 'workflows/ticket-to-pr/workflow.ts', 'version: 1,', "version: 1, conventions: ['docs/STYLE.md'],");
+    mkdirSync(join(repo.dir, 'docs'));
+    writeFileSync(join(repo.dir, 'docs', 'STYLE.md'), 'committed style\n');
+    repo.git('add', 'docs/STYLE.md');
+    commitDefinitions(repo, 'committed conventions\n');
+    writeFileSync(join(repo.dir, 'docs', 'STYLE.md'), 'an uncommitted edit\n');
+    const adapters = await fakeAdapters(repo.dir);
+    const definitions = await committedDefinitions(adapters);
+    const run = await openedFrom(repo, definitions, adapters);
+    expect(readFileSync(join(run.dir, 'definition', 'docs', 'STYLE.md'), 'utf8')).toBe('committed style\n');
+  });
+});
+
 test('a run opened with definitions bases its workspace on their commit, though the default branch has moved on since they were read', async () => {
   await withTempRepo(async (repo) => {
     copyFixture(repo.dir);

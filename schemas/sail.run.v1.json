@@ -45,7 +45,13 @@
         "name": { "type": "string" },
         "version": { "type": "integer" },
         "origin": { "$ref": "#/$defs/origin" },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" },
+        "conventions": {
+          "description": "the extra convention files the workflow declared its calls may name; absent when it declares none",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
       },
       "required": ["name", "version"],
       "additionalProperties": false
