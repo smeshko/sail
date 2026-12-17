@@ -1,7 +1,8 @@
 // factory: a planned ticket in, a pull request out, along the plan lifecycle: load the plan groom attached to the ticket,
 // implement it task by task, test first, validate it, check every task is implemented, then open the pull request
 // with the title and the body implement's last pass wrote, the body carrying the evidence of any task that changed no
-// file (the verification stage). A ticket with no plan attached
+// file (the verification stage). A run that continues a kept branch merges staging in before implement, and a conflict
+// hands the ticket over with nothing pushed (sync-staging). A ticket with no plan attached
 // fails the run before any work: groom plans it. A run that ends because an agent
 // blocked, or because no plan is attached, hands its ticket to a person (the hand-over-ticket stage): another run
 // would end the same way, so the watcher must not retry it. The follow-ups the run found are
@@ -19,6 +20,7 @@ import { loadPlan } from './stages/01-load-plan/stage';
 import { type Implemented, implement } from './stages/02-implement/stage';
 import { jevTasks } from './stages/03-jev-tasks/stage';
 import { checkTasks } from './stages/04-check-tasks/stage';
+import { syncStaging } from './stages/05-sync-staging/stage';
 import { verification } from './stages/06-verification/stage';
 import { keepWork } from './stages/07-keep-work/stage';
 
@@ -29,7 +31,7 @@ export default workflow(
   'factory',
   {
     intake: ticket,
-    version: 16,
+    version: 17,
     settings: Settings,
     watch: { every: '5m' },
     // Two at a time: their broad test runs take turns on the machine's gate lock (ADW-443). Without it, two factory runs
@@ -59,6 +61,9 @@ export default workflow(
     // The plan groom wrote and attached to the ticket: the factory plans nothing itself.
     const p = await run.stage(loadPlan, { ticketKey: run.input.ticketKey });
     if (p.outcome === 'failed' || p.output.plan === null) return handOff(`no plan: ${p.output.note}`, false);
+    const synced = await run.stage(syncStaging, { ticketKey: run.input.ticketKey });
+    if (synced.output.conflicts.length > 0)
+      return handOff(`staging conflicts with the kept branch: ${synced.output.conflicts.join(', ')}`, false);
     const planFile = p.files['plan.md'];
     const commit = { ticketKey: run.input.ticketKey, slug: p.output.plan.slug, scope: p.output.plan.scope };
 
