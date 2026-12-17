@@ -148,11 +148,13 @@ export type CheckedCalls<T extends readonly unknown[]> = {
 };
 
 /**
- * One call's result: `{ onError: 'return' }` lets it be an `error` too. It distributes over a union of calls, as a
+ * One call's result: options that may hold `onError: 'return'` let it be an `error` too. It distributes over a union of calls, as a
  * `.map()` choosing the options per call gives, so a call that may pass them keeps the `error`.
  */
-type AllResult<C> = C extends readonly [infer S extends StageDefinition, unknown, { readonly onError: 'return' }]
-  ? Result<S> | ErrorResult
+type AllResult<C> = C extends readonly [infer S extends StageDefinition, unknown, infer O]
+  ? O extends { readonly onError?: undefined }
+    ? Result<S>
+    : Result<S> | ErrorResult
   : C extends readonly [infer S extends StageDefinition, ...unknown[]]
     ? Result<S>
     : never;
@@ -193,17 +195,18 @@ export interface Run<I extends z.ZodType = z.ZodType, P extends Produces = Produ
   readonly intake: { readonly files: ProducedFiles<keyof P> };
   /** Calls a stage with its bindings, and resolves to its result. */
   stage<S extends StageDefinition>(definition: S, ...bindings: BindingsArgument<S['consumes']>): Promise<Result<S>>;
-  /** Calls a stage with its bindings and options. `{ onError: 'return' }` resolves to an `error` too. */
+  /** Calls a stage with its bindings and options that never hold `onError`. */
   stage<S extends StageDefinition>(
     definition: S,
     bindings: BindingsOf<S['consumes']>,
-    options: CallOptions & { readonly onError: 'return' },
-  ): Promise<Result<S> | ErrorResult>;
+    options: CallOptions & { readonly onError?: undefined },
+  ): Promise<Result<S>>;
+  /** Calls a stage with its bindings and options that may hold `onError: 'return'`, so it resolves to an `error` too. */
   stage<S extends StageDefinition>(
     definition: S,
     bindings: BindingsOf<S['consumes']>,
     options: CallOptions,
-  ): Promise<Result<S>>;
+  ): Promise<Result<S> | ErrorResult>;
   /**
    * Calls the stages of a group at once, each with its bindings and options, and resolves to their results in the
    * order given. Keys are assigned in that order before any call starts, each call is journaled as it completes, and a
