@@ -26,3 +26,9 @@ entries:
     when:
       paths: ["schemas/sail.project.v1.json", "src/engine/schemas.ts"]
       keywords: ["schema version bump", "clean break", "sail.project.v1"]
+  - id: "run-header-workflow-is-run-start-payload"
+    memory: "The `run:start` event carries the run header's `workflow` object as it is (`runStartOf` in `src/engine/restore-events.ts`). A field added to `workflow` in `schemas/sail.run.v1.json` must also be added to `run:start.workflow` in `schemas/sail.event.v1.json`, which sets `additionalProperties: false`. Otherwise the event fails validation and readers drop it."
+    source: "ADW-694"
+    when:
+      paths: ["src/engine/run-header.ts", "schemas/sail.run.v1.json", "schemas/sail.event.v1.json"]
+      keywords: ["RunHeader['workflow']", "run:start"]
