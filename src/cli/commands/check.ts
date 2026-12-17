@@ -21,6 +21,7 @@ import { findSailDir } from '../../engine/sail-dir';
 import { formatIssue } from '../../engine/schemas';
 import { readSettings } from '../../engine/settings';
 import { typecheck } from '../../engine/typecheck';
+import { declaredConventionsProblems } from '../../engine/workflow-conventions';
 import { registerWorkflowPackage, resolveWorkflowPackage } from '../../engine/workflow-package';
 import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED, type ExitCode } from '../exit-codes';
 import { count, formatDiagnostic } from '../format';
@@ -38,13 +39,17 @@ function columns(rows: readonly (readonly string[])[], indent = 2): string[] {
   return rows.map((row) => `${pad}${kept.map((i) => (row[i] ?? '').padEnd(widths[i] ?? 0)).join('  ')}`.trimEnd());
 }
 
-/** Each workflow's `settings.json` that its declared schema refuses, or that sits beside a workflow declaring none. */
-async function settingsProblems(definitions: Definitions): Promise<{ file: string; message: string }[]> {
+/**
+ * Each workflow's `settings.json` that its declared schema refuses, or that sits beside a workflow declaring none, and
+ * each declared convention that is malformed or isn't a file of the repository `root`.
+ */
+async function workflowProblems(definitions: Definitions, root: string): Promise<{ file: string; message: string }[]> {
   const problems: { file: string; message: string }[] = [];
   for (const entry of definitions.workflows) {
     const workflow = (await import(entry.file)).default;
     const read = readSettings(dirname(entry.file), workflow);
     if ('refused' in read) problems.push({ file: read.file, message: read.refused });
+    for (const message of declaredConventionsProblems(root, workflow)) problems.push({ file: entry.file, message });
   }
   return problems;
 }
@@ -177,7 +182,11 @@ export async function check(args: Parsed, io: Io): Promise<ExitCode> {
   }
   // The rules a start applies, from the one function `loadWorkflow()` calls, so the two can't disagree.
   const { definitions, own, problems: layout } = await packagedDefinitions(found.dir, imports.graph, workflowPackage);
-  const problems = [...layout, ...portCallProblems(found.dir, own), ...(await settingsProblems(own))].sort(byFile);
+  const problems = [
+    ...layout,
+    ...portCallProblems(found.dir, own),
+    ...(await workflowProblems(own, dirname(found.dir))),
+  ].sort(byFile);
   const { workflows, stages } = definitions;
   if (problems.length > 0) {
     for (const problem of problems) io.stderr(`${at(problem.file)}  ${problem.message}\n`);

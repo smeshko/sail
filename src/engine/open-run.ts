@@ -109,6 +109,7 @@ import { findSailDir } from './sail-dir';
 import { formatIssue } from './schemas';
 import { type ResolvedSource, resolveSource } from './source';
 import { watchLabel } from './watchable';
+import { declaredConventionsProblems } from './workflow-conventions';
 import { copyWorkflowPackage, packageOption, resolveRunPackage, resolveWorkflowPackage } from './workflow-package';
 
 /** The realpaths of the `.sail/` directories a run has been opened from in this process. */
@@ -604,6 +605,8 @@ export async function preflightRun(options: OpenRunOptions): Promise<Preflight |
       return { refused: `the conventions could not be read: ${portRefusal(error)}` };
     }
   }
+  const declared = declaredConventionsProblems(dirname(found.dir), loaded.workflow);
+  if (declared.length > 0) return { refused: declared.join('\n') };
   const { ticketSource, codeHost } = options.adapters.ports;
   // Both adapters read the ref (D6). One neither reads is taken as a ticket's for an intake that takes no pull request,
   // so the ticket source's own refusal names it, as before pull requests were sources.
