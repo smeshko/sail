@@ -146,6 +146,17 @@ test("a .sail/ workflow imports the package's folder of the same name: the start
   });
 });
 
+test("sail check passes a .sail/ workflow importing the package's folder of the same name", async () => {
+  await withTempRepo(async (repo) => {
+    const { name, sail, packageDir } = copyPackageRepo(repo.dir);
+    addPackagedStage(sail, packageDir, name);
+    const { code, stdout, stderr } = await runCaptured(['check'], repo.dir);
+    expect(stdout + stderr).not.toContain('holds no workflow.ts');
+    expect(stdout + stderr).not.toContain('which is private to workflow packaged');
+    expect(code).toBe(EXIT_OK);
+  });
+});
+
 test("another workflow's import of the package's private folder is refused by sail check", async () => {
   await withTempRepo(async (repo) => {
     const { name, sail, packageDir } = copyPackageRepo(repo.dir);

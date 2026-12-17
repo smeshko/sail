@@ -2,7 +2,7 @@
 // imports. A workflow is a function, so the stages it will call can't be known without running it. What it imports can
 // be known before the run, so its roster is the stages its imports reach (ADR-0021).
 import { existsSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import type { Intake, StageDefinition, Workflow } from '../sdk/index';
 import * as intakes from '../sdk/intakes';
 import { workflowBudgetProblem } from './budget';
@@ -105,7 +105,20 @@ export async function packagedDefinitions(
   pkg?: WorkflowPackage,
 ): Promise<{ definitions: Definitions; own: Definitions; problems: DefinitionProblem[] }> {
   const own = await loadDefinitions(sailDir);
-  const packaged = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
+  const loaded = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
+  // The package's `workflows/<name>/` may hold only the stages of `.sail/workflows/<name>/`, which has the workflow.ts.
+  const packaged =
+    loaded === undefined || pkg === undefined
+      ? undefined
+      : {
+          ...loaded,
+          problems: loaded.problems.filter(
+            (problem) =>
+              problem.message !== 'holds no workflow.ts' ||
+              dirname(problem.file) !== join(pkg.dir, 'workflows') ||
+              !existsSync(join(sailDir, 'workflows', basename(problem.file), 'workflow.ts')),
+          ),
+        };
   const definitions: Definitions =
     packaged === undefined
       ? own
