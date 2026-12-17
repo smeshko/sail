@@ -105,7 +105,7 @@ export function bindingValues(bindings: PreparedBindings, inputs: Readonly<Recor
 }
 
 /** Whether `path` is `root` or below it. */
-function isWithin(root: string, path: string): boolean {
+export function isWithin(root: string, path: string): boolean {
   const inside = relative(root, path);
   return inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
 }

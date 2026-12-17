@@ -1445,6 +1445,22 @@ test("a run opened with definitions runs the committed workflow while the clone'
   });
 });
 
+test("a run opened with definitions copies the workflow's declared convention from the commit into definition/", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    edit(sail, 'workflows/ticket-to-pr/workflow.ts', 'version: 1,', "version: 1, conventions: ['docs/STYLE.md'],");
+    mkdirSync(join(repo.dir, 'docs'));
+    writeFileSync(join(repo.dir, 'docs', 'STYLE.md'), 'committed style\n');
+    repo.git('add', 'docs/STYLE.md');
+    commitDefinitions(repo, 'committed conventions\n');
+    writeFileSync(join(repo.dir, 'docs', 'STYLE.md'), 'an uncommitted edit\n');
+    const adapters = await fakeAdapters(repo.dir);
+    const definitions = await committedDefinitions(adapters);
+    const run = await openedFrom(repo, definitions, adapters);
+    expect(readFileSync(join(run.dir, 'definition', 'docs', 'STYLE.md'), 'utf8')).toBe('committed style\n');
+  });
+});
+
 test('a run opened with definitions bases its workspace on their commit, though the default branch has moved on since they were read', async () => {
   await withTempRepo(async (repo) => {
     copyFixture(repo.dir);
@@ -2115,6 +2131,74 @@ test('a tick start refuses a scheduled workflow whose settings.json is missing, 
         '.sail/workflows/sweep/settings.json: the workflow declares settings, and this file is missing',
       ),
     });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+// A declared convention that is missing refuses every start path before anything is written (ADW-694).
+
+const MISSING_STYLE = "declares convention docs/STYLE.md, which doesn't exist";
+const declareStyle = (sail: string, workflow: string, from = 'version: 1') =>
+  edit(sail, `workflows/${workflow}/workflow.ts`, from, `${from}, conventions: ['docs/STYLE.md']`);
+
+test('openRun for a ticket refuses a missing declared convention, naming it, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    declareStyle(copyFixture(repo.dir), 'ticket-to-pr');
+    const run = await openRun({
+      cwd: repo.dir,
+      workflow: 'ticket-to-pr',
+      ticket: 'FAKE-1',
+      adapters: await fakeAdapters(repo.dir),
+    });
+    expect(run).toEqual({ refused: `workflow 'ticket-to-pr' ${MISSING_STYLE}` });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+test('a dispatched start refuses a declared convention the commit lacks though the clone has it, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    declareStyle(copyFixture(repo.dir), 'ticket-to-pr');
+    commitDefinitions(repo, 'conventions\n');
+    mkdirSync(join(repo.dir, 'docs'));
+    writeFileSync(join(repo.dir, 'docs', 'STYLE.md'), 'uncommitted\n');
+    const adapters = await fakeAdapters(repo.dir);
+    const definitions = await committedDefinitions(adapters);
+    const run = await openRun({
+      cwd: repo.dir,
+      workflow: 'ticket-to-pr',
+      ticket: 'FAKE-1',
+      adapters,
+      definitions,
+      dispatch: { runId: DISPATCHED },
+    });
+    expect(run).toEqual({ refused: `workflow 'ticket-to-pr' ${MISSING_STYLE}` });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+test('a pull-request start refuses a missing declared convention, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeStub(repo.dir);
+    writePrOnly(sail);
+    declareStyle(sail, 'pr-only');
+    const run = await openStub(repo.dir, { ticket: '#1', workflow: 'pr-only' });
+    expect(run).toEqual({ refused: `workflow 'pr-only' ${MISSING_STYLE}` });
+    expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
+  });
+});
+
+test('a tick start refuses a missing declared convention, with no run directory', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeStub(repo.dir);
+    writeScheduled(sail, 'sweep');
+    declareStyle(sail, 'sweep', 'version: 1');
+    const run = await openRun({
+      cwd: repo.dir,
+      workflow: 'sweep',
+      tick: { dueAt: '2026-09-27T08:30:00.000Z' },
+      adapters: await fakeAdapters(repo.dir),
+    });
+    expect(run).toEqual({ refused: `workflow 'sweep' ${MISSING_STYLE}` });
     expect(existsSync(join(repo.dir, '.sail-runs'))).toBe(false);
   });
 });

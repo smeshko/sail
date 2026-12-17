@@ -468,6 +468,36 @@ test('the header of a workflow without settings has no settings field', async ()
   });
 });
 
+/** The header of a fresh fixture copy, after `change` edits it. Each copy is a path of its own, so no module cache is shared. */
+async function headerAfter(change: (sail: string) => void): Promise<RunHeader> {
+  return withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    change(sail);
+    const { loaded, config } = await load(sail);
+    return buildRunHeader({
+      runId: RUN_ID,
+      source: FAKE_1,
+      sailDir: sail,
+      loaded,
+      config,
+      adapters: FAKE_ENTRIES,
+      now: new Date('2026-09-27T09:00:00.000Z'),
+    });
+  });
+}
+
+test('the header of a workflow declaring conventions holds them in workflow.conventions and validates, and one declaring none has no such key', async () => {
+  const without = await headerAfter(() => {});
+  const declared = await headerAfter((sail) =>
+    edit(sail, 'workflows/ticket-to-pr/workflow.ts', 'version: 1,', "version: 1, conventions: ['docs/STYLE.md'],"),
+  );
+  expect({
+    without: 'conventions' in without.workflow,
+    declared: declared.workflow.conventions,
+    valid: validateRunHeader(declared),
+  }).toEqual({ without: false, declared: ['docs/STYLE.md'], valid: [] });
+});
+
 test('the workflow hash changes when only settings.json changes', async () => {
   const hashOf = (file: string) => hashAfter((sail) => withSettings(sail, file));
   expect(await hashOf('{"threshold":0.7}')).not.toBe(await hashOf('{"threshold":0.6}'));

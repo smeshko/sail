@@ -82,6 +82,7 @@ import {
   writeRunHeader,
 } from './run-header';
 import { isRunIdOf, newRunId } from './run-id';
+import { declaredConventionsProblems } from './workflow-conventions';
 import { copyWorkflowPackage, packageOption, resolveWorkflowPackage } from './workflow-package';
 
 export interface SeededRunOptions {
@@ -269,6 +270,8 @@ export async function openSeededRun(options: SeededRunOptions): Promise<OpenedRu
     ...memoryProblems(loaded),
   ];
   if (models.length > 0) return { refused: models.join('\n') };
+  const declared = declaredConventionsProblems(dirname(found.dir), loaded.workflow);
+  if (declared.length > 0) return { refused: declared.join('\n') };
   const harnesses = await resolveNamed(options.adapters, found.dir, harnessesReached(loaded, config));
   if ('refused' in harnesses) return harnesses;
   const taken = intakeNameTaken(loaded, found.dir);

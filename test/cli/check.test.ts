@@ -21,7 +21,7 @@ import { EXIT_INTERNAL, EXIT_OK, EXIT_REFUSED } from '../../src/cli/exit-codes';
 import { readConfig, settingsOf } from '../../src/engine/config';
 import { editorDeclarations } from '../../src/engine/editor';
 import { withCatalog } from '../helpers/catalog-harness';
-import { withSettings } from '../helpers/fixture';
+import { edit, withSettings } from '../helpers/fixture';
 import { copyPackageRepo } from '../helpers/package-repo';
 import { dropReview, dropSweep } from '../helpers/review-fixture';
 import { runCaptured } from '../helpers/run-captured';
@@ -710,6 +710,37 @@ test('a settings.json that breaks its workflow’s schema is refused, naming the
     expect(stderr).toStartWith(
       ".sail/workflows/ticket-to-pr/settings.json  breaks the workflow's settings schema: threshold: ",
     );
+  });
+});
+
+test('check refuses a declared convention that is missing, naming the workflow file and the path, and passes once it exists', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    edit(sail, 'workflows/ticket-to-pr/workflow.ts', 'version: 1,', "version: 1, conventions: ['docs/MISSING.md'],");
+    const refused = await runCaptured(['check'], repo.dir);
+    expect({ code: refused.code, stderr: refused.stderr }).toEqual({
+      code: EXIT_REFUSED,
+      stderr:
+        ".sail/workflows/ticket-to-pr/workflow.ts  workflow 'ticket-to-pr' declares convention docs/MISSING.md, which doesn't exist\n",
+    });
+    mkdirSync(join(repo.dir, 'docs'));
+    writeFileSync(join(repo.dir, 'docs', 'MISSING.md'), 'now here\n');
+    expect((await runCaptured(['check'], repo.dir)).code).toBe(EXIT_OK);
+  });
+});
+
+test('check refuses a declared convention listed twice, naming it', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = copyFixture(repo.dir);
+    edit(
+      sail,
+      'workflows/ticket-to-pr/workflow.ts',
+      'version: 1,',
+      "version: 1, conventions: ['docs/STYLE.md', 'docs/STYLE.md'],",
+    );
+    const { code, stderr } = await runCaptured(['check'], repo.dir);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(stderr).toContain("names 'docs/STYLE.md' twice");
   });
 });
 

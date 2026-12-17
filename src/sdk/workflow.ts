@@ -128,7 +128,8 @@ export interface CallOptions {
   readonly onError?: 'return';
   /**
    * The conventions the call's agent steps are given, replacing their own lists and the config's for this call only.
-   * Each is a path inside the repository that the run's copy of it already holds: the config's list or a step's own.
+   * Each is a path inside the repository that the run was given at its start: one of the config's list, a step's own, or
+   * the workflow's `conventions`. A call naming any other path fails the run before its session.
    * A stage with no agent step refuses it.
    */
   readonly conventions?: readonly string[];
@@ -269,6 +270,12 @@ export interface WorkflowOptions<In extends Intake = Intake> {
    * recorded in the run header. A workflow that declares it needs the file, and one that doesn't can't have it.
    */
   readonly settings?: z.ZodType;
+  /**
+   * Extra convention files, inside the repository, that the workflow's calls may name in their `conventions` option. The
+   * run copies them at its start, and a start or `sail check` refuses one that is missing. Declaring a file gives it to no
+   * step by itself.
+   */
+  readonly conventions?: readonly string[];
 }
 
 /**

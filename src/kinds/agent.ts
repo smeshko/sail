@@ -119,7 +119,7 @@ function problems(step: AgentStep): string[] {
 }
 
 /** What `project.yaml`'s schema holds of its own list: distinct, non-empty paths, here also relative ones. */
-function conventionProblems(conventions: readonly string[] | undefined): string[] {
+export function conventionProblems(conventions: readonly string[] | undefined): string[] {
   if (conventions === undefined) return [];
   if (!Array.isArray(conventions)) return [`conventions must be a list of paths: ${String(conventions)}`];
   const found: string[] = [];

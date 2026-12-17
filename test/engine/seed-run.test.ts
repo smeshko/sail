@@ -832,6 +832,23 @@ test('a seeded run refuses a bad settings.json of the clone, naming it, and leav
   });
 }, 60_000);
 
+test('a seeded run refuses a missing declared convention of the clone, naming it, and leaves only the source run', async () => {
+  await withTempRepo(async (repo) => {
+    const from = await source.copyInto(repo.dir);
+    edit(
+      join(repo.dir, '.sail'),
+      'workflows/ticket-to-pr/workflow.ts',
+      'version: 1',
+      "version: 1, conventions: ['docs/STYLE.md']",
+    );
+    const result = await seed(repo, { fromRun: from.runId });
+    expect(result).toEqual({
+      refused: "workflow 'ticket-to-pr' declares convention docs/STYLE.md, which doesn't exist",
+    });
+    expect(runIds(repo.dir)).toEqual([from.runId]);
+  });
+}, 60_000);
+
 test("a seeded run records the settings of the clone's settings.json at its start", async () => {
   await withTempRepo(async (repo) => {
     const from = await source.copyInto(repo.dir);
