@@ -286,6 +286,20 @@ test('a trial of a script step has no agent, runs at the given commit, and leave
   });
 }, 120_000);
 
+test("a trial given the run's copy of its workflow package runs its step with SAIL_PACKAGE naming it", async () => {
+  await withTempRepo(async (repo) => {
+    const note = join(repo.dir, 'note.txt');
+    writeFileSync(note, 'hello');
+    const copy = join(repo.dir, 'pkg-copy');
+    const { request } = await scriptTrial('printf \'{"verdict":"%s"}\\n\' "$SAIL_PACKAGE"', repo, {
+      cut: { kind: 'value', value: 0.5, from: 'x' },
+      note: { kind: 'file', path: note, from: note },
+    });
+    const trial = await runTrial({ ...request, workflowPackage: copy });
+    expect(trial.result.output).toEqual({ verdict: copy });
+  });
+}, 120_000);
+
 test('a trial of a script step that exits with an unmapped code ends error', async () => {
   await withTempRepo(async (repo) => {
     const note = join(repo.dir, 'note.txt');

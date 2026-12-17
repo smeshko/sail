@@ -59,6 +59,8 @@ export interface PendingCall {
   group?: string[];
   /** Set when the call passed `{ onError: 'return' }`: the workflow takes any `error`, an unavailable port's too. */
   onError?: 'return';
+  /** The call's `conventions` option: what its agent steps are given in place of their own lists. */
+  conventions?: readonly string[];
   /** Asked inside a loop declared with `resume`, so the call's session may be resumed by a later pass. */
   resumable?: true;
   /** The key of the same stage's last call in the previous pass of that loop: set on the stage's first call in a pass. */
@@ -319,12 +321,21 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
         failRun('workflow_failed', `${key} can't run: ${resolved.problems.join('; ')}`);
         return undefined;
       }
+      const conventions = callOptions?.conventions;
+      const agentic =
+        definition.kind === 'agent' ||
+        (definition.kind === 'stage' && definition.steps.some((step) => step.kind === 'agent'));
+      if (conventions !== undefined && !agentic) {
+        failRun('workflow_failed', `${key} can't run: conventions apply only to a stage with an agent step`);
+        return undefined;
+      }
       return {
         ...keyed,
         definition,
         stageFile: join(reached.dir, 'stage.ts'),
         ...resolved,
         ...(callOptions?.onError === 'return' ? { onError: 'return' as const } : {}),
+        ...(conventions === undefined ? {} : { conventions }),
       };
     }
 

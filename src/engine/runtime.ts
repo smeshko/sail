@@ -171,7 +171,14 @@ import { pricedHarness } from './price';
 import { type PendingCall, type ReplayEnd, replay } from './replay';
 import { type LostEvents, lostEvents, runStartOf } from './restore-events';
 import type { RosterEntry } from './roster';
-import { copiedIntakeFile, copiedStageFile, type StopReason, writeStatus } from './run-dir';
+import {
+  copiedIntakeFile,
+  copiedStageFile,
+  DEFINITION_DIR,
+  PACKAGE_COPY,
+  type StopReason,
+  writeStatus,
+} from './run-dir';
 import { openSeededRun, type SeededRunOptions } from './seed-run';
 import { createSessionKeeper } from './sessions';
 
@@ -595,6 +602,9 @@ async function drive(
 ): Promise<RunEnd> {
   const { runId, dir, sailDir, root, loaded, header } = opened;
   const { signal, clock = systemClock } = options;
+  // What `SAIL_PACKAGE` names: the run's own copy, which the header's `workflowPackage` says exists, a resume included.
+  const packageCopy =
+    header.workflowPackage === undefined ? {} : { workflowPackage: join(dir, DEFINITION_DIR, PACKAGE_COPY) };
   const bus = createBus({
     runId,
     firstSeq: opened.firstSeq,
@@ -894,9 +904,12 @@ async function drive(
   }
   /** The call's agent execution, its gitDiff patches and its contract's check, or why it can't run. */
   const prepare = async (call: PendingCall, finished: JournalEntry[]): Promise<Ready | { failed: string }> => {
-    const own = runsAgent(call.definition)
+    const base = runsAgent(call.definition)
       ? executionOf(opened, call.stage, header.stages[call.stage], tracker, clock)
       : undefined;
+    // A call's own `conventions` replace its steps' lists and the config's for this call.
+    const own =
+      base === undefined || call.conventions === undefined ? base : { ...base, callConventions: call.conventions };
     // Only a single call asked inside a loop that resumes keeps a session, or resumes one.
     const agent =
       own !== undefined && call.group === undefined && call.resumable === true
@@ -932,6 +945,7 @@ async function drive(
           root,
           branch: opened.workspace.branch,
           config: join(sailDir, 'project.yaml'),
+          ...packageCopy,
           supplied,
           portVariables: opened.portVariables,
           credentials: opened.credentials,
@@ -1016,6 +1030,7 @@ async function drive(
           root,
           branch: opened.workspace.branch,
           config: join(sailDir, 'project.yaml'),
+          ...packageCopy,
           supplied,
           portVariables: opened.portVariables,
           credentials: opened.credentials,

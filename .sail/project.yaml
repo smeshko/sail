@@ -50,3 +50,6 @@ budgets: { run: { maxMinutes: 360 } }
 # AGENTS.md goes to every agent stage. A stage that writes identifiers, docs or commit text names CONTEXT.md, the
 # vocabulary, beside it in its own conventions.
 conventions: [AGENTS.md]
+# The shared workflow package (ADR-0022): empty so far, and every workflow still runs from this `.sail/`. Each change
+# to it raises the version.
+workflowPackage: { path: packages/sail-workflows, version: 1.0.0 }

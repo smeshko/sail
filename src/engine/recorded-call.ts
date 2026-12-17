@@ -29,6 +29,8 @@ export interface RecordedCall {
   startedAt: string;
   /** The recorded `$STAGE_IN`. */
   inDir: string;
+  /** The conventions the recorded prompt was given, which a trial gives its session too. */
+  conventions?: readonly string[];
 }
 
 export interface RecordedStage {
@@ -36,6 +38,8 @@ export interface RecordedStage {
   stageFile: string;
   step: AgentStep;
   calls: RecordedCall[];
+  /** The run's copy of its workflow package: what a trial's `SAIL_PACKAGE` names. Left out when the run names none. */
+  workflowPackage?: string;
 }
 
 /** The parts of a call's `result.json` a comparison reads. */
@@ -46,6 +50,7 @@ interface RecordedResult {
   durationMs?: number;
   usage?: Record<string, number>;
   harness?: { turns?: number; model?: string };
+  prompt?: { conventions?: unknown };
 }
 
 const short = (sha: string) => sha.slice(0, 7);
@@ -178,8 +183,10 @@ export async function recordedCalls(options: {
       ...(typeof result.harness?.model === 'string' ? { model: result.harness.model } : {}),
       startedAt,
       inDir,
+      ...(Array.isArray(result.prompt?.conventions) ? { conventions: result.prompt.conventions.map(String) } : {}),
     });
   }
   if (refusals.length > 0) return { refused: refusals.join('\n') };
-  return { header, stageFile, step, calls };
+  const copy = workflowPackage.package?.dir;
+  return { header, stageFile, step, calls, ...(copy === undefined ? {} : { workflowPackage: copy }) };
 }

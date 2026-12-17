@@ -415,3 +415,14 @@ test('a schemas edit that empties touched is a gate change', async () => {
 test('the literal gate list includes every full-suite selection file', () => {
   expect(EVERYTHING.filter((path) => !lib.GATE_FILES.includes(path))).toEqual([]);
 });
+
+test('a path under packages/sail-workflows/ is a gate file, so review hands a change to the shared workflows to a person', () => {
+  for (const path of [
+    'packages/sail-workflows/package.json',
+    'packages/sail-workflows/lib/builder.ts',
+    'packages/sail-workflows/workflows/factory/prompt.md',
+  ]) {
+    expect(lib.isGateFile(path)).toBe(true);
+  }
+  expect(lib.isGateFile('packages/other/x.ts')).toBe(false);
+});

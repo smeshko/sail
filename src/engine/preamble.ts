@@ -23,6 +23,9 @@ export function preamble(context: StepContext): PreambleVariable[] {
     { name: 'WORKSPACE', value: context.workspace, path: true },
     { name: 'BRANCH', value: context.branch, path: false },
     { name: 'SAIL_CONFIG', value: context.config, path: true },
+    ...(context.workflowPackage === undefined
+      ? []
+      : [{ name: 'SAIL_PACKAGE', value: context.workflowPackage, path: true }]),
     { name: 'TMPDIR', value: context.paths.tmp, path: true },
     { name: 'TMP', value: context.paths.tmp, path: true },
     { name: 'TEMP', value: context.paths.tmp, path: true },

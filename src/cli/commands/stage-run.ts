@@ -265,6 +265,8 @@ export async function stageRun(args: Parsed, io: Io): Promise<ExitCode> {
       root: workspace,
       branch: '',
       config: join(found.dir, 'project.yaml'),
+      // A stage in isolation has no run copy of the package: `SAIL_PACKAGE` names the package itself.
+      ...(workflowPackage.package === undefined ? {} : { workflowPackage: workflowPackage.package.dir }),
       supplied: given.supplied,
       signal: controller.signal,
       ...(agent === undefined ? {} : { agent }),

@@ -63,6 +63,19 @@ test("spec#1's brief is supplied as the recorded file, with its recorded outcome
   });
 }, 120_000);
 
+test('a recorded call carries the conventions its prompt was given, and a run naming no package records none', async () => {
+  await inRepo(async ({ runDir, workspace }) => {
+    const resultFile = join(runDir, '01-spec', 'call-1', 'result.json');
+    const result = JSON.parse(readFileSync(resultFile, 'utf8'));
+    chmodSync(resultFile, 0o644);
+    writeFileSync(resultFile, JSON.stringify({ ...result, prompt: { ...result.prompt, conventions: ['CALL.md'] } }));
+    const found = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
+    if ('refused' in found) throw new Error(found.refused);
+    expect(found.calls[0]?.conventions).toEqual(['CALL.md']);
+    expect(found.workflowPackage).toBeUndefined();
+  });
+}, 120_000);
+
 test('a value recorded as .json is supplied parsed, one recorded as .txt as its string, and attachments/ beside a file raises no problem', async () => {
   await inRepo(async ({ runDir, workspace }) => {
     const inDir = join(runDir, '02-implement', 'call-2', 'in');
@@ -186,6 +199,8 @@ test("a stage of a run that recorded a workflow package loads with its imports t
     const found = await recordedCalls({ runDir, stage: 'spec', last: 1, workspace });
     if ('refused' in found) throw new Error(found.refused);
     expect(found.step.name).toBe('spec');
+    // What a trial's SAIL_PACKAGE names: the run's copy, as the run's own steps saw it.
+    expect(found.workflowPackage).toBe(copy);
   });
 }, 120_000);
 

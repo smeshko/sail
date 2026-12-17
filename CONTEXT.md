@@ -376,6 +376,7 @@ The engine gives each one as it is to the step's harness, which puts them in the
 The config lists them, and an empty list adds none.
 With no list, they are `AGENTS.md` and `CLAUDE.md`, where those exist.
 An agent step may name its own list, which replaces the config's for that step.
+A call's `conventions` option replaces its agent steps' lists, and so the config's, for that one call, and a stage with no agent step refuses it.
 _Avoid_: rules, guidelines, context files, memory
 
 **Submit**:
@@ -422,9 +423,18 @@ _Avoid_: default (that means "used when none is named"), bundled, stock, core
 A directory on the machine laid out like a `.sail/` (`stages/`, `workflows/`, `intakes/`, helper files), named by the config's `workflowPackage: { path, version }`, whose `package.json` must hold that exact version.
 Its `name` is the first part of the specifier a `.sail/` file imports it by, as `<name>/stages/<stage>/stage.ts`.
 A run copies it into `definition/.sail-package/` and resumes from the copy, never rereading the path.
+A step of a run that names one gets `SAIL_PACKAGE`, the absolute path of the run's copy, and a run that names none sets no such variable.
+A `.sail/workflows/<name>/` file may import the package's `workflows/<name>/` folder, the one of the same name, and no other workflow's.
+sail's own is `packages/sail-workflows/`, which its `.sail/project.yaml` names, and `scripts/install-workflow-package.ts` copies a versioned snapshot of it into the machine directory.
 A watcher reads a changed one only after a restart.
 It checks every minute whether the package its clone's config names is still the one it started on (its path, its version, its module files), and then says a restart is needed, or stops as a login service does.
 _Avoid_: shared library, plugin, dependency
+
+**Builder**:
+A function in a workflow package that returns a workflow or a stage, so several repositories run one definition.
+It takes the builder arguments, `BuilderArguments` in the package's `lib/builder.ts`: a label suffix (`web` makes `factory` `factory-web`), the conventions file its agent calls are given, and extra stages before or after a named step.
+Each defaults to sail's own value, which `builderSettings()` fills in, so a repository passes only what differs from sail's.
+_Avoid_: factory (a ticket route's label), template (a document's skeleton), generator
 
 **Shadowing**:
 How a repository customises sail. A definition with the same name as a built-in replaces it wholesale, and a new name adds one. There is no layering.
@@ -766,6 +776,7 @@ _Avoid_: consumption, spend, billing, metering
 A file `bun run verify` reads: the toolchain configs, the test launcher and preload, the coverage census, the lint config and `.github/`.
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
 So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix`, `replay-changes`, `set-replay` and the rest) but a `.md` prompt or template, `.sail/lib/review/replay-limits.json`, which holds the replay's margin on $ per run and its dollar cap, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` and `ship-criteria.mjs` among them.
+So is every file of `packages/sail-workflows/`, since a package's code and prompts steer every repository that names it.
 So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
 So are the replay set and its cap, `.sail/replay/`, and the code that scores them, `scripts/replay/`, `scripts/replay-set.ts` and the leak check's scan, `.sail/lib/leak-scan.mjs`, since a change to them could loosen what later judges a change to the review.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.

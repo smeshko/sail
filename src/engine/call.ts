@@ -57,6 +57,8 @@ export interface AgentExecution {
   steps?: Readonly<Record<string, { harness: Harness; name?: string }>>;
   /** `project.yaml`'s `conventions`. Left out, the defaults are appended. */
   conventions?: readonly string[];
+  /** The call's `conventions` option, which replaces every agent step's own list and `conventions` for this call. */
+  callConventions?: readonly string[];
   /** The harness key of `harness` and `model`: what a usage limit holds. Left out with no `backups`. */
   key?: string;
   /** What the call is retried on, in order, when a try hits the usage limit. Left out when its alias has none. */
@@ -131,6 +133,8 @@ export interface CallRequest {
   branch: string;
   /** `project.yaml`. */
   config: string;
+  /** The run's copy of its workflow package: what `SAIL_PACKAGE` names. Left out when the run names none. */
+  workflowPackage?: string;
   supplied: Record<string, Supplied>;
   signal?: AbortSignal;
   graceMs?: number;
@@ -298,6 +302,7 @@ export async function runScriptTry(
       root: request.root,
       branch: request.branch,
       config: request.config,
+      ...(request.workflowPackage === undefined ? {} : { workflowPackage: request.workflowPackage }),
       paths,
       inputs,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
@@ -635,6 +640,7 @@ export async function runAgentTries(
         root: request.root,
         branch: request.branch,
         config: request.config,
+        ...(request.workflowPackage === undefined ? {} : { workflowPackage: request.workflowPackage }),
         paths,
         inputs,
         ...(request.signal === undefined ? {} : { signal: request.signal }),
@@ -647,6 +653,7 @@ export async function runAgentTries(
           ...(place === undefined ? {} : { backup: true as const }),
           bindings,
           ...(agent.conventions === undefined ? {} : { conventions: agent.conventions }),
+          ...(agent.callConventions === undefined ? {} : { callConventions: agent.callConventions }),
           validationTry: found === undefined ? 1 : 2,
           ...(found === undefined ? {} : { feedback: found.map((error) => error.message) }),
           ...(resumableCall && current === 0 && found === undefined ? { resumable: true as const } : {}),
