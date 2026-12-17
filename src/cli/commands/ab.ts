@@ -299,10 +299,15 @@ export async function ab(args: Parsed, io: Io): Promise<ExitCode> {
             call: call.call,
             stageIndex: call.stageIndex,
             supplied: call.supplied,
-            agent: label === 'a' ? agentA : agentB,
+            // The conventions the recorded call was given, a call's own `conventions` option's included.
+            agent: {
+              ...(label === 'a' ? agentA : agentB),
+              ...(call.conventions === undefined ? {} : { callConventions: call.conventions }),
+            },
             workspace,
             root: join(sailDir, '..'),
             config: join(sailDir, 'project.yaml'),
+            ...(recorded.workflowPackage === undefined ? {} : { workflowPackage: recorded.workflowPackage }),
             env,
             portVariables,
             signal: controller.signal,
