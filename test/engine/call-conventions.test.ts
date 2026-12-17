@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_OK } from '../../src/cli/exit-codes';
+import { readEvents } from '../../src/events/consumers/ndjson';
 import { dropReview, dropSweep } from '../helpers/review-fixture';
 import { runCaptured } from '../helpers/run-captured';
 import { withTempRepo } from '../helpers/temp-repo';
@@ -107,6 +108,10 @@ test("a workflow's declared convention, in no list of the config or a step, is c
       agents: prompt.includes('AGENTS.md'),
       recorded: header.workflow.conventions,
     }).toEqual({ copied: 'Name things well.\n', section: true, agents: false, recorded: ['docs/STYLE.md'] });
+    const start = readEvents(runDir).find((event) => event.type === 'run:start') as
+      | { workflow: { conventions?: string[] } }
+      | undefined;
+    expect(start?.workflow.conventions).toEqual(['docs/STYLE.md']);
   });
 });
 
