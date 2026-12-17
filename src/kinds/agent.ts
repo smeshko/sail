@@ -324,8 +324,8 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       record,
     });
 
-    // The step's own conventions replace the project's.
-    const conventions = step.conventions ?? agent.conventions;
+    // The call's conventions replace the step's own, which replace the project's.
+    const conventions = agent.callConventions ?? step.conventions ?? agent.conventions;
     const promptOptions = (file: string, withMemory: boolean, withRules = false) => ({
       sailDir: dirname(context.config),
       file: resolve(context.stageDir, file),

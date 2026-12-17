@@ -904,9 +904,12 @@ async function drive(
   }
   /** The call's agent execution, its gitDiff patches and its contract's check, or why it can't run. */
   const prepare = async (call: PendingCall, finished: JournalEntry[]): Promise<Ready | { failed: string }> => {
-    const own = runsAgent(call.definition)
+    const base = runsAgent(call.definition)
       ? executionOf(opened, call.stage, header.stages[call.stage], tracker, clock)
       : undefined;
+    // A call's own `conventions` replace its steps' lists and the config's for this call.
+    const own =
+      base === undefined || call.conventions === undefined ? base : { ...base, callConventions: call.conventions };
     // Only a single call asked inside a loop that resumes keeps a session, or resumes one.
     const agent =
       own !== undefined && call.group === undefined && call.resumable === true

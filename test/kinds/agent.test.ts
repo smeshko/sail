@@ -1594,3 +1594,18 @@ test("the harness request's env carries SAIL_PACKAGE when the step's context nam
   await agentKind.run(step, s.context(bare));
   expect(bare.requests[0]?.env.SAIL_PACKAGE).toBeUndefined();
 });
+
+test("a call's conventions replace the step's own list and the project's, for that call", async () => {
+  const step = spec({ conventions: ['CONTEXT.md'] });
+  const s = setup(step);
+  write(join(s.workspace, 'AGENTS.md'), 'Indent with tabs.\n');
+  write(join(s.workspace, 'CONTEXT.md'), '**Run**: one ticket through a workflow.\n');
+  write(join(s.workspace, 'STYLE.md'), 'Prefer short names.\n');
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  const context = s.context(harness, { conventions: ['AGENTS.md'], callConventions: ['STYLE.md'] });
+  await agentKind.run(step, context);
+  expect(harness.requests[0]?.conventions).toContain('## Repository conventions: STYLE.md');
+  expect(harness.requests[0]?.conventions).not.toContain('Indent with tabs.');
+  expect(harness.requests[0]?.conventions).not.toContain('one ticket through a workflow');
+  expect(s.read('prompt.md')).toContain('## Repository conventions: STYLE.md');
+});

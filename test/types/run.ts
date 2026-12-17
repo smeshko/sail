@@ -249,9 +249,18 @@ export const refuses = workflow('refuses', { intake: ticket }, async (run) => {
     read(either.output);
   }
 
-  // @ts-expect-error TS2322: onError takes only 'return'
+  // A call's conventions alone keep the narrow result: an error is never handed back, so reading it is refused.
+  const kept = await run.stage(tests, {}, { conventions: ['AGENTS.md'] });
+  // @ts-expect-error TS2367: conventions alone doesn't hand an error back
+  read(kept.outcome === 'error');
+  const both = await run.stage(tests, {}, { onError: 'return', conventions: ['AGENTS.md'] });
+  // @ts-expect-error TS2339: with onError and conventions, the output can't be read until error is ruled out
+  read(both.output);
+  // @ts-expect-error TS2769: conventions is a list of paths, not one path
+  await run.stage(tests, {}, { conventions: 'AGENTS.md' });
+  // @ts-expect-error TS2769: onError takes only 'return'
   await run.stage(tests, {}, { onError: 'ignore' });
-  // @ts-expect-error TS2741: the required binding `brief` is left out, with the options
+  // @ts-expect-error TS2769: the required binding `brief` is left out, with the options
   await run.stage(spec, {}, { onError: 'return' });
   const e = await run.stage(tests, {}, { onError: 'return' });
   // @ts-expect-error TS2339: the output can't be read until error is ruled out

@@ -125,7 +125,13 @@ export interface ErrorResult {
 /** How one call is made. */
 export interface CallOptions {
   /** Hands an `error` outcome back to the workflow instead of failing the run with `stage_error`. */
-  readonly onError: 'return';
+  readonly onError?: 'return';
+  /**
+   * The conventions the call's agent steps are given, replacing their own lists and the config's for this call only.
+   * Each is a path inside the repository that the run's copy of it already holds: the config's list or a step's own.
+   * A stage with no agent step refuses it.
+   */
+  readonly conventions?: readonly string[];
 }
 
 /**
@@ -145,7 +151,7 @@ export type CheckedCalls<T extends readonly unknown[]> = {
  * One call's result: `{ onError: 'return' }` lets it be an `error` too. It distributes over a union of calls, as a
  * `.map()` choosing the options per call gives, so a call that may pass them keeps the `error`.
  */
-type AllResult<C> = C extends readonly [infer S extends StageDefinition, unknown, CallOptions]
+type AllResult<C> = C extends readonly [infer S extends StageDefinition, unknown, { readonly onError: 'return' }]
   ? Result<S> | ErrorResult
   : C extends readonly [infer S extends StageDefinition, ...unknown[]]
     ? Result<S>
@@ -191,8 +197,13 @@ export interface Run<I extends z.ZodType = z.ZodType, P extends Produces = Produ
   stage<S extends StageDefinition>(
     definition: S,
     bindings: BindingsOf<S['consumes']>,
-    options: CallOptions,
+    options: CallOptions & { readonly onError: 'return' },
   ): Promise<Result<S> | ErrorResult>;
+  stage<S extends StageDefinition>(
+    definition: S,
+    bindings: BindingsOf<S['consumes']>,
+    options: CallOptions,
+  ): Promise<Result<S>>;
   /**
    * Calls the stages of a group at once, each with its bindings and options, and resolves to their results in the
    * order given. Keys are assigned in that order before any call starts, each call is journaled as it completes, and a
