@@ -94,7 +94,7 @@ test('with several plans attached, load-plan leaves the one attached last as pla
     ]);
     const { code, stderr, keys, dir } = await factory(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
-    expect(keys.slice(0, 3)).toEqual(['intake#1', 'load-plan#1', 'implement#1']);
+    expect(keys.slice(0, 4)).toEqual(['intake#1', 'load-plan#1', 'sync-staging#1', 'implement#1']);
 
     const loaded = readJournal(dir).entries.find((entry) => entry.key === 'load-plan#1');
     expect(loaded?.output).toEqual({
@@ -104,9 +104,9 @@ test('with several plans attached, load-plan leaves the one attached last as pla
     expect(loaded?.output).toMatchObject({ note: expect.stringContaining('its sail:plan trailer is not JSON') });
     const plan = readFileSync(join(dir, '01-load-plan', 'call-1', 'out', 'plan.md'), 'utf8');
     expect(plan).toStartWith('# Plan: newer\n');
-    const implementIn = readFileSync(join(dir, '02-implement', 'call-1', 'in', 'commit.json'), 'utf8');
+    const implementIn = readFileSync(join(dir, '03-implement', 'call-1', 'in', 'commit.json'), 'utf8');
     expect(JSON.parse(implementIn)).toEqual({ ticketKey: 'FAKE-1', slug: 'newer-plan', scope: 'cli' });
-    const prompt = readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(dir, '03-implement', 'call-1', 'prompt.md'), 'utf8');
     expect(prompt).toContain('git log --oneline origin/staging..HEAD');
     expect(prompt).toContain('already committed');
   });
@@ -482,7 +482,7 @@ test("implement's prompt asks for the pull request's body and its sections", asy
     writeOwnSail(repo, { jev: nouls({ 'TASK-001': 0.99 }) });
     const { code, stderr, dir } = await factory(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
-    const prompt = readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(dir, '03-implement', 'call-1', 'prompt.md'), 'utf8');
     for (const part of [
       '$STAGE_OUT/pr-body.md',
       '**Summary**',
@@ -511,7 +511,7 @@ test('implement#1 is journaled with its title, its follow-ups and pr-body.md', a
     expect(output.title).toBe(seed.output.title);
     expect(output.followUps).toHaveLength(1);
     expect(Object.keys(entry?.files ?? {})).toEqual(['pr-body.md']);
-    const written = readFileSync(join(dir, '02-implement', 'call-1', 'out', 'pr-body.md'), 'utf8');
+    const written = readFileSync(join(dir, '03-implement', 'call-1', 'out', 'pr-body.md'), 'utf8');
     expect(written).toBe(seed.files['pr-body.md']);
     expect(written).toContain('## Demonstration');
   });
@@ -596,7 +596,7 @@ test("a run of several implement passes opens the pull request with the last pas
     const { code, stderr, keys, dir } = await factory(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
     expect(keys).toContain('implement#3');
-    expect(readFileSync(join(dir, '02-implement', 'call-1', 'out', 'pr-body.md'), 'utf8')).toStartWith(
+    expect(readFileSync(join(dir, '03-implement', 'call-1', 'out', 'pr-body.md'), 'utf8')).toStartWith(
       'FIRST PASS ONLY',
     );
 
@@ -622,10 +622,10 @@ test("a fake factory run whose validate fails once resumes implement#1's session
       ['implement#2', 'implement#1'],
       ['implement#3', 'implement#2'],
     ]);
-    const prompt = readFileSync(join(dir, '02-implement', 'call-2', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(dir, '03-implement', 'call-2', 'prompt.md'), 'utf8');
     expect(prompt).toContain('The last pass failed validation');
     expect(prompt).not.toContain('## For each task, in order');
-    expect(readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8')).toContain(
+    expect(readFileSync(join(dir, '03-implement', 'call-1', 'prompt.md'), 'utf8')).toContain(
       '## For each task, in order',
     );
   });
@@ -696,7 +696,7 @@ test('a timed-out validation with a failure judged change goes back to implement
     const { code, stderr, keys, dir } = await factory(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
     expect(keys[keys.indexOf('validate#1') + 1]).toBe('implement#2');
-    const feedback = JSON.parse(readFileSync(join(dir, '02-implement', 'call-2', 'in', 'feedback.json'), 'utf8'));
+    const feedback = JSON.parse(readFileSync(join(dir, '03-implement', 'call-2', 'in', 'feedback.json'), 'utf8'));
     expect(feedback.validation.verify.timedOut).toBe(true);
   });
 }, 120_000);
@@ -752,5 +752,70 @@ test('a run that fails before any commit pushes no branch', async () => {
     const { code, dir } = await factory(repo);
     expect(code).toBe(EXIT_FAILED);
     expect(readEvents(dir).some((event) => event.type === 'codehost:pushed')).toBe(false);
+  });
+}, 120_000);
+
+/**
+ * Makes `refs/remotes/origin/staging` a side commit of `file` that `main` lacks, and, with `onMain`, commits `onMain`
+ * to the same file on `main` first, so the two conflict. The checkout goes back to `main`: the staging commit's sha.
+ */
+function moveStaging(repo: TempRepo, file: string, text: string, onMain?: string): string {
+  const base = repo.git('rev-parse', 'HEAD').trim();
+  const branch = repo.git('branch', '--show-current').trim();
+  repo.git('checkout', '-q', '-b', 'side', base);
+  writeFileSync(join(repo.dir, file), text);
+  repo.git('add', file);
+  repo.git('commit', '-q', '-m', 'staging moves');
+  const sha = repo.git('rev-parse', 'HEAD').trim();
+  repo.git('checkout', '-q', branch);
+  if (onMain !== undefined) {
+    writeFileSync(join(repo.dir, file), onMain);
+    repo.git('add', file);
+    repo.git('commit', '-q', '-m', 'the branch changes the file');
+  }
+  repo.git('update-ref', 'refs/remotes/origin/staging', sha);
+  return sha;
+}
+
+const syncOutput = (dir: string) => readJournal(dir).entries.find((entry) => entry.key === 'sync-staging#1')?.output;
+
+test('a staging that moved past the branch is merged in before implement, and the pushed branch holds its commit', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const stagingSha = moveStaging(repo, 'staged.txt', 'a fix that landed\n');
+    const { code, stderr, keys, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(syncOutput(dir)).toEqual({ moved: true, baseSha: stagingSha, conflicts: [] });
+    expect(keys.indexOf('sync-staging#1')).toBeLessThan(keys.indexOf('implement#1'));
+    const pushed = readEvents(dir).find((event) => event.type === 'codehost:pushed') as unknown as { branch: string };
+    expect(() => repo.git('merge-base', '--is-ancestor', stagingSha, `refs/heads/${pushed.branch}`)).not.toThrow();
+  });
+}, 120_000);
+
+test('a staging that conflicts with the branch hands the ticket over naming the path, with nothing pushed', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    moveStaging(repo, 'clash.txt', 'staging\n', 'branch\n');
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(keys.slice(keys.indexOf('sync-staging#1'))).toEqual(['sync-staging#1', 'hand-over-ticket#1']);
+    expect(keys).not.toContain('implement#1');
+    const events = readEvents(dir);
+    const end = events.find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain('staging conflicts with the kept branch: clash.txt');
+    expect(events.some((event) => event.type === 'codehost:pushed')).toBe(false);
+    expect(fakeTicket(repo.dir, 'FAKE-1').labels).toContain('needs-human');
+  });
+}, 120_000);
+
+test('a staging the branch already holds is nothing to merge, and the run goes on to implement', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const head = repo.git('rev-parse', 'HEAD').trim();
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    const { code, stderr, keys, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(syncOutput(dir)).toEqual({ moved: false, baseSha: head, conflicts: [] });
+    expect(keys.indexOf('implement#1')).toBe(keys.indexOf('sync-staging#1') + 1);
   });
 }, 120_000);
