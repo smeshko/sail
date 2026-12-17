@@ -4,12 +4,12 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readConfig } from '../../src/engine/config';
-import { resolveWorkflowPackage } from '../../src/engine/workflow-package';
-import { onlyRun, writeOwnSail } from '../helpers/own-sail';
-import { withTempRepo } from '../helpers/temp-repo';
+import { readConfig } from '../../../src/engine/config';
+import { resolveWorkflowPackage } from '../../../src/engine/workflow-package';
+import { onlyRun, writeOwnSail } from '../../helpers/own-sail';
+import { withTempRepo } from '../../helpers/temp-repo';
 
-const ROOT = join(import.meta.dir, '..', '..');
+const ROOT = join(import.meta.dir, '..', '..', '..');
 const SAIL = join(ROOT, 'src', 'cli', 'main.ts');
 
 test("sail's own config names packages/sail-workflows, which resolves against the repository to sail-workflows at 1.0.0", () => {
