@@ -1,0 +1,6 @@
+{
+  "name": "sail-workflows",
+  "version": "1.0.0",
+  "private": true,
+  "description": "sail's shared workflows (ADR-0022)"
+}
