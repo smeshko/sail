@@ -40,6 +40,7 @@ import { setReplay } from '../../stages/set-replay/stage';
 import { syncBase } from '../../stages/sync-base/stage';
 import { updateDescription } from '../../stages/update-description/stage';
 import { redTests, validate } from '../../stages/validate/stage';
+import type { BuilderArguments } from '../builder';
 import type { reviewer } from './reviewer';
 import type {
   Demonstrated,
@@ -106,6 +107,17 @@ export interface ReviewOptions {
   ) => Promise<unknown>;
   /** Called with the head about to merge, before each gate-files check: a value it returns is the run's result. */
   readonly beforeMerge?: (headSha: string) => Promise<unknown>;
+}
+
+/** What the review and review-light builders take beside the builder base: the repository's leak check and reviewers. */
+export interface ReviewArguments extends BuilderArguments {
+  /** The repository's leak check, run beside validation: see `ReviewOptions.leakCheck`. None by default. */
+  readonly leakCheck?: StageDefinition;
+  /**
+   * Extra reviewers, each a lens and its stage, called after the workflow's own, the stage made with `reviewer()`. None
+   * by default.
+   */
+  readonly reviewers?: ReviewOptions['reviewers'];
 }
 
 export async function review(run: ReviewRun, options: ReviewOptions) {

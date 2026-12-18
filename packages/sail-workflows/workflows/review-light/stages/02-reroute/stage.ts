@@ -2,7 +2,7 @@
 // watcher of the other review takes it on its next poll. A port call that fails makes the step an error, never a pass. review-light uses it for a pull request
 // that changes files that are not prose, or a hotfix that misses the ship criteria, which the full review takes.
 import { script, value, z } from 'sail';
-import { PullRequestRef } from 'sail-workflows/stages/file-follow-ups/stage';
+import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
 
 export const reroute = script('reroute', {
   run: './run.sh',

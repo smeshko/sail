@@ -3,7 +3,7 @@
 // is worth. The light review calls it, for a pull request not labelled `hotfix`, before any reviewer and again on the
 // head about to merge; a pull request labelled `hotfix` gets `hotfix-changes` at those points instead.
 import { script, value, z } from 'sail';
-import { PullRequestRef } from 'sail-workflows/stages/file-follow-ups/stage';
+import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
 
 export const ProseChanges = z.object({
   ok: z.boolean(),

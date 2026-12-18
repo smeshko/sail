@@ -2,8 +2,8 @@
 // demonstrate stage left, uploaded through `sail port ticket-source attach`, then a comment with each criterion, whether
 // it was shown and its evidence. It runs once the review is decided, so an upload that fails is reported, not fatal.
 import { script, value, z } from 'sail';
-import { Demonstrated } from 'sail-workflows/lib/review/schemas';
-import { PullRequestRef } from 'sail-workflows/stages/file-follow-ups/stage';
+import { Demonstrated } from '../../../../lib/review/schemas';
+import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
 
 export const Shared = z.object({
   attached: z.array(z.object({ name: z.string(), url: z.string() })),

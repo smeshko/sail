@@ -31,7 +31,7 @@ function stage(repo: TempRepo, change: (repo: TempRepo) => void) {
   const sha = join(repo.home, 'head');
   writeFileSync(pr, JSON.stringify({ number: 7, url: 'fake://codehost/sail/pull/7' }));
   writeFileSync(sha, head);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/workflows/review-light/stages/01-prose-changes/run.sh')], {
+  const child = Bun.spawnSync([join(OWN_PACKAGE, 'workflows/review-light/stages/01-prose-changes/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,

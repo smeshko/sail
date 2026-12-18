@@ -248,13 +248,13 @@ test('a deleted gate-files stage is named', async () => {
 test('renaming the merge stage away names its old paths and its new ones', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);
-    const moved = '.sail/workflows/review/stages/30-merge';
+    const moved = 'packages/sail-workflows/workflows/review/stages/30-merge';
     repo.git('mv', MERGE, moved);
     repo.git('commit', '-qm', 'rename');
     const files = ['merge.mjs', 'run.sh', 'stage.ts'];
     expect(stage(repo, base)).toEqual({
       code: 0,
-      output: { base, touched: [...files.map((f) => `${moved}/${f}`), ...files.map((f) => `${MERGE}/${f}`)] },
+      output: { base, touched: [...files.map((f) => `${MERGE}/${f}`), ...files.map((f) => `${moved}/${f}`)] },
     });
   });
 });
@@ -281,12 +281,12 @@ test("the review's modules, scripts and shared stages are gate files", () => {
     'packages/sail-workflows/lib/prose.mjs',
     'packages/sail-workflows/lib/ship-criteria.mjs',
     '.sail/workflows/review-light/workflow.ts',
-    '.sail/workflows/review-light/pr-range.mjs',
-    '.sail/workflows/review-light/stages/01-prose-changes/prose-changes.mjs',
-    '.sail/workflows/review-light/stages/03-hotfix-changes/hotfix-changes.mjs',
-    '.sail/workflows/review-light/stages/03-hotfix-changes/stage.ts',
-    '.sail/workflows/review-light/stages/02-reroute/reroute.mjs',
-    '.sail/workflows/review-light/stages/02-reroute/stage.ts',
+    'packages/sail-workflows/workflows/review-light/pr-range.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/01-prose-changes/prose-changes.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/03-hotfix-changes/hotfix-changes.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/03-hotfix-changes/stage.ts',
+    'packages/sail-workflows/workflows/review-light/stages/02-reroute/reroute.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/02-reroute/stage.ts',
   ];
   expect(paths.filter((path) => !lib.isGateFile(path))).toEqual([]);
 });
@@ -305,9 +305,9 @@ test('the replay set, its cap and its scoring code are gate files', () => {
   expect(lib.isGateFile('scripts/replay-other.ts')).toBe(false);
 });
 
-test('review prompts and files outside the graph merge on their own', () => {
+test('files outside the graph merge on their own, and a review prompt, which is in the workflow package, does not', () => {
+  expect(lib.isGateFile('packages/sail-workflows/workflows/review/stages/06-review-architecture/prompt.md')).toBe(true);
   const paths = [
-    '.sail/workflows/review/stages/06-review-architecture/prompt.md',
     '.sail/stages/merge-notes/x.md',
     '.sail/lib/demo.mjs',
     '.sail/lib/demo.sh',
@@ -389,10 +389,10 @@ test('every module the review workflow and the guard reach is a gate file', () =
       'packages/sail-workflows/stages/validate/validate.mjs',
       'packages/sail-workflows/stages/sync-base/sync.mjs',
       '.sail/workflows/review-light/workflow.ts',
-      '.sail/workflows/review-light/stages/01-prose-changes/stage.ts',
-      '.sail/workflows/review-light/stages/02-reroute/stage.ts',
-      '.sail/workflows/review-light/stages/03-hotfix-changes/stage.ts',
-      '.sail/workflows/review-light/pr-range.mjs',
+      'packages/sail-workflows/workflows/review-light/stages/01-prose-changes/stage.ts',
+      'packages/sail-workflows/workflows/review-light/stages/02-reroute/stage.ts',
+      'packages/sail-workflows/workflows/review-light/stages/03-hotfix-changes/stage.ts',
+      'packages/sail-workflows/workflows/review-light/pr-range.mjs',
       'packages/sail-workflows/lib/ship-criteria.mjs',
     ]),
   );

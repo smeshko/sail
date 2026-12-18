@@ -62,7 +62,9 @@ test('replayPaths drops code, other workflows, templates and nested notes', () =
 test('every committed .md in a folder replayPaths accepts is a prompt, resume prompt or system file its stage names', () => {
   const folders = [
     ...gate.GUARD_CODE_DIRS.filter((dir) => dir.startsWith('packages/sail-workflows/stages/')),
-    ...readdirSync(join(ROOT, '.sail/workflows/review/stages')).map((name) => `.sail/workflows/review/stages/${name}/`),
+    ...readdirSync(join(ROOT, 'packages/sail-workflows/workflows/review/stages')).map(
+      (name) => `packages/sail-workflows/workflows/review/stages/${name}/`,
+    ),
   ];
   const checked: string[] = [];
   for (const dir of folders) {
