@@ -427,13 +427,16 @@ A run copies it into `definition/.sail-package/` and resumes from the copy, neve
 A step of a run that names one gets `SAIL_PACKAGE`, the absolute path of the run's copy, and a run that names none sets no such variable.
 A `.sail/workflows/<name>/` file may import the package's `workflows/<name>/` folder, the one of the same name, and no other workflow's.
 sail's own is `packages/sail-workflows/`, which its `.sail/project.yaml` names, and `scripts/install-workflow-package.ts` copies a versioned snapshot of it into the machine directory.
+It holds the builders of sail's factory, groom, review, review-light, chore, hotfix and triage, the shared stages and the lib they use; sail's `.sail/` keeps each workflow's `workflow.ts`, which calls its builder, its `settings.json`, and its own data: the leak check, the guard lists, the memories, the replay set and the expertise.
+A script of the package finds the package's files through `SAIL_PACKAGE` and the repository's data through the directory of `SAIL_CONFIG`.
 A watcher reads a changed one only after a restart.
 It checks every minute whether the package its clone's config names is still the one it started on (its path, its version, its module files), and then says a restart is needed, or stops as a login service does.
 _Avoid_: shared library, plugin, dependency
 
 **Builder**:
 A function in a workflow package that returns a workflow or a stage, so several repositories run one definition.
-It takes the builder arguments, `BuilderArguments` in the package's `lib/builder.ts`: a label suffix (`web` makes `factory` `factory-web`), the conventions file its agent calls are given, and extra stages before or after a named step.
+It takes the builder arguments, `BuilderArguments` in the package's `lib/builder.ts`: a label suffix (`web` makes `factory` `factory-web`), the labels by role (`factory`, `groom`, `chore`, `hotfix`, `review-light`, `planned`, `manual`, `open-questions`, `groomed`), the conventions file its agent calls are given, the gate command validate runs, and extra stages before or after a named step.
+The review builders also take the repository's leak check and extra reviewers.
 Each defaults to sail's own value, which `builderSettings()` fills in, so a repository passes only what differs from sail's.
 _Avoid_: factory (a ticket route's label), template (a document's skeleton), generator
 

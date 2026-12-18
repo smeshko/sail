@@ -434,10 +434,22 @@ test("on this checkout groom's workflow selects the groom run tests, and no othe
 });
 
 test('on this checkout the shared merge stage selects the review run tests and its unit test, no groom run test', () => {
-  const tests = selected('.sail/stages/merge/merge.mjs');
+  const tests = selected('packages/sail-workflows/stages/merge/merge.mjs');
   expect(REVIEW_RUNS.length).toBeGreaterThan(0);
   expect(tests).toEqual(expect.arrayContaining([...REVIEW_RUNS, 'test/sail/merge.test.ts']));
   expect(tests.filter((path) => GROOM_RUNS.includes(path))).toEqual([]);
+});
+
+test("on this checkout a package workflow's builder and private stage select its run tests, as its .sail/ file does", () => {
+  for (const path of [
+    'packages/sail-workflows/workflows/groom/builder.ts',
+    'packages/sail-workflows/workflows/groom/stages/08-act/act.mjs',
+  ]) {
+    const tests = selected(path);
+    expect(tests).toEqual(expect.arrayContaining(GROOM_RUNS));
+    expect(tests.filter((each) => REVIEW_RUNS.includes(each))).toEqual([]);
+  }
+  expect(selected('packages/sail-workflows/workflows/groom/stages/08-act/act.mjs')).toContain('test/sail/act.test.ts');
 });
 
 test("on this checkout factory's and chore's workflows select their own run tests", () => {
@@ -455,8 +467,9 @@ test("on this checkout any .sail/ code selects the test that runs sail check on 
   for (const path of [
     '.sail/workflows/bug-finder/stages/01-open-tickets/stage.ts',
     '.sail/workflows/review/workflow.ts',
-    '.sail/stages/merge/merge.mjs',
-    '.sail/lib/duplicates.mjs',
+    'packages/sail-workflows/stages/merge/merge.mjs',
+    'packages/sail-workflows/lib/duplicates.mjs',
+    'packages/sail-workflows/workflows/groom/builder.ts',
     '.sail/project.yaml',
   ])
     expect({ path, tests: selected(path) }).toEqual({ path, tests: expect.arrayContaining([own]) });
@@ -464,25 +477,28 @@ test("on this checkout any .sail/ code selects the test that runs sail check on 
 });
 
 test('on this checkout a prompt selects nothing', () => {
-  expect(selected('.sail/workflows/review/stages/06-review-architecture/prompt.md')).toEqual([]);
+  expect(selected('packages/sail-workflows/workflows/review/stages/06-review-architecture/prompt.md')).toEqual([]);
 });
 
 test('on this checkout a lib or shared stage selects the run tests of each workflow that reaches it', () => {
-  expect(selected('.sail/lib/rulings.mjs')).toEqual(
+  expect(selected('packages/sail-workflows/lib/rulings.mjs')).toEqual(
     expect.arrayContaining([...GROOM_RUNS, 'test/sail/rulings.test.ts']),
   );
-  expect(selected('.sail/lib/overlap.mjs')).toEqual(expect.arrayContaining(GROOM_RUNS));
-  const play = selected('.sail/lib/play.sh');
+  expect(selected('packages/sail-workflows/lib/overlap.mjs')).toEqual(expect.arrayContaining(GROOM_RUNS));
+  const play = selected('packages/sail-workflows/lib/play.sh');
   expect(play).toEqual(expect.arrayContaining(['test/chore-run.test.ts', 'test/factory-run.test.ts', ...REVIEW_RUNS]));
-  expect(selected('.sail/stages/open/run.sh')).toEqual(
+  expect(selected('packages/sail-workflows/stages/open/run.sh')).toEqual(
     expect.arrayContaining(['test/factory-run.test.ts', 'test/chore-run.test.ts', 'test/sail/open.test.ts']),
   );
 });
 
-test('on this checkout every unit test under test/sail/ is selected by a .sail/ file it reads', () => {
-  expect(selected('.sail/lib/ticket-routes.mjs')).toContain('test/sail/ticket-routes.test.ts');
+test('on this checkout every unit test under test/sail/ is selected by a .sail/ or package file it reads', () => {
+  expect(selected('packages/sail-workflows/lib/ticket-routes.mjs')).toContain('test/sail/ticket-routes.test.ts');
   expect(selected('.sail/memory/groom.yaml')).toContain('test/sail/memory.test.ts');
-  const paths = glob('.sail/{workflows,stages,lib}/**/*').filter((path) => !path.endsWith('.md'));
+  const paths = [
+    ...glob('.sail/{workflows,stages,lib}/**/*'),
+    ...glob('packages/sail-workflows/{workflows,stages,lib}/**/*'),
+  ].filter((path) => !path.endsWith('.md'));
   const reached = new Set([...selected(...paths), ...selected('.sail/memory/groom.yaml')]);
   expect(glob('test/sail/*.test.ts').filter((path) => !reached.has(path))).toEqual([]);
 });
@@ -508,7 +524,7 @@ test('on this checkout every run test names a workflow and every lib is reached 
   const untested = workflows.filter((name) => !selections.get(name)?.some((path) => copiers.includes(path)));
   expect(untested).toEqual([]);
   expect(selections.get('review-light')).toContain('test/sail-review-light-run.test.ts');
-  const libs = glob('.sail/lib/**/*').filter(
+  const libs = [...glob('.sail/lib/**/*'), ...glob('packages/sail-workflows/lib/**/*')].filter(
     (path) => !path.endsWith('.md') && !['.sail/lib/demo.mjs', '.sail/lib/demo.sh'].includes(path),
   );
   expect(libs.length).toBeGreaterThan(0);

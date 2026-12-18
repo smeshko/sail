@@ -30,8 +30,8 @@ Bun `>=1.4.5` is the only runtime. No command needs Node.
   that reach it through imports or a path they name, such as a helper or a fixture, at the fewest steps that reach any.
   The tests further out are CI's. A change to `package.json`, `bun.lock`, `bunfig.toml`, `tsconfig.json`, `scripts/test.ts`, `test/setup.ts`
   or the coverage census, or a branch with no merge-base, affects every test, and the gate leaves those to CI. A
-  prose-only change runs none. A change under sail's own `.sail/` selects the tests that run the workflows it reaches,
-  plus its own unit test; a `.md` selects none, and `project.yaml`, `fake/` or `memory/` its nearest, leaving tests that
+  prose-only change runs none. A change under `.sail/` or the package selects the tests running the workflows it
+  reaches, and its unit test; a `.md` none, and `project.yaml`, `fake/` or `memory/` its nearest, leaving tests that
   copy `.sail/` to CI.
 - `bun run types`: regenerates `types/`, the SDK's committed declarations. Run it after changing `src/sdk`: `verify`
   fails while they're stale.
@@ -63,7 +63,7 @@ Linear, team `ADW`. Issues are `ADW-<n>`. Apply every label that fits:
 - Source: `dogfooding`, `code-review`, `field-report`, `bug-finder` (that workflow's own)
 - `groom` goes on every ticket filed into the backlog, as sail's follow-up filing does. The groom workflow judges the
   ticket, then plans one worth doing: it attaches `plan.md` and puts `planned` and `factory` on, or puts
-  `open-questions` on. Groom names a ticket route first (`.sail/workflows/groom/ticket-routes.json`): a ticket that is
+  `open-questions` on. Groom names a ticket route first (`ticket-routes.json`): a ticket that is
   prose only gets `chore`, a small bug in one named place `hotfix`, both with no plan, and any other `planned` and
   `factory`. A ticket that is real work but not the factory's (no code change, a measurement or walkthrough, another
   repository) gets `manual`: it is never planned, and waits on a person. Once a person answers in the description's `## Rulings` section, `groom` goes back on.
@@ -146,8 +146,8 @@ or a pull request body.
 - `src/cli`: the `sail` command. `src/cli/main.ts` is the bin, `src/cli/commands/` holds one module per subcommand,
   and `src/cli/exit-codes.ts` holds the exit codes every command returns.
 - `bin/sail`: the `sail` a script step finds first on its `PATH`: this checkout's CLI, on the Bun that runs the run.
-- `packages/sail-workflows/`: sail's shared workflow package, which `.sail/project.yaml` names. Every file in it is a gate
-  file, and each change raises its version.
+- `packages/sail-workflows/`: the workflow package `.sail/project.yaml` names: sail's workflows as builders, which
+  `.sail/workflows/<name>/` calls. Gate files; each change raises its version.
 - `schemas/`: the JSON Schemas for a run directory, `project.yaml` and a registry entry, `sail.*.v1`.
 - `types/`: generated from `src/sdk` by `bun run types`. `sail check` type-checks a repository against it.
 - `test/fixtures/`: `repo/` is the fixture repository, `runs/` the golden run directory, `terminal/` the golden

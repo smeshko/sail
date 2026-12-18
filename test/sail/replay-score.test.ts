@@ -43,7 +43,7 @@ const score = (await import(join(ROOT, 'scripts', 'replay', 'score.mjs'))) as {
 
 const entryJson = (id: string, runId = 'pr-1', costUsd = 1) => ({
   stage: 'judge',
-  origin: '.sail/stages/judge',
+  origin: 'packages/sail-workflows/stages/judge',
   workflow: 'review',
   kind: 'agent',
   runId,
