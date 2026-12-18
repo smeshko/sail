@@ -41,6 +41,7 @@ import { syncBase } from '../../stages/sync-base/stage';
 import { updateDescription } from '../../stages/update-description/stage';
 import { redTests, validate } from '../../stages/validate/stage';
 import type { BuilderArguments } from '../builder';
+import { leakRule } from './leak-rule';
 import type { reviewer } from './reviewer';
 import type {
   Demonstrated,
@@ -54,6 +55,8 @@ import type {
   Triaged,
 } from './schemas';
 import { FixFeedback, type Settings } from './schemas';
+
+export { leakRule };
 
 /** The judge's reason for a skipped demonstration: a fixed sentence, since the body's own words are untrusted input. */
 export const NO_SURFACE =
@@ -117,13 +120,6 @@ export interface ReviewOptions {
 }
 
 /** The rule a leak finding ends with: committed text names only the repository's own tickets, or none for no tracker. */
-export function leakRule(tracker: string | null): string {
-  if (tracker === null) return 'Committed text names no other project.';
-  return tracker === 'ADW'
-    ? 'Committed text names only sail and its ADW-<n> issues.'
-    : `Committed text names only this repository's own ${tracker}-<n> tickets.`;
-}
-
 /** What the review and review-light builders take beside the builder base: the repository's leak check and reviewers. */
 export interface ReviewArguments extends BuilderArguments {
   /** The repository's leak check, run beside validation: see `ReviewOptions.leakCheck`. None by default. */

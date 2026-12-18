@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { leakRule } from '../../../../packages/sail-workflows/lib/review/review';
+import { leakRule } from '../../../../packages/sail-workflows/lib/review/leak-rule';
 import { OWN_PACKAGE, OWN_SAIL } from '../../../helpers/own-sail';
 import { withTempRepo } from '../../../helpers/temp-repo';
 
