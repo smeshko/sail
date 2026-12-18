@@ -81,7 +81,7 @@ test('on the committed seeds the run completes and files one bug ticket with its
     const [ticket] = created(repo.dir);
     expect(created(repo.dir)).toHaveLength(1);
     expect([...(ticket?.labels ?? [])].sort()).toEqual(['bug', 'bug-finder', 'groom']);
-    expect(ticket?.description).toMatch(/Evidence:\n- `\.sail\/lib\/play\.mjs:\d+`: /);
+    expect(ticket?.description).toMatch(/Evidence:\n- `\.sail\/lib\/demo\.mjs:\d+`: /);
     expect(ticket?.description).toContain('Reached by: ');
     expect(ticket?.description).toContain('From the bug finder: sail run tick-bug-finder-');
   });

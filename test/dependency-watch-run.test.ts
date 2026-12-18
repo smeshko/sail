@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
 import { patchTicket, seedHarness } from './helpers/fixture';
-import { writeOwnSail } from './helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
 import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
@@ -316,6 +316,7 @@ test('file-fixes run again on the same fixes, as a later try is, lists the ticke
         ...repo.env,
         PATH: `${join(import.meta.dir, '..', 'bin')}:${repo.env.PATH}`,
         SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
         INPUT_FIXES: join(call, 'in', 'fixes.json'),
         INPUT_REACH: join(call, 'in', 'reach.json'),
         INPUT_TRIAL: join(call, 'in', 'trial.json'),

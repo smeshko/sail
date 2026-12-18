@@ -3,7 +3,9 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dir, '..', '..');
-const { noSurface } = (await import(join(ROOT, '.sail', 'workflows', 'review', 'demonstration.ts'))) as {
+const { noSurface } = (await import(
+  join(ROOT, 'packages', 'sail-workflows', 'workflows', 'review', 'demonstration.ts')
+)) as {
   noSurface(body: string): string | null;
 };
 

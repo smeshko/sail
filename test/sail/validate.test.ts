@@ -3,10 +3,11 @@
 import { expect, test } from 'bun:test';
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { OWN_PACKAGE } from '../helpers/own-sail';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
-const VALIDATE = join(ROOT, '.sail/stages/validate/validate.mjs');
+const VALIDATE = join(ROOT, 'packages/sail-workflows/stages/validate/validate.mjs');
 
 /** The stub's answer to `scripts/affected-tests.ts --list`: six test files, a broad selection. */
 const BROAD_LIST = `if [ "$1" = "scripts/affected-tests.ts" ]; then printf 'test/a1.test.ts\\ntest/a2.test.ts\\ntest/a3.test.ts\\ntest/a4.test.ts\\ntest/a5.test.ts\\ntest/a6.test.ts\\n'; exit 0; fi\n`;
@@ -34,9 +35,15 @@ test("validate's gate child sees SAIL_GATE_LOCK_HOLDER equal to the pid in the l
       `#!/bin/sh\n${BROAD_LIST}if [ "$1 $2" = "run gate" ]; then\n  printf '%s\\n%s' "$SAIL_GATE_LOCK_HOLDER" "$(cat "$SAIL_HOME/sail-validate.lock/holder")" > ${JSON.stringify(seen)}\nfi\nexit 0\n`,
     );
     chmodSync(stub, 0o755);
-    const child = Bun.spawn([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
+    const child = Bun.spawn([process.execPath, join(ROOT, 'packages/sail-workflows/stages/validate/validate.mjs')], {
       cwd: repo.dir,
-      env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
+      env: {
+        ...repo.env,
+        SAIL_HOME: tmp,
+        SAIL_BUN: stub,
+        SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
+      },
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -64,9 +71,15 @@ test('validate waits without a cap for another holder, printing its wait line, a
     const stub = join(repo.home, 'bun-stub.sh');
     writeFileSync(stub, `#!/bin/sh\n${BROAD_LIST}exit 0\n`);
     chmodSync(stub, 0o755);
-    const child = Bun.spawn([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
+    const child = Bun.spawn([process.execPath, join(ROOT, 'packages/sail-workflows/stages/validate/validate.mjs')], {
       cwd: repo.dir,
-      env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
+      env: {
+        ...repo.env,
+        SAIL_HOME: tmp,
+        SAIL_BUN: stub,
+        SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
+      },
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -89,12 +102,21 @@ test('validate says a head it validated before already passed its tests, and say
     writeFileSync(stub, '#!/bin/sh\necho gate passed\nexit 0\n');
     chmodSync(stub, 0o755);
     const tailOf = () => {
-      const run = Bun.spawnSync([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
-        cwd: repo.dir,
-        env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
-        stdout: 'pipe',
-        stderr: 'pipe',
-      });
+      const run = Bun.spawnSync(
+        [process.execPath, join(ROOT, 'packages/sail-workflows/stages/validate/validate.mjs')],
+        {
+          cwd: repo.dir,
+          env: {
+            ...repo.env,
+            SAIL_HOME: tmp,
+            SAIL_BUN: stub,
+            SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+            SAIL_PACKAGE: OWN_PACKAGE,
+          },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+      );
       expect(run.exitCode).toBe(0);
       return JSON.parse(run.stdout.toString()).verify.tail.trim();
     };
@@ -124,12 +146,21 @@ test("validate's output says the gate left the copiers to CI's verify, and adds 
       const stub = join(repo.home, 'bun-stub.sh');
       writeFileSync(stub, `#!/bin/sh\n${body}\nexit 0\n`);
       chmodSync(stub, 0o755);
-      const run = Bun.spawnSync([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
-        cwd: repo.dir,
-        env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
-        stdout: 'pipe',
-        stderr: 'pipe',
-      });
+      const run = Bun.spawnSync(
+        [process.execPath, join(ROOT, 'packages/sail-workflows/stages/validate/validate.mjs')],
+        {
+          cwd: repo.dir,
+          env: {
+            ...repo.env,
+            SAIL_HOME: tmp,
+            SAIL_BUN: stub,
+            SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+            SAIL_PACKAGE: OWN_PACKAGE,
+          },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+      );
       expect(run.exitCode).toBe(0);
       const { verify } = JSON.parse(run.stdout.toString());
       expect(verify.ok).toBe(true);
@@ -181,7 +212,7 @@ exit 0
 `,
     );
     chmodSync(stub, 0o755);
-    const run = Bun.spawnSync([process.execPath, join(ROOT, '.sail/stages/validate/validate.mjs')], {
+    const run = Bun.spawnSync([process.execPath, join(ROOT, 'packages/sail-workflows/stages/validate/validate.mjs')], {
       cwd: repo.dir,
       env: {
         ...repo.env,
@@ -189,6 +220,7 @@ exit 0
         SAIL_BUN: stub,
         SAIL_RERUN_SECONDS: '2',
         SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
       },
       stdout: 'pipe',
       stderr: 'pipe',
@@ -203,7 +235,7 @@ exit 0
 }
 
 test('validate judges a failing test of a long file flaky from a rerun by name, which outlasts no limit', async () => {
-  const { namePattern } = await import(join(ROOT, '.sail/lib/test-failures.mjs'));
+  const { namePattern } = await import(join(ROOT, 'packages/sail-workflows/lib/test-failures.mjs'));
   const { code, verdict, calls } = await longFile([NAME], { out: ' 1 pass\n 0 fail\n', code: 0 });
   expect(code).toBe(0);
   expect(verdict.ok).toBe(true);
@@ -231,7 +263,7 @@ test('validate clears no test from a named rerun that ran fewer tests than it as
 });
 
 test('namePattern matches a name holding regex characters, and ranCount adds the last pass and fail counts', async () => {
-  const { namePattern, ranCount } = await import(join(ROOT, '.sail/lib/test-failures.mjs'));
+  const { namePattern, ranCount } = await import(join(ROOT, 'packages/sail-workflows/lib/test-failures.mjs'));
   expect(new RegExp(namePattern([NAME])).test(NAME)).toBe(true);
   expect(namePattern(['a > b'])).toBe('^(?:a.+b)$');
   expect(namePattern(['a', 'b'])).toBe('^(?:a|b)$');
@@ -244,7 +276,13 @@ async function runValidate(repo: { dir: string; home: string; env: Record<string
   const tmp = join(repo.home, 'tmp');
   const child = Bun.spawn([process.execPath, VALIDATE], {
     cwd: repo.dir,
-    env: { ...repo.env, SAIL_HOME: tmp, SAIL_BUN: stub, SAIL_CONFIG: join(ROOT, '.sail/project.yaml') },
+    env: {
+      ...repo.env,
+      SAIL_HOME: tmp,
+      SAIL_BUN: stub,
+      SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
+    },
     stdout: 'pipe',
     stderr: 'pipe',
   });
@@ -386,6 +424,7 @@ exit 0
         SAIL_GATE_SECONDS: '1',
         SAIL_RERUN_SECONDS: '5',
         SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
       },
       stdout: 'pipe',
       stderr: 'pipe',
@@ -430,4 +469,40 @@ test('a gate that exits 1 without a stop is not timed out and keeps its tail', a
   const { verdict } = await longFile([NAME], { out: ' 1 pass\n 0 fail\n', code: 0 });
   expect(verdict.verify.timedOut).toBe(false);
   expect(verdict.verify.tail).not.toContain('outlasted');
+});
+
+test('a gate command bound as gate runs by sh -c in place of bun run gate, and its output is shown with no failing test', async () => {
+  await withTempRepo(async (repo) => {
+    const tmp = join(repo.home, 'tmp');
+    mkdirSync(tmp);
+    // The Bun stub fails anything it is asked: neither `bun run gate` nor the affected-tests list may run.
+    const stub = join(repo.home, 'bun-stub.sh');
+    writeFileSync(stub, '#!/bin/sh\necho "bun $*" >&2\nexit 9\n');
+    chmodSync(stub, 0o755);
+    const validate = (gate: string) => {
+      const input = join(repo.home, 'gate');
+      writeFileSync(input, gate);
+      const ran = Bun.spawnSync([process.execPath, VALIDATE], {
+        cwd: repo.dir,
+        env: {
+          ...repo.env,
+          SAIL_HOME: tmp,
+          SAIL_BUN: stub,
+          SAIL_CONFIG: join(ROOT, '.sail/project.yaml'),
+          SAIL_PACKAGE: OWN_PACKAGE,
+          INPUT_GATE: input,
+        },
+      });
+      return { code: ran.exitCode, stderr: ran.stderr.toString(), verdict: JSON.parse(ran.stdout.toString()) };
+    };
+    const passed = validate('echo checked by make');
+    expect(passed.code).toBe(0);
+    expect(passed.verdict).toMatchObject({ ok: true, verify: { ok: true, exitCode: 0, failures: [] } });
+    expect(passed.stderr).toContain('checked by make');
+    expect(passed.stderr).not.toContain('bun ');
+    const failed = validate("echo 'lint: one error' >&2; exit 2");
+    expect(failed.code).toBe(1);
+    expect(failed.verdict).toMatchObject({ ok: false, verify: { ok: false, exitCode: 2, failures: [] } });
+    expect(failed.verdict.verify.tail).toContain('lint: one error');
+  });
 });

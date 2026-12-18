@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join } from 'node:path';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
-const MODULE = join(import.meta.dir, '../../.sail/lib/gate-lock.mjs');
+const MODULE = join(import.meta.dir, '../../packages/sail-workflows/lib/gate-lock.mjs');
 const lib = (await import(MODULE)) as {
   HOLDER_ENV: string;
   lockPath(): string;

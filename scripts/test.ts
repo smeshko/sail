@@ -54,7 +54,9 @@ function isAncestor(pid: number): boolean {
 }
 
 if (process.env.RUN_ID && broadRun(args)) {
-  const gate = (await import(join(import.meta.dir, '..', '.sail', 'lib', 'gate-lock.mjs'))) as GateLock;
+  const gate = (await import(
+    join(import.meta.dir, '..', 'packages', 'sail-workflows', 'lib', 'gate-lock.mjs')
+  )) as GateLock;
   const held = gate.holder()?.pid;
   const mine = gate.heldBy(Number(process.env[gate.HOLDER_ENV])) || (held !== undefined && isAncestor(held));
   const given = Number(process.env.SAIL_TEST_LOCK_SECONDS?.trim() || Number.NaN);

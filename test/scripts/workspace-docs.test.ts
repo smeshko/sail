@@ -3,7 +3,7 @@ import { expect, spyOn, test } from 'bun:test';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { builder, readonly, withTools } from '../../.sail/lib/permissions';
+import { builder, readonly, withTools } from '../../packages/sail-workflows/lib/permissions';
 import { cloneOf, copyDocs, main } from '../../scripts/workspace-docs';
 import { createGitWorktreeWorkspace } from '../../src/adapters/workspace/git-worktree';
 import { readConfig } from '../../src/engine/config';
@@ -177,7 +177,10 @@ test('under readonly with a tool added, a write of docs/adr/ in the workspace is
 test.each(['04-questions', '05-decide'])(
   'the groom %s prompt points at docs/adr/ and docs/artifacts/plans/',
   (stage) => {
-    const prompt = readFileSync(join(REPO, '.sail/workflows/groom/stages', stage, 'prompt.md'), 'utf8');
+    const prompt = readFileSync(
+      join(REPO, 'packages/sail-workflows/workflows/groom/stages', stage, 'prompt.md'),
+      'utf8',
+    );
     expect({ adr: prompt.includes('docs/adr/'), plans: prompt.includes('docs/artifacts/plans/') }).toEqual({
       adr: true,
       plans: true,

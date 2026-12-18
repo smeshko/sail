@@ -1,9 +1,9 @@
 // review-light's hotfix-changes stage: its run.sh run on real commits, with fake pull request #7's seed pointed at them, so
-// the script's git diff runs rather than a seeded report. The rule is `.sail/lib/ship-criteria.mjs`.
+// the script's git diff runs rather than a seeded report. The rule is `packages/sail-workflows/lib/ship-criteria.mjs`.
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
@@ -30,13 +30,14 @@ function stage(repo: TempRepo, change: (repo: TempRepo) => void) {
   const sha = join(repo.home, 'head');
   writeFileSync(pr, JSON.stringify({ number: 7, url: 'fake://codehost/sail/pull/7' }));
   writeFileSync(sha, head);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/workflows/review-light/stages/03-hotfix-changes/run.sh')], {
+  const child = Bun.spawnSync([join(OWN_PACKAGE, 'workflows/review-light/stages/03-hotfix-changes/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail/project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       // A stage name with no seed in .sail/fake/scripts runs the script, on these commits.
       STAGE: 'hotfix-changes-real',
       INPUT_PR: pr,

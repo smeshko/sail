@@ -8,7 +8,7 @@ import { readJournal } from '../src/engine/journal';
 import { oneRound, pullRequest, review, reviewMarkdown, seedReplay, setUp } from './helpers/own-review';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
-const PROMPT = '.sail/stages/review-bugs/prompt.md';
+const PROMPT = 'packages/sail-workflows/stages/review-bugs/prompt.md';
 const SETTINGS = '.sail/workflows/review/settings.json';
 const scores = { agreement: 0.9, passRate: 0.8, costPerRun: 0.4 };
 const clean = (paths: string[], changed = { ...scores, costPerRun: 0.44 }, dropped: string[] = []) => ({
@@ -38,14 +38,15 @@ function promptChange(repo: TempRepo, reports?: { exit: number; output: object }
   if (reports !== undefined) seedReplay(repo, reports);
 }
 
-test('a prompt change journals replay-changes, replay and report in order, merges, and reports the scores', async () => {
+test('a prompt change journals replay-changes, replay and report in order, reports the scores, and is handed over as a gate-file change', async () => {
   await withTempRepo(async (repo) => {
     promptChange(repo, [{ exit: 0, output: clean([PROMPT]) }]);
-    const { code, stderr, keys, dir } = await review(repo);
-    expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    const { code, keys, dir } = await review(repo);
+    // A review prompt is in the workflow package, every file of which is a gate file.
+    expect(code).toBe(1);
     const at = keys.indexOf('replay-changes#1');
     expect(keys.slice(at, at + 3)).toEqual(['replay-changes#1', 'set-replay#1', 'report#1']);
-    expect(keys).toContain('merge#1');
+    expect(keys.slice(-2)).toEqual(['gate-files#1', 'hand-over#1']);
     const report = reviewMarkdown(dir);
     expect(report).toContain('### Replay');
     expect(report).toContain('| agreement | 0.90 | 0.90 | held |');
@@ -56,14 +57,14 @@ test('a prompt change journals replay-changes, replay and report in order, merge
   });
 }, 120_000);
 
-test('a dropped score is named in the report and the pull request still merges', async () => {
+test('a dropped score is named in the report and changes no hand-over', async () => {
   await withTempRepo(async (repo) => {
     promptChange(repo, [
       { exit: 0, output: clean([PROMPT], { agreement: 0.8, passRate: 0.8, costPerRun: 0.4 }, ['agreement']) },
     ]);
     const { code, keys, dir } = await review(repo);
-    expect(code).toBe(0);
-    expect(keys).toContain('merge#1');
+    expect(code).toBe(1);
+    expect(keys.slice(-2)).toEqual(['gate-files#1', 'hand-over#1']);
     expect(reviewMarkdown(dir)).toContain('Dropped: agreement.');
   });
 }, 120_000);
@@ -98,22 +99,22 @@ test('a change to neither kind of file journals replay-changes with no paths, no
   });
 }, 120_000);
 
-test('a replay that is not clean is reported with its reason and the pull request merges as before', async () => {
+test('a replay that is not clean is reported with its reason and the pull request is handed over as before', async () => {
   await withTempRepo(async (repo) => {
     promptChange(repo, [{ exit: 0, output: notClean('the replay passed its cap of $10.00') }]);
     const { code, keys, dir } = await review(repo);
-    expect(code).toBe(0);
-    expect(keys).toContain('merge#1');
+    expect(code).toBe(1);
+    expect(keys.slice(-2)).toEqual(['gate-files#1', 'hand-over#1']);
     expect(reviewMarkdown(dir)).toContain('No clean replay: the replay passed its cap of $10.00.');
   });
 }, 120_000);
 
-test('a set-replay stage that ends in error is reported as no clean replay, and the run completes and merges', async () => {
+test('a set-replay stage that ends in error is reported as no clean replay, and the pull request is handed over as before', async () => {
   await withTempRepo(async (repo) => {
     promptChange(repo, [{ exit: 3, output: {} }]);
     const { code, keys, dir } = await review(repo);
-    expect(code).toBe(0);
-    expect(keys).toContain('merge#1');
+    expect(code).toBe(1);
+    expect(keys.slice(-2)).toEqual(['gate-files#1', 'hand-over#1']);
     expect(reviewMarkdown(dir)).toContain('No clean replay: the set-replay stage ended in error: ');
   });
 }, 120_000);

@@ -21,7 +21,7 @@ const {
   runsOf,
   sourceNames,
   untriaged,
-} = (await import(join(import.meta.dir, '../../.sail/workflows/triage/triage.mjs'))) as {
+} = (await import(join(import.meta.dir, '../../packages/sail-workflows/workflows/triage/triage.mjs'))) as {
   CAUSES: string[];
   LABELS: Record<string, string | null>;
   commentBody: Fn;

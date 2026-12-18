@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import * as childProcess from 'node:child_process';
 
-const path = '../.sail/lib/duplicates.mjs';
+const path = '../packages/sail-workflows/lib/duplicates.mjs';
 const lib = await import(path);
 
 test('same-work question uses the shared criteria', () => {

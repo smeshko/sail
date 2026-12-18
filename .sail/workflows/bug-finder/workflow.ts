@@ -5,7 +5,7 @@
 // ticket that can't be filed, fails it. Composition only: every contract lives on its stage.
 import { workflow } from 'sail';
 import { scheduled } from 'sail/intakes';
-import { fileFollowUps } from '../../stages/file-follow-ups/stage';
+import { fileFollowUps } from 'sail-workflows/stages/file-follow-ups/stage';
 import { chosen, toFollowUp } from './route';
 import { openTickets } from './stages/01-open-tickets/stage';
 import { focus } from './stages/02-focus/stage';

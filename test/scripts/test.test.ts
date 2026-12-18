@@ -6,7 +6,7 @@ import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
 const LAUNCHER = join(ROOT, 'scripts/test.ts');
-const MODULE = join(ROOT, '.sail/lib/gate-lock.mjs');
+const MODULE = join(ROOT, 'packages/sail-workflows/lib/gate-lock.mjs');
 const probes = (count: number) => Array.from({ length: count }, (_, at) => `./test/lock-probe-${at}.test.ts`);
 
 function lockDir(repo: TempRepo): string {

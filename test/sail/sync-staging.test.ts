@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 interface Synced {
@@ -46,7 +46,7 @@ function setUp(
 
 /** Runs the stage's run.sh in `repo`: its exit code and its last stdout line parsed. */
 function runSync(repo: TempRepo): { code: number; output: Synced } {
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'factory', 'stages', '05-sync-staging');
+  const stageDir = join(OWN_PACKAGE, 'workflows', 'factory', 'stages', '05-sync-staging');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const ticketKey = join(out, 'ticketKey.txt');

@@ -6,7 +6,7 @@ import { openPrerequisites as portOpen } from '../../src/ports/ticket-source';
 // biome-ignore lint/suspicious/noExplicitAny: the library is plain JavaScript, with no declarations
 type Fn = (...args: any[]) => any;
 const { heldByGroom, openPrerequisites, waitingOnText, waitsMarker } = (await import(
-  join(import.meta.dir, '../../.sail/lib/prerequisites.mjs')
+  join(import.meta.dir, '../../packages/sail-workflows/lib/prerequisites.mjs')
 )) as { heldByGroom: Fn; openPrerequisites: Fn; waitingOnText: Fn; waitsMarker: Fn };
 
 const pre = (ticketKey: string, type?: string) => ({

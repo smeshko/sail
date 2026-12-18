@@ -15,11 +15,13 @@ let builderWrite: readonly string[];
 let jev: { parseTasks(plan: string): { id: string; paths: string[] }[] };
 beforeAll(async () => {
   registerSail();
-  lib = (await import(join(ROOT, '.sail', 'lib', 'plan-paths.ts'))) as PlanPaths;
+  lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'plan-paths.ts'))) as PlanPaths;
   builderWrite = (
-    (await import(join(ROOT, '.sail', 'lib', 'permissions.ts'))) as { builder: { write: readonly string[] } }
+    (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'permissions.ts'))) as {
+      builder: { write: readonly string[] };
+    }
   ).builder.write;
-  jev = await import(join(ROOT, '.sail', 'lib', 'jev-check.mjs'));
+  jev = await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'jev-check.mjs'));
 });
 
 function plan(second: string, first = '`src/a.ts` (new)'): string {
@@ -107,7 +109,7 @@ test('taskPaths agrees with the paths jev-tasks finds on the same plan', () => {
 
 test("groom's plan stage carries the implement-writes check on plan.md", async () => {
   const { plan: stage } = (await import(
-    join(ROOT, '.sail', 'workflows', 'groom', 'stages', '06-plan', 'stage.ts')
+    join(ROOT, 'packages', 'sail-workflows', 'workflows', 'groom', 'stages', '06-plan', 'stage.ts')
   )) as {
     plan: { produces: Record<string, { validators: Validator[] }> };
   };
@@ -115,7 +117,7 @@ test("groom's plan stage carries the implement-writes check on plan.md", async (
 });
 
 test("the plan stage's Question accepts a recommend that is one of its options, and rejects one that is none or an ask with no ?", async () => {
-  const { Question } = (await import(join(ROOT, '.sail', 'workflows', 'groom', 'schemas.ts'))) as {
+  const { Question } = (await import(join(ROOT, 'packages', 'sail-workflows', 'workflows', 'groom', 'schemas.ts'))) as {
     Question: {
       safeParse(value: unknown): { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } };
     };
@@ -128,7 +130,7 @@ test("the plan stage's Question accepts a recommend that is one of its options, 
     ],
     recommend: 'no',
     why: 'review gates it',
-    cites: ['.sail/lib/permissions.ts:77'],
+    cites: ['packages/sail-workflows/lib/permissions.ts:77'],
   };
   const issues = (value: unknown) =>
     (Question.safeParse(value).error?.issues ?? []).map(({ path, message }) => `${path.join('.')}: ${message}`);

@@ -1,11 +1,11 @@
 // Lists the open tickets (unstarted and started), counts those labelled `bug-finder`, writes `open-tickets.md` into
 // $STAGE_OUT, every ticket's key and its title wrapped as untrusted input, and prints the OpenTickets.
 import { writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { openTickets, wrapAll } = await import(
-  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'duplicates.mjs')).href
+  pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'duplicates.mjs')).href
 );
 
 const LABEL = 'bug-finder';

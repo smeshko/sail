@@ -14,7 +14,7 @@ import {
   seedValidate,
   setUp,
 } from './helpers/own-review';
-import { OWN_SAIL } from './helpers/own-sail';
+import { OWN_PACKAGE } from './helpers/own-sail';
 import { withTempRepo } from './helpers/temp-repo';
 
 const UNSHOWN = 'A run with no agent calls prints `total $0.00`';
@@ -26,8 +26,8 @@ test("a criterion the demonstration didn't show reaches the judge as evidence, n
     // A run under this rule records the workflow's current version, apart from the runs that made a D finding of each
     // unshown criterion. The version is read from the workflow's text, so raising it fails no test. Importing the
     // workflow would count its lines in the coverage gate, and they only run in the CLI's process.
-    const source = readFileSync(join(OWN_SAIL, 'workflows', 'review', 'workflow.ts'), 'utf8');
-    const version = Number(/^ {4}version: (\d+),$/m.exec(source)?.[1]);
+    const source = readFileSync(join(OWN_PACKAGE, 'workflows', 'review', 'builder.ts'), 'utf8');
+    const version = Number(/^ {6}version: (\d+),$/m.exec(source)?.[1]);
     expect(version).toBeGreaterThan(0);
     const header = readFileSync(join(dir, 'run.json'), 'utf8');
     expect(JSON.parse(header).workflow).toMatchObject({

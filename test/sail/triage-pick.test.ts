@@ -138,18 +138,21 @@ async function pick(
       config === 'run'
         ? join(runs, 'FAKE-0-RUN', 'definition', '.sail', 'project.yaml')
         : join(repo.home, 'sandbox', '.sail', 'project.yaml');
-    const child = Bun.spawnSync([join(import.meta.dir, '../../.sail/workflows/triage/stages/01-pick/run.sh')], {
-      cwd: repo.dir,
-      env: {
-        ...repo.env,
-        PATH: `${bin}:${repo.env.PATH}`,
-        SAIL_BUN: process.execPath,
-        STAGE_OUT: out,
-        SAIL_CONFIG: sailConfig,
-        STUB_DIR: stub,
-        ...(seed.fail === undefined ? {} : { STUB_FAIL: seed.fail }),
+    const child = Bun.spawnSync(
+      [join(import.meta.dir, '../../packages/sail-workflows/workflows/triage/stages/01-pick/run.sh')],
+      {
+        cwd: repo.dir,
+        env: {
+          ...repo.env,
+          PATH: `${bin}:${repo.env.PATH}`,
+          SAIL_BUN: process.execPath,
+          STAGE_OUT: out,
+          SAIL_CONFIG: sailConfig,
+          STUB_DIR: stub,
+          ...(seed.fail === undefined ? {} : { STUB_FAIL: seed.fail }),
+        },
       },
-    });
+    );
     const stdout = child.stdout.toString().trim();
     return {
       code: child.exitCode,

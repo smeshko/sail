@@ -15,7 +15,8 @@
     "skipLibCheck": true,
     "paths": {
       "sail": ["./src/sdk/index.ts"],
-      "sail/intakes": ["./src/sdk/intakes.ts"]
+      "sail/intakes": ["./src/sdk/intakes.ts"],
+      "sail-workflows/*": ["./packages/sail-workflows/*"]
     }
   },
   "include": [

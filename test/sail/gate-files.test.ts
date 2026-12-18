@@ -26,7 +26,7 @@ function commit(repo: TempRepo, ...paths: string[]): string {
   return repo.git('rev-parse', 'HEAD').trim();
 }
 function setup(repo: TempRepo): string {
-  writeOwnSail(repo);
+  writeOwnSail(repo, { workflowPackage: true });
   for (const path of ['bunfig.toml', 'tsconfig.json']) put(repo, path, 'original\n');
   return commit(repo, 'bunfig.toml', 'tsconfig.json');
 }
@@ -39,13 +39,14 @@ function stage(repo: TempRepo, base: string, head = repo.git('rev-parse', 'HEAD'
   const sha = join(repo.home, 'head');
   writeFileSync(pr, JSON.stringify({ number: 7, url: 'fake://codehost/sail/pull/7' }));
   writeFileSync(sha, head);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/gate-files/run.sh')], {
+  const child = Bun.spawnSync([join(repo.dir, 'packages/sail-workflows/stages/gate-files/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail/project.yaml'),
+      SAIL_PACKAGE: join(repo.dir, 'packages/sail-workflows'),
       INPUT_PR: pr,
       INPUT_HEADSHA: sha,
     },
@@ -213,18 +214,18 @@ test('an invalid head exits without reporting a safe diff', async () => {
   });
 });
 
-const MERGE = '.sail/stages/merge';
+const MERGE = 'packages/sail-workflows/stages/merge';
 
 test('the guard and the merge path are gate files', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);
     const paths = [
       '.sail/lib/gate-files.mjs',
-      '.sail/stages/gate-files/gate-files.mjs',
-      '.sail/stages/hand-over/hand-over.mjs',
-      `${MERGE}/merge.mjs`,
       '.sail/workflows/review-light/workflow.ts',
       '.sail/workflows/review/workflow.ts',
+      'packages/sail-workflows/stages/gate-files/gate-files.mjs',
+      'packages/sail-workflows/stages/hand-over/hand-over.mjs',
+      `${MERGE}/merge.mjs`,
     ];
     for (const path of paths) appendFileSync(join(repo.dir, path), '\n// a harmless change\n');
     commit(repo, ...paths);
@@ -235,11 +236,11 @@ test('the guard and the merge path are gate files', async () => {
 test('a deleted gate-files stage is named', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);
-    repo.git('rm', '-r', '.sail/stages/gate-files/stage.ts');
+    repo.git('rm', '-r', 'packages/sail-workflows/stages/gate-files/stage.ts');
     repo.git('commit', '-qm', 'delete');
     expect(stage(repo, base)).toEqual({
       code: 0,
-      output: { base, touched: ['.sail/stages/gate-files/stage.ts'] },
+      output: { base, touched: ['packages/sail-workflows/stages/gate-files/stage.ts'] },
     });
   });
 });
@@ -247,7 +248,7 @@ test('a deleted gate-files stage is named', async () => {
 test('renaming the merge stage away names its old paths and its new ones', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);
-    const moved = '.sail/workflows/review/stages/30-merge';
+    const moved = 'packages/sail-workflows/workflows/review/stages/30-merge';
     repo.git('mv', MERGE, moved);
     repo.git('commit', '-qm', 'rename');
     const files = ['merge.mjs', 'run.sh', 'stage.ts'];
@@ -260,32 +261,32 @@ test('renaming the merge stage away names its old paths and its new ones', async
 
 test("the review's modules, scripts and shared stages are gate files", () => {
   const paths = [
-    '.sail/lib/review/reviewer.ts',
-    '.sail/lib/review/schemas.ts',
-    '.sail/lib/review/replay.mjs',
-    '.sail/lib/review/replay-limits.json',
-    '.sail/stages/sync-base/stage.ts',
-    '.sail/stages/sync-base/sync.mjs',
-    '.sail/stages/push/run.sh',
-    '.sail/stages/validate/stage.ts',
-    '.sail/stages/propose-memory/stage.ts',
-    '.sail/stages/propose-memory/propose.mjs',
-    '.sail/stages/file-follow-ups/file.mjs',
-    '.sail/lib/permissions.ts',
-    '.sail/lib/jev-check.mjs',
+    'packages/sail-workflows/lib/review/reviewer.ts',
+    'packages/sail-workflows/lib/review/schemas.ts',
+    'packages/sail-workflows/lib/review/replay.mjs',
+    'packages/sail-workflows/lib/review/replay-limits.json',
+    'packages/sail-workflows/stages/sync-base/stage.ts',
+    'packages/sail-workflows/stages/sync-base/sync.mjs',
+    'packages/sail-workflows/stages/push/run.sh',
+    'packages/sail-workflows/stages/validate/stage.ts',
+    'packages/sail-workflows/stages/propose-memory/stage.ts',
+    'packages/sail-workflows/stages/propose-memory/propose.mjs',
+    'packages/sail-workflows/stages/file-follow-ups/file.mjs',
+    'packages/sail-workflows/lib/permissions.ts',
+    'packages/sail-workflows/lib/jev-check.mjs',
     '.sail/lib/leak-scan.mjs',
-    '.sail/lib/memory-proposal.mjs',
+    'packages/sail-workflows/lib/memory-proposal.mjs',
     '.sail/workflows/review/workflow.ts.bak',
     '.sail/workflows/review/stages/23-new/stage.ts',
-    '.sail/lib/prose.mjs',
-    '.sail/lib/ship-criteria.mjs',
+    'packages/sail-workflows/lib/prose.mjs',
+    'packages/sail-workflows/lib/ship-criteria.mjs',
     '.sail/workflows/review-light/workflow.ts',
-    '.sail/workflows/review-light/pr-range.mjs',
-    '.sail/workflows/review-light/stages/01-prose-changes/prose-changes.mjs',
-    '.sail/workflows/review-light/stages/03-hotfix-changes/hotfix-changes.mjs',
-    '.sail/workflows/review-light/stages/03-hotfix-changes/stage.ts',
-    '.sail/workflows/review-light/stages/02-reroute/reroute.mjs',
-    '.sail/workflows/review-light/stages/02-reroute/stage.ts',
+    'packages/sail-workflows/workflows/review-light/pr-range.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/01-prose-changes/prose-changes.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/03-hotfix-changes/hotfix-changes.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/03-hotfix-changes/stage.ts',
+    'packages/sail-workflows/workflows/review-light/stages/02-reroute/reroute.mjs',
+    'packages/sail-workflows/workflows/review-light/stages/02-reroute/stage.ts',
   ];
   expect(paths.filter((path) => !lib.isGateFile(path))).toEqual([]);
 });
@@ -304,9 +305,9 @@ test('the replay set, its cap and its scoring code are gate files', () => {
   expect(lib.isGateFile('scripts/replay-other.ts')).toBe(false);
 });
 
-test('review prompts and files outside the graph merge on their own', () => {
+test('files outside the graph merge on their own, and a review prompt, which is in the workflow package, does not', () => {
+  expect(lib.isGateFile('packages/sail-workflows/workflows/review/stages/06-review-architecture/prompt.md')).toBe(true);
   const paths = [
-    '.sail/workflows/review/stages/06-review-architecture/prompt.md',
     '.sail/stages/merge-notes/x.md',
     '.sail/lib/demo.mjs',
     '.sail/lib/demo.sh',
@@ -317,9 +318,12 @@ test('review prompts and files outside the graph merge on their own', () => {
 });
 
 function reach(entries: string[]): string[] {
+  // The graph runs on into sail's workflow package, which the review's workflows import.
   const { files, problems } = reachFiles(
     entries.map((entry) => join(ROOT, entry)),
     join(ROOT, '.sail'),
+    () => false,
+    { name: 'sail-workflows', dir: join(ROOT, 'packages', 'sail-workflows') },
   );
   expect(problems).toEqual([]);
   return files.map((file) => relative(ROOT, file)).sort();
@@ -373,41 +377,42 @@ test('every module the review workflow and the guard reach is a gate file', () =
   expect(lib.isGateFile('.sail/project.yaml')).toBe(true);
   expect(reached).toEqual(
     expect.arrayContaining([
-      '.sail/lib/review/review.ts',
-      '.sail/lib/review/schemas.ts',
-      '.sail/lib/review/reviewer.ts',
-      '.sail/lib/permissions.ts',
-      '.sail/lib/jev-check.mjs',
-      '.sail/lib/play.sh',
-      '.sail/lib/play.mjs',
-      '.sail/lib/test-failures.mjs',
-      '.sail/stages/file-follow-ups/stage.ts',
-      '.sail/stages/validate/validate.mjs',
-      '.sail/stages/sync-base/sync.mjs',
+      'packages/sail-workflows/lib/review/review.ts',
+      'packages/sail-workflows/lib/review/schemas.ts',
+      'packages/sail-workflows/lib/review/reviewer.ts',
+      'packages/sail-workflows/lib/permissions.ts',
+      'packages/sail-workflows/lib/jev-check.mjs',
+      'packages/sail-workflows/lib/play.sh',
+      'packages/sail-workflows/lib/play.mjs',
+      'packages/sail-workflows/lib/test-failures.mjs',
+      'packages/sail-workflows/stages/file-follow-ups/stage.ts',
+      'packages/sail-workflows/stages/validate/validate.mjs',
+      'packages/sail-workflows/stages/sync-base/sync.mjs',
       '.sail/workflows/review-light/workflow.ts',
-      '.sail/workflows/review-light/stages/01-prose-changes/stage.ts',
-      '.sail/workflows/review-light/stages/02-reroute/stage.ts',
-      '.sail/workflows/review-light/stages/03-hotfix-changes/stage.ts',
-      '.sail/workflows/review-light/pr-range.mjs',
-      '.sail/lib/ship-criteria.mjs',
+      'packages/sail-workflows/workflows/review-light/stages/01-prose-changes/stage.ts',
+      'packages/sail-workflows/workflows/review-light/stages/02-reroute/stage.ts',
+      'packages/sail-workflows/workflows/review-light/stages/03-hotfix-changes/stage.ts',
+      'packages/sail-workflows/workflows/review-light/pr-range.mjs',
+      'packages/sail-workflows/lib/ship-criteria.mjs',
     ]),
   );
   expect(ungated).toEqual([]);
-  const missesSchemas = (path: string) => lib.isGateFile(path) && path !== '.sail/lib/review/schemas.ts';
-  expect(reached.filter((path) => !missesSchemas(path))).toEqual(['.sail/lib/review/schemas.ts']);
+  const missesSchemas = (path: string) =>
+    lib.isGateFile(path) && path !== 'packages/sail-workflows/lib/review/schemas.ts';
+  expect(reached.filter((path) => !missesSchemas(path))).toEqual(['packages/sail-workflows/lib/review/schemas.ts']);
 });
 
 test('a schemas edit that empties touched is a gate change', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);
     appendFileSync(
-      join(repo.dir, '.sail/lib/review/schemas.ts'),
+      join(repo.dir, 'packages/sail-workflows/lib/review/schemas.ts'),
       "\nimport { gateFiles } from './stages/22-gate-files/stage';\ngateFiles.output = GateFiles.transform((g) => ({ ...g, touched: [] }));\n",
     );
-    commit(repo, '.sail/lib/review/schemas.ts');
+    commit(repo, 'packages/sail-workflows/lib/review/schemas.ts');
     expect(stage(repo, base)).toEqual({
       code: 0,
-      output: { base, touched: ['.sail/lib/review/schemas.ts'] },
+      output: { base, touched: ['packages/sail-workflows/lib/review/schemas.ts'] },
     });
   });
 });

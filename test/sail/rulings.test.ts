@@ -1,9 +1,9 @@
 // sail's own groom rulings stage: a ticket's rulings and its earlier open questions read, the guard request built, and
-// the stage run as a script on the fake Jev. The helpers are `.sail/lib/rulings.mjs`.
+// the stage run as a script on the fake Jev. The helpers are `packages/sail-workflows/lib/rulings.mjs`.
 import { expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 interface Lib {
@@ -20,7 +20,7 @@ interface Lib {
   };
 }
 const ROOT = join(import.meta.dir, '..', '..');
-const lib = (await import(join(ROOT, '.sail', 'lib', 'rulings.mjs'))) as Lib;
+const lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'rulings.mjs'))) as Lib;
 
 test('rulingsOf returns the section text in the middle of a description and at its end', () => {
   expect(lib.rulingsOf('Intro\n\n## Rulings\n\n1. Exclude it.\n\n## Other\n\nmore')).toBe('1. Exclude it.');
@@ -121,7 +121,7 @@ function runStage(
   ticket: object,
   thresholds: object = { ruledYes: 0.6 },
 ): { code: number; output: Ruled; out: string } {
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'groom', 'stages', '00-rulings');
+  const stageDir = join(OWN_PACKAGE, 'workflows', 'groom', 'stages', '00-rulings');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const ticketFile = join(repo.home, 'ticket.json');
@@ -135,6 +135,7 @@ function runStage(
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       INPUT_TICKET: ticketFile,
       INPUT_THRESHOLDS: thresholdsFile,
       STAGE_OUT: out,

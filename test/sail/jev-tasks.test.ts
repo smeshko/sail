@@ -1,10 +1,10 @@
 // sail's own jev-tasks stage: the plan's tasks parsed, the state Jev is asked about them built, the clear yes read, and
-// the stage run as a script on the fake Jev. The helpers are `.sail/lib/jev-check.mjs`, which the stage and the agreement
+// the stage run as a script on the fake Jev. The helpers are `packages/sail-workflows/lib/jev-check.mjs`, which the stage and the agreement
 // script share.
 import { expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 interface Task {
@@ -47,7 +47,7 @@ interface Lib {
   clearYes(answers: Record<string, unknown>, ids: string[], threshold: number): boolean;
 }
 const ROOT = join(import.meta.dir, '..', '..');
-const lib = (await import(join(ROOT, '.sail', 'lib', 'jev-check.mjs'))) as Lib;
+const lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'jev-check.mjs'))) as Lib;
 
 const PLAN = `# Plan: a thing
 
@@ -246,7 +246,7 @@ function runStage(
   thresholds: object = { clearYes: 0.8 },
 ): { code: number; stderr: string; output: Asked; out: string } {
   if (port) writeFileSync(join(repo.home, 'sail'), port, { mode: 0o755 });
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'factory', 'stages', '03-jev-tasks');
+  const stageDir = join(OWN_PACKAGE, 'workflows', 'factory', 'stages', '03-jev-tasks');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const planFile = join(repo.home, 'plan.md');
@@ -262,6 +262,7 @@ function runStage(
       PATH: `${port ? repo.home : join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       INPUT_PLAN: planFile,
       INPUT_VERIFIED: verifiedFile,
       INPUT_THRESHOLDS: thresholdsFile,
@@ -316,7 +317,7 @@ test.each([
       [
         process.execPath,
         '-e',
-        `import { askNouls } from ${JSON.stringify(join(ROOT, '.sail/lib/jev-check.mjs'))}; console.log(JSON.stringify(askNouls({}, {}, ${JSON.stringify(repo.home)})));`,
+        `import { askNouls } from ${JSON.stringify(join(ROOT, 'packages/sail-workflows/lib/jev-check.mjs'))}; console.log(JSON.stringify(askNouls({}, {}, ${JSON.stringify(repo.home)})));`,
       ],
       {
         env: { ...repo.env, PATH: repo.home },

@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dir, '../..');
-const lib = (await import(join(ROOT, '.sail/lib/review/replay.mjs'))) as {
+const lib = (await import(join(ROOT, 'packages/sail-workflows/lib/review/replay.mjs'))) as {
   replayPaths(changed: string[], guardCodeDirs: string[]): string[];
   compareScores(
     base: { agreement: number; passRate: number; costPerRun: number },
@@ -37,8 +37,8 @@ const scores = (agreement: number, passRate: number, costPerRun: number, spentUs
 
 test('replayPaths keeps a review stage prompt, a resume prompt and the two review settings files', () => {
   const kept = [
-    '.sail/stages/judge/prompt.md',
-    '.sail/stages/fix/resume.md',
+    'packages/sail-workflows/stages/judge/prompt.md',
+    'packages/sail-workflows/stages/fix/resume.md',
     '.sail/workflows/review/stages/06-review-architecture/prompt.md',
     '.sail/workflows/review/settings.json',
     '.sail/workflows/review-light/settings.json',
@@ -49,20 +49,22 @@ test('replayPaths keeps a review stage prompt, a resume prompt and the two revie
 test('replayPaths drops code, other workflows, templates and nested notes', () => {
   const dropped = [
     'notes.txt',
-    '.sail/stages/judge/stage.ts',
-    '.sail/stages/open/prompt.md',
+    'packages/sail-workflows/stages/judge/stage.ts',
+    'packages/sail-workflows/stages/open/prompt.md',
     '.sail/workflows/groom/settings.json',
     '.sail/workflows/factory/stages/20-implement/prompt.md',
     '.sail/expertise/on-disk-state.md',
-    '.sail/stages/judge/notes/deep.md',
+    'packages/sail-workflows/stages/judge/notes/deep.md',
   ];
   expect(lib.replayPaths(dropped, gate.GUARD_CODE_DIRS)).toEqual([]);
 });
 
 test('every committed .md in a folder replayPaths accepts is a prompt, resume prompt or system file its stage names', () => {
   const folders = [
-    ...gate.GUARD_CODE_DIRS.filter((dir) => dir.startsWith('.sail/stages/')),
-    ...readdirSync(join(ROOT, '.sail/workflows/review/stages')).map((name) => `.sail/workflows/review/stages/${name}/`),
+    ...gate.GUARD_CODE_DIRS.filter((dir) => dir.startsWith('packages/sail-workflows/stages/')),
+    ...readdirSync(join(ROOT, 'packages/sail-workflows/workflows/review/stages')).map(
+      (name) => `packages/sail-workflows/workflows/review/stages/${name}/`,
+    ),
   ];
   const checked: string[] = [];
   for (const dir of folders) {
@@ -168,11 +170,11 @@ test('notClean carries the reason, the limits and no scores', () => {
 });
 
 test('replay-limits.json holds the margin and the cap, and nothing else', () => {
-  const limits = JSON.parse(readFileSync(join(ROOT, '.sail/lib/review/replay-limits.json'), 'utf8'));
+  const limits = JSON.parse(readFileSync(join(ROOT, 'packages/sail-workflows/lib/review/replay-limits.json'), 'utf8'));
   expect(limits).toEqual({ costMarginPercent: 20, capUsd: 10 });
 });
 
 test('both replay files are gate files', () => {
-  expect(gate.isGateFile('.sail/lib/review/replay.mjs')).toBe(true);
-  expect(gate.isGateFile('.sail/lib/review/replay-limits.json')).toBe(true);
+  expect(gate.isGateFile('packages/sail-workflows/lib/review/replay.mjs')).toBe(true);
+  expect(gate.isGateFile('packages/sail-workflows/lib/review/replay-limits.json')).toBe(true);
 });

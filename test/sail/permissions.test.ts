@@ -15,7 +15,9 @@ let builder: Permissions;
 let reader: Permissions;
 beforeAll(async () => {
   registerSail();
-  const profiles = (await import(join(import.meta.dir, '..', '..', '.sail', 'lib', 'permissions.ts'))) as {
+  const profiles = (await import(
+    join(import.meta.dir, '..', '..', 'packages', 'sail-workflows', 'lib', 'permissions.ts')
+  )) as {
     builder: Permissions;
     reader: Permissions;
   };
