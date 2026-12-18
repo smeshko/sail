@@ -3,6 +3,7 @@
 // title or description; names the ticket route (`route`) only when Jev's answer in `routes` isn't clear; and lists the open questions it confirmed (at most two; it settles the rest as assumptions in the report). The workflow limits what it applies; the stage only
 // chooses. It may propose one entry for the `groom` memory in its own submission (`memory.md` ends its prompt), which the workflow commits on the standing memory pull request.
 import { agent, doc, file, hasSections, noPlaceholders, value } from 'sail';
+import { Repository } from '../../../../lib/builder';
 import { readonly } from '../../../../lib/permissions';
 import { Decision, Findings, TicketRouted } from '../../schemas';
 
@@ -13,6 +14,8 @@ export const decide = agent('decide', {
     others: file('others.md'),
     findings: value(Findings),
     routes: value(TicketRouted),
+    /** A repository that is not sail: its gate, conventions file and tracker, which the prompt names. */
+    repository: value(Repository).optional(),
   },
   produces: {
     'report.md': doc('./templates/report.md', [

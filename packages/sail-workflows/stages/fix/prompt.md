@@ -5,6 +5,12 @@ at `{{requirements}}`, and its change so far is `git diff {{base}}...HEAD`.
 A leak-check finding that gives a count stands for every occurrence, not only its examples: run the search its detail
 names and fix them all in the finding's one commit.
 
+{{#if repository}}
+A finding from `checks` is a check that failed on the pushed pull request after a rerun: its detail holds the tail of
+the check's log. Find the failing test or step, reproduce it by running that test file by name, and fix the cause. A
+test that fails only on timing is still yours to make deterministic. Never lower a coverage threshold or exclude a file
+from coverage.
+{{else}}
 A finding from `checks` is a check that failed on the pushed pull request after a rerun: its detail leads with the Bun
 version CI ran, each failing test with its file and errors, and each file under the line-coverage threshold, then the
 tail of the check's log. Find the failing test or step, reproduce it by running that test file by name, and fix the
@@ -13,6 +19,7 @@ A file listed under the threshold fails `verify` though every test passes. Fix i
 the test's own process and runs the uncovered lines the finding lists: a script the test starts as a child process counts
 for no coverage. That test passes from its first run and is the fix, with no failing run to watch first. Never change
 `coverageThreshold` or `coveragePathIgnorePatterns` in `bunfig.toml`.
+{{/if}}
 {{#if feedback}}
 
 ## The last pass didn't hold
@@ -34,8 +41,13 @@ For each finding a test can observe, in order:
 1. Write a regression test first, and run it to watch it fail on its assertion. Change no existing assertion unless
    the finding is that the assertion is wrong. A finding no test can observe (a name, a comment, a doc) needs none.
 2. Make the change, the smallest that fixes it, and run the test to watch it pass.
+{{#if repository}}
+3. Run the fix's test files by name, then the repository's checks as `{{repository.conventions}}` names them. Never run a folder, the whole suite or
+   `{{repository.gate}}`: validation runs after you.
+{{else}}
 3. Run the fix's test files by name, then `bun run typecheck` and `bun run lint`. Never run a folder, the whole suite
    or `bun run gate`: validation runs after you.
+{{/if}}
 4. Stage only the files this fix touches, by name, and commit the test and the fix together:
    `git commit -m 'fix(<scope>): <what it fixes> (review <id>){{#if ticketKey}} ({{ticketKey}}){{/if}}'`, with the
    scope the pull request's own commits use.

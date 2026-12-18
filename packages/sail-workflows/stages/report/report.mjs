@@ -15,6 +15,8 @@ const read = (name) => readFileSync(process.env[name], 'utf8');
 const record = JSON.parse(read('INPUT_RECORD'));
 const pr = JSON.parse(read('INPUT_PR'));
 const label = read('INPUT_LABEL').trim();
+const { needsHuman } = await import(join(process.env.SAIL_PACKAGE, 'lib', 'repository.mjs'));
+const NEEDS_HUMAN = needsHuman();
 
 /** The dollars the run's agent sessions cost up to now, or null when no run directory is above $STAGE_OUT or its events can't be read. */
 function runCost() {
@@ -114,7 +116,7 @@ function build(level) {
   lines.push(
     mergeable
       ? 'Every finding to fix is fixed, and validation passes.'
-      : `${why.join(', and ')}: this pull request needs a human: its \`${label}\` label is off and \`needs-human\` is on.`,
+      : `${why.join(', and ')}: this pull request needs a human: its \`${label}\` label is off and \`${NEEDS_HUMAN}\` is on.`,
     '',
     ...cost,
   );
@@ -242,6 +244,6 @@ writeFileSync(body, posted.join('\n'));
 port(['codehost', 'comment', String(pr.number), '--body-file', body]);
 if (!mergeable) {
   port(['codehost', 'remove-label', String(pr.number), label]);
-  port(['codehost', 'add-label', String(pr.number), 'needs-human']);
+  port(['codehost', 'add-label', String(pr.number), NEEDS_HUMAN]);
 }
 console.log(JSON.stringify({ unlabelled: !mergeable }));

@@ -2,7 +2,7 @@
 // imports. A workflow is a function, so the stages it will call can't be known without running it. What it imports can
 // be known before the run, so its roster is the stages its imports reach (ADR-0021).
 import { existsSync } from 'node:fs';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import type { Intake, StageDefinition, Workflow } from '../sdk/index';
 import * as intakes from '../sdk/intakes';
 import { workflowBudgetProblem } from './budget';
@@ -106,19 +106,29 @@ export async function packagedDefinitions(
 ): Promise<{ definitions: Definitions; own: Definitions; problems: DefinitionProblem[] }> {
   const own = await loadDefinitions(sailDir);
   const loaded = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
-  // The package's `workflows/<name>/` may hold only the stages of `.sail/workflows/<name>/`, which has the workflow.ts.
+  // The package's `workflows/<name>/` holds a builder and the stages of `.sail/workflows/<name>/`, which has the
+  // workflow.ts, and is read only when `.sail/workflows/` names it: a repository may take some of the package's workflows.
   const packaged =
     loaded === undefined || pkg === undefined
       ? undefined
-      : {
-          ...loaded,
-          problems: loaded.problems.filter(
-            (problem) =>
-              problem.message !== 'holds no workflow.ts' ||
-              dirname(problem.file) !== join(pkg.dir, 'workflows') ||
-              !existsSync(join(sailDir, 'workflows', basename(problem.file), 'workflow.ts')),
-          ),
-        };
+      : (() => {
+          const named = (file: string) => {
+            const path = relative(join(pkg.dir, 'workflows'), file);
+            if (path.startsWith('..')) return true;
+            const [folder = ''] = path.split(sep);
+            return path !== '' && existsSync(join(sailDir, 'workflows', folder));
+          };
+          return {
+            ...loaded,
+            stages: loaded.stages.filter((stage) => named(stage.file)),
+            intakes: loaded.intakes.filter((intake) => named(intake.file)),
+            problems: loaded.problems.filter(
+              (problem) =>
+                named(problem.file) &&
+                !(problem.message === 'holds no workflow.ts' && dirname(problem.file) === join(pkg.dir, 'workflows')),
+            ),
+          };
+        })();
   const definitions: Definitions =
     packaged === undefined
       ? own

@@ -5,9 +5,9 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { needsHuman, renamedLabels } from '../../../../lib/repository.mjs';
 import {
-  LABELS,
-  NEEDS_HUMAN,
+  designationLabels,
   oldestFirst,
   readRuns,
   requeueAllowed,
@@ -20,6 +20,8 @@ import {
 
 const out = process.env.STAGE_OUT;
 const TEXT_LIMIT = 4000;
+const NEEDS_HUMAN = needsHuman();
+const LABELS = designationLabels(renamedLabels());
 
 /** Runs `sail port …` with `input` on stdin: its stdout, or an error naming the failed call. */
 function port(args, input) {
@@ -100,7 +102,7 @@ try {
 
   const first = oldestFirst(candidates.map((c) => c.item))[0];
   if (first === undefined) {
-    writeFileSync(join(out, 'trail.md'), 'Nothing at needs-human is waiting to be triaged.\n');
+    writeFileSync(join(out, 'trail.md'), `Nothing at ${NEEDS_HUMAN} is waiting to be triaged.\n`);
     console.log(JSON.stringify({ item: null, waiting: 0 }));
     process.exit(0);
   }

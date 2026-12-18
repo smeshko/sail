@@ -2,6 +2,7 @@
 // On every pass it also writes the pull request's title, its body (`pr-body.md`) and the follow-ups, for the whole
 // branch: the workflow opens the pull request from the pass that ended its loop.
 import { agent, file, value, z } from 'sail';
+import { Repository } from '../../../../lib/builder';
 import { builder, withTools } from '../../../../lib/permissions';
 import { FollowUp } from '../../../../stages/file-follow-ups/stage';
 import { CommitInfo, PassFeedback } from '../../schemas';
@@ -46,6 +47,8 @@ export const implement = agent('implement', {
     plan: file('plan.md'),
     commit: value(CommitInfo),
     feedback: value(PassFeedback).optional(),
+    /** A repository that is not sail: its gate, conventions file and tracker, which the prompt names. */
+    repository: value(Repository).optional(),
   },
   // The pull request's body, for the whole branch: a pass that submits without it gets a corrective try.
   produces: { 'pr-body.md': 'file' },

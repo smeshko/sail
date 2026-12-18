@@ -17,7 +17,8 @@
 // The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
 // Composition only: the body is review() in lib/review/review.ts, shared with review-light; every contract lives on its stage, and every check that needs no judgment is a script.
 // reviewWorkflow() builds it from a repository's arguments (lib/builder.ts, and the leak check and extra reviewers
-// below); with none it is sail's review less the leak check, which sail passes as its own.
+// below); with none it is sail's review less the leak check, which sail passes as its own. A repository whose gate,
+// conventions file or tracker is not sail's gets no demonstration: the demonstrate agent drives sail's demo harness.
 // A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report.
 import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
@@ -44,7 +45,7 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
     'review',
     {
       intake: pr,
-      version: 21,
+      version: 22,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },
@@ -57,6 +58,8 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
       const run = builderRun(given, settings);
       return review(run, {
         label: LABEL,
+        tracker: settings.tracker,
+        gate: settings.gate,
         ...(args.leakCheck === undefined ? {} : { leakCheck: args.leakCheck }),
         // The reviewers, in the order the group calls their stages.
         reviewers: [
@@ -67,8 +70,9 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
           { lens: 'conventions', stage: reviewConventions },
           ...(args.reviewers ?? []),
         ],
-        demonstrate,
-        // No demonstrate agent starts when the body's Demonstration section says `Surface: none`: decided here, once.
+        // The demonstrate agent drives sail's own demo harness, so a repository that is not sail has none. No
+        // demonstrate agent starts either when the body's Demonstration section says `Surface: none`: decided here, once.
+        ...(settings.sail ? { demonstrate } : {}),
         skipped: noSurface(run.input.body),
         attachDemonstration: (demonstration, ticketKey, pullRequest) =>
           run.stage(attachDemonstration, { demonstration, ticketKey, pr: pullRequest }),

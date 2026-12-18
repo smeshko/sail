@@ -1,10 +1,12 @@
 // Names the gate files the pull request's head changes against its current base. The gate list comes from the run's
-// own `.sail/lib`, beside `$SAIL_CONFIG`, never from the pull request's editable workspace.
+// own `.sail/lib`, beside `$SAIL_CONFIG`, never from the pull request's editable workspace: a repository without one
+// has no gate file.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
-const { isGateFile } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib', 'gate-files.mjs'));
+const { gateFiles } = await import(join(process.env.SAIL_PACKAGE, 'lib', 'repository.mjs'));
+const { isGateFile } = await gateFiles();
 
 function git(...args) {
   const result = spawnSync('git', args, { encoding: 'utf8' });

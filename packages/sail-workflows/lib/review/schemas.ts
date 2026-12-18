@@ -16,22 +16,20 @@ export const Finding = z.object({
   about: z.enum(['change', 'description']).optional(),
 });
 
-/** The reviewers, one stage each. */
-export const Lens = z.enum(['requirements', 'architecture', 'bugs', 'tests', 'conventions']);
+/** The lenses of the package's own reviewers, one stage each. */
+export const LENSES = ['requirements', 'architecture', 'bugs', 'tests', 'conventions'] as const;
+
+/** A reviewer's lens: one of `LENSES`, or the name a repository gives its own reviewer, in lower case with dashes. */
+export const Lens = z.string().regex(/^[a-z][a-z0-9-]*$/);
+
+/** What found a finding other than a reviewer. */
+export const SOURCES = ['validate', 'leak-check', 'demonstrate', 'criteria', 'check-fix', 'checks'] as const;
 
 /**
- * What found it: validation, the leak check, a criterion the judge raised from the demonstration (`D<n>`), one reviewer, check-fix reviewing the fixes, or the
- * checks, failing at merge.
+ * What found it: validation, the leak check, a criterion the judge raised from the demonstration (`D<n>`), one reviewer
+ * by its lens, check-fix reviewing the fixes, or the checks, failing at merge.
  */
-export const Source = z.enum([
-  'validate',
-  'leak-check',
-  'demonstrate',
-  'criteria',
-  ...Lens.options,
-  'check-fix',
-  'checks',
-]);
+export const Source = z.union([z.enum(SOURCES), Lens]);
 
 /**
  * A finding the workflow numbered: `V1` from validation, `L<n>` from the leak check (one per tracker-key prefix, denylist term or Jev line it found),

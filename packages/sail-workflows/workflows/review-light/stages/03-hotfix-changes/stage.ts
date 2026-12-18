@@ -15,10 +15,17 @@ export const HotfixChanges = z.object({
   missed: z.array(z.string()),
 });
 
+/** The paths a hotfix may not change, each with why, when the builder was given the repository's own list. */
+const ExcludedPaths = z.array(z.object({ path: z.string(), why: z.string() }));
+
 export const hotfixChanges = script('hotfix-changes', {
   run: './run.sh',
   ports: ['codehost'],
-  consumes: { pr: value(PullRequestRef), headSha: value(z.string()) },
+  consumes: {
+    pr: value(PullRequestRef),
+    headSha: value(z.string()),
+    shipExcluded: value(ExcludedPaths).optional(),
+  },
   output: HotfixChanges,
   exitCodes: { passed: [0], failed: [1] },
 });

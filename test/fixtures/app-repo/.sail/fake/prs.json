@@ -1,0 +1,29 @@
+{
+  "remote": "fake://codehost/app",
+  "defaultBranch": "staging",
+  "branches": {
+    "staging": "BASE_SHA",
+    "sail/FAKE-1-total-the-costs": "HEAD_SHA"
+  },
+  "pullRequests": [
+    {
+      "number": 7,
+      "title": "feat(app): total the costs (FAKE-1)",
+      "body": "## Summary\n\n`total()` adds every cost.\n\n## Changes\n\n- `total()` in `app.js`, with its tests.\n\n## Testing\n\n`tests/total.test.js`; `sh scripts/test.sh` passes on this head.\n\n## Demonstration\n\nSurface: none. This repository has no demo harness for the review to run, so each task's Evidence shows the change working.\n\nCloses FAKE-1\n",
+      "base": "staging",
+      "head": "sail/FAKE-1-total-the-costs",
+      "headSha": "HEAD_SHA",
+      "baseSha": "BASE_SHA",
+      "draft": false,
+      "state": "open",
+      "labels": ["factory-app"],
+      "ticketKey": "FAKE-1",
+      "checks": [
+        {
+          "name": "test",
+          "statuses": ["pending", "passed"]
+        }
+      ]
+    }
+  ]
+}

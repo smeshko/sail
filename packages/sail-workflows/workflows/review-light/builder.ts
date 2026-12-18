@@ -36,7 +36,7 @@ export function reviewLight(args: ReviewArguments = {}) {
     'review-light',
     {
       intake: pr,
-      version: 5,
+      version: 6,
       settings: Settings,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 2,
@@ -77,6 +77,8 @@ export function reviewLight(args: ReviewArguments = {}) {
       if (rerouted !== undefined) return rerouted;
       return review(run, {
         label: LABEL,
+        tracker: settings.tracker,
+        gate: settings.gate,
         ...(args.leakCheck === undefined ? {} : { leakCheck: args.leakCheck }),
         // A hotfix changes code, so one reviewer looks for what it breaks.
         reviewers: [

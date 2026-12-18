@@ -23,7 +23,11 @@ interface Check {
 const lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'ship-criteria.mjs'))) as {
   EXCLUDED: { path: string; why: string }[];
   parseNumstat(text: string): Change[];
-  shipCheck(changes: Change[], isGateFile: (path: string) => boolean): Check;
+  shipCheck(
+    changes: Change[],
+    isGateFile: (path: string) => boolean,
+    excluded?: { path: string; why: string }[],
+  ): Check;
 };
 // sail's own guard, which each stage hands in.
 const { isGateFile } = (await import(join(ROOT, '.sail', 'lib', 'gate-files.mjs'))) as {
@@ -44,6 +48,12 @@ test('shipCheck is ok for 3 files and 100 lines outside test/ plus any number of
   expect(result.files).toBe(3);
   expect(result.lines).toBe(100);
   expect(result.missed).toEqual([]);
+});
+
+test("shipCheck takes a repository's own excluded paths in place of sail's", () => {
+  const excluded = [{ path: 'db/', why: 'no change to the schema' }];
+  const result = lib.shipCheck([change('db/schema.sql'), change('src/sdk/index.ts')], () => false, excluded);
+  expect(result.missed).toEqual(['no change to the schema: db/schema.sql']);
 });
 
 test('shipCheck names a fourth file outside test/', () => {

@@ -7,7 +7,10 @@ import { basename, dirname, join } from 'node:path';
 export const CAUSES = ['transient', 'code', 'review', 'workflow', 'ticket'];
 export const NEEDS_HUMAN = 'needs-human';
 
-/** The designation label each workflow's runs start from, by the workflow's name: what a requeue puts back. */
+/**
+ * The designation label each workflow's runs start from, by the workflow's name: what a requeue puts back. Each is a
+ * label role (lib/builder.ts), which `designationLabels()` renames.
+ */
 export const LABELS = {
   factory: 'factory',
   chore: 'chore',
@@ -19,6 +22,13 @@ export const LABELS = {
   'dependency-watch': null,
   security: null,
 };
+
+/** `LABELS` with each role renamed as the builder's labels, `renamed`, name it: `{}` when none is. */
+export function designationLabels(renamed = {}) {
+  return Object.fromEntries(
+    Object.entries(LABELS).map(([workflow, role]) => [workflow, role === null ? null : (renamed[role] ?? role)]),
+  );
+}
 
 const MARKER = /<!-- sail:triage run=(\S+) cause=(transient|code|review|workflow|ticket) requeued=(true|false) -->/g;
 const ULID = /-([0-9A-HJKMNP-TV-Z]{26})$/;
@@ -146,28 +156,28 @@ export function decide({ item, diagnosis, trail }) {
 }
 
 /** triage's comment: the cause, each quote with where it is from, the next step, what was done, and the marker. */
-export function commentBody({ item, diagnosis, decision }) {
+export function commentBody({ item, diagnosis, decision, needsHuman = NEEDS_HUMAN }) {
   const lines = ['## sail triage', '', `Cause: ${diagnosis.cause}`, '', 'Evidence:', ''];
   for (const e of decision.evidence)
     lines.push(`- "${e.quote.replace(/\s+/g, ' ')}" (${e.from})${e.found ? '' : ' (not found in the trail)'}`);
   lines.push('', `Next step: ${diagnosis.nextStep}`, '');
   if (decision.requeue)
     lines.push(
-      `Requeued: its last run failed on something transient, so \`${NEEDS_HUMAN}\` is off and \`${item.label}\` is back${item.kind === 'ticket' ? ', and it is unstarted' : ''}. a second stop will be commented instead.`,
+      `Requeued: its last run failed on something transient, so \`${needsHuman}\` is off and \`${item.label}\` is back${item.kind === 'ticket' ? ', and it is unstarted' : ''}. a second stop will be commented instead.`,
     );
   else if (diagnosis.cause === 'transient') lines.push(`Not requeued: ${decision.why}.`);
-  else lines.push(`Not requeued: it waits on a person, and \`${NEEDS_HUMAN}\` stays on.`);
+  else lines.push(`Not requeued: it waits on a person, and \`${needsHuman}\` stays on.`);
   lines.push('', marker({ run: item.lastRun?.runId ?? null, cause: diagnosis.cause, requeued: decision.requeue }), '');
   return lines.join('\n');
 }
 
 /** The comment that corrects a requeue whose port call failed: what failed, that the item is back at `needs-human`, and a
  * `requeued=false` marker for the same run, so the failed requeue does not count as the one the item gets. */
-export function requeueFailedBody({ item, diagnosis, failed }) {
+export function requeueFailedBody({ item, diagnosis, failed, needsHuman = NEEDS_HUMAN }) {
   return [
     '## sail triage',
     '',
-    `Requeue failed: ${failed}. The requeue the comment above announced did not happen: \`${NEEDS_HUMAN}\` is back on${item.kind === 'ticket' ? ' and the ticket was not moved' : ''}, and it waits on a person.`,
+    `Requeue failed: ${failed}. The requeue the comment above announced did not happen: \`${needsHuman}\` is back on${item.kind === 'ticket' ? ' and the ticket was not moved' : ''}, and it waits on a person.`,
     '',
     marker({ run: item.lastRun?.runId ?? null, cause: diagnosis.cause, requeued: false }),
     '',

@@ -1,0 +1,148 @@
+// The workflow package in a repository that is not sail (ADW-699): test/fixtures/app-repo/ holds only factory, groom
+// and review, each a thin call of the package's builder with the repository's label suffix (`app`), gate command
+// (`sh scripts/test.sh`), conventions file (`CLAUDE.md`) and no tracker. `sail check` passes there, each workflow runs
+// on the fakes to `completed`, and nothing a run sent an agent or posted names sail's own gate, tracker or paths.
+import { expect, test } from 'bun:test';
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { EXIT_OK } from '../src/cli/exit-codes';
+import { readJournal } from '../src/engine/journal';
+import { readStatus } from '../src/engine/run-dir';
+import { readEvents } from '../src/events/consumers/ndjson';
+import { fakeTicket, onlyRun, ownPackageCopy } from './helpers/own-sail';
+import { runCaptured } from './helpers/run-captured';
+import { type TempRepo, withTempRepo } from './helpers/temp-repo';
+
+const FIXTURE = join(import.meta.dir, 'fixtures', 'app-repo');
+
+/** What no prompt or message of a repository that is not sail may hold: sail's gate, tracker and own paths. */
+const SAIL_ONLY = [
+  'bun run',
+  'ADW-',
+  '.sail/lib',
+  '.sail/product-vision.md',
+  'packages/sail-workflows',
+  'scripts/affected-tests',
+  'test/fixtures',
+  'withTempRepo',
+  'AGENTS.md',
+  'CONTEXT.md',
+  'src/',
+  'needs-human`',
+];
+
+/** The fixture in `repo`, its config naming the process's one copy of the workflow package, committed. */
+function writeAppRepo(repo: TempRepo): string {
+  cpSync(FIXTURE, repo.dir, { recursive: true });
+  const config = join(repo.dir, '.sail', 'project.yaml');
+  writeFileSync(
+    config,
+    readFileSync(config, 'utf8').replace(/^(workflowPackage: \{ path: )[^,]+/m, `$1${ownPackageCopy()}`),
+  );
+  repo.git('add', '.');
+  repo.git('commit', '-q', '-m', 'the app');
+  return join(repo.dir, '.sail');
+}
+
+/** Every prompt.md of the run in `dir`, by its path under the run. */
+function prompts(dir: string): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const path of new Bun.Glob('*/call-*/prompt.md').scanSync({ cwd: dir })) {
+    found[path] = readFileSync(join(dir, path), 'utf8');
+  }
+  return found;
+}
+
+/** What the run told people: its end message, and every comment, body and title the fakes hold after it. */
+function messages(repoDir: string, dir: string): string {
+  const fake = join(repoDir, '.sail-runs', 'fake');
+  const state = existsSync(fake)
+    ? readdirSync(fake)
+        .filter((name) => name.endsWith('.json'))
+        .map((name) => readFileSync(join(fake, name), 'utf8'))
+    : [];
+  const end = readEvents(dir).filter((event) => event.type === 'run:end');
+  return [...state, JSON.stringify(end)].join('\n');
+}
+
+/** Each SAIL_ONLY string `text` holds. */
+const sailOnly = (text: string) => SAIL_ONLY.filter((each) => text.includes(each));
+
+/** Runs `args` in `repo` and checks the run completed with nothing of sail's own in its prompts or messages. */
+async function runClean(repo: TempRepo, args: string[]): Promise<{ dir: string; keys: string[] }> {
+  const { code, stderr } = await runCaptured(args, repo.dir, { env: repo.env });
+  expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+  const dir = onlyRun(repo.dir);
+  expect(readStatus(dir)).toEqual({ status: 'completed' });
+  const sent = prompts(dir);
+  expect(Object.keys(sent).length).toBeGreaterThan(0);
+  const leaks = Object.entries(sent).flatMap(([path, text]) => sailOnly(text).map((each) => `${path}: ${each}`));
+  expect(leaks).toEqual([]);
+  expect(sailOnly(messages(repo.dir, dir))).toEqual([]);
+  return { dir, keys: readJournal(dir).entries.map((entry) => entry.key) };
+}
+
+test("sail check passes in a repository holding three of the package's workflows, naming no folder it left out", async () => {
+  await withTempRepo(async (repo) => {
+    writeAppRepo(repo);
+    const { code, stdout, stderr } = await runCaptured(['check'], repo.dir, { env: repo.env });
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(stdout).toContain('.sail/ checked: 3 workflows');
+    expect(stdout + stderr).not.toContain('holds no workflow.ts');
+  });
+}, 120_000);
+
+test('groom plans FAKE-2 and labels it with the suffixed labels, its prompts naming CLAUDE.md and no sail path', async () => {
+  await withTempRepo(async (repo) => {
+    writeAppRepo(repo);
+    const { dir, keys } = await runClean(repo, ['FAKE-2', '--workflow', 'groom']);
+    expect(keys).toContain('plan#1');
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels.sort()).toEqual(['factory-app', 'planned-app']);
+    const plan = Object.entries(prompts(dir)).find(([path]) => path.endsWith('-plan/call-1/prompt.md'))?.[1] ?? '';
+    expect(plan).toContain('## Repository conventions: CLAUDE.md');
+    expect(plan).toContain('`sh scripts/test.sh` after the last task');
+    expect(plan).toContain('Write the Demonstration section as `Surface: none`');
+  });
+}, 120_000);
+
+test("the factory implements FAKE-1, validates with the repository's gate alone and opens its pull request labelled factory-app", async () => {
+  await withTempRepo(async (repo) => {
+    writeAppRepo(repo);
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    const { dir, keys } = await runClean(repo, ['FAKE-1', '--workflow', 'factory']);
+    expect(keys).toContain('open#1');
+    const validated = readJournal(dir).entries.find((entry) => entry.key === 'validate#1');
+    expect(validated?.output).toMatchObject({ ok: true, verify: { ok: true, exitCode: 0 } });
+    expect((validated?.output as { verify: { tail: string } } | undefined)?.verify.tail).toContain(
+      'app tests: 1 pass, 0 fail',
+    );
+    const implement = Object.entries(prompts(dir)).find(([path]) => path.endsWith('-implement/call-1/prompt.md'));
+    expect(implement?.[1]).toContain('never `sh scripts/test.sh`');
+    const prs = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8'));
+    expect(prs.pullRequests.at(-1).labels).toEqual(['factory-app']);
+  });
+}, 120_000);
+
+test('review reviews and merges #7 with no demonstration, its validation the gate command and its prompts the repository', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeAppRepo(repo);
+    const base = repo.git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(repo.dir, 'notes.txt'), 'a change\n');
+    repo.git('add', 'notes.txt');
+    repo.git('commit', '-q', '-m', 'feat(app): total the costs (FAKE-1)');
+    const head = repo.git('rev-parse', 'HEAD').trim();
+    const prs = join(sail, 'fake', 'prs.json');
+    writeFileSync(prs, readFileSync(prs, 'utf8').replaceAll('HEAD_SHA', head).replaceAll('BASE_SHA', base));
+    repo.git('add', prs);
+    repo.git('commit', '-q', '-m', 'seed the pull request');
+    const { dir, keys } = await runClean(repo, ['#7', '--workflow', 'review']);
+    expect(keys).toContain('judge#1');
+    expect(keys).toContain('merge#1');
+    expect(keys.some((key) => key.startsWith('demonstrate'))).toBe(false);
+    const conventions = Object.entries(prompts(dir)).find(([path]) =>
+      path.endsWith('-review-conventions/call-1/prompt.md'),
+    );
+    expect(conventions?.[1]).toContain('does the change follow `CLAUDE.md`');
+    expect(readEvents(dir).some((event) => event.type === 'codehost:merged')).toBe(true);
+  });
+}, 120_000);

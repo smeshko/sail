@@ -122,6 +122,7 @@ async function report(value: Record, inRun?: { events: object[]; deeper?: boolea
         ...files,
         PATH: `${bin}:${repo.env.PATH}`,
         SAIL_BUN: process.execPath,
+        SAIL_PACKAGE: join(import.meta.dir, '../../packages/sail-workflows'),
         STAGE_OUT: out,
         RUN_ID: 'ADW-9-RUN',
       },

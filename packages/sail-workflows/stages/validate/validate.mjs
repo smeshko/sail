@@ -17,8 +17,9 @@
 // A gate that left the wide selection to CI's verify says so in its `affected tests:` line, which the verdicts lift, so
 // the tail's cut doesn't drop it.
 // Bun's output is read by lib/test-failures.mjs, which review's merge stage reads a CI log with too.
-// A gate command bound as $INPUT_GATE runs by `sh -c` in place of `bun run gate`, on the whole branch and under the lock:
-// its output is shown, and what lib/test-failures.mjs can't read in it is judged no failing test.
+// A gate command bound as $INPUT_GATE runs by `sh -c` in place of `bun run gate`, alone: on the whole branch, with no
+// selection, no lock and no rerun, which all need sail's own tooling (scripts/affected-tests.ts, scripts/test.ts). Its
+// exit code decides, and its output's tail is shown.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -159,7 +160,10 @@ async function narrow() {
 
 const light = custom === undefined ? await narrow() : undefined;
 let holderEnv;
-if (light) {
+if (custom !== undefined) {
+  holderEnv = { ...process.env };
+  delete holderEnv[HOLDER_ENV];
+} else if (light) {
   holderEnv = { ...process.env };
   delete holderEnv[HOLDER_ENV];
   process.stderr.write(
@@ -172,7 +176,7 @@ if (light) {
 const { code, log, timedOut } = await gate();
 const timeoutLine = `validate: the gate outlasted ${GATE_SECONDS} s and was stopped`;
 if (timedOut) process.stderr.write(`\n${timeoutLine}\n`);
-const failing = code === 1 || timedOut ? failingTests(log) : [];
+const failing = custom === undefined && (code === 1 || timedOut) ? failingTests(log) : [];
 const judged = failing.length > 0 ? await classify(failing) : [];
 const flaky = judged.filter((each) => each.verdict === 'flaky');
 const red = judged.filter((each) => each.verdict === 'base');
@@ -194,7 +198,9 @@ const verify = {
   ok: code === 0,
   exitCode: code ?? -1,
   timedOut,
-  tail: [timedOut ? timeoutLine : '', verdicts, failures(log) ?? tail(log)].filter(Boolean).join('\n\n'),
+  tail: [timedOut ? timeoutLine : '', verdicts, (custom === undefined ? failures(log) : undefined) ?? tail(log)]
+    .filter(Boolean)
+    .join('\n\n'),
   failures: judged,
 };
 // Failures that are all flaky pass the validation; failures that are all the base's, or flaky, are staging's to fix.

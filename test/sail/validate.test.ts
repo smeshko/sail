@@ -1,7 +1,7 @@
 // The validate stage holds the machine's gate lock for a broad selection of tests, tells the gate it spawns who holds it,
 // and runs a narrow selection of short test files without the lock.
 import { expect, test } from 'bun:test';
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OWN_PACKAGE } from '../helpers/own-sail';
 import { withTempRepo } from '../helpers/temp-repo';
@@ -504,5 +504,18 @@ test('a gate command bound as gate runs by sh -c in place of bun run gate, and i
     expect(failed.code).toBe(1);
     expect(failed.verdict).toMatchObject({ ok: false, verify: { ok: false, exitCode: 2, failures: [] } });
     expect(failed.verdict.verify.tail).toContain('lint: one error');
+    // Bun's failure lines in its output are not read: no test runs again, nothing is judged, and the gate runs with no
+    // lock: no holder in its environment, and no lock folder under SAIL_HOME.
+    const bunLike = validate(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the shell's parameter expansion, not a template's.
+      'printf \'test/a.test.ts:\\n(fail) a test [1.00ms]\\n\'; echo "holder=${SAIL_GATE_LOCK_HOLDER:-none}"; exit 1',
+    );
+    expect(bunLike.code).toBe(1);
+    expect(bunLike.verdict).toMatchObject({ ok: false, verify: { ok: false, exitCode: 1, failures: [] } });
+    expect(bunLike.verdict.baseRed).toBe(false);
+    expect(bunLike.stderr).toContain('holder=none');
+    expect(bunLike.stderr).not.toContain('bun ');
+    expect(bunLike.stderr).not.toContain('running 1 failing test');
+    expect(readdirSync(tmp)).toEqual([]);
   });
 });

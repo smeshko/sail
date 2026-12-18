@@ -2,7 +2,7 @@
 // returns a workflow or a stage; a repository passes only what differs from sail's. Each default reproduces what sail's
 // own workflows did before they were builders, and a run on the defaults calls exactly the stages, with exactly the
 // bindings and options, those workflows called.
-import type { Run, StageDefinition } from 'sail';
+import { type Run, type StageDefinition, z } from 'sail';
 
 /** Extra stages a builder calls, by the name of the step of the workflow they go before or after. */
 export type ExtraStages = Readonly<Record<string, readonly StageDefinition[]>>;
@@ -18,6 +18,7 @@ export const LABEL_ROLES = [
   'manual',
   'open-questions',
   'groomed',
+  'needs-human',
 ] as const;
 export type LabelRole = (typeof LABEL_ROLES)[number];
 
@@ -39,7 +40,34 @@ export interface BuilderArguments {
    * output it only shows.
    */
   readonly gate?: string;
+  /**
+   * The tracker's key prefix: committed text names only the repository's own `<prefix>-<n>` tickets, a rule the prompts
+   * and the leak check's findings state. `ADW` by default; `null` drops the rule.
+   */
+  readonly tracker?: string | null;
+  /**
+   * The paths a hotfix may not change, each with why, which hotfix's ship criteria and review-light's hotfix check
+   * refuse. sail's list, `EXCLUDED` in lib/ship-criteria.mjs, by default.
+   */
+  readonly shipExcluded?: readonly ExcludedPath[];
 }
+
+/** A path a hotfix may not change: a folder when it ends in `/`, and the sentence that says why. */
+export interface ExcludedPath {
+  readonly path: string;
+  readonly why: string;
+}
+
+/**
+ * What a prompt is told of a repository that is not sail: its gate command, its conventions file and its tracker's key
+ * prefix. An agent stage declares it as an optional `repository` binding, and its prompt speaks of sail's own tooling
+ * (`bun run gate`, its test layout and demo harness, `AGENTS.md`, `ADW-<n>`) only when it is left unbound.
+ */
+export const Repository = z.object({
+  gate: z.string(),
+  conventions: z.string(),
+  tracker: z.string().nullable(),
+});
 
 /** `BuilderArguments` with every field filled, and the label a workflow of `name` carries. */
 export interface BuilderSettings {
@@ -49,9 +77,16 @@ export interface BuilderSettings {
   readonly conventions: string;
   readonly stages: { readonly before: ExtraStages; readonly after: ExtraStages };
   readonly gate: string;
+  readonly tracker: string | null;
+  readonly shipExcluded: readonly ExcludedPath[] | undefined;
+  /** Whether the gate, the conventions file and the tracker are sail's: the prompts then speak of sail's own tooling. */
+  readonly sail: boolean;
   /** `name`, with the suffix after a dash when there is one. */
   label(name: string): string;
-  /** Whether every argument is sail's own: a builder then wraps nothing. */
+  /**
+   * Whether the builder's run is sail's own: no extra stage, sail's conventions file, and nothing `bindings()` names. A
+   * builder then wraps nothing: no label suffix, and no label renamed.
+   */
   readonly defaults: boolean;
 }
 
@@ -60,6 +95,7 @@ export const SAIL_BUILDER_DEFAULTS = {
   conventions: 'AGENTS.md',
   stages: { before: {}, after: {} },
   gate: 'bun run gate',
+  tracker: 'ADW',
 } as const;
 
 /** `args` over sail's defaults. */
@@ -74,20 +110,49 @@ export function builderSettings(args: BuilderArguments = {}): BuilderSettings {
   const before = args.stages?.before ?? SAIL_BUILDER_DEFAULTS.stages.before;
   const after = args.stages?.after ?? SAIL_BUILDER_DEFAULTS.stages.after;
   const gate = args.gate ?? SAIL_BUILDER_DEFAULTS.gate;
+  const tracker = args.tracker === undefined ? SAIL_BUILDER_DEFAULTS.tracker : args.tracker;
   const extra = Object.keys(before).length > 0 || Object.keys(after).length > 0;
-  return {
+  const sail =
+    gate === SAIL_BUILDER_DEFAULTS.gate &&
+    conventions === SAIL_BUILDER_DEFAULTS.conventions &&
+    tracker === SAIL_BUILDER_DEFAULTS.tracker;
+  const settings = {
     labelSuffix,
     labels,
     conventions,
     stages: { before, after },
     gate,
+    tracker,
+    shipExcluded: args.shipExcluded,
+    sail,
     label,
-    defaults: !extra && conventions === SAIL_BUILDER_DEFAULTS.conventions && gate === SAIL_BUILDER_DEFAULTS.gate,
   };
+  return { ...settings, defaults: !extra && sail && Object.keys(bindings(settings)).length === 0 };
+}
+
+/**
+ * The bindings a builder's run adds to every call of a stage that declares them, by binding name, each only when it is
+ * not sail's: `gate` (validate), `repository` (the agent stages whose prompts name the gate, the conventions file or
+ * the tracker), `needsHuman` (the stages that hand a ticket or pull request to a person), `labelRoles` (the stages that put
+ * labels on by role) and `shipExcluded` (the hotfix checks). A call that binds one itself keeps its own.
+ */
+export function bindings(settings: Omit<BuilderSettings, 'defaults'>): Readonly<Record<string, unknown>> {
+  const found: Record<string, unknown> = {};
+  if (settings.gate !== SAIL_BUILDER_DEFAULTS.gate) found.gate = settings.gate;
+  if (!settings.sail) {
+    found.repository = { gate: settings.gate, conventions: settings.conventions, tracker: settings.tracker };
+  }
+  if (settings.labels['needs-human'] !== 'needs-human') found.needsHuman = settings.labels['needs-human'];
+  const named = customLabels(settings);
+  if (named !== undefined) found.labelRoles = named;
+  if (settings.shipExcluded !== undefined) found.shipExcluded = settings.shipExcluded;
+  return found;
 }
 
 /** The labels by role when any of them is not the role's own name, as a stage that puts them on is bound them. */
-export function customLabels(settings: BuilderSettings): Readonly<Record<LabelRole, string>> | undefined {
+export function customLabels(
+  settings: Pick<BuilderSettings, 'labels'>,
+): Readonly<Record<LabelRole, string>> | undefined {
   return LABEL_ROLES.every((role) => settings.labels[role] === role) ? undefined : settings.labels;
 }
 
@@ -108,7 +173,7 @@ type Call = readonly [StageDefinition, ...unknown[]];
 /**
  * `run`, as a builder's workflow calls it. With sail's own arguments it is `run` itself. Otherwise each call runs the
  * extra stages named for its stage before and after it, an agent stage's call names the conventions file, and a call
- * of a stage named `validate` binds the gate command as `gate`. The stage is found by its name, not imported here, so a
+ * of a stage that declares one of `bindings()` is bound it. The extra stages are found by name, not imported here, so a
  * workflow's roster holds only the stages it imports itself.
  */
 // biome-ignore lint/suspicious/noExplicitAny: a builder's run is any workflow's.
@@ -117,14 +182,18 @@ export function builderRun<R extends Run<any, any, any>>(run: R, settings: Build
   const extras = async (side: ExtraStages, definition: StageDefinition) => {
     for (const extra of side[definition.name] ?? []) await run.stage(extra);
   };
-  /** A call's arguments after its stage, the gate and the conventions added where they apply. */
+  const added = bindings(settings);
+  /** A call's arguments after its stage, the builder's bindings and the conventions added where they apply. */
   const adjusted = (definition: StageDefinition, rest: readonly unknown[]): unknown[] => {
-    const [bindings, options] = rest as [Record<string, unknown> | undefined, Record<string, unknown> | undefined];
-    const gate = definition.name === 'validate' && settings.gate !== SAIL_BUILDER_DEFAULTS.gate;
+    const [given, options] = rest as [Record<string, unknown> | undefined, Record<string, unknown> | undefined];
+    const declared = definition.consumes ?? {};
+    const bound = Object.fromEntries(
+      Object.entries(added).filter(([name]) => name in declared && !(given !== undefined && name in given)),
+    );
     const named = hasAgent(definition) && settings.conventions !== SAIL_BUILDER_DEFAULTS.conventions;
-    if (!gate && !named) return [...rest];
+    if (Object.keys(bound).length === 0 && !named) return [...rest];
     return [
-      gate ? { ...bindings, gate: settings.gate } : (bindings ?? {}),
+      { ...given, ...bound },
       ...(named ? [{ ...options, conventions: [settings.conventions] }] : options === undefined ? [] : [options]),
     ];
   };

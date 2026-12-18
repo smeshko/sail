@@ -16,6 +16,8 @@ export const handOverTicket = script('hand-over-ticket', {
     reason: value(z.string()),
     workflow: value(z.string()),
     unstart: value(z.boolean()),
+    /** The label a ticket left to a person carries, when it is not NEEDS_HUMAN. */
+    needsHuman: value(z.string()).optional(),
   },
   output: z.object({ handedOver: z.boolean() }),
   exitCodes: { passed: [0], failed: [] },

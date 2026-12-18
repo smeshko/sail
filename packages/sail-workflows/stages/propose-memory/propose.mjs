@@ -13,6 +13,7 @@ const lib = (name) => import(join(process.env.SAIL_PACKAGE, 'lib', name));
 const { leakRequests, askNouls, yesses } = await lib('jev-check.mjs');
 const { applyEntry, entriesOf, entryLines, leakHits, sameQuestions, SAME_ENTRY } = await lib('memory-proposal.mjs');
 const { denylist, scanLine } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib', 'leak-scan.mjs'));
+const { needsHuman } = await lib('repository.mjs');
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const name = read('INPUT_MEMORY').trim();
@@ -166,7 +167,7 @@ const opened = run(
     '--body-file',
     body,
     '--label',
-    'needs-human',
+    needsHuman(),
   ],
   workspace,
 );

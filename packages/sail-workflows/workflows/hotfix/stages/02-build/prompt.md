@@ -4,7 +4,7 @@ Fix the bug the ticket at `{{brief}}` reports. There is no plan: the ticket and 
 {{#if feedback}}
 ## The last pass failed validation
 
-`$STAGE_IN/feedback.json` holds what validation found: paths left uncommitted, and how `bun run gate` ended. Your
+`$STAGE_IN/feedback.json` holds what validation found: paths left uncommitted, and how `{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}` ended. Your
 commit from that pass is on the branch. Fix what it reports first, in a commit of its own, then check the change still
 fixes the bug.
 
@@ -27,7 +27,7 @@ If the fix cannot stay inside them, make the smallest one you can anyway: a pers
 2. Read the first cause's `where`, then the code around it.
 3. Write the failing test first under `test/`, and run it to watch it fail on the bug.
 4. Make the smallest fix, and watch the test pass.
-5. Run `bun run typecheck` and `bun run lint`.
+5. Run {{#if repository}}the repository's checks as `{{repository.conventions}}` names them{{else}}`bun run typecheck` and `bun run lint`{{/if}}.
 6. Stage the files by name (`git add <paths>`, never `-A` or `.`) and make one commit:
    `fix(<scope>): <what it fixes> ({{ticketKey}})`.
 7. Write `$STAGE_OUT/pr-body.md`, never a path in the repository, with these sections:
@@ -37,7 +37,11 @@ If the fix cannot stay inside them, make the smallest one you can anyway: a pers
      command to run and what to observe. The review runs these.
    - A last line `Closes {{ticketKey}}`.
 
+{{#if repository}}{{#if repository.tracker}}
+   Name only this repository's own `{{repository.tracker}}-<n>` tickets.
+{{/if}}{{else}}
    The repository is public: name only sail and its `ADW-<n>` issues.
+{{/if}}
 
 Write a scratch file, if you need one, under `$STAGE_OUT`, never in the repository: validation fails while any path
 is uncommitted. Pushing, `gh` and network clients are denied: the workflow's own stages push and open the pull request.

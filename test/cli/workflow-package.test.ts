@@ -157,6 +157,26 @@ test("sail check passes a .sail/ workflow importing the package's folder of the 
   });
 });
 
+test("sail check reads only the package's workflow folders .sail/workflows/ names: one it lacks is neither missing a workflow.ts nor checked", async () => {
+  await withTempRepo(async (repo) => {
+    const { name, sail, packageDir } = copyPackageRepo(repo.dir);
+    addPackagedStage(sail, packageDir, name);
+    // A package workflow this repository doesn't take: no workflow.ts beside its builder, and a stage that won't load.
+    const unused = join(packageDir, 'workflows', 'unused', 'stages', 'broken');
+    mkdirSync(unused, { recursive: true });
+    writeFileSync(join(packageDir, 'workflows', 'unused', 'builder.ts'), 'export const unused = 1;\n');
+    writeFileSync(join(unused, 'stage.ts'), "throw new Error('a stage of a workflow nobody takes');\n");
+    const { code, stdout, stderr } = await runCaptured(['check'], repo.dir);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(stdout).not.toContain('unused');
+    // Taken, its folder is read: the broken stage is a problem again.
+    mkdirSync(join(sail, 'workflows', 'unused'), { recursive: true });
+    const taken = await runCaptured(['check'], repo.dir);
+    expect(taken.code).not.toBe(EXIT_OK);
+    expect(taken.stdout + taken.stderr).toContain('a stage of a workflow nobody takes');
+  });
+});
+
 test("another workflow's import of the package's private folder is refused by sail check", async () => {
   await withTempRepo(async (repo) => {
     const { name, sail, packageDir } = copyPackageRepo(repo.dir);

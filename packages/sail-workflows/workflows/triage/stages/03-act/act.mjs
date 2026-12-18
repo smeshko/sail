@@ -8,7 +8,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commentBody, decide, NEEDS_HUMAN, requeueFailedBody } from '../../triage.mjs';
+import { needsHuman } from '../../../../lib/repository.mjs';
+import { commentBody, decide, requeueFailedBody } from '../../triage.mjs';
+
+const NEEDS_HUMAN = needsHuman();
 
 const item = JSON.parse(readFileSync(process.env.INPUT_ITEM, 'utf8'));
 const diagnosis = JSON.parse(readFileSync(process.env.INPUT_DIAGNOSIS, 'utf8'));
@@ -43,7 +46,7 @@ if (item.kind === 'ticket') item.stateType = now.state?.type ?? item.stateType;
 
 const decision = decide({ item, diagnosis, trail });
 const body = join(process.env.STAGE_OUT, 'triage.md');
-writeFileSync(body, commentBody({ item, diagnosis, decision }));
+writeFileSync(body, commentBody({ item, diagnosis, decision, needsHuman: NEEDS_HUMAN }));
 
 if (port(['comment', item.ref, '--body-file', body]) !== null) {
   console.log(JSON.stringify({ commented: false, requeued: false, why: 'the comment could not be posted' }));
@@ -70,7 +73,7 @@ for (const step of steps) {
   }
   for (const undone of done.reverse()) if (undone.undo) port(undone.undo);
   const correction = join(mkdtempSync(join(tmpdir(), 'triage-')), 'requeue-failed.md');
-  writeFileSync(correction, requeueFailedBody({ item, diagnosis, failed }));
+  writeFileSync(correction, requeueFailedBody({ item, diagnosis, failed, needsHuman: NEEDS_HUMAN }));
   port(['comment', item.ref, '--body-file', correction]);
   console.log(JSON.stringify({ commented: true, requeued: false, why: `the requeue failed: ${failed}` }));
   process.exit(1);

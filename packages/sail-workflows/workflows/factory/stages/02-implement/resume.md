@@ -6,7 +6,7 @@ commits of that pass are on the branch.
 ## The last pass failed validation
 
 `$STAGE_IN/feedback.json` holds, under `validation`, what validation found: paths left uncommitted, and how
-`bun run gate` ended, each failing test named with its error. Fix what it reports first, in commits of their own
+`{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}` ended, each failing test named with its error. Fix what it reports first, in commits of their own
 (`fix(<scope>): …`), then carry on with any task not yet committed.
 When `validation.verify.timedOut` is true, the gate was stopped at its time limit: fix the failures judged `change`, and
 the tests after the stop never ran.
@@ -21,8 +21,14 @@ each missing task, or the part of it that is missing, test first, in a commit of
 {{/if}}
 {{/if}}
 
+{{#if repository}}
+Keep one commit per task that changes a file, never amending or rewriting an earlier commit. Run the repository's
+checks as `{{repository.conventions}}` names them, and the test files you touch by name, never the whole suite or
+`{{repository.gate}}`.
+{{else}}
 Keep one commit per task that changes a file, never amending or rewriting an earlier commit. Run `bun run typecheck`
 and `bun run lint` and the test files you touch by name, never the whole suite or `bun run gate`.
+{{/if}}
 
 Then describe the whole branch again: write `$STAGE_OUT/pr-body.md` afresh, with the same sections as before, covering
 every commit in `git log origin/staging..HEAD`, and submit again with the tasks' commits and evidence, the pull

@@ -9,13 +9,22 @@ Gather enough context to plan without guessing:
   in its description holds a person's answers to questions an earlier grooming asked: follow them.
 - Read the grooming report at `{{report}}`: what grooming verified about the ticket, and under `## Assumptions` the
   choices it made on open points. Plan on those choices unless the code shows one wrong, and say so in Decisions.
+{{#if repository}}
+- Plan within the rules of `{{repository.conventions}}`, given in the conventions.
+{{else}}
 - Plan within the product's rules in `.sail/product-vision.md`, given in the conventions.
+{{/if}}
 - `$STAGE_IN/actions.json` lists what grooming applies to the ticket. An `edit` replaces its title or description, and a
   `merge` whose `into` is this ticket replaces its description with the merged one: plan the ticket as they leave it.
+{{#if repository}}
+- Locate the entry points, types, modules and tests the change touches. Follow imports and calls far enough to see how
+  the pieces connect.
+{{else}}
 - `docs/` holds a local copy of the design docs: ADRs in `docs/adr/`, plans and their decisions in
   `docs/artifacts/plans/`. Cite a decision there by its number rather than deciding the point again.
 - Locate the entry points, types, modules and tests the change touches, under `src/` and `test/`. Follow imports and
   calls far enough to see how the pieces connect. Read `CONTEXT.md` for the terms to use.
+{{/if}}
 - Check recent history for related changes: `git log --oneline -20`.
 - Note the files likely to change, the patterns to follow, the constraints, and what is still uncertain.
 
@@ -53,22 +62,31 @@ Classify the risk:
 Break the work into tasks, numbered `TASK-001`, `TASK-002`, … in order:
 
 - Each task is small enough to make one commit. Prefer additive, incremental steps over large rewrites.
-- `impl` is code work, proven by tests; `checklist` is anything else, such as regenerating `types/` or the golden run.
+- `impl` is code work, proven by tests; `checklist` is anything else, such as {{#if repository}}regenerating a generated file{{else}}regenerating `types/` or the golden run{{/if}}.
 - A task's Acceptance items are each demonstrable at runtime, and its Evidence line names the output that proves them:
   a named test passing, a command transcript, a log excerpt.
 - A task's suggested commit is a Conventional Commits subject, `feat(<scope>): <what it does>`, with no ticket
   reference: the workflow appends it.
 - A task's tests are part of the task: implement writes them first, in the task's own commit. Never plan a task that
   only writes tests, or one that only makes earlier tests pass.
-- Final validation is not a task: the workflow runs `bun run gate` after the last task.
+- Final validation is not a task: the workflow runs `{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}` after the last task.
+{{#if repository}}
+- Implement writes any path of the repository but `.git`.
+{{else}}
 - Implement writes what `builder` in `packages/sail-workflows/lib/permissions.ts` allows. `plan.md`'s check refuses a `Files` path
   outside it, naming the task and the path. If the change needs such a path, ask about it as a question, naming the
   path: implement would block on it.
 - Implement may add an npm dependency with `bun add --exact <package>`, and the task that first imports it adds it.
   A program installed on the machine is not one: CI has only what `package.json` and `bun.lock` name.
+{{/if}}
 
 ## 4. Plan the demonstration
 
+{{#if repository}}
+The review workflow shows a change working only in sail's own repository, through its demo harness: this repository has
+none. Write the Demonstration section as `Surface: none`, then one line: this repository has no demo harness for the
+review to run, so each task's Evidence is what shows the change working.
+{{else}}
 Once the factory's pull request is open, the review workflow shows the change working the way a user would see it, and checks it
 against the plan's Demonstration section, which the pull request's body carries and you write now, before any code
 exists. Pick the change's surface:
@@ -97,6 +115,7 @@ shown: give it no bullet, and name the test that observes it in its task's Evide
 Every scenario runs sail, never a test: validation has run the tests already, and the stage can't run them. A criterion
 about a fake's behaviour is shown through a fake run that exercises it, its answer seeded in `.sail/fake/`. A criterion
 only a test can observe, such as a test rewritten or added, gets no bullet.
+{{/if}}
 
 ## 5. Submit
 

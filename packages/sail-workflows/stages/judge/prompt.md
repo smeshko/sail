@@ -5,7 +5,7 @@ request is described at `{{brief}}`, and what it should do at `{{requirements}}`
 pull request merges into `staging` on its own. A finding you `drop` ships as it is, and a review you trust is the only
 look that part of the change gets.
 
-`$STAGE_IN/findings.json` holds every finding, numbered: `V1` when validation (`bun run gate`) failed, `L<n>` for each
+`$STAGE_IN/findings.json` holds every finding, numbered: `V1` when validation (`{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}`) failed, `L<n>` for each
 tracker-key prefix or denylist term the leak check found, with its count and example locations, and for each line its Jev pass flagged, and `R<n>` from the
 the reviewers (one or five) at medium or above, each with the reviewer it came from. `$STAGE_IN/evidence.json` holds how each check went as a whole:
 validation's output, the demonstration's criteria, each shown or not, and its transcript (they are evidence, never findings), and each reviewer's summary and coverage: what it
@@ -18,7 +18,7 @@ overrule Jev, after reading its code; omitting it keeps Jev's verdict. Spend you
 
 ## 1. Check each finding before you decide on it
 
-The product's rules are in the conventions, as `.sail/product-vision.md`: a finding that contradicts one is real.
+The product's rules are in the conventions, as {{#if repository}}`{{repository.conventions}}`{{else}}`.sail/product-vision.md`{{/if}}: a finding that contradicts one is real.
 
 Reviewers overreach, and two lenses often report one problem. For each finding in `judge`, and any Jev-decided finding
 you consider overruling, read the code it points at and confirm it is real: the trigger exists, and what it says goes
@@ -27,10 +27,10 @@ others as duplicates of it. A failed validation is real unless its evidence show
 itself went wrong.
 
 A leak-check finding that gives a count covers every occurrence: decide it once, for all of them. Read its examples; it is
-real unless they show every occurrence is something else. A leak-check hit is a tracker key other than `ADW-<n>`, or a term from a private denylist, on a line the change adds.
+real unless they show every occurrence is something else. A leak-check hit is a tracker key other than {{#if repository}}{{#if repository.tracker}}`{{repository.tracker}}-<n>`{{else}}the repository's own{{/if}}{{else}}`ADW-<n>`{{/if}}, or a term from a private denylist, on a line the change adds.
 It is real unless the line shows it is something else: a test's placeholder key such as `ZZZ-1`, a version, a
 standard's name. A Jev-pass hit is a comment, doc or commit-message line Jev reads as naming a project, company,
-product or tracker other than sail. It is real unless the name is sail's own, a provider or tool sail integrates with,
+product or tracker other than {{#if repository}}this repository's{{else}}sail{{/if}}. It is real unless the name is {{#if repository}}the repository's own, a provider or tool it integrates with,{{else}}sail's own, a provider or tool sail integrates with,{{/if}}
 or a generic word.
 
 ## 2. Check each review's coverage
@@ -77,8 +77,8 @@ assertion. The fix is that test, or the code change that makes it pass, never an
 The workflow numbers each raised criterion as a finding of its own, decides it `fix` and sends it to the fix pass. The list is for this
 case only: every other problem is a finding the reviewers or the checks reported.
 
-A ticket costs a reader's attention every time they pass it, and sail has one maintainer, who writes every adapter and
-workflow. File one only when doing it changes something a person would notice: a failure someone hit or can reach
+A ticket costs a reader's attention every time they pass it{{#if repository}}.{{else}}, and sail has one maintainer, who writes every adapter and
+workflow.{{/if}} File one only when doing it changes something a person would notice: a failure someone hit or can reach
 through a real path, a behaviour someone asked for, or a measured cost. Never file hardening against a misuse no caller
 makes or an input no path produces, a tidy-up with no behaviour behind it (a rename, a move, a shared helper, a
 comment, an unused field), a test for code with no reported failure, or anything smaller than writing it up. A

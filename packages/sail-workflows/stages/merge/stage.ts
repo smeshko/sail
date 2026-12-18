@@ -35,6 +35,8 @@ export const merge = script('merge', {
     landing: value(z.array(z.string())),
     /** Why not to merge at all: the step fails with it, as the last try does. */
     blocked: value(z.string()).optional(),
+    /** The label a pull request left to a person carries, when it is not `needs-human`. */
+    needsHuman: value(z.string()).optional(),
   },
   output: Merged,
   // CI's `verify` takes minutes, may queue behind other runs, and a rerun waits for it again: past merge.mjs's 125.
