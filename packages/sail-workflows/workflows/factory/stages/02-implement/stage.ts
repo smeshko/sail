@@ -2,8 +2,8 @@
 // On every pass it also writes the pull request's title, its body (`pr-body.md`) and the follow-ups, for the whole
 // branch: the workflow opens the pull request from the pass that ended its loop.
 import { agent, file, value, z } from 'sail';
-import { builder, withTools } from 'sail-workflows/lib/permissions';
-import { FollowUp } from 'sail-workflows/stages/file-follow-ups/stage';
+import { builder, withTools } from '../../../../lib/permissions';
+import { FollowUp } from '../../../../stages/file-follow-ups/stage';
 import { CommitInfo, PassFeedback } from '../../schemas';
 
 export const Implemented = z.object({

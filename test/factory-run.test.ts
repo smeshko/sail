@@ -3,7 +3,7 @@
 // are about load-plan, which reads the plan groom attached to the ticket, and check-tasks: Jev's clear yes ends it
 // without an agent session, anything else leaves it to the agent, with Jev's answers as its hint.
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
@@ -817,5 +817,39 @@ test('a staging the branch already holds is nothing to merge, and the run goes o
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
     expect(syncOutput(dir)).toEqual({ moved: false, baseSha: head, conflicts: [] });
     expect(keys.indexOf('implement#1')).toBe(keys.indexOf('sync-staging#1') + 1);
+  });
+}, 120_000);
+
+test("a repository's own arguments to factory(): its label suffix labels the pull request, and its extra stage runs after open", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeOwnSail(repo, { jev: nouls({ 'TASK-001': 0.99 }) });
+    writeFileSync(
+      join(sail, 'workflows', 'factory', 'workflow.ts'),
+      `import { factory } from 'sail-workflows/workflows/factory/builder';
+import { note } from '../../stages/note/stage';
+
+export default factory({ labelSuffix: 'web', stages: { after: { open: [note] } } });
+`,
+    );
+    mkdirSync(join(sail, 'stages', 'note'), { recursive: true });
+    writeFileSync(
+      join(sail, 'stages', 'note', 'stage.ts'),
+      `import { script, z } from 'sail';
+
+export const note = script('note', { run: './run.sh', output: z.object({ noted: z.boolean() }), exitCodes: { passed: [0], failed: [1] } });
+`,
+    );
+    writeFileSync(join(sail, 'stages', 'note', 'run.sh'), '#!/bin/sh\necho \'{"noted":true}\'\n', { mode: 0o755 });
+    // The designation label is the suffixed one, which the ticket carries.
+    const tickets = join(sail, 'fake', 'tickets.json');
+    const world = JSON.parse(readFileSync(tickets, 'utf8'));
+    world.tickets.find((each: { ticketKey: string }) => each.ticketKey === 'FAKE-1').labels.push('factory-web');
+    writeFileSync(tickets, JSON.stringify(world));
+    repo.git('add', '.sail');
+    repo.git('commit', '-q', '-m', 'arguments');
+    const { code, stderr, keys } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(openedBy(repo)[0]?.labels).toEqual(['factory-web']);
+    expect(keys.slice(keys.indexOf('open#1'), keys.indexOf('open#1') + 2)).toEqual(['open#1', 'note#1']);
   });
 }, 120_000);

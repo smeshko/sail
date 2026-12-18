@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const INTRO = 'What implement reported for each task that changed no file:';
@@ -22,13 +22,10 @@ function runVerification(
   const tasksFile = join(real, 'tasks.in');
   writeFileSync(bodyFile, body);
   writeFileSync(tasksFile, JSON.stringify(tasks));
-  const child = Bun.spawnSync(
-    [join(repo.dir, '.sail', 'workflows', 'factory', 'stages', '06-verification', 'run.sh')],
-    {
-      cwd: repo.dir,
-      env: { ...repo.env, SAIL_BUN: process.execPath, INPUT_BODY: bodyFile, INPUT_TASKS: tasksFile, STAGE_OUT: real },
-    },
-  );
+  const child = Bun.spawnSync([join(OWN_PACKAGE, 'workflows', 'factory', 'stages', '06-verification', 'run.sh')], {
+    cwd: repo.dir,
+    env: { ...repo.env, SAIL_BUN: process.execPath, INPUT_BODY: bodyFile, INPUT_TASKS: tasksFile, STAGE_OUT: real },
+  });
   const lines = child.stdout.toString().trim().split('\n');
   return {
     code: child.exitCode ?? -1,

@@ -246,7 +246,7 @@ function runStage(
   thresholds: object = { clearYes: 0.8 },
 ): { code: number; stderr: string; output: Asked; out: string } {
   if (port) writeFileSync(join(repo.home, 'sail'), port, { mode: 0o755 });
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'factory', 'stages', '03-jev-tasks');
+  const stageDir = join(OWN_PACKAGE, 'workflows', 'factory', 'stages', '03-jev-tasks');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const planFile = join(repo.home, 'plan.md');

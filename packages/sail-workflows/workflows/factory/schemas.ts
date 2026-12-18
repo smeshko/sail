@@ -1,8 +1,8 @@
 // The factory's contracts, shared by its stages and the workflow: the plan it loads, and why an implement pass didn't
 // stand. What a plan carries lives in packages/sail-workflows/lib/plan.ts, beside groom, which writes it.
 import { z } from 'sail';
-import { AttachedPlan } from 'sail-workflows/lib/plan';
-import { Validation } from 'sail-workflows/stages/validate/stage';
+import { AttachedPlan } from '../../lib/plan';
+import { Validation } from '../../stages/validate/stage';
 
 /** What load-plan found: the plan attached last, or none, with why. */
 export const LoadedPlan = z.object({ plan: AttachedPlan.nullable(), note: z.string() });
