@@ -1,0 +1,9 @@
+diff --git a/src/engine/trim.ts b/src/engine/trim.ts
+index 1111111..2222222 100644
+--- a/src/engine/trim.ts
++++ b/src/engine/trim.ts
+@@ -10,3 +10,4 @@ export function limit(items: string[]) {
+   const kept = items.slice(0, 10);
++  // items past ten were already dropped by the slice above
+   return kept;
+ }

@@ -20,6 +20,9 @@ interface Catch {
 const CATCHES: Catch[] = [
   { id: 'synthetic-leak-check-1', key: 'leakYes', loose: 1 },
   { id: 'synthetic-jev-fix-1', key: 'clearYes', loose: 0 },
+  { id: 'synthetic-jev-triage-1', key: 'triageYes', loose: 0 },
+  { id: 'synthetic-jev-triage-2', key: 'triageChoice', loose: 0 },
+  { id: 'synthetic-jev-triage-3', key: 'triageNo', loose: 1 },
 ];
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
@@ -103,4 +106,9 @@ test('each synthetic entry has a one-line why', () => {
     expect(why.trim()).not.toBe('');
     expect(why).not.toContain('\n');
   }
+});
+
+test("every key of review's settings.json has a catch entry", () => {
+  expect(Object.keys(readJson(SETTINGS)).sort()).toEqual(CATCHES.map((row) => row.key).sort());
+  for (const { id } of CATCHES) expect(existsSync(join(ROOT, '.sail', 'replay', id, 'entry.json'))).toBe(true);
 });

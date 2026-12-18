@@ -1,0 +1,24 @@
+{
+  "outcome": "passed",
+  "output": {
+    "asked": true,
+    "note": "Jev triaged the cited findings.",
+    "thresholds": {
+      "supported": 0.9,
+      "unsupported": 0.1,
+      "verdict": 0.9
+    },
+    "answers": [
+      {
+        "id": "R1",
+        "supported": 0.95,
+        "verdict": "fix",
+        "confidence": 0.6
+      }
+    ],
+    "decided": [],
+    "judge": [
+      "R1"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "stage": "jev-triage",
+  "origin": "packages/sail-workflows/stages/jev-triage",
+  "workflow": "review",
+  "kind": "script",
+  "runId": "synthetic-catch",
+  "key": "jev-triage#1",
+  "call": 1,
+  "commit": "c7a487578086b600e70edb8e99ffd6946033a8a4",
+  "recorded": {
+    "outcome": "passed",
+    "costUsd": 0
+  },
+  "why": "Keeps a finding Jev only half supports (0.7) with the judge at triageYes 0.9; at 0 Jev would decide it alone.",
+  "settings": {
+    "thresholds": [
+      "triageYes",
+      "triageNo",
+      "triageChoice"
+    ]
+  }
+}

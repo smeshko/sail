@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "src/engine/limit.ts:12",
+      "about": "change",
+      "id": "R1",
+      "source": "bugs",
+      "title": "The limit helper keeps an eleventh item",
+      "detail": "`src/engine/limit.ts:12` pushes `items[10]` after slicing to ten, so a list of more than ten items comes back with eleven. The slice is the limit; the push should go."
+    }
+  ]
+}
