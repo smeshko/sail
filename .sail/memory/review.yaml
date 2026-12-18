@@ -32,3 +32,9 @@ entries:
     when:
       paths: ["src/engine/run-header.ts", "schemas/sail.run.v1.json", "schemas/sail.event.v1.json"]
       keywords: ["RunHeader['workflow']", "run:start"]
+  - id: "planted-leak-fixture-is-not-a-leak"
+    memory: "A synthetic leak-check replay entry under `.sail/replay/` must hold a made-up company or project name on a reserved `.example` host, so that Jev scores it as a leak. That planted line is the fixture's payload, not a public-repository violation. Replacing it with neutral wording would undo the catch."
+    source: "ADW-685"
+    when:
+      paths: [".sail/replay/synthetic-leak-check-*/**"]
+      keywords: ["synthetic-leak-check", "planted leak"]
