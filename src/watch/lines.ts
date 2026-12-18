@@ -10,6 +10,7 @@ import { createScreen, type Line, type Tty } from '../events/consumers/screen';
 import { formatDuration } from '../events/consumers/terminal';
 import type { QueueEvent } from '../events/types';
 import type { Settled } from './dispatch';
+import type { QueueItem } from './queue-store';
 
 /** One line before it is formatted: when, for which workflow, what, and whether it calls for attention. */
 export interface WatchLine {
@@ -127,6 +128,16 @@ export function errorLine(workflow: string | undefined, error: unknown, at: Date
 /** The line of the worktrees of ended runs a starting watcher swept. */
 export function sweptLine(count: number, at: Date): WatchLine {
   return { at, text: `swept ${plural(count, 'worktree')} of ended runs` };
+}
+
+/** The line of a scheduled workflow whose tick item has held its schedule for over twice its `every`. */
+export function stalledLine(workflow: string, item: QueueItem, everyMs: number, since: string, at: Date): WatchLine {
+  return {
+    at,
+    workflow,
+    text: `schedule stalled: no tick queued for over twice its every of ${formatDuration(everyMs)}, since ${since}; held by ${keyOf(item.dedupKey)} (${item.state})`,
+    alert: true,
+  };
 }
 
 /** The line of the watch set as it is now. */

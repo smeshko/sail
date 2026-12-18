@@ -1034,6 +1034,7 @@ A workflow that declares `schedule: { every }` and `maxConcurrentRuns`, with an 
 It is named to a watcher like a watched workflow, with its own queue and cap.
 Its poll is a clock check that queues one tick when `every` has passed since the last, at most one tick queued or running, and due times missed while no watcher ran collapse into one item.
 A parked or failed tick does not hold it back: when the next tick falls due it is dropped, with the reason that names the new tick.
+A schedule with a tick still pending more than twice its `every` after the last is said once in the watch log, naming the item.
 Its tick item's dedup key is `tick:<workflow>@<dueAt>`.
 A seeded run cannot start from a tick run.
 _Avoid_: cron workflow, periodic job

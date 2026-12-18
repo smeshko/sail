@@ -2032,6 +2032,29 @@ test('a scheduled workflow whose tick was refused and parked gets the next tick,
   });
 });
 
+test('a schedule held past twice its every says so once, naming the workflow and the tick, and no more once it moves', async () => {
+  await withTempRepo(async (repo) => {
+    const w = await watched(repo, [], []);
+    writeScheduled(w.sail, 'sweep', { cap: 1, every: '60s' });
+    const watcher = await w.start(['sweep']);
+    await w.timers.advance(1000);
+    const stalls = () => w.out.filter((text) => text.includes('schedule stalled:'));
+    await w.timers.advance(100_000);
+    expect(stalls()).toEqual([]);
+    await w.timers.advance(30_000);
+    await w.timers.advance(200_000);
+    expect(stalls()).toHaveLength(1);
+    expect(stalls()[0]).toContain('sweep');
+    expect(stalls()[0]).toContain(`held by tick ${START} (dispatched)`);
+    await w.spawner.end('tick');
+    await w.timers.advance(1000);
+    await w.timers.advance(30_000);
+    await w.timers.advance(1000);
+    expect(stalls()).toHaveLength(1);
+    await watcher.stop();
+  });
+});
+
 test('two scheduled workflows are watched together: neither polls a label, so they never clash on one', async () => {
   await withTempRepo(async (repo) => {
     const w = await watched(repo, [], []);

@@ -1471,6 +1471,22 @@ test.each(['failed', 'parked'] as const)('a %s tick gives way to the next due ti
   expect(queueEventIssues(queueDir(runs, 'sweep'))).toEqual([]);
 });
 
+test('stalledTick gives the tick holding the schedule only once lastTickAt is more than twice every ago', () => {
+  const runs = runsDir();
+  const clock = manualClock(START);
+  const store = open(runs, clock, 'sweep');
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+  store.addTick(START);
+  const key = `tick:sweep@${START}`;
+  store.dispatched(key, 'tick-sweep-01');
+  clock.advance(2 * TICK_EVERY);
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+  clock.advance(1);
+  expect(store.stalledTick(TICK_EVERY)).toMatchObject({ dedupKey: key, state: 'dispatched' });
+  store.done(key);
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+});
+
 test('several missed intervals make one tick, and a dropped tick is not due again before the interval', () => {
   const runs = runsDir();
   const clock = manualClock(START);
