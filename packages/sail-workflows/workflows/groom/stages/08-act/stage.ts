@@ -19,6 +19,8 @@ export const act = script('act', {
     report: file('report.md'),
     actions: value(Verdict),
     label: value(z.string()),
+    /** The outcome and route labels by role, when the builder names any other than the role's own name. */
+    labels: value(z.record(z.string(), z.string())).optional(),
     plan: file('plan.md').optional(),
   },
   output: Acted,

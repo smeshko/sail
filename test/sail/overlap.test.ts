@@ -187,7 +187,7 @@ if (operation === 'list') {
 }
 `;
 
-const STAGE = join(ROOT, '.sail', 'workflows', 'groom', 'stages', '07-overlap', 'run.sh');
+const STAGE = join(ROOT, 'packages', 'sail-workflows', 'workflows', 'groom', 'stages', '07-overlap', 'run.sh');
 
 /** A plan as groom attaches it: one task whose Files names `paths`, then its trailer. */
 function planOf(paths: string[], attachedAt?: string): string {

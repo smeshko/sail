@@ -121,7 +121,7 @@ function runStage(
   ticket: object,
   thresholds: object = { ruledYes: 0.6 },
 ): { code: number; output: Ruled; out: string } {
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'groom', 'stages', '00-rulings');
+  const stageDir = join(OWN_PACKAGE, 'workflows', 'groom', 'stages', '00-rulings');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const ticketFile = join(repo.home, 'ticket.json');

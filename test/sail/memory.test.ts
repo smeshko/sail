@@ -27,7 +27,7 @@ test("review's judge names the memory 'review' and consumes the pull request's d
 });
 
 test("groom's decide names the memory 'groom'", async () => {
-  const decide = await stepOf('.sail/workflows/groom/stages/05-decide/stage.ts', 'decide');
+  const decide = await stepOf('packages/sail-workflows/workflows/groom/stages/05-decide/stage.ts', 'decide');
   expect(decide.memory).toBe('groom');
 });
 
@@ -44,7 +44,11 @@ test('every memory file of the repository reads as valid, and review and groom h
 
 test.each([
   ['packages/sail-workflows/stages/judge/stage.ts', 'judge', 'packages/sail-workflows/stages/judge'],
-  ['.sail/workflows/groom/stages/05-decide/stage.ts', 'decide', '.sail/workflows/groom/stages/05-decide'],
+  [
+    'packages/sail-workflows/workflows/groom/stages/05-decide/stage.ts',
+    'decide',
+    'packages/sail-workflows/workflows/groom/stages/05-decide',
+  ],
 ])('%s names ./memory.md, which asks for memoryEntry, and agentKind accepts the step', async (path, name, folder) => {
   const step = await stepOf(path, name);
   expect(step.memoryPrompt).toBe('./memory.md');

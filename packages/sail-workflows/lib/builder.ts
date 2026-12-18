@@ -86,6 +86,11 @@ export function builderSettings(args: BuilderArguments = {}): BuilderSettings {
   };
 }
 
+/** The labels by role when any of them is not the role's own name, as a stage that puts them on is bound them. */
+export function customLabels(settings: BuilderSettings): Readonly<Record<LabelRole, string>> | undefined {
+  return LABEL_ROLES.every((role) => settings.labels[role] === role) ? undefined : settings.labels;
+}
+
 /** The workflow options a builder adds: the conventions file its calls name, declared when it isn't sail's. */
 export function workflowConventions(settings: BuilderSettings): { conventions?: readonly string[] } {
   return settings.conventions === SAIL_BUILDER_DEFAULTS.conventions ? {} : { conventions: [settings.conventions] };

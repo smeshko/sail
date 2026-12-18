@@ -9,6 +9,7 @@ import { basename, join } from 'node:path';
 import { createFakeCodeHost } from '../src/adapters/fake/code-host';
 import { createFakeTicketSource } from '../src/adapters/fake/ticket-source';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED, EXIT_SUSPENDED } from '../src/cli/exit-codes';
+import { type ProjectConfig, readConfig } from '../src/engine/config';
 import { readJournal } from '../src/engine/journal';
 import { readStatus } from '../src/engine/run-dir';
 import { readEvents } from '../src/events/consumers/ndjson';
@@ -195,7 +196,7 @@ test('groom wraps every title and description among 150 additional open tickets'
     chmodSync(shim, 0o755);
     const source = join(repo.home, 'source.json');
     writeFileSync(source, JSON.stringify({ ticketKey: 'FAKE-2' }));
-    const child = Bun.spawnSync([process.execPath, join(sailDir, 'workflows', 'groom', 'read.mjs')], {
+    const child = Bun.spawnSync([process.execPath, join(OWN_PACKAGE, 'workflows', 'groom', 'read.mjs')], {
       cwd: repo.dir,
       env: {
         ...repo.env,
@@ -245,21 +246,18 @@ test("groom's intake wraps all passages with one render process for several open
       `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec '${join(import.meta.dir, '..', 'bin', 'sail')}' "$@"\n`,
       { mode: 0o755 },
     );
-    const child = Bun.spawnSync(
-      [process.execPath, join(import.meta.dir, '..', '.sail', 'workflows', 'groom', 'read.mjs')],
-      {
-        cwd: repo.dir,
-        env: {
-          ...repo.env,
-          PATH: `${bin}:${repo.env.PATH}`,
-          SAIL_BUN: process.execPath,
-          SAIL_CONFIG: join(sailDir, 'project.yaml'),
-          SAIL_PACKAGE: OWN_PACKAGE,
-          INPUT_SOURCE: source,
-          STAGE_OUT: out,
-        },
+    const child = Bun.spawnSync([process.execPath, join(OWN_PACKAGE, 'workflows', 'groom', 'read.mjs')], {
+      cwd: repo.dir,
+      env: {
+        ...repo.env,
+        PATH: `${bin}:${repo.env.PATH}`,
+        SAIL_BUN: process.execPath,
+        SAIL_CONFIG: join(sailDir, 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
+        INPUT_SOURCE: source,
+        STAGE_OUT: out,
       },
-    );
+    });
     expect({ code: child.exitCode, stderr: child.stderr.toString() }).toEqual({ code: 0, stderr: '' });
     const calls = readFileSync(log, 'utf8').trimEnd().split('\n');
     expect(calls.filter((line) => line.startsWith('port render'))).toEqual(['port render --untrusted --each']);
@@ -273,6 +271,13 @@ test("groom's intake wraps all passages with one render process for several open
     expect(others).toContain('<untrusted-input source="ticket FAKE-4, title">\nFourth ticket\n</untrusted-input>');
   });
 });
+
+/** The `workflowPackage` of the config in `sailDir`. */
+function packageOf(sailDir: string): Pick<ProjectConfig, 'workflowPackage'> {
+  const config = readConfig(sailDir);
+  if ('issues' in config || config.workflowPackage === undefined) throw new Error(`no workflow package in ${sailDir}`);
+  return { workflowPackage: config.workflowPackage };
+}
 
 test('after a groom run, a rerun is refused and a poll queues nothing', async () => {
   await withTempRepo(async (repo) => {
@@ -297,7 +302,8 @@ test('after a groom run, a rerun is refused and a poll queues nothing', async ()
     });
     const target = await openWatchTarget({
       sailDir,
-      config: { label: 'factory' },
+      // The repository's own config names the workflow package the workflows import.
+      config: { label: 'factory', ...packageOf(sailDir) },
       name: 'groom',
       ticketSource,
       codeHost,
@@ -352,12 +358,9 @@ test("groom's intake names the sail port command when sail can't start, rather t
     mkdirSync(out);
     mkdirSync(empty);
     writeFileSync(source, JSON.stringify({ ticketKey: 'FAKE-2' }));
-    const child = Bun.spawnSync(
-      [process.execPath, join(import.meta.dir, '..', '.sail', 'workflows', 'groom', 'read.mjs')],
-      {
-        env: { ...repo.env, PATH: empty, INPUT_SOURCE: source, STAGE_OUT: out },
-      },
-    );
+    const child = Bun.spawnSync([process.execPath, join(OWN_PACKAGE, 'workflows', 'groom', 'read.mjs')], {
+      env: { ...repo.env, PATH: empty, INPUT_SOURCE: source, STAGE_OUT: out },
+    });
     const stderr = child.stderr.toString();
     expect(child.exitCode).not.toBe(0);
     expect(stderr).toContain('sail port ticket-source get FAKE-2: ');

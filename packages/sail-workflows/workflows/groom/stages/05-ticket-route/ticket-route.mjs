@@ -4,10 +4,9 @@
 // this ticket over before (a comment headed `## sail <route>` that ends `handed this ticket over.`) is left out, so
 // neither Jev nor the judge names it again: that run stopped on the ticket, and another would stop the same way.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const sailDir = dirname(process.env.SAIL_CONFIG);
 const libDir = join(process.env.SAIL_PACKAGE, 'lib');
 const lib = await import(pathToFileURL(join(libDir, 'ticket-routes.mjs')).href);
 const jev = await import(pathToFileURL(join(libDir, 'jev-check.mjs')).href);
@@ -15,7 +14,7 @@ const jev = await import(pathToFileURL(join(libDir, 'jev-check.mjs')).href);
 const ticket = JSON.parse(readFileSync(process.env.INPUT_TICKET, 'utf8'));
 let routes;
 try {
-  routes = lib.readRoutes(sailDir);
+  routes = lib.readRoutes(process.env.SAIL_PACKAGE);
 } catch (error) {
   console.error(error.message);
   process.exit(1);

@@ -24,7 +24,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
@@ -32,7 +32,9 @@ const ticketKey = read('INPUT_TICKETKEY').trim();
 const label = read('INPUT_LABEL').trim();
 const verdict = JSON.parse(read('INPUT_ACTIONS'));
 const report = read('INPUT_REPORT').trimEnd();
-const sailDir = dirname(process.env.SAIL_CONFIG);
+// The labels by role, as groom's builder names them: each role's own name when the binding is left out.
+const renamed = process.env.INPUT_LABELS ? JSON.parse(read('INPUT_LABELS')) : {};
+const as = (role) => renamed[role] ?? role;
 const routesLib = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'ticket-routes.mjs')).href);
 const { waitsMarker } = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'prerequisites.mjs')).href);
 const planDoc = process.env.INPUT_PLAN ? read('INPUT_PLAN').trimEnd() : null;
@@ -242,12 +244,15 @@ const section = [
 ];
 if (section.length === 2) section.push('- none');
 /** The labels the ticket ends with: the outcome, or the labels of its ticket route (`planned` and `factory` for the plan-driven one). */
-const routes = routesLib.readRoutes(sailDir);
+// A route's labels in the criteria file are roles, each put on as its label.
+const routes = routesLib
+  .readRoutes(process.env.SAIL_PACKAGE)
+  .map((entry) => ({ ...entry, labels: entry.labels.map(as) }));
 const routedLabels = verdict.route === undefined ? undefined : routesLib.labelsOf(routes, verdict.route.route);
 const outcomeLabels =
   verdict.outcome === 'routed' || verdict.outcome === 'planned'
-    ? (routedLabels?.labels ?? ['planned', 'factory'])
-    : [verdict.outcome];
+    ? (routedLabels?.labels ?? [as('planned'), as('factory')])
+    : [as(verdict.outcome)];
 section.push('', `Labelled ${outcomeLabels.map((name) => `\`${name}\``).join(' and ')}.`);
 
 /**
@@ -340,16 +345,16 @@ if (verdict.outcome === 'routed' || verdict.outcome === 'planned') {
 }
 // A regroomed ticket can carry `factory`; a manual ticket is not the factory's. A ticket that ends with no ticket route
 // (manual, groomed or open-questions) drops every route's label it carries, so no route's watch dispatches it.
-if (verdict.outcome === 'manual') tried(['ticket-source', 'remove-label', ticketKey, 'factory']);
+if (verdict.outcome === 'manual') tried(['ticket-source', 'remove-label', ticketKey, as('factory')]);
 if (verdict.outcome !== 'routed' && verdict.outcome !== 'planned') {
   for (const name of new Set(routes.flatMap((entry) => entry.labels))) {
-    const done = verdict.outcome === 'manual' && name === 'factory';
+    const done = verdict.outcome === 'manual' && name === as('factory');
     if (!done && current.labels.includes(name)) tried(['ticket-source', 'remove-label', ticketKey, name]);
   }
 }
 // A ticket ruled manual before and groomed to another outcome now is no longer waiting on a person.
-if (verdict.outcome !== 'manual' && current.labels.includes('manual'))
-  tried(['ticket-source', 'remove-label', ticketKey, 'manual']);
+if (verdict.outcome !== 'manual' && current.labels.includes(as('manual')))
+  tried(['ticket-source', 'remove-label', ticketKey, as('manual')]);
 const relabelled = tried(['ticket-source', 'remove-label', ticketKey, label]);
 console.log(
   JSON.stringify({

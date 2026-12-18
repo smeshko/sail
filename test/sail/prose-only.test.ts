@@ -19,7 +19,7 @@ test('isProse is true for README.md, CONTEXT.md and scripts/NOTES.MD', () => {
 test('isProse is false for a prompt, a template, a test fixture, a .github file and a code file', () => {
   for (const path of [
     'src/builtins/submit.md',
-    '.sail/workflows/groom/stages/05-decide/prompt.md',
+    'packages/sail-workflows/workflows/groom/stages/05-decide/prompt.md',
     'test/fixtures/render/a.md',
     '.github/pull_request_template.md',
     'scripts/test.ts',

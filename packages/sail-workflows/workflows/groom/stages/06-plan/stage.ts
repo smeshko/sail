@@ -2,8 +2,8 @@
 // away. The plan is a document: its template is in place before the session, and its sections and tasks are checked
 // after it. What the planner can't settle comes back as at most two open questions, and the plan is then not attached.
 import { agent, countItems, doc, file, hasSections, noPlaceholders, value, z } from 'sail';
-import { builder, readonly, withTools } from 'sail-workflows/lib/permissions';
-import { implementWrites } from 'sail-workflows/lib/plan-paths';
+import { builder, readonly, withTools } from '../../../../lib/permissions';
+import { implementWrites } from '../../../../lib/plan-paths';
 import { Action, Planned } from '../../schemas';
 
 export const plan = agent('plan', {

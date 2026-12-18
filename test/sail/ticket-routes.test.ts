@@ -1,7 +1,7 @@
 // sail's own ticket routes: the criteria file read and checked, the Jev request built, Jev's ticket route picked from
 // its answers, and groom's ticket-route stage run as a script on the fake Jev. The helper is `packages/sail-workflows/lib/ticket-routes.mjs`.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -49,7 +49,7 @@ function sailWith(repo: TempRepo, routes: unknown): string {
 }
 
 test('readRoutes returns the committed file with chore, hotfix, then factory', () => {
-  const routes = lib.readRoutes(SAIL);
+  const routes = lib.readRoutes(OWN_PACKAGE);
   expect(routes.map((each) => each.route)).toEqual(['chore', 'hotfix', 'factory']);
   expect(routes[0]?.plan).toBe(false);
   expect(routes[1]?.plan).toBe(false);
@@ -128,9 +128,9 @@ interface Routed {
   route: { route: string; reason: string; yes: number | null } | null;
 }
 
-/** Runs the stage's run.sh in `repo`'s copy of `.sail/`: its exit code, last stdout line parsed, and stderr. */
-function runStage(repo: TempRepo): { code: number; output: Routed; stderr: string } {
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'groom', 'stages', '05-ticket-route');
+/** Runs the stage's run.sh of the workflow package `pkg` in `repo`: its exit code, last stdout line parsed, and stderr. */
+function runStage(repo: TempRepo, pkg = OWN_PACKAGE): { code: number; output: Routed; stderr: string } {
+  const stageDir = join(pkg, 'workflows', 'groom', 'stages', '05-ticket-route');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const ticketFile = join(repo.home, 'ticket.json');
@@ -142,7 +142,7 @@ function runStage(repo: TempRepo): { code: number; output: Routed; stderr: strin
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
-      SAIL_PACKAGE: OWN_PACKAGE,
+      SAIL_PACKAGE: pkg,
       INPUT_TICKET: ticketFile,
       STAGE_OUT: out,
     },
@@ -214,11 +214,14 @@ test('the stage names no route with asked false for a Jev error and with no Jev'
 test('the stage exits non-zero naming catch-all when the criteria file has no last entry', async () => {
   await withTempRepo(async (repo) => {
     writeOwnSail(repo, { jev: nouls({}) });
-    const file = join(repo.dir, '.sail', 'workflows', 'groom', 'ticket-routes.json');
+    // The run's own copy of the package, its criteria file without the last entry.
+    const pkg = join(repo.home, 'package');
+    cpSync(OWN_PACKAGE, pkg, { recursive: true });
+    const file = join(pkg, 'workflows', 'groom', 'ticket-routes.json');
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as { routes: unknown[] };
     parsed.routes.pop();
     writeFileSync(file, JSON.stringify(parsed));
-    const { code, stderr } = runStage(repo);
+    const { code, stderr } = runStage(repo, pkg);
     expect(code).not.toBe(0);
     expect(stderr).toContain('catch-all');
     expect(stderr).toContain('ticket-routes.json');

@@ -81,7 +81,7 @@ function runStage(
   ticket: object,
   thresholds: object,
 ): { code: number; output: Output; out: string } {
-  const stageDir = join(repo.dir, '.sail', 'workflows', 'groom', 'stages', folder);
+  const stageDir = join(OWN_PACKAGE, 'workflows', 'groom', 'stages', folder);
   const out = join(repo.home, `out-${folder}`);
   mkdirSync(out);
   const ticketFile = join(repo.home, 'ticket.json');
@@ -335,7 +335,7 @@ test('record counts settled 0 with the setting off and wouldSettle for the check
 test('the jev-settled stage exits 0 and prints a record that keeps answers and thresholds as given and carries confirmed', async () => {
   await withTempRepo(async (repo) => {
     writeOwnSail(repo);
-    const dir = join(repo.dir, '.sail', 'workflows', 'groom', 'stages', '05-jev-settled');
+    const dir = join(OWN_PACKAGE, 'workflows', 'groom', 'stages', '05-jev-settled');
     const inputs = {
       SETTLE: false,
       WORTH: { jev: jevWorth(true), agent: keep },

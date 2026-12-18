@@ -9,14 +9,14 @@ export const ROUTE_YES = 0.8;
 /** Provisional, the mirror of ROUTE_YES: every answer at or under it names the catch-all. */
 export const ROUTE_NO = 0.2;
 
-/** The criteria file under a `.sail/` folder. */
-export function routesFile(sailDir) {
-  return join(sailDir, 'workflows', 'groom', 'ticket-routes.json');
+/** The criteria file under a folder laid out like a `.sail/`: the workflow package, beside groom's builder. */
+export function routesFile(dir) {
+  return join(dir, 'workflows', 'groom', 'ticket-routes.json');
 }
 
 /** The entries of the criteria file, in order; throws an Error naming the file when it is malformed. */
-export function readRoutes(sailDir) {
-  const file = routesFile(sailDir);
+export function readRoutes(dir) {
+  const file = routesFile(dir);
   const fail = (message) => {
     throw new Error(`${file}: ${message}`);
   };
