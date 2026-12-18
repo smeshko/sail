@@ -1,9 +1,9 @@
 // Proposes the memory entry in $INPUT_PROPOSAL for the memory named in $INPUT_MEMORY. It drops the entry as `leak` or
 // `leak_unchecked` when the exact scan or Jev finds it names another project, and as `same` when Jev says it repeats
 // another entry on the branch. Otherwise it commits the entry on `sail/memory-<name>` in a detached worktree in the
-// scratch folder, which is removed before the stage ends, pushes without force, and opens the pull request into staging
-// with the label `needs-human`, or finds the open one. A push the host refuses is tried once more, on the branch as it
-// then is. The run's own workspace is never touched. Prints the Proposed.
+// scratch folder, which is removed before the stage ends, pushes without force, and opens the pull request into the base
+// branch (staging, or the bound `baseBranch`) with the label `needs-human`, or finds the open one. A push the host
+// refuses is tried once more, on the branch as it then is. The run's own workspace is never touched. Prints the Proposed.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,7 +13,7 @@ const lib = (name) => import(join(process.env.SAIL_PACKAGE, 'lib', name));
 const { leakRequests, askNouls, yesses } = await lib('jev-check.mjs');
 const { applyEntry, entriesOf, entryLines, leakHits, sameQuestions, SAME_ENTRY } = await lib('memory-proposal.mjs');
 const { denylist, scanLine } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib', 'leak-scan.mjs'));
-const { needsHuman } = await lib('repository.mjs');
+const { baseBranch, needsHuman } = await lib('repository.mjs');
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const name = read('INPUT_MEMORY').trim();
@@ -22,6 +22,8 @@ const { leakYes } = JSON.parse(read('INPUT_THRESHOLDS'));
 const branch = `sail/memory-${name}`;
 const path = `.sail/memory/${name}.yaml`;
 const MAX_OTHERS = 64;
+/** The branch the memory pull request goes into. */
+const base = baseBranch();
 
 /** Runs `command` and returns its status and trimmed output; stderr is passed on. */
 function run(command, args, cwd) {
@@ -61,21 +63,21 @@ function tipOf(ref) {
 }
 
 /**
- * Where the commit starts: the branch's tip while its pull request is open or while it holds staging's tip, staging's tip
- * with no branch, or a commit joining the two.
+ * Where the commit starts: the branch's tip while its pull request is open or while it holds the base's tip, the base's
+ * tip with no branch, or a commit joining the two.
  */
 function startPoint() {
-  const staging = tipOf('staging') ?? must(git(workspace, 'rev-parse', 'HEAD'), 'rev-parse HEAD');
+  const onBase = tipOf(base) ?? must(git(workspace, 'rev-parse', 'HEAD'), 'rev-parse HEAD');
   const tip = tipOf(branch);
-  if (tip === undefined) return staging;
+  if (tip === undefined) return onBase;
   const open = run('sail', ['port', 'codehost', 'pull-request-from', branch], workspace);
   if (open.code !== 0) throw new Error(`pull-request-from: ${open.err}`);
   if (JSON.parse(open.out.split('\n').at(-1)) !== null) return tip;
-  // A tip that already holds staging's is one another run has just pushed, before it opened its pull request: its entry
-  // is kept by building on it.
-  if (git(workspace, 'merge-base', '--is-ancestor', staging, tip).code === 0) return tip;
-  // A branch left with no open pull request is continued, never forced: a commit with staging's tree on both parents.
-  const tree = must(git(workspace, 'rev-parse', `${staging}^{tree}`), 'rev-parse tree');
+  // A tip that already holds the base's is one another run has just pushed, before it opened its pull request: its
+  // entry is kept by building on it.
+  if (git(workspace, 'merge-base', '--is-ancestor', onBase, tip).code === 0) return tip;
+  // A branch left with no open pull request is continued, never forced: a commit with the base's tree on both parents.
+  const tree = must(git(workspace, 'rev-parse', `${onBase}^{tree}`), 'rev-parse tree');
   return must(
     git(
       workspace,
@@ -84,7 +86,7 @@ function startPoint() {
       '-p',
       tip,
       '-p',
-      staging,
+      onBase,
       '-m',
       `chore(sail): continue the memory branch ${branch}`,
     ),
@@ -159,7 +161,7 @@ const opened = run(
     'codehost',
     'open-pull-request',
     '--base',
-    'staging',
+    base,
     '--head',
     branch,
     '--title',

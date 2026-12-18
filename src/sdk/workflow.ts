@@ -133,6 +133,12 @@ export interface CallOptions {
    * A stage with no agent step refuses it.
    */
   readonly conventions?: readonly string[];
+  /**
+   * Command patterns the call's agent steps may run though their own `deny` names them, such as `npm test *`: each is
+   * added to every agent step's `deny` as a `!` pattern for this call only. It widens no step's `commands`, so a step
+   * with no shell stays without one, and the deny set still refuses what it names. A stage with no agent step refuses it.
+   */
+  readonly allow?: readonly string[];
 }
 
 /**

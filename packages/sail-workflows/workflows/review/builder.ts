@@ -45,7 +45,7 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
     'review',
     {
       intake: pr,
-      version: 22,
+      version: 23,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },
@@ -60,6 +60,7 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
         label: LABEL,
         tracker: settings.tracker,
         gate: settings.gate,
+        baseBranch: settings.base,
         ...(args.leakCheck === undefined ? {} : { leakCheck: args.leakCheck }),
         // The reviewers, in the order the group calls their stages.
         reviewers: [

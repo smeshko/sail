@@ -12,7 +12,7 @@ import {
   gitInvocation,
   optionValues,
 } from './deny';
-import { matchesCommand } from './glob';
+import { matchesCommand, matchesDeny } from './glob';
 import { checkRead, checkWrite, expand, insideRoots, logical, resolvePhysical } from './paths';
 import {
   bodies,
@@ -805,7 +805,7 @@ export function decideCommand(command: string, permissions: Permissions, ctx: De
   const refusal = out.refusals[0];
   if (refusal !== undefined) return deny('commands', `can't be checked: ${refusal}`);
   for (const run of out.runs) {
-    if (permissions.deny !== undefined && matchesCommand(run.match, permissions.deny)) {
+    if (permissions.deny !== undefined && matchesDeny(run.match, permissions.deny)) {
       return deny('commands', `${quote(run.text)} is among the step's denied commands`);
     }
     if (!matchesCommand(run.match, permissions.commands)) {

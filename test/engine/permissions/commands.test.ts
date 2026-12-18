@@ -493,6 +493,32 @@ test.each([
   expect(verdict(run(command, open), want)).toEqual(want);
 });
 
+// A `!` pattern takes what it matches back out of the step's deny list, and nothing more (ADW-700).
+const NPM = { commands: ['*'], deny: ['git push *', 'npm *', 'npx *', '!npm test *', '!npm run test *'] };
+
+test.each([
+  ['npm test', NPM, 'allow'],
+  ['npm test -- tests/total.test.js', NPM, 'allow'],
+  ['npm run test tests/total.test.js', NPM, 'allow'],
+  ['npm install left-pad', NPM, DENIED('npm install left-pad')],
+  ['npm publish', NPM, DENIED('npm publish')],
+  ['npm run test-publish', NPM, DENIED('npm run test-publish')],
+  ['npx vitest run', NPM, DENIED('npx vitest run')],
+  ['npm test && npm install left-pad', NPM, DENIED('npm install left-pad')],
+  ["bash -c 'npm test; npx vitest'", NPM, DENIED('npx vitest')],
+  ['git push origin HEAD', NPM, DENIED('git push origin HEAD')],
+  // It widens no step's commands, and the deny set still refuses what it names.
+  ['npm test', { commands: ['git *'], deny: ['npm *', '!npm test *'] }, UNLISTED('npm test')],
+  ['sudo npm test', NPM, DENY('sudo')],
+  // A `!` pattern alone denies nothing.
+  ['npm install', { commands: ['*'], deny: ['!npm test *'] }, 'allow'],
+] as [string, Partial<Permissions>, Want][])(
+  "a step's deny with ! patterns: %j under %j is %j",
+  (command, open, want) => {
+    expect(verdict(run(command, open), want)).toEqual(want);
+  },
+);
+
 const GIT_OPEN: Want = ['commands', "can't be checked: git's arguments hold an expansion"];
 const GIT = { commands: ['git *'] };
 

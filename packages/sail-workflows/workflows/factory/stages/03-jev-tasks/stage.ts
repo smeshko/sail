@@ -14,6 +14,8 @@ export const jevTasks = script('jev-tasks', {
     plan: file('plan.md'),
     verified: value(z.array(z.string())),
     thresholds: value(z.object({ clearYes: z.number() })),
+    /** The base branch: a builder's `base` when it is not `staging`. */
+    baseBranch: value(z.string()).optional(),
   },
   output: TasksAsked,
   exitCodes: { passed: [0], failed: [] },

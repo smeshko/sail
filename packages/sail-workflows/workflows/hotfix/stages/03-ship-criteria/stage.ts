@@ -1,4 +1,4 @@
-// ship-criteria: the ship criteria code can check on the branch's diff against origin/staging: at most 3 files and 100
+// ship-criteria: the ship criteria code can check on the branch's diff against the base branch: at most 3 files and 100
 // changed lines outside `test/`, and no excluded path: sail's (lib/ship-criteria.mjs), or the builder's `shipExcluded`. Exits 0 when they hold, 1 with each miss named.
 import { script, value, z } from 'sail';
 
@@ -18,7 +18,11 @@ const ExcludedPaths = z.array(z.object({ path: z.string(), why: z.string() }));
 
 export const shipCriteria = script('ship-criteria', {
   run: './run.sh',
-  consumes: { shipExcluded: value(ExcludedPaths).optional() },
+  consumes: {
+    shipExcluded: value(ExcludedPaths).optional(),
+    /** The base branch: a builder's `base` when it is not `staging`. */
+    baseBranch: value(z.string()).optional(),
+  },
   output: ShipCriteria,
   exitCodes: { passed: [0], failed: [1] },
 });

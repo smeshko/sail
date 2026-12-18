@@ -14,9 +14,10 @@ const repository = (await import(join(OWN_PACKAGE, 'lib', 'repository.mjs'))) as
   needsHuman: Fn;
   renamedLabels: Fn;
   shipExcluded: Fn;
+  baseBranch: Fn;
 };
 
-const BOUND = ['INPUT_NEEDSHUMAN', 'INPUT_LABELROLES', 'INPUT_SHIPEXCLUDED'];
+const BOUND = ['INPUT_NEEDSHUMAN', 'INPUT_LABELROLES', 'INPUT_SHIPEXCLUDED', 'INPUT_BASEBRANCH'];
 afterEach(() => {
   for (const name of BOUND) delete process.env[name];
 });
@@ -37,6 +38,7 @@ test("each bound value is read from its INPUT_ file, and sail's own stands in wh
   expect(repository.needsHuman()).toBe('needs-human');
   expect(repository.renamedLabels()).toEqual({});
   expect(repository.shipExcluded(['sail'])).toEqual(['sail']);
+  expect(repository.baseBranch()).toBe('staging');
   await withTempRepo(async (repo) => {
     const put = (name: string, text: string) => {
       const file = join(repo.home, name);
@@ -46,9 +48,11 @@ test("each bound value is read from its INPUT_ file, and sail's own stands in wh
     put('needsHuman', 'needs-human-app');
     put('labelRoles', JSON.stringify({ groom: 'groom-app' }));
     put('shipExcluded', JSON.stringify([{ path: 'db/', why: 'no change to the schema' }]));
+    put('baseBranch', 'main\n');
     expect(repository.needsHuman()).toBe('needs-human-app');
     expect(repository.renamedLabels()).toEqual({ groom: 'groom-app' });
     expect(repository.shipExcluded(['sail'])).toEqual([{ path: 'db/', why: 'no change to the schema' }]);
+    expect(repository.baseBranch()).toBe('main');
   });
 });
 

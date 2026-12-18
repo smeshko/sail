@@ -15,4 +15,4 @@ models:
   fast: { model: claude-haiku-5-5 }
 conventions: [CLAUDE.md]
 # The test names the package's copy by its absolute path in place of this one.
-workflowPackage: { path: ../../../packages/sail-workflows, version: 1.2.0 }
+workflowPackage: { path: ../../../packages/sail-workflows, version: 1.3.0 }

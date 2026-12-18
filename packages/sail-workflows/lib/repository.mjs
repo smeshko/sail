@@ -8,6 +8,9 @@ import { pathToFileURL } from 'node:url';
 /** sail's own label for a ticket or pull request left to a person. */
 export const NEEDS_HUMAN = 'needs-human';
 
+/** sail's own base branch, the one its pull requests go into. */
+export const STAGING = 'staging';
+
 /**
  * The repository's guard lists: `isGateFile(path)` and `GUARD_CODE_DIRS`. Never from the pull request's editable
  * workspace: from the run's own `.sail/lib`, or none when the repository keeps no `gate-files.mjs`.
@@ -39,4 +42,9 @@ export function renamedLabels() {
 export function shipExcluded(fallback) {
   const text = bound('shipExcluded');
   return text === undefined ? fallback : JSON.parse(text);
+}
+
+/** The branch pull requests go into and branches are compared with: the bound `baseBranch`, or `staging`. */
+export function baseBranch() {
+  return bound('baseBranch')?.trim() || STAGING;
 }

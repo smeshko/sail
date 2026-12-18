@@ -23,7 +23,7 @@ If the fix cannot stay inside them, make the smallest one you can anyway: a pers
 
 ## Steps
 
-1. Run `git log --oneline origin/staging..HEAD`: a commit there is an earlier pass's work this run continues.
+1. Run `git log --oneline origin/{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}..HEAD`: a commit there is an earlier pass's work this run continues.
 2. Read the first cause's `where`, then the code around it.
 3. Write the failing test first under `test/`, and run it to watch it fail on the bug.
 4. Make the smallest fix, and watch the test pass.

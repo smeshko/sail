@@ -22,14 +22,21 @@ export const Validation = z.object({
       .array(z.object({ test: z.string(), file: z.string(), verdict: z.enum(['change', 'flaky', 'base']) }))
       .optional(),
   }),
-  /** Every failing test fails on the base too, or is flaky: staging is red, and no change of the branch fixes it. */
+  /**
+   * Every failing test fails on the base too, or is flaky: the base branch is red, and no change of the branch fixes
+   * it.
+   */
   baseRed: z.boolean().optional(),
 });
 
 export const validate = script('validate', {
   run: './run.sh',
-  /** The gate command, run by `sh -c` in the workspace in place of `bun run gate`. Left out, the gate is `bun run gate`. */
-  consumes: { gate: value(z.string()).optional() },
+  consumes: {
+    /** The gate command, run by `sh -c` in the workspace in place of `bun run gate`. Left out, it is `bun run gate`. */
+    gate: value(z.string()).optional(),
+    /** The base branch the branch is compared with: a builder's `base` when it is not `staging`. */
+    baseBranch: value(z.string()).optional(),
+  },
   output: Validation,
   // A broad gate waits its turn behind the other runs' gates on the machine.
   timeoutSeconds: 3600,

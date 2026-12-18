@@ -34,13 +34,35 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { Emit, NewEvent } from '../events/types';
 import type { ProducedFile } from '../sdk/bindings';
-import type { StageDefinition } from '../sdk/steps';
+import type { StageDefinition, Step } from '../sdk/steps';
 import type { CallOptions, Iteration, Run, Workflow } from '../sdk/workflow';
 import type { Supplied } from './bindings';
 import { bindingChanges, fingerprintBindings } from './fingerprint';
 import type { JournalEntry } from './journal';
 import type { ReachedStage } from './load-workflow';
 import type { StopReason } from './run-dir';
+
+/**
+ * `definition` with each agent step's `deny` ending in `allowed` as `!` patterns, so those commands are no longer among
+ * the step's denied ones: what a call's `allow` option runs. Its other fields, and its script steps, are the same objects.
+ */
+export function allowing(definition: StageDefinition, allowed: readonly string[]): StageDefinition {
+  const step = <S extends Step>(each: S): S =>
+    each.kind === 'agent'
+      ? {
+          ...each,
+          permissions: {
+            ...each.permissions,
+            deny: [...(each.permissions.deny ?? []), ...allowed.map((pattern) => `!${pattern}`)],
+          },
+        }
+      : each;
+  if (definition.kind === 'stage') {
+    const [first, ...rest] = definition.steps;
+    return { ...definition, steps: [step(first), ...rest.map(step)] };
+  }
+  return step(definition);
+}
 
 /** The first call the journal doesn't hold, ready to run. */
 export interface PendingCall {
@@ -329,9 +351,15 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
         failRun('workflow_failed', `${key} can't run: conventions apply only to a stage with an agent step`);
         return undefined;
       }
+      const allowed = callOptions?.allow;
+      if (allowed !== undefined && !agentic) {
+        failRun('workflow_failed', `${key} can't run: allow applies only to a stage with an agent step`);
+        return undefined;
+      }
       return {
         ...keyed,
-        definition,
+        // A call's `allow` runs its stage with those commands taken out of each agent step's deny list, for this call.
+        definition: allowed === undefined ? definition : allowing(definition, allowed),
         stageFile: join(reached.dir, 'stage.ts'),
         ...resolved,
         ...(callOptions?.onError === 'return' ? { onError: 'return' as const } : {}),

@@ -1,5 +1,6 @@
 // sail's own factory sync-staging stage, run as a script: a missing or already-held staging is nothing to do, a moved
-// staging is merged in with a merge commit, and a conflicting one is aborted with its paths named.
+// staging is merged in with a merge commit, and a conflicting one is aborted with its paths named. A builder's `base`,
+// bound as `baseBranch`, puts its branch in staging's place (ADW-700).
 import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,16 +45,25 @@ function setUp(
   return { head, stagingSha };
 }
 
-/** Runs the stage's run.sh in `repo`: its exit code and its last stdout line parsed. */
-function runSync(repo: TempRepo): { code: number; output: Synced } {
+/** Runs the stage's run.sh in `repo`, `baseBranch` bound when given: its exit code and its last stdout line parsed. */
+function runSync(repo: TempRepo, baseBranch?: string): { code: number; output: Synced } {
   const stageDir = join(OWN_PACKAGE, 'workflows', 'factory', 'stages', '05-sync-staging');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const ticketKey = join(out, 'ticketKey.txt');
   writeFileSync(ticketKey, 'FAKE-1');
+  const base = join(out, 'baseBranch.txt');
+  if (baseBranch !== undefined) writeFileSync(base, baseBranch);
   const child = Bun.spawnSync([join(stageDir, 'run.sh')], {
     cwd: repo.dir,
-    env: { ...repo.env, INPUT_TICKETKEY: ticketKey, SAIL_BUN: process.execPath, STAGE_OUT: out },
+    env: {
+      ...repo.env,
+      INPUT_TICKETKEY: ticketKey,
+      ...(baseBranch === undefined ? {} : { INPUT_BASEBRANCH: base }),
+      SAIL_BUN: process.execPath,
+      STAGE_OUT: out,
+      SAIL_PACKAGE: OWN_PACKAGE,
+    },
   });
   const lines = child.stdout.toString().trim().split('\n');
   return { code: child.exitCode ?? -1, output: JSON.parse(lines.at(-1) ?? 'null') };
@@ -101,5 +111,19 @@ test('a moved staging that conflicts is aborted: head unchanged, no merge in pro
     expect(repo.git('rev-parse', 'HEAD').trim()).toBe(head);
     expect(existsSync(join(repo.dir, '.git', 'MERGE_HEAD'))).toBe(false);
     expect(repo.git('status', '--porcelain').trim()).toBe('');
+  });
+}, 60_000);
+
+test('with the base bound as main, a moved origin/main is merged, naming main, and origin/staging is not read', async () => {
+  await withTempRepo(async (repo) => {
+    const { head, stagingSha } = setUp(repo, { file: 'other.txt', text: 'a new file\n' });
+    repo.git('update-ref', 'refs/remotes/origin/main', stagingSha ?? '');
+    repo.git('update-ref', 'refs/remotes/origin/staging', head);
+    const { code, output } = runSync(repo, 'main');
+    expect(code).toBe(0);
+    expect(output).toEqual({ moved: true, baseSha: stagingSha, conflicts: [] });
+    expect(repo.git('log', '-1', '--format=%P%n%s').trim()).toBe(
+      `${head} ${stagingSha}\nMerge main into the kept branch (FAKE-1)`,
+    );
   });
 }, 60_000);

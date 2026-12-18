@@ -19,7 +19,8 @@
 // Bun's output is read by lib/test-failures.mjs, which review's merge stage reads a CI log with too.
 // A gate command bound as $INPUT_GATE runs by `sh -c` in place of `bun run gate`, alone: on the whole branch, with no
 // selection, no lock and no rerun, which all need sail's own tooling (scripts/affected-tests.ts, scripts/test.ts). Its
-// exit code decides, and its output's tail is shown.
+// exit code decides, and its output's tail is shown. The base the branch is compared with is origin/staging, or origin/
+// and the builder's `base`, bound as $INPUT_BASEBRANCH.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -56,7 +57,8 @@ const isAncestor = (commit, of) =>
 
 // The commits that passed validation, oldest first, in the repository's common git directory: every run's workspace
 // is a worktree of the same repository, so review sees the commits the factory validated.
-const BASE = 'origin/staging';
+const { baseBranch } = await import(join(process.env.SAIL_PACKAGE, 'lib', 'repository.mjs'));
+const BASE = `origin/${baseBranch()}`;
 const validated = join(resolve(root, git('rev-parse', '--git-common-dir') ?? '.git'), 'sail-validated');
 const head = git('rev-parse', 'HEAD');
 
@@ -203,7 +205,8 @@ const verify = {
     .join('\n\n'),
   failures: judged,
 };
-// Failures that are all flaky pass the validation; failures that are all the base's, or flaky, are staging's to fix.
+// Failures that are all flaky pass the validation; failures that are all the base's, or flaky, are the base branch's to
+// fix.
 const onlyFlaky = judged.length > 0 && flaky.length === judged.length;
 const baseRed = red.length > 0 && red.length + flaky.length === judged.length;
 

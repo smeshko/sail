@@ -14,7 +14,7 @@ does what the ticket asks.
 {{/if}}
 ## Steps
 
-1. Run `git log --oneline origin/staging..HEAD`: a commit there is an earlier pass's work this run continues.
+1. Run `git log --oneline origin/{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}..HEAD`: a commit there is an earlier pass's work this run continues.
 2. Read the ticket, then the files it names, so the wording you write fits the text around it and {{#if repository}}the terms `{{repository.conventions}}` uses{{else}}`CONTEXT.md`'s terms{{/if}}.
 3. Make the change. Keep what the text already says correctly.
 4. Run {{#if repository}}the repository's checks as `{{repository.conventions}}` names them{{else}}`bun run lint`{{/if}}.

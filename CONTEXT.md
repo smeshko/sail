@@ -830,6 +830,7 @@ Tools and MCP servers are listed by name (`WebFetch`, `server:tool`, or `server:
 Reads and writes are confined to the run's workspace, the step's `$STAGE_OUT` and its scratch folder.
 The dry run prints each agent step's tools as its permissions derive them: read always, write and edit with a write glob, execute with a command, then the listed tools.
 A path glob starting with `!` excludes the paths it matches, after the globs without one, in `read` and `write` alike, as in `['**', '!secret/**']`.
+A `deny` pattern starting with `!` takes the commands it matches back out of the others, as in `['npm *', '!npm test *']`; a call's `allow` adds such patterns to its agent steps for that call only.
 _Avoid_: policy, allowlist, sandbox, scope
 
 **Deny set**:

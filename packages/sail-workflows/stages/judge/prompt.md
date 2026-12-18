@@ -2,7 +2,7 @@ Judge this pull request's review: decide what each finding becomes, and whether 
 request is described at `{{brief}}`, and what it should do at `{{requirements}}`.
 
 **Nobody stands between you and the merge.** Once the findings you send to `fix` are fixed and validation passes, the
-pull request merges into `staging` on its own. A finding you `drop` ships as it is, and a review you trust is the only
+pull request merges into `{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}` on its own. A finding you `drop` ships as it is, and a review you trust is the only
 look that part of the change gets.
 
 `$STAGE_IN/findings.json` holds every finding, numbered: `V1` when validation (`{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}`) failed, `L<n>` for each

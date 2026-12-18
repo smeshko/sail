@@ -117,6 +117,8 @@ export interface ReviewOptions {
   readonly tracker?: string | null;
   /** The gate command validate runs, which a validation finding's title names: `bun run gate` when left out. */
   readonly gate?: string;
+  /** The base branch a validation red on the base names: `staging` when left out. */
+  readonly baseBranch?: string;
 }
 
 /** The rule a leak finding ends with: committed text names only the repository's own tickets, or none for no tracker. */
@@ -136,6 +138,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const { baseSha: base, headSha: since, ticketKey, number } = run.input;
   const pullRequest = { number, url: run.input.url };
   const gateCommand = options.gate ?? 'bun run gate';
+  const baseBranch = options.baseBranch ?? 'staging';
   /** A stage blocked on what no run of this review can change: the pull request goes to a human, and the run fails. */
   const handOff = async (reason: string) => {
     await run.stage(handOver, { pr: pullRequest, label: options.label, reason });
@@ -196,7 +199,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
     demonstration = { criteria: [], skipped, transcript: '' };
   }
   if (validated.outcome === 'failed' && validated.output.baseRed) {
-    return run.fail(`staging is red: ${redTests(validated.output)}`);
+    return run.fail(`${baseBranch} is red: ${redTests(validated.output)}`);
   }
   const findings: z.infer<typeof NumberedFinding>[] = [];
   if (validated.outcome === 'failed') {
@@ -423,7 +426,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
       if (agent.outcome === 'blocked') return handOff(`check-fix blocked: ${agent.reason}`);
       const checked = agent.output;
       if (again.outcome === 'failed' && again.output.baseRed)
-        return run.fail(`staging is red: ${redTests(again.output)}`);
+        return run.fail(`${baseBranch} is red: ${redTests(again.output)}`);
       rounds.push({ round, fixed: fixed.output, checked, validated: again.outcome === 'passed' });
 
       const items = new Map(checked.items.map((each) => [each.finding, each]));

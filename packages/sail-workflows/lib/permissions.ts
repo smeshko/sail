@@ -5,7 +5,11 @@
 // `reader` runs no command at all: review's judge and reviewers read files and judge, and have no shell to deny.
 import type { Permissions } from 'sail';
 
-/** What no agent of this repository runs: anything that reaches outside the run, or another process on the machine. */
+/**
+ * What no agent of this repository runs: anything that reaches outside the run, or another process on the machine. A
+ * builder's `testCommands` (lib/builder.ts) take exactly the patterns they name back out, call by call, through the
+ * call's `allow`: `['npm test *']` lets an agent run `npm test`, and `npm install` and `npx` stay denied.
+ */
 const OUTWARD = [
   'git push *',
   'git remote *',

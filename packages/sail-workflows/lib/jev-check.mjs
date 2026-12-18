@@ -8,6 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { baseBranch } from './repository.mjs';
 
 /** The most characters of one diff in a request, so a large change can't make it unaskable. */
 export const MAX_DIFF = 40_000;
@@ -20,8 +21,8 @@ export const MAX_REQUEST_BYTES = 64_000;
  * cuts again when the provider still refuses it.
  */
 export const TASKS_MAX_REQUEST_BYTES = 76_000;
-/** The branch's base, as the check agents read it. */
-export const BASE = 'origin/staging';
+/** The branch's base, as the check agents read it: origin/staging, or the bound `baseBranch`'s branch. */
+export const BASE = `origin/${baseBranch()}`;
 
 /** `text`, cut at `chars` characters with a marker saying how many it left out. */
 export function cutTo(text, chars) {
