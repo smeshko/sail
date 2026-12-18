@@ -9,7 +9,13 @@ import { PullRequestRef } from '../file-follow-ups/stage';
 export const report = script('report', {
   run: './run.sh',
   ports: ['codehost'],
-  consumes: { record: value(ReviewRecord), pr: value(PullRequestRef), label: value(z.string()) },
+  consumes: {
+    record: value(ReviewRecord),
+    pr: value(PullRequestRef),
+    label: value(z.string()),
+    /** The label a pull request left to a person carries, when it is not `needs-human`. */
+    needsHuman: value(z.string()).optional(),
+  },
   produces: { 'REVIEW.md': 'file', 'COMMENT.md': 'file' },
   output: z.object({ unlabelled: z.boolean() }),
   exitCodes: { passed: [0], failed: [] },

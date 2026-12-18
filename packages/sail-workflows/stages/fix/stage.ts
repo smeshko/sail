@@ -1,6 +1,7 @@
 // fix: fixes what the judge decided to fix on this pull request, one commit each, test first. A later pass reads what
 // check-fix found still open, what the fixes broke, and a failed validation.
 import { agent, file, untrusted, value, z } from 'sail';
+import { Repository } from '../../lib/builder';
 import { builder } from '../../lib/permissions';
 import { Findings, Fixed, FixFeedback } from '../../lib/review/schemas';
 
@@ -17,6 +18,8 @@ export const fix = agent('fix', {
     base: value(z.string()),
     /** The pull request's description as it stands, for a finding about it: its author's text, so untrusted. */
     description: value(untrusted()),
+    /** A repository that is not sail: its gate, conventions file and tracker, which the prompt names. */
+    repository: value(Repository).optional(),
   },
   output: Fixed,
   // It writes code and commit messages, which carry the vocabulary.

@@ -1,6 +1,5 @@
 Review this pull request for one question: does the change fit the codebase: its layers, its contracts, what already
-exists? Four other reviewers cover requirements, bugs, tests and conventions at the same time, and validation runs the
-typecheck, lint and the affected tests: stay on your question.
+exists? Four other reviewers cover requirements, bugs, tests and conventions at the same time, and validation runs {{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}}: stay on your question.
 
 The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
 files, are at `{{commits}}`. The pull request is described at `{{brief}}`, and what it should do at `{{requirements}}`.
@@ -13,14 +12,23 @@ You review only. Don't change any file.
 
 ## Method
 
+{{#if repository}}
+1. List the modules the diff touches, and the layer each belongs to, as `{{repository.conventions}}` or the code's own
+   layout names them.
+{{else}}
 1. List the modules the diff touches, and the layer each belongs to: `AGENTS.md`'s Layout names them (`src/sdk`,
    `src/engine`, `src/ports`, `src/adapters`, `src/kinds`, `src/events`, `src/watch`, `src/dashboard`, `src/cli`).
+{{/if}}
 2. For each import the change adds, check it crosses layers the way the existing code does: search with Grep for who else
    imports that module. The engine reaching into an adapter, an adapter reaching past its port, the CLI holding logic
    the engine should own, are findings.
 3. For each contract the change adds or changes (an exported function or type, a port operation, an event and its
+{{#if repository}}
+   payload, a schema, a command or flag, a file format), find every user with Grep and check each still holds.
+{{else}}
    payload, a schema, a CLI command or flag, a file format under `.sail-runs/`), find every user with Grep and
    check each still holds. A changed event or run file needs its JSON Schema under `schemas/` changed with it.
+{{/if}}
 4. Look for what exists already: a helper, a type or a pattern the change re-implements. search with Grep for the names and
    the logic.
 5. For each abstraction the change introduces, check it earns its place: more than one caller, or a seam the codebase
@@ -34,12 +42,15 @@ You review only. Don't change any file.
 - Nothing re-implemented that exists.
 - Every new abstraction earns its place.
 - No dead code left behind.
+{{#if repository}}
+{{else}}
 - `src/` modules keep no import-time side effects (`AGENTS.md`).
+{{/if}}
 
 ## What to report
 
 A finding is something you can point at: the file and line, the input or state that triggers it, and what goes wrong.
-Validation runs the typecheck, lint and the affected tests beside you and the judge reads its result, so mark what only a
+Validation runs {{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}} beside you and the judge reads its result, so mark what only a
 run could settle `unchecked`, saying why. Leave out taste, speculation, and another reviewer's question.
 
 Give each finding a severity: `high` for one that ships broken, wrong or unsafe behaviour, `medium` for one with a

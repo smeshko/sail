@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Run, StageDefinition, z } from 'sail';
 import {
+  bindings,
   builderRun,
   builderSettings,
   SAIL_BUILDER_DEFAULTS,
@@ -40,17 +41,22 @@ test('labels are each role by its own name by default, renamed by `labels`, and 
     manual: 'manual',
     'open-questions': 'open-questions',
     groomed: 'groomed',
+    'needs-human': 'needs-human',
   });
   const renamed = builderSettings({ labelSuffix: 'web', labels: { factory: 'build' } }).labels;
   expect(renamed.factory).toBe('build-web');
   expect(renamed.planned).toBe('planned-web');
+  expect(renamed['needs-human']).toBe('needs-human-web');
 });
 
 test("the gate is `bun run gate` by default, and only sail's own arguments are the defaults", () => {
   expect(builderSettings().gate).toBe('bun run gate');
   expect(builderSettings().defaults).toBe(true);
-  expect(builderSettings({ labelSuffix: 'web', labels: { chore: 'docs' } }).defaults).toBe(true);
+  expect(builderSettings({ labels: { chore: 'docs' } }).defaults).toBe(false);
+  expect(builderSettings({ labelSuffix: 'web' }).defaults).toBe(false);
   expect(builderSettings({ gate: 'make check' }).defaults).toBe(false);
+  expect(builderSettings({ tracker: null }).defaults).toBe(false);
+  expect(builderSettings({ shipExcluded: [] }).defaults).toBe(false);
   expect(builderSettings({ conventions: 'CLAUDE.md' }).defaults).toBe(false);
   expect(builderSettings({ stages: { before: { open: [] } } }).defaults).toBe(false);
 });
@@ -80,14 +86,46 @@ function recordingRun() {
   return { run: run as unknown as Run<z.ZodType, Record<string, never>, undefined>, calls };
 }
 
-const agentStage = { kind: 'agent', name: 'implement' } as unknown as StageDefinition;
-const scriptStage = { kind: 'script', name: 'validate' } as unknown as StageDefinition;
+const agentStage = { kind: 'agent', name: 'implement', consumes: {} } as unknown as StageDefinition;
+const scriptStage = { kind: 'script', name: 'validate', consumes: { gate: {} } } as unknown as StageDefinition;
 const twoSteps = { kind: 'stage', name: 'mixed', steps: [{ kind: 'script' }, { kind: 'agent' }] } as never;
-const extra = (name: string) => ({ kind: 'script', name }) as unknown as StageDefinition;
+const extra = (name: string) => ({ kind: 'script', name, consumes: {} }) as unknown as StageDefinition;
 
 test("builderRun with sail's own arguments is the run itself", () => {
   const { run } = recordingRun();
-  expect(builderRun(run, builderSettings({ labelSuffix: 'web' }))).toBe(run);
+  expect(builderRun(run, builderSettings())).toBe(run);
+});
+
+test("bindings() names each value only when it is not sail's: the gate, the repository, needs-human, labels, ship paths", () => {
+  expect(bindings(builderSettings())).toEqual({});
+  expect(
+    bindings(builderSettings({ labelSuffix: 'app', gate: 'sh test.sh', conventions: 'CLAUDE.md', tracker: null })),
+  ).toEqual({
+    gate: 'sh test.sh',
+    repository: { gate: 'sh test.sh', conventions: 'CLAUDE.md', tracker: null },
+    needsHuman: 'needs-human-app',
+    labelRoles: expect.objectContaining({ factory: 'factory-app', 'needs-human': 'needs-human-app' }),
+  });
+  // A tracker alone is not sail's: the prompts name it, with sail's gate and conventions file.
+  expect(bindings(builderSettings({ tracker: 'APP' }))).toEqual({
+    repository: { gate: 'bun run gate', conventions: 'AGENTS.md', tracker: 'APP' },
+  });
+  const excluded = [{ path: 'db/', why: 'no change to the schema' }];
+  expect(bindings(builderSettings({ shipExcluded: excluded }))).toEqual({ shipExcluded: excluded });
+});
+
+test('builderRun binds a value only to a stage that declares it, and never over a binding the call gives', async () => {
+  const { run, calls } = recordingRun();
+  const wrapped = builderRun(run, builderSettings({ labelSuffix: 'app' }));
+  const handOver = { kind: 'script', name: 'hand-over', consumes: { label: {}, needsHuman: {} } } as never;
+  await wrapped.stage(handOver, { label: 'factory-app' } as never);
+  await wrapped.stage(handOver, { label: 'factory-app', needsHuman: 'mine' } as never);
+  await wrapped.stage(extra('open') as never, { title: 't' } as never);
+  expect(calls).toEqual([
+    [handOver, { label: 'factory-app', needsHuman: 'needs-human-app' }],
+    [handOver, { label: 'factory-app', needsHuman: 'mine' }],
+    [extra('open'), { title: 't' }],
+  ]);
 });
 
 test('builderRun calls the extra stages before and after their step, and passes the rest through', async () => {

@@ -16,11 +16,11 @@ function copyPackage(dir: string): string {
   return source;
 }
 
-test('a first install writes every file of the package, byte for byte, under packages/sail-workflows@1.1.0, less node_modules', async () => {
+test('a first install writes every file of the package, byte for byte, under packages/sail-workflows@1.2.0, less node_modules', async () => {
   await withTempRepo((repo) => {
     const source = copyPackage(repo.dir);
     const machine = join(repo.dir, 'machine');
-    const target = join(machine, 'packages', 'sail-workflows@1.1.0');
+    const target = join(machine, 'packages', 'sail-workflows@1.2.0');
     expect(installWorkflowPackage(source, machine)).toEqual({ installed: target });
     const files = packageSnapshot(target);
     expect(files).toEqual(packageSnapshot(source));
@@ -35,7 +35,7 @@ test('an identical re-install succeeds with exit 0 and writes nothing: the files
   await withTempRepo((repo) => {
     const source = copyPackage(repo.dir);
     const machine = join(repo.dir, 'machine');
-    const target = join(machine, 'packages', 'sail-workflows@1.1.0');
+    const target = join(machine, 'packages', 'sail-workflows@1.2.0');
     installWorkflowPackage(source, machine);
     const before = statSync(join(target, 'package.json')).mtimeMs;
     expect(installWorkflowPackage(source, machine)).toEqual({ unchanged: target });
@@ -48,13 +48,13 @@ test('a changed byte in the same version is refused with exit 1, naming the targ
   await withTempRepo((repo) => {
     const source = copyPackage(repo.dir);
     const machine = join(repo.dir, 'machine');
-    const target = join(machine, 'packages', 'sail-workflows@1.1.0');
+    const target = join(machine, 'packages', 'sail-workflows@1.2.0');
     installWorkflowPackage(source, machine);
     const installed = readFileSync(join(target, 'lib', 'builder.ts'), 'utf8');
     writeFileSync(join(source, 'lib', 'builder.ts'), `${installed}// changed\n`);
     const result = installWorkflowPackage(source, machine);
     expect(result).toEqual({
-      refused: `${target} holds another snapshot of 1.1.0: lib/builder.ts differs; raise the version`,
+      refused: `${target} holds another snapshot of 1.2.0: lib/builder.ts differs; raise the version`,
     });
     expect(main({ SAIL_HOME: machine }, source)).toBe(1);
     expect(readFileSync(join(target, 'lib', 'builder.ts'), 'utf8')).toBe(installed);
@@ -71,15 +71,15 @@ test('a file added to the package is a difference too', async () => {
   });
 });
 
-test('the spawned script installs the real package under $SAIL_HOME/packages/sail-workflows@1.1.0/', async () => {
+test('the spawned script installs the real package under $SAIL_HOME/packages/sail-workflows@1.2.0/', async () => {
   await withTempRepo((repo) => {
     const machine = join(repo.dir, 'machine');
     const spawned = Bun.spawnSync(['bun', SCRIPT], { cwd: repo.dir, env: { ...repo.env, SAIL_HOME: machine } });
     expect({ code: spawned.exitCode, stderr: spawned.stderr.toString() }).toEqual({ code: 0, stderr: '' });
-    const target = join(machine, 'packages', 'sail-workflows@1.1.0');
+    const target = join(machine, 'packages', 'sail-workflows@1.2.0');
     expect(JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))).toMatchObject({
       name: 'sail-workflows',
-      version: '1.1.0',
+      version: '1.2.0',
     });
     expect(spawned.stdout.toString()).toContain(`installed ${target}`);
   });

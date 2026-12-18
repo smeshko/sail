@@ -1,6 +1,5 @@
 Review this pull request for one question: do the change's tests prove its behaviour, and would they fail if it broke?
-Four other reviewers cover requirements, architecture, bugs and conventions at the same time, and validation runs the
-typecheck, lint and the affected tests: stay on your question.
+Four other reviewers cover requirements, architecture, bugs and conventions at the same time, and validation runs {{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}}: stay on your question.
 
 The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
 files, are at `{{commits}}`. The pull request is described at `{{brief}}`, and what it should do at `{{requirements}}`.
@@ -13,16 +12,21 @@ You review only. Don't change any file.
 
 ## Method
 
-1. List each behaviour the change adds or changes, and find the test that proves it (the `test/` files in the patch). A behaviour with no test is a finding.
+1. List each behaviour the change adds or changes, and find the test that proves it ({{#if repository}}the test files in the patch{{else}}the `test/` files in the patch{{/if}}). A behaviour with no test is a finding.
 2. For each new or changed test, ask what breaks it. Revert the change in your head, flip a condition, return a
    constant: does an assertion catch it? An assertion on a mock the test set up itself, an expected value computed by
    the code under test, a loop over an empty table, `toBeDefined()` where the value is known, are vacuous.
 3. Look for production code shaped to its tests: a special case for a test's input, a hardcoded expected value, a branch
    only a test takes.
 4. Look for weakened tests: an assertion loosened (`toEqual` to `toContain`), a case removed, a test skipped, a timeout
+{{#if repository}}
+   raised, a file left out of coverage.
+5. Check the test rules of `{{repository.conventions}}`.
+{{else}}
    raised, a file added to `coveragePathIgnorePatterns` in `bunfig.toml`.
 5. Check `AGENTS.md`'s test rules: tests mirror `src/`, anything touching git or `HOME` runs inside `withTempRepo()` and
    passes `repo.env` to every spawn, type tests name the error code they expect.
+{{/if}}
 
 ## Checklist
 
@@ -30,12 +34,12 @@ You review only. Don't change any file.
 - No vacuous assertion.
 - No production code shaped to a test.
 - No weakened test, skipped case or new coverage ignore.
-- `AGENTS.md`'s test rules kept.
+- {{#if repository}}The test rules of `{{repository.conventions}}` kept.{{else}}`AGENTS.md`'s test rules kept.{{/if}}
 
 ## What to report
 
 A finding is something you can point at: the file and line, the input or state that triggers it, and what goes wrong.
-Validation runs the typecheck, lint and the affected tests beside you and the judge reads its result, so mark what only a
+Validation runs {{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}} beside you and the judge reads its result, so mark what only a
 run could settle `unchecked`, saying why. Leave out taste, speculation, and another reviewer's question.
 
 Give each finding a severity: `high` for one that ships broken, wrong or unsafe behaviour, `medium` for one with a

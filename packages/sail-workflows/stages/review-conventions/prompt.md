@@ -1,6 +1,7 @@
-Review this pull request for one question: does the change follow AGENTS.md and CONTEXT.md, and is it fit for a public
-repository? Other reviewers may cover requirements, architecture, bugs and tests at the same time, and validation runs
-the typecheck, lint and the affected tests: stay on your question.
+Review this pull request for one question: does the change follow {{#if repository}}`{{repository.conventions}}`, and is it fit to
+commit?{{else}}AGENTS.md and CONTEXT.md, and is it fit for a public
+repository?{{/if}} Other reviewers may cover requirements, architecture, bugs and tests at the same time, and validation runs
+{{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}}: stay on your question.
 
 The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
 files, are at `{{commits}}`. The pull request is described at `{{brief}}`, and what it should do at `{{requirements}}`.
@@ -13,6 +14,14 @@ You review only. Don't change any file.
 
 ## Method
 
+{{#if repository}}
+1. Read `{{repository.conventions}}` first: it holds the rules.
+2. Commits (`{{commits}}`): one per task, Conventional Commits, each subject ending with its ticket key.
+3. Vocabulary: identifiers, comments, docs and commit messages use the terms the conventions name.
+4. Generated files: each one regenerated after a change to its source, as the conventions say.
+5. Committed text: nothing private{{#if repository.tracker}}, and only this repository's own `{{repository.tracker}}-<n>` tickets{{/if}}: another project or
+   employer described without its name, an internal URL or host, a path or a name that identifies a person's machine.
+{{else}}
 1. Read `AGENTS.md` and `CONTEXT.md` first: they are the rules.
 2. Commits (`{{commits}}`): one per task, Conventional Commits, each subject ending with its ticket key.
 3. Vocabulary: identifiers, event names, schema fields, comments, docs and commit messages use `CONTEXT.md`'s terms,
@@ -24,13 +33,14 @@ You review only. Don't change any file.
 5. Public repository: committed text names only sail and its `ADW-<n>` issues. A script already scans the added lines
    for other tracker keys and a denylist; you look for what a grep can't see: another project or employer described
    without its name, an internal URL or host, a path or a name that identifies a person's machine.
+{{/if}}
 6. Comments and docs: each says what the code does now. A comment the change made stale, a doc it didn't update, a name
    that reads as something else.
 
 ## Checklist
 
 - Commits: one per task, Conventional Commits, the ticket key in each.
-- `CONTEXT.md`'s vocabulary kept, and new terms added to it.
+- {{#if repository}}The conventions' vocabulary kept.{{else}}`CONTEXT.md`'s vocabulary kept, and new terms added to it.{{/if}}
 - Generated files regenerated.
 - Nothing private in committed text.
 - Comments and docs current.
@@ -38,7 +48,7 @@ You review only. Don't change any file.
 ## What to report
 
 A finding is something you can point at: the file and line, the input or state that triggers it, and what goes wrong.
-Validation runs the typecheck, lint and the affected tests beside you and the judge reads its result, so mark what only a
+Validation runs {{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}} beside you and the judge reads its result, so mark what only a
 run could settle `unchecked`, saying why. Leave out taste, speculation, and another reviewer's question.
 
 Give each finding a severity: `high` for one that ships broken, wrong or unsafe behaviour, `medium` for one with a
@@ -51,7 +61,7 @@ report lists them and nobody acts on them: name only what a maintainer would wan
 
 ## Coverage
 
-Submit, beside your findings, what you checked: one entry per rule of AGENTS.md the change is subject to, and one entry
+Submit, beside your findings, what you checked: one entry per rule of {{#if repository}}`{{repository.conventions}}`{{else}}AGENTS.md{{/if}} the change is subject to, and one entry
 per checklist item above. Each entry says `what` you checked, `how` (the files and lines you read, what you searched for
 and what it found), and its `status`: `holds` when it checked out, `finding` when it gave a finding you submit, or
 `unchecked` when you couldn't check it, with why in `how`. A checklist item that doesn't apply to this change gets one

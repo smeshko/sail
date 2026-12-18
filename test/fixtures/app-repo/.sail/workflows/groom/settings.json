@@ -1,0 +1,23 @@
+{
+  "cancel": {
+    "cancel": 0.6,
+    "keep": 0.6
+  },
+  "reviewCancel": {
+    "cancel": 0.5,
+    "keep": 0.7
+  },
+  "mergeConfidence": 0.65,
+  "duplicateConfidence": 0.8,
+  "maxAbsorbed": 5,
+  "ruledYes": 0.6,
+  "rankLimit": 3,
+  "rankFloor": 0.05,
+  "leakYes": 0.65,
+  "jevFirst": {
+    "settle": false,
+    "keep": 0.8,
+    "stale": 0.2,
+    "none": 0.8
+  }
+}

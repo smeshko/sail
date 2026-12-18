@@ -6,7 +6,15 @@ An entry is one rule, in a sentence or two, that a reader can follow without see
 
 - `id`: lowercase letters, digits and hyphens, naming the rule.
 - `memory`: the rule itself.
+{{#if repository}}
+- `source`: where it was settled: a ticket or pull request of this repository.
+{{else}}
 - `source`: where it was settled: an `ADW-<n>` issue of sail.
+{{/if}}
 - `when`: how a later review loads it: `paths`, globs of the files whose change it applies to, and `keywords`, words that appear in what the judge reads. Give at least one of the two.
 
+{{#if repository}}
+The entry becomes part of this repository, reviewed by a person before anyone loads it.{{#if repository.tracker}} Name only this repository's own `{{repository.tracker}}-<n>` tickets: no other project or tracker.{{/if}}
+{{else}}
 The entry becomes part of a public repository, reviewed by a person before anyone loads it. Name only sail and its `ADW-<n>` issues: no other project, company, person or tracker, and no ticket key of another tracker.
+{{/if}}

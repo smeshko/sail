@@ -744,6 +744,42 @@ test('a run that fails after implement committed pushes its branch, opens no pul
   });
 }, 120_000);
 
+test('an implement that committed and then ran over its budget pushes the branch, so the next attempt continues from it', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = writeOwnSail(repo);
+    const seeds = JSON.parse(readFileSync(join(sailDir, 'fake', 'harness.json'), 'utf8'));
+    // Four turns of $10 each: the session ends at its $10 cap after the first, as the 2026-12-17 run ended at its time.
+    seeds.implement = [{ ...seeds.implement[0], turns: 4, usage: { ...seeds.implement[0].usage, costUsd: 40 } }];
+    writeFileSync(join(sailDir, 'fake', 'harness.json'), JSON.stringify(seeds));
+    repo.git('add', '.sail/fake/harness.json');
+    repo.git('commit', '-q', '-m', 'seed an implement over its budget');
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    // The one commit implement made before its budget ran out.
+    writeFileSync(join(repo.dir, 'total.txt'), 'the total\n');
+    repo.git('add', 'total.txt');
+    repo.git('commit', '-q', '-m', 'feat(cli): print the total (FAKE-1)');
+    const committed = repo.git('rev-parse', 'HEAD').trim();
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(readJournal(dir).entries.find((entry) => entry.key === 'implement#1')?.outcome).toBe('error');
+    expect(keys.slice(keys.indexOf('implement#1'))).toEqual(['implement#1', 'keep-work#1']);
+    const events = readEvents(dir);
+    const pushed = events.find((event) => event.type === 'codehost:pushed') as unknown as { branch: string };
+    expect(pushed.branch).toMatch(/^sail\/FAKE-1/);
+    const remote = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8'));
+    expect(remote.branches[pushed.branch]).toBe(committed);
+    const end = events.find((event) => event.type === 'run:end') as unknown as { stopReason: string; message: string };
+    expect(end.stopReason).toBe('workflow_failed');
+    expect(end.message).toContain('implement ended in error');
+    expect(end.message).toContain(`its commits are pushed as ${pushed.branch}`);
+    // Its prompt keeps it to the test files it touched, with no sleeping on a test run.
+    const folder = readdirSync(dir).find((name) => name.endsWith('-implement')) ?? '';
+    const prompt = readFileSync(join(dir, folder, 'call-1', 'prompt.md'), 'utf8');
+    expect(prompt).toContain('Run only the test files you changed or named, by path');
+    expect(prompt).toContain('never sleep waiting for a test run');
+  });
+}, 120_000);
+
 test('a run that fails before any commit pushes no branch', async () => {
   await withTempRepo(async (repo) => {
     writeOwnSail(repo);

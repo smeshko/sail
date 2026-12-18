@@ -1,11 +1,12 @@
 // Comments $INPUT_REASON on the ticket in $INPUT_TICKETKEY, takes the designation label in $INPUT_LABEL off, puts
-// needs-human on and, when $INPUT_UNSTART is true, moves the ticket to unstarted. A port call that fails is said on
+// needs-human (or the label bound as $INPUT_NEEDSHUMAN) on and, when $INPUT_UNSTART is true, moves the ticket to unstarted. A port call that fails is said on
 // stderr, and the rest still runs: each is worth doing alone.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const NEEDS_HUMAN = 'needs-human';
+const { needsHuman } = await import(join(process.env.SAIL_PACKAGE, 'lib', 'repository.mjs'));
+const NEEDS_HUMAN = needsHuman();
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const ticketKey = read('INPUT_TICKETKEY').trim();
 const label = read('INPUT_LABEL').trim();

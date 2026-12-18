@@ -9,7 +9,7 @@ run's work this run continues, is done: skip it, and report its existing commit 
 ## The last pass failed validation
 
 `$STAGE_IN/feedback.json` holds, under `validation`, what validation found: paths left uncommitted, and how
-`bun run gate` ended, each failing test named with its error. Your commits from that pass are on the branch. Fix what
+`{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}` ended, each failing test named with its error. Your commits from that pass are on the branch. Fix what
 it reports first, in commits of their own (`fix(<scope>): …`), then carry on with any task not yet committed.
 When `validation.verify.timedOut` is true, the gate was stopped at its time limit: fix the failures judged `change`, and
 the tests after the stop never ran.
@@ -36,19 +36,31 @@ steps below say, in a commit of its own.
    - Every test is non-vacuous: name to yourself the regression it catches, and check that breaking the behaviour
      (revert the change, flip a condition, return a constant) turns it red. No assertion on a mock the test set up
      itself, no expected value computed by the code under test, no loop over an empty table.
+{{#if repository}}
+   - Follow the layout and style of the repository's tests, as `{{repository.conventions}}` describes them. A behaviour
+     the existing tests already cover gets those tests updated.
+{{else}}
    - Follow `test/`'s layout and style: `test/cli/run.test.ts` tests `src/cli/index.ts`, and anything touching git or
      `HOME` runs inside `withTempRepo()`. A behaviour the existing tests already cover gets those tests updated.
+{{/if}}
 3. **Green**: change production code until the task's tests pass, and the test files beside the code you changed.
    **Refactor** with the tests staying green. Never weaken a test to make it pass.
-4. **Checklist** tasks are non-code work, such as `bun run types` or `bun run golden`: run their steps in order. A
+4. **Checklist** tasks are non-code work, such as {{#if repository}}regenerating a generated file{{else}}`bun run types` or `bun run golden`{{/if}}: run their steps in order. A
    checklist task whose steps change files is committed like any other. One that changes no file, such as a manual
    check or a command whose output is the result, has no commit: its evidence is the command you ran and the output
    lines that show the check passed.
 5. **Verify the acceptance** with the evidence the task names: run the tests and keep the output. Code that compiles or
    looks right is not evidence. Don't commit a task whose acceptance fails.
-6. Run `bun run typecheck` and `bun run lint`. Run test files by name, never a folder or the whole suite, and never
-   `bun run gate`: a broad run outlasts your 10-minute command limit, and validation runs the affected tests after the
-   last task. `bun scripts/affected-tests.ts --list` prints the test files your change selects.
+{{#if repository}}
+6. Run the repository's checks as `{{repository.conventions}}` names them. Run only the test files you changed or
+   named, by path: never a folder, the whole suite or `{{repository.gate}}`, and never sleep waiting for a test run. A
+   broad run outlasts your 10-minute command limit, and validation runs the broad selection after the last task.
+{{else}}
+6. Run `bun run typecheck` and `bun run lint`. Run only the test files you changed or named, by path: never a folder,
+   the whole suite or `bun run gate`, and never sleep waiting for a test run. A broad run outlasts your 10-minute
+   command limit, and validation runs the broad selection after the last task. `bun scripts/affected-tests.ts --list`
+   prints the test files your change selects.
+{{/if}}
 7. **Commit** (a task that changed a file; never make an empty commit) the task's tests and code together: stage every path it changed by name (`git add <paths>`, never `-A`
    or `.`), then `git commit -m '<subject>'`, the task's suggested subject, its type or scope changed only if the diff
    demands it, ending with the ticket: `feat({{commit.scope}}): <what it does> ({{commit.ticketKey}})`.
@@ -76,10 +88,10 @@ body again for all of them, never for its own commits alone.
 
 Write `$STAGE_OUT/pr-body.md`, never a path in the repository, with these sections:
 
-- **Summary**: what changes and why, in two or three sentences, in `CONTEXT.md`'s terms.
+- **Summary**: what changes and why, in two or three sentences, in {{#if repository}}the repository's own{{else}}`CONTEXT.md`'s{{/if}} terms.
 - **Changes**: one bullet per commit or group of related commits.
-- **Testing**: the tests the plan added and what they prove, and `bun run gate` passing on this head: the workflow
-  opens the pull request only after its validate stage ran the gate green. CI runs the full `bun run verify`. Run no
+- **Testing**: the tests the plan added and what they prove, and `{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}` passing on this head: the workflow
+  opens the pull request only after its validate stage ran the gate green.{{#if repository}}{{else}} CI runs the full `bun run verify`.{{/if}} Run no
   gate yourself.
 - **Demonstration**: the plan's Demonstration section as it is: its surface, then each acceptance criterion's
   scenario and what to observe. The review workflow runs these scenarios against the pull request, so keep them
@@ -89,12 +101,13 @@ Write `$STAGE_OUT/pr-body.md`, never a path in the repository, with these sectio
 
 Write no Verification section: the workflow adds it itself, before the `Closes` line, when a task changed no file.
 
-End the body with `Closes {{commit.ticketKey}}` on its own line. The repository is public: name only sail and its
-`ADW-<n>` issues, never another project or tracker.
+End the body with `Closes {{commit.ticketKey}}` on its own line.{{#if repository}}{{#if repository.tracker}} Name only
+this repository's own `{{repository.tracker}}-<n>` tickets, never another project or tracker.{{/if}}{{else}} The repository is public: name only sail and its
+`ADW-<n>` issues, never another project or tracker.{{/if}}
 
 Submit as `followUps` the work outside this branch that the plan's Out of Scope or your own notes surfaced, and that
 is worth a ticket of its own: usually a bug the change exposed. A ticket costs a reader's attention every time they
-pass it, and sail has one maintainer, who writes every adapter and workflow. File one only when doing it changes
+pass it{{#if repository}}{{else}}, and sail has one maintainer, who writes every adapter and workflow{{/if}}. File one only when doing it changes
 something a person would notice: a failure someone hit or can reach through a real path, a behaviour someone asked for,
 or a measured cost. Never file hardening against a misuse no caller makes or an input no path produces, a tidy-up with
 no behaviour behind it (a rename, a move, a shared helper, a comment, an unused field), a test for code with no
@@ -109,7 +122,7 @@ Leave out anything the plan rules out as unwanted. Submit none when there is non
 Submit each task with its commit's sha and the evidence that proves its acceptance: the tests that went red, then
 green. A task that changed no file is submitted with `commit: null` and non-blank evidence: that evidence is published
 as it is in the pull request's body, so keep it to the command and the lines that matter, with no credential and no
-name outside sail. Add a short note on anything you did differently from the plan.
+name outside {{#if repository}}this repository{{else}}sail{{/if}}. Add a short note on anything you did differently from the plan.
 
 Submit the pull request's `title`, a Conventional Commits subject ending with `({{commit.ticketKey}})`, at most 120
 characters, and `followUps`, an empty list when there is none.

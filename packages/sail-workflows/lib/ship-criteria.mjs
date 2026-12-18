@@ -64,8 +64,8 @@ export function parseNumstat(text) {
   return changes;
 }
 
-function excludedReason(path, isGateFile) {
-  for (const entry of EXCLUDED) {
+function excludedReason(path, isGateFile, excluded) {
+  for (const entry of excluded) {
     const hit = entry.path.endsWith('/') ? path.startsWith(entry.path) : path === entry.path;
     if (hit) return entry.why;
   }
@@ -74,9 +74,10 @@ function excludedReason(path, isGateFile) {
 
 /**
  * Judges `changes` ({ path, added, deleted, binary }): `files` and `lines` count the paths outside `test/`. `isGateFile`
- * is the repository's guard: a path it names misses the criteria.
+ * is the repository's guard: a path it names misses the criteria. `excluded` is the paths a hotfix may not change,
+ * sail's `EXCLUDED` unless the builder was given the repository's own.
  */
-export function shipCheck(changes, isGateFile) {
+export function shipCheck(changes, isGateFile, excluded = EXCLUDED) {
   const outside = changes.filter((change) => !isTest(change.path));
   const files = outside.length;
   const lines = outside.reduce((sum, change) => sum + change.added + change.deleted, 0);
@@ -87,7 +88,7 @@ export function shipCheck(changes, isGateFile) {
     if (change.binary) missed.push(`no binary file outside tests: ${change.path}`);
   }
   for (const change of changes) {
-    const why = excludedReason(change.path, isGateFile);
+    const why = excludedReason(change.path, isGateFile, excluded);
     if (why !== null) missed.push(`${why}: ${change.path}`);
   }
   return { ok: missed.length === 0, paths: changes.map((change) => change.path), files, lines, missed };

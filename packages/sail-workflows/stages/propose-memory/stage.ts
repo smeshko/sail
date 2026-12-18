@@ -23,6 +23,8 @@ export const proposeMemory = script('propose-memory', {
     memory: value(z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)),
     proposal: file('memory-proposal.json'),
     thresholds: value(z.object({ leakYes: z.number() })),
+    /** The label the memory pull request carries, when it is not `needs-human`. */
+    needsHuman: value(z.string()).optional(),
   },
   output: Proposed,
   exitCodes: { passed: [0], failed: [] },

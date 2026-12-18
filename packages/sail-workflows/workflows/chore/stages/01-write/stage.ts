@@ -2,6 +2,7 @@
 // `schemas/` and `.github/`, with no plan: it works from the brief. It commits, and writes the pull request's body. A
 // ticket that needs any other file ends it blocked.
 import { agent, file, value, z } from 'sail';
+import { Repository } from '../../../../lib/builder';
 import { builder } from '../../../../lib/permissions';
 import { Validation } from '../../../../stages/validate/stage';
 
@@ -13,7 +14,13 @@ export const Written = z.object({
 
 export const write = agent('write', {
   prompt: './prompt.md',
-  consumes: { brief: file('brief.md'), ticketKey: value(z.string()), feedback: value(Validation).optional() },
+  consumes: {
+    brief: file('brief.md'),
+    ticketKey: value(z.string()),
+    feedback: value(Validation).optional(),
+    /** A repository that is not sail: its gate, conventions file and tracker, which the prompt names. */
+    repository: value(Repository).optional(),
+  },
   // The pull request's body: a pass that submits without it gets a corrective try.
   produces: { 'pr-body.md': 'file' },
   output: Written,

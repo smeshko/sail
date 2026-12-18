@@ -1,6 +1,6 @@
 // ship-criteria: the ship criteria code can check on the branch's diff against origin/staging: at most 3 files and 100
-// changed lines outside `test/`, and no excluded path (lib/ship-criteria.mjs). Exits 0 when they hold, 1 with each miss named.
-import { script, z } from 'sail';
+// changed lines outside `test/`, and no excluded path: sail's (lib/ship-criteria.mjs), or the builder's `shipExcluded`. Exits 0 when they hold, 1 with each miss named.
+import { script, value, z } from 'sail';
 
 export const ShipCriteria = z.object({
   ok: z.boolean(),
@@ -13,8 +13,12 @@ export const ShipCriteria = z.object({
   missed: z.array(z.string()),
 });
 
+/** The paths a hotfix may not change, each with why, when the builder was given the repository's own list. */
+const ExcludedPaths = z.array(z.object({ path: z.string(), why: z.string() }));
+
 export const shipCriteria = script('ship-criteria', {
   run: './run.sh',
+  consumes: { shipExcluded: value(ExcludedPaths).optional() },
   output: ShipCriteria,
   exitCodes: { passed: [0], failed: [1] },
 });

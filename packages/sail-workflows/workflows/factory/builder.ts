@@ -3,7 +3,8 @@
 // with the title and the body implement's last pass wrote, the body carrying the evidence of any task that changed no
 // file (the verification stage). A run that continues a kept branch merges staging in before implement, and a conflict
 // hands the ticket over with nothing pushed (sync-staging). A ticket with no plan attached
-// fails the run before any work: groom plans it. A run that ends because an agent
+// fails the run before any work: groom plans it. An implement that ends in error pushes the branch as any failed run
+// that committed does. A run that ends because an agent
 // blocked, or because no plan is attached, hands its ticket to a person (the hand-over-ticket stage): another run
 // would end the same way, so the watcher must not retry it. The follow-ups the run found are
 // filed as tickets of their own once the pull request is open. The pull request carries the `factory` label, so the
@@ -42,7 +43,7 @@ export function factory(args: FactoryArguments = {}) {
     'factory',
     {
       intake: ticket,
-      version: 18,
+      version: 19,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },
@@ -97,7 +98,14 @@ export function factory(args: FactoryArguments = {}) {
       let passes = 0;
       for (const iteration of run.loop('implement', { max: IMPLEMENT_PASSES, feedback: PassFeedback, resume: true })) {
         passes++;
-        const impl = await run.stage(implement, { plan: planFile, commit, feedback: iteration.previous });
+        // An implement that ends in error, over its budget say, may have committed: its branch is pushed, so the next
+        // attempt continues from it, rather than lost with the worktree as a stage error would leave it.
+        const impl = await run.stage(
+          implement,
+          { plan: planFile, commit, feedback: iteration.previous },
+          { onError: 'return' },
+        );
+        if (impl.outcome === 'error') return run.fail(await failKeeping(`implement ended in error: ${impl.reason}`));
         if (impl.outcome === 'blocked') return handOff(`implement blocked: ${impl.reason}`);
         described = { title: impl.output.title, body: impl.files['pr-body.md'], followUps: impl.output.followUps };
         // Kept across passes by id: a later pass that leaves such a task out keeps its earlier evidence, a later report of

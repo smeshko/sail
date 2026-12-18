@@ -22,13 +22,18 @@ function port(args) {
 }
 const json = (args) => JSON.parse(port(args).trim().split('\n').at(-1));
 
+const { renamedLabels } = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'repository.mjs')).href);
+const renamed = renamedLabels();
+const GROOM = renamed.groom ?? 'groom';
+const GROOMED = renamed.groomed ?? 'groomed';
+
 const regroomed = [];
 const waiting = [];
 const skipped = [];
 try {
-  const listed = json(['ticket-source', 'list', '--state', 'unstarted', '--label', 'groomed']);
+  const listed = json(['ticket-source', 'list', '--state', 'unstarted', '--label', GROOMED]);
   for (const { ticketKey, labels } of listed) {
-    if ((labels ?? []).includes('groom')) continue;
+    if ((labels ?? []).includes(GROOM)) continue;
     try {
       const ticket = json(['ticket-source', 'get', ticketKey]);
       const held = heldByGroom(ticket.comments ?? []);
@@ -37,9 +42,9 @@ try {
         waiting.push(ticketKey);
         continue;
       }
-      port(['ticket-source', 'add-label', ticketKey, 'groom']);
-      port(['ticket-source', 'remove-label', ticketKey, 'groomed']);
-      const body = `The tickets it waited on (${held.join(', ')}) are done: sail run ${process.env.RUN_ID} put \`groom\` back, so groom plans it now.\n`;
+      port(['ticket-source', 'add-label', ticketKey, GROOM]);
+      port(['ticket-source', 'remove-label', ticketKey, GROOMED]);
+      const body = `The tickets it waited on (${held.join(', ')}) are done: sail run ${process.env.RUN_ID} put \`${GROOM}\` back, so groom plans it now.\n`;
       const result = spawnSync('sail', ['port', 'ticket-source', 'comment', ticketKey], {
         encoding: 'utf8',
         input: body,

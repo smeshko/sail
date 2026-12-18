@@ -2,6 +2,7 @@
 // reviewers alongside Jev's triage, deciding what it leaves open or overruling a clear decision. It names the reviews
 // too thin to trust, which stop the merge. It loads the entries of the `review` memory that match the pull request's diff and its other bindings, and may propose one entry for it in its own submission (`memory.md` ends its prompt): the review workflow commits that on the standing memory pull request. It reads the demonstration as evidence and may raise a criterion it didn't show. It answers each criterion the criteria stage picked, by id. The workflow routes on its verdicts.
 import { agent, file, value } from 'sail';
+import { Repository } from '../../lib/builder';
 import { reader } from '../../lib/permissions';
 import { Evidence, Findings, Judgement, PickedCriteria, Triaged } from '../../lib/review/schemas';
 
@@ -15,6 +16,8 @@ export const judge = agent('judge', {
     evidence: value(Evidence),
     triage: value(Triaged),
     criteria: value(PickedCriteria),
+    /** A repository that is not sail: its gate, conventions file and tracker, which the prompt names. */
+    repository: value(Repository).optional(),
   },
   output: Judgement,
   model: 'frontier',

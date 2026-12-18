@@ -7,7 +7,7 @@ nothing.
 {{#if feedback}}
 ## The last pass failed validation
 
-`$STAGE_IN/feedback.json` holds what validation found: paths left uncommitted, and how `bun run gate` ended. Your
+`$STAGE_IN/feedback.json` holds what validation found: paths left uncommitted, and how `{{#if repository}}{{repository.gate}}{{else}}bun run gate{{/if}}` ended. Your
 commit from that pass is on the branch. Fix what it reports first, in a commit of its own, then check the change still
 does what the ticket asks.
 
@@ -15,9 +15,9 @@ does what the ticket asks.
 ## Steps
 
 1. Run `git log --oneline origin/staging..HEAD`: a commit there is an earlier pass's work this run continues.
-2. Read the ticket, then the files it names, so the wording you write fits the text around it and `CONTEXT.md`'s terms.
+2. Read the ticket, then the files it names, so the wording you write fits the text around it and {{#if repository}}the terms `{{repository.conventions}}` uses{{else}}`CONTEXT.md`'s terms{{/if}}.
 3. Make the change. Keep what the text already says correctly.
-4. Run `bun run lint`.
+4. Run {{#if repository}}the repository's checks as `{{repository.conventions}}` names them{{else}}`bun run lint`{{/if}}.
 5. Stage the files by name (`git add <paths>`, never `-A` or `.`) and make one commit:
    `docs(<scope>): <what it does> ({{ticketKey}})`.
 6. Write `$STAGE_OUT/pr-body.md`, never a path in the repository, with these sections:
@@ -26,7 +26,11 @@ does what the ticket asks.
    - **Demonstration**: its first line is `Surface: none. A prose-only change: nothing a user runs changes.`
    - A last line `Closes {{ticketKey}}`.
 
+{{#if repository}}{{#if repository.tracker}}
+   Name only this repository's own `{{repository.tracker}}-<n>` tickets.
+{{/if}}{{else}}
    The repository is public: name only sail and its `ADW-<n>` issues.
+{{/if}}
 
 Write a scratch file, if you need one, under `$STAGE_OUT`, never in the repository: validation fails while any path
 is uncommitted. Pushing, `gh` and network clients are denied: the workflow's own stages push and open the pull request.

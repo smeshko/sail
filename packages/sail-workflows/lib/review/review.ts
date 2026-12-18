@@ -41,6 +41,7 @@ import { syncBase } from '../../stages/sync-base/stage';
 import { updateDescription } from '../../stages/update-description/stage';
 import { redTests, validate } from '../../stages/validate/stage';
 import type { BuilderArguments } from '../builder';
+import { leakRule } from './leak-rule';
 import type { reviewer } from './reviewer';
 import type {
   Demonstrated,
@@ -54,6 +55,8 @@ import type {
   Triaged,
 } from './schemas';
 import { FixFeedback, type Settings } from './schemas';
+
+export { leakRule };
 
 /** The judge's reason for a skipped demonstration: a fixed sentence, since the body's own words are untrusted input. */
 export const NO_SURFACE =
@@ -107,8 +110,16 @@ export interface ReviewOptions {
   ) => Promise<unknown>;
   /** Called with the head about to merge, before each gate-files check: a value it returns is the run's result. */
   readonly beforeMerge?: (headSha: string) => Promise<unknown>;
+  /**
+   * The tracker's key prefix the leak findings name, `ADW` when left out; `null` for a repository that gives none, whose
+   * findings state no tracker-key rule.
+   */
+  readonly tracker?: string | null;
+  /** The gate command validate runs, which a validation finding's title names: `bun run gate` when left out. */
+  readonly gate?: string;
 }
 
+/** The rule a leak finding ends with: committed text names only the repository's own tickets, or none for no tracker. */
 /** What the review and review-light builders take beside the builder base: the repository's leak check and reviewers. */
 export interface ReviewArguments extends BuilderArguments {
   /** The repository's leak check, run beside validation: see `ReviewOptions.leakCheck`. None by default. */
@@ -124,6 +135,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const brief = run.intake.files['brief.md'];
   const { baseSha: base, headSha: since, ticketKey, number } = run.input;
   const pullRequest = { number, url: run.input.url };
+  const gateCommand = options.gate ?? 'bun run gate';
   /** A stage blocked on what no run of this review can change: the pull request goes to a human, and the run fails. */
   const handOff = async (reason: string) => {
     await run.stage(handOver, { pr: pullRequest, label: options.label, reason });
@@ -194,7 +206,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
       source: 'validate',
       severity: 'high',
       file: uncommitted[0] ?? '',
-      title: verify.ok ? 'Files left uncommitted' : '`bun run gate` fails',
+      title: verify.ok ? 'Files left uncommitted' : `\`${gateCommand}\` fails`,
       detail: [verify.ok ? '' : verify.tail, uncommitted.length > 0 ? `Uncommitted: ${uncommitted.join(', ')}` : '']
         .filter(Boolean)
         .join('\n\n'),
@@ -206,7 +218,8 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
     const where = group.examples.map((each) => `${each.file}:${each.line}${each.match ? ` (${each.match})` : ''}`);
     const files = `${group.files} ${plural(group.files, 'file')}`;
     const occurrences = `${group.count} ${plural(group.count, 'occurrence')}`;
-    const rule = 'Committed text names only sail and its ADW-<n> issues.';
+    const tracker = options.tracker === undefined ? 'ADW' : options.tracker;
+    const rule = leakRule(tracker);
     const search = `\`git diff ${base}...HEAD\``;
     findings.push({
       id: `L${index + 1}`,
@@ -215,7 +228,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
       file: first ? `${first.file}:${first.line}` : '',
       title:
         group.kind === 'key'
-          ? `A tracker key other than ADW: prefix ${group.prefix}, ${occurrences} in ${files}`
+          ? `A tracker key other than ${tracker ?? "the repository's own"}: prefix ${group.prefix}, ${occurrences} in ${files}`
           : group.kind === 'jev'
             ? 'Jev reads a line as naming another project'
             : `A term from the private denylist: ${occurrences} in ${files}`,
@@ -584,7 +597,7 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
         source: 'validate',
         severity: 'high',
         file: validated.output.uncommitted[0] ?? '',
-        title: '`bun run gate` fails',
+        title: `\`${gateCommand}\` fails`,
         detail: validated.output.verify.tail,
       });
     }

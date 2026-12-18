@@ -1,7 +1,6 @@
 Review this pull request for one question: does the change work on every input and path, not only the ones its tests
 take, and can untrusted input, a widened permission or a leaked secret turn it against its user? Other reviewers
-may cover requirements, architecture, tests and conventions at the same time, and validation runs the typecheck, lint
-and the affected tests: stay on your question.
+may cover requirements, architecture, tests and conventions at the same time, and validation runs {{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}}: stay on your question.
 
 The change is the patch at `{{diff}}`, from the merge base to the head. Its commits, each with its message and changed
 files, are at `{{commits}}`. The pull request is described at `{{brief}}`, and what it should do at `{{requirements}}`.
@@ -30,9 +29,14 @@ You review only. Don't change any file.
 **Security.**
 
 6. Find where untrusted input enters the change: ticket and pull request text, comments, labels, branch names, file
+{{#if repository}}
+   contents from a repository, a provider's answers, CLI arguments, environment variables. Check the change never builds
+   a command, a path, a regex, a URL or a prompt from untrusted text unchecked.
+{{else}}
    contents from a repository, a provider's answers, CLI arguments, environment variables. sail marks a provider's
    strings untrusted and wraps them in prompts: check the change keeps that marking up to the prompt, and never builds a
    command, a path, a regex, a URL or a prompt from untrusted text unwrapped.
+{{/if}}
 7. For each spawn, shell string, git argument and path the change adds: can input inject an argument (a leading `-`),
    escape a directory (`..`, an absolute path, a symlink), or reach a shell? `spawn` with an argument array is safe from
    the shell; a string to `sh -c` isn't.
@@ -40,7 +44,7 @@ You review only. Don't change any file.
    write glob wider than the step writes, a command pattern that matches more than intended (`git *`, `bun *`), a tool
    or a network grant it doesn't use.
 9. For each secret (an API key, a token, the environment): it must never reach a message, a log, an event, a `raw`, a
-   URL, a file under `.sail-runs/` or a host other than its own.
+   URL, {{#if repository}}a file the change writes{{else}}a file under `.sail-runs/`{{/if}} or a host other than its own.
 10. For each new host, request or download: its TLS, its timeout, and what a hostile answer can do.
 11. For dependency changes (`package.json`, `bun.lock`): each new package, who publishes it, and whether it runs
     install scripts.
@@ -63,7 +67,7 @@ You review only. Don't change any file.
 ## What to report
 
 A finding is something you can point at: the file and line, the input or state that triggers it, and what goes wrong.
-Validation runs the typecheck, lint and the affected tests beside you and the judge reads its result, so mark what only a
+Validation runs {{#if repository}}`{{repository.gate}}`{{else}}the typecheck, lint and the affected tests{{/if}} beside you and the judge reads its result, so mark what only a
 run could settle `unchecked`, saying why. Leave out taste, speculation, and another reviewer's question.
 
 Give each finding a severity: `high` for one that ships broken, wrong or unsafe behaviour, `medium` for one with a

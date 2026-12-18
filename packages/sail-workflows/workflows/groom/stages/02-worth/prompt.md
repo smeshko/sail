@@ -11,8 +11,13 @@ to see what the ticket would change before you judge it.
 
 Give `cancel` when the ticket is not worth doing on its own and no other ticket could carry it. Cancel:
 
+{{#if repository}}
+- hardening against a situation nobody is in: a guard against a misuse no caller makes, or an input no path produces,
+  is not worth a ticket
+{{else}}
 - hardening against a situation nobody is in: sail has one maintainer, who writes every adapter and workflow, so a guard
   against a hypothetical outside author, a misuse no caller makes, or an input no path produces is not worth a ticket
+{{/if}}
 - a tidy-up with no behaviour behind it: a rename, a move, a shared helper for two call sites, a comment
 - a test for code with no reported failure, or a test that only restates what another already proves
 - anything so small that writing it up cost more than doing it would

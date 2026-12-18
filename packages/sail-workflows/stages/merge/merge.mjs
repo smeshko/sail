@@ -21,6 +21,8 @@ const label = read('INPUT_LABEL').trim();
 const lastTry = JSON.parse(read('INPUT_LASTTRY'));
 const landing = JSON.parse(read('INPUT_LANDING'));
 const blocked = process.env.INPUT_BLOCKED ? read('INPUT_BLOCKED').trim() : null;
+const { needsHuman } = await import(join(process.env.SAIL_PACKAGE, 'lib', 'repository.mjs'));
+const NEEDS_HUMAN = needsHuman();
 // On fake ports the checks are scripted, so there's nothing to wait for.
 const fake = /codeHost:\s*\{\s*use:\s*fake/.test(readFileSync(process.env.SAIL_CONFIG, 'utf8'));
 const intervalMs = fake ? 100 : 30_000;
@@ -148,12 +150,12 @@ function fail(reason) {
   process.stderr.write(`${reason}\n`);
   const tried = landing.length + rerun.length > 0 ? `\n\nBefore that, the review:\n\n${taken()}\n` : '\n';
   comment(
-    `## sail review\n\nNot merged: ${reason}${tried}\nThe \`${label}\` label is off and \`needs-human\` is on: this pull request needs a human.\n`,
+    `## sail review\n\nNot merged: ${reason}${tried}\nThe \`${label}\` label is off and \`${NEEDS_HUMAN}\` is on: this pull request needs a human.\n`,
   );
   const unlabelled = port(['remove-label', String(pr.number), label]);
   if (unlabelled.error) process.stderr.write(`removing the label failed: ${unlabelled.error}\n`);
-  const labelled = port(['add-label', String(pr.number), 'needs-human']);
-  if (labelled.error) process.stderr.write(`adding needs-human failed: ${labelled.error}\n`);
+  const labelled = port(['add-label', String(pr.number), NEEDS_HUMAN]);
+  if (labelled.error) process.stderr.write(`adding ${NEEDS_HUMAN} failed: ${labelled.error}\n`);
   console.log(JSON.stringify({ merged: false, sha: null, reason, retry: null, failed: [], rerun }));
   process.exit(1);
 }
