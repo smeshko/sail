@@ -135,16 +135,19 @@ function runStage(repo: TempRepo, files: Record<string, string>): { code: number
     repo.git('add', path);
   }
   if (Object.keys(files).length > 0) repo.git('commit', '-q', '-m', 'a change');
-  const child = Bun.spawnSync([join(ROOT, '.sail', 'workflows', 'hotfix', 'stages', '03-ship-criteria', 'run.sh')], {
-    cwd: repo.dir,
-    env: {
-      ...repo.env,
-      SAIL_BUN: process.execPath,
-      SAIL_CONFIG: join(stubSail(repo), 'project.yaml'),
-      SAIL_PACKAGE: OWN_PACKAGE,
-      STAGE: 'ship-criteria',
+  const child = Bun.spawnSync(
+    [join(ROOT, 'packages', 'sail-workflows', 'workflows', 'hotfix', 'stages', '03-ship-criteria', 'run.sh')],
+    {
+      cwd: repo.dir,
+      env: {
+        ...repo.env,
+        SAIL_BUN: process.execPath,
+        SAIL_CONFIG: join(stubSail(repo), 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
+        STAGE: 'ship-criteria',
+      },
     },
-  });
+  );
   const lines = child.stdout.toString().trim().split('\n');
   return { code: child.exitCode ?? -1, output: JSON.parse(lines.at(-1) || 'null') };
 }

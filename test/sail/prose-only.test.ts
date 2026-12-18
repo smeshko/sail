@@ -7,7 +7,7 @@ import { OWN_PACKAGE } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
-const CHORE = join(ROOT, '.sail', 'workflows', 'chore');
+const CHORE = join(ROOT, 'packages', 'sail-workflows', 'workflows', 'chore');
 const { isProse } = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'prose.mjs'))) as {
   isProse(path: string): boolean;
 };

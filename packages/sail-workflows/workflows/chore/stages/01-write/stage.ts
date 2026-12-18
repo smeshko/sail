@@ -2,8 +2,8 @@
 // `schemas/` and `.github/`, with no plan: it works from the brief. It commits, and writes the pull request's body. A
 // ticket that needs any other file ends it blocked.
 import { agent, file, value, z } from 'sail';
-import { builder } from 'sail-workflows/lib/permissions';
-import { Validation } from 'sail-workflows/stages/validate/stage';
+import { builder } from '../../../../lib/permissions';
+import { Validation } from '../../../../stages/validate/stage';
 
 export const Written = z.object({
   /** The pull request's title. */

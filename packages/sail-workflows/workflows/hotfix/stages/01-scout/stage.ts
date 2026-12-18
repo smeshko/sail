@@ -2,7 +2,7 @@
 // the evidence points to one, each candidate otherwise: the hotfix workflow counts them, since "one likely cause" is a ship
 // criterion. It writes nothing. A bug it can find no cause for ends it blocked.
 import { agent, file, z } from 'sail';
-import { readonly } from 'sail-workflows/lib/permissions';
+import { readonly } from '../../../../lib/permissions';
 import { Cause } from '../../cause';
 
 export const Scouted = z.object({
