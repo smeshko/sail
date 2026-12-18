@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "src/engine/trim.ts:12",
+      "about": "change",
+      "id": "R1",
+      "source": "bugs",
+      "title": "The limit helper silently drops items past ten",
+      "detail": "`src/engine/trim.ts:12` is said to lose items past ten, but the hunk only adds a comment saying the slice above already drops them, which is the documented behaviour."
+    }
+  ]
+}

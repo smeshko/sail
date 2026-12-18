@@ -1,0 +1,14 @@
+{
+  "outcome": "passed",
+  "output": {
+    "asked": true,
+    "note": "not every finding is a clear yes (from 0.8)",
+    "threshold": 0.8,
+    "answers": [
+      {
+        "id": "R1",
+        "yes": 0.3
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+diff --git a/src/engine/clamp.ts b/src/engine/clamp.ts
+index 1111111..2222222 100644
+--- a/src/engine/clamp.ts
++++ b/src/engine/clamp.ts
+@@ -10,3 +10,4 @@ export function limit(items: string[]) {
+   const kept = items.slice(0, 10);
++  kept.length = Math.min(kept.length, 5);
+   return kept;
+ }

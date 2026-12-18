@@ -24,10 +24,11 @@ export function verdicts(stage, output) {
 
 /**
  * The three scores of `results` (`{ id, outcome, costUsd, agrees }` per trial): expected agreement, pass rate, and the
- * dollars one review run's replayed stages cost: the spend over the trials per entry and the distinct source runs.
+ * dollars one review run's replayed stages cost: the spend over the trials per entry and the distinct source runs. A
+ * hand-built entry, whose `runId` starts `synthetic-`, came from no review run, so it counts as none.
  */
 export function score(entries, results, trials) {
-  const runs = new Set(entries.map((entry) => entry.runId)).size;
+  const runs = new Set(entries.map((entry) => entry.runId).filter((runId) => !runId.startsWith('synthetic-'))).size;
   const spent = results.reduce((sum, result) => sum + result.costUsd, 0);
   return {
     agreement: { agreeing: results.filter((result) => result.agrees).length, total: results.length },

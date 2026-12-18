@@ -177,6 +177,9 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
   const adapters = await resolveAdapters({ sailDir, config, builtins: BUILTINS, env, ports: ['harness', 'workspace'] });
   if ('issues' in adapters) return cannot(adapters.issues.map(formatIssue).join('; '));
   const workspace = adapters.ports.workspace;
+  // A trial's script finds the package's files through SAIL_PACKAGE, as a run's step does.
+  const named = resolveWorkflowPackage(config, root);
+  const workflowPackage = 'refused' in named ? undefined : named.package?.dir;
 
   const loadedSettings = new Map<string, { settings: Record<string, unknown>; file: string } | { refused: string }>();
   const workflowSettings = async (name: string) => {
@@ -317,6 +320,7 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
             workspace,
             root,
             config: join(sailDir, 'project.yaml'),
+            ...(workflowPackage === undefined ? {} : { workflowPackage }),
             env: env as NodeJS.ProcessEnv,
             portVariables,
             signal: controller.signal,

@@ -100,6 +100,17 @@ test('score divides the cost per run by the trials per entry', () => {
   expect(score.score(entries, results, 2).perRun).toEqual({ usd: 1, runs: 2 });
 });
 
+test('a hand-built entry is no review run, so it leaves the cost per run as the recorded runs give it', () => {
+  const entries = [{ runId: 'pr-1' }, { runId: 'pr-2' }, { runId: 'synthetic-catch' }, { runId: 'synthetic-catch' }];
+  const results = [
+    { id: 'a', outcome: 'done', costUsd: 1, agrees: true },
+    { id: 'b', outcome: 'done', costUsd: 1, agrees: true },
+    { id: 'c', outcome: 'passed', costUsd: 0, agrees: true },
+    { id: 'd', outcome: 'passed', costUsd: 0, agrees: true },
+  ];
+  expect(score.score(entries, results, 1).perRun).toEqual({ usd: 1, runs: 2 });
+});
+
 test('a result that differs lowers the agreement and leaves the pass rate', () => {
   const entries = [{ runId: 'pr-1' }, { runId: 'pr-1' }];
   const same = [
