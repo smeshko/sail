@@ -23,11 +23,13 @@ each missing task, or the part of it that is missing, test first, in a commit of
 
 {{#if repository}}
 Keep one commit per task that changes a file, never amending or rewriting an earlier commit. Run the repository's
-checks as `{{repository.conventions}}` names them, and the test files you touch by name, never the whole suite or
-`{{repository.gate}}`.
+checks as `{{repository.conventions}}` names them, and only the test files you changed or named, by path: never a
+folder, the whole suite or `{{repository.gate}}`, and never sleep waiting for a test run. Validation runs the broad
+selection next.
 {{else}}
 Keep one commit per task that changes a file, never amending or rewriting an earlier commit. Run `bun run typecheck`
-and `bun run lint` and the test files you touch by name, never the whole suite or `bun run gate`.
+and `bun run lint` and only the test files you changed or named, by path: never a folder, the whole suite or
+`bun run gate`, and never sleep waiting for a test run. Validation runs the broad selection next.
 {{/if}}
 
 Then describe the whole branch again: write `$STAGE_OUT/pr-body.md` afresh, with the same sections as before, covering

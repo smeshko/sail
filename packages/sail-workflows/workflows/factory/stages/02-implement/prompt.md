@@ -52,13 +52,14 @@ steps below say, in a commit of its own.
 5. **Verify the acceptance** with the evidence the task names: run the tests and keep the output. Code that compiles or
    looks right is not evidence. Don't commit a task whose acceptance fails.
 {{#if repository}}
-6. Run the repository's checks as `{{repository.conventions}}` names them. Run test files by name, never a folder or
-   the whole suite, and never `{{repository.gate}}`: a broad run outlasts your 10-minute command limit, and validation
-   runs it after the last task.
+6. Run the repository's checks as `{{repository.conventions}}` names them. Run only the test files you changed or
+   named, by path: never a folder, the whole suite or `{{repository.gate}}`, and never sleep waiting for a test run. A
+   broad run outlasts your 10-minute command limit, and validation runs the broad selection after the last task.
 {{else}}
-6. Run `bun run typecheck` and `bun run lint`. Run test files by name, never a folder or the whole suite, and never
-   `bun run gate`: a broad run outlasts your 10-minute command limit, and validation runs the affected tests after the
-   last task. `bun scripts/affected-tests.ts --list` prints the test files your change selects.
+6. Run `bun run typecheck` and `bun run lint`. Run only the test files you changed or named, by path: never a folder,
+   the whole suite or `bun run gate`, and never sleep waiting for a test run. A broad run outlasts your 10-minute
+   command limit, and validation runs the broad selection after the last task. `bun scripts/affected-tests.ts --list`
+   prints the test files your change selects.
 {{/if}}
 7. **Commit** (a task that changed a file; never make an empty commit) the task's tests and code together: stage every path it changed by name (`git add <paths>`, never `-A`
    or `.`), then `git commit -m '<subject>'`, the task's suggested subject, its type or scope changed only if the diff

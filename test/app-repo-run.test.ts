@@ -117,7 +117,7 @@ test("the factory implements FAKE-1, validates with the repository's gate alone 
       'app tests: 1 pass, 0 fail',
     );
     const implement = Object.entries(prompts(dir)).find(([path]) => path.endsWith('-implement/call-1/prompt.md'));
-    expect(implement?.[1]).toContain('never `sh scripts/test.sh`');
+    expect(implement?.[1]).toContain('the whole suite or `sh scripts/test.sh`');
     const prs = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8'));
     expect(prs.pullRequests.at(-1).labels).toEqual(['factory-app']);
   });
