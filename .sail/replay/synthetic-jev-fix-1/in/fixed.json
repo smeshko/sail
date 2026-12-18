@@ -1,0 +1,10 @@
+{
+  "fixes": [
+    {
+      "finding": "R1",
+      "commit": "c7a4875",
+      "note": "Reworded the comment above the counter."
+    }
+  ],
+  "body": null
+}

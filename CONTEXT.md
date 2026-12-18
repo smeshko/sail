@@ -677,6 +677,7 @@ _Avoid_: golden set, benchmark, fixture set
 
 **Replay entry**:
 One recorded call in the replay set: its recorded stage inputs (`in/`), the commit it saw, where its stage lives, and its expected result.
+An entry may also be built by hand to record a catch a threshold must keep, with a `runId` starting `synthetic-` and a one-line `why` saying what it catches.
 _Avoid_: test case, sample, recording (a Recording is a harness's)
 
 **Expected result**:

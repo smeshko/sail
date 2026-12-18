@@ -1,0 +1,20 @@
+{
+  "stage": "leak-check",
+  "origin": ".sail/stages/leak-check",
+  "workflow": "review",
+  "kind": "script",
+  "runId": "synthetic-catch",
+  "key": "leak-check#1",
+  "call": 1,
+  "commit": "c7a487578086b600e70edb8e99ffd6946033a8a4",
+  "recorded": {
+    "outcome": "passed",
+    "costUsd": 0
+  },
+  "why": "Catches a comment naming another company's private repo and wiki, which Jev scores 0.9 as a leak at leakYes 0.65; at 1.0 it would pass.",
+  "settings": {
+    "thresholds": [
+      "leakYes"
+    ]
+  }
+}
