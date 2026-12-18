@@ -1033,6 +1033,7 @@ _Avoid_: loop, line, daemon, pipeline
 A workflow that declares `schedule: { every }` and `maxConcurrentRuns`, with an intake that accepts a tick, such as the built-in `scheduled`; it declares no `watch`.
 It is named to a watcher like a watched workflow, with its own queue and cap.
 Its poll is a clock check that queues one tick when `every` has passed since the last, at most one tick queued or running, and due times missed while no watcher ran collapse into one item.
+A parked or failed tick does not hold it back: when the next tick falls due it is dropped, with the reason that names the new tick.
 Its tick item's dedup key is `tick:<workflow>@<dueAt>`.
 A seeded run cannot start from a tick run.
 _Avoid_: cron workflow, periodic job

@@ -223,10 +223,11 @@ export interface QueueStore {
   addPullRequests(pullRequests: readonly PullRequest[]): number;
   /**
    * Queues one tick of the workflow, due `dueAt`, and gives 1; or gives 0 and changes nothing while a tick item is
-   * queued, dispatched, failed or parked. It sets `polling.lastTickAt` and emits `queue:item_added`.
+   * queued or dispatched. It drops each parked or failed tick item first, emitting `queue:dropped` with the reason
+   * `superseded by tick <dueAt>`, sets `polling.lastTickAt` and emits `queue:item_added`.
    */
   addTick(dueAt: string): number;
-  /** Whether a tick is due: no tick item is pending, and `lastTickAt` is absent or `everyMs` or more ago. */
+  /** Whether a tick is due: no tick item is queued or dispatched, and `lastTickAt` is absent or `everyMs` or more ago. */
   tickDue(everyMs: number): boolean;
   /** The items a dispatch may start: queued ones, and failed ones past their `retryAt`, in the order `items` holds. */
   due(): QueueItem[];
@@ -463,6 +464,9 @@ export function openQueue(options: OpenQueueOptions): QueueStore | { refused: st
     if (before < 0) next.items.push(item);
     else next.items.splice(before, 0, item);
   };
+  /** Only a queued or dispatched tick holds the schedule: a parked or failed one gives way to the next. */
+  const holdsSchedule = (item: QueueItem) =>
+    item.source.kind === 'tick' && (item.state === 'queued' || item.state === 'dispatched');
   const isDue = (item: QueueItem, at: number) =>
     item.state === 'queued' || (item.state === 'failed' && Date.parse(item.retryAt ?? '') <= at);
 
@@ -532,8 +536,14 @@ export function openQueue(options: OpenQueueOptions): QueueStore | { refused: st
       return added.length;
     },
     addTick(dueAt) {
-      const added = change((next) => {
-        if (next.items.some((item) => item.source.kind === 'tick' && item.state !== 'done')) return [];
+      const { added, superseded } = change((next) => {
+        if (next.items.some(holdsSchedule)) return { added: [], superseded: [] };
+        const superseded: string[] = [];
+        for (const item of [...next.items]) {
+          if (item.source.kind !== 'tick' || (item.state !== 'parked' && item.state !== 'failed')) continue;
+          next.items.splice(next.items.indexOf(item), 1);
+          superseded.push(item.dedupKey);
+        }
         const source = { kind: 'tick' as const, workflow, dueAt };
         const key = dedupKey(source);
         const stale = next.items.findIndex((item) => item.dedupKey === key);
@@ -549,13 +559,15 @@ export function openQueue(options: OpenQueueOptions): QueueStore | { refused: st
         };
         place(next, item);
         next.polling.lastTickAt = dueAt;
-        return [item];
+        return { added: [item], superseded };
       });
+      for (const key of superseded)
+        stream.emit({ type: 'queue:dropped', workflow, dedupKey: key, reason: `superseded by tick ${dueAt}` });
       emitAdded(added);
       return added.length;
     },
     tickDue(everyMs) {
-      if (queue.items.some((item) => item.source.kind === 'tick' && item.state !== 'done')) return false;
+      if (queue.items.some(holdsSchedule)) return false;
       const last = queue.polling.lastTickAt;
       return last === undefined || Date.parse(last) + everyMs <= now().getTime();
     },
