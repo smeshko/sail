@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const sailDir = dirname(process.env.SAIL_CONFIG);
-const libDir = join(sailDir, 'lib');
+const libDir = join(process.env.SAIL_PACKAGE, 'lib');
 const lib = await import(pathToFileURL(join(libDir, 'ticket-routes.mjs')).href);
 const jev = await import(pathToFileURL(join(libDir, 'jev-check.mjs')).href);
 

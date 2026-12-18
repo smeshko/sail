@@ -4,11 +4,11 @@
 // still open it counts as waiting. Prints `{ regroomed, waiting, skipped }`. A list that fails exits 1; a ticket that
 // can't be read or changed is skipped, said on stderr.
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { heldByGroom, openPrerequisites } = await import(
-  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'prerequisites.mjs')).href
+  pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'prerequisites.mjs')).href
 );
 
 /** Runs `sail port …`: its stdout, or an error naming the failed call. */

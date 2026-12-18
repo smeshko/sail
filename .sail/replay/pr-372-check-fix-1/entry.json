@@ -1,6 +1,6 @@
 {
   "stage": "check-fix",
-  "origin": ".sail/stages/check-fix",
+  "origin": "packages/sail-workflows/stages/check-fix",
   "workflow": "review",
   "kind": "agent",
   "runId": "pr-372-01M9Y7MCX7Q5A2NNMT0DKFP1A7",

@@ -1,10 +1,10 @@
 // sail's own groom jev-worth, jev-questions and jev-settled stages: the requests Jev is asked, the rule that says when
-// its answers settle a check, and the stages run as scripts on the fake Jev. The helpers are `.sail/lib/jev-first.mjs`.
+// its answers settle a check, and the stages run as scripts on the fake Jev. The helpers are `packages/sail-workflows/lib/jev-first.mjs`.
 import { expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 interface Answer {
@@ -25,7 +25,7 @@ interface Lib {
   askFirst(check: 'worth' | 'questions', options: { ticket: object; thresholds: object; out: string }): Output;
 }
 const ROOT = join(import.meta.dir, '..', '..');
-const lib = (await import(join(ROOT, '.sail', 'lib', 'jev-first.mjs'))) as Lib;
+const lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'jev-first.mjs'))) as Lib;
 
 const T = { keep: 0.8, stale: 0.2 };
 const worthAnswers = (keep: number, stale: number): Answer[] => [
@@ -95,6 +95,7 @@ function runStage(
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       INPUT_TICKET: ticketFile,
       INPUT_THRESHOLDS: thresholdsFile,
       STAGE_OUT: out,
@@ -353,6 +354,7 @@ test('the jev-settled stage exits 0 and prints a record that keeps answers and t
         ...repo.env,
         SAIL_BUN: process.execPath,
         SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
         ...env,
       },
     });

@@ -9,7 +9,7 @@ const ROOT = join(import.meta.dir, '../..');
 const gate = (await import(join(ROOT, '.sail/lib/gate-files.mjs'))) as { isGateFile(path: string): boolean };
 
 function setup(repo: TempRepo): string {
-  writeOwnSail(repo);
+  writeOwnSail(repo, { workflowPackage: true });
   writeFileSync(join(repo.dir, 'notes.txt'), 'original\n');
   repo.git('add', 'notes.txt');
   repo.git('commit', '-qm', 'notes');
@@ -26,12 +26,13 @@ function commit(repo: TempRepo, ...paths: string[]): void {
 function stage(repo: TempRepo, base: string) {
   const file = join(repo.home, 'base');
   writeFileSync(file, base);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/replay-changes/run.sh')], {
+  const child = Bun.spawnSync([join(repo.dir, 'packages/sail-workflows/stages/replay-changes/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail/project.yaml'),
+      SAIL_PACKAGE: join(repo.dir, 'packages/sail-workflows'),
       INPUT_BASE: file,
     },
   });
@@ -41,12 +42,12 @@ function stage(repo: TempRepo, base: string) {
 test('a head appending to a review prompt and changing notes names only the prompt', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);
-    change(repo, '.sail/stages/review-bugs/prompt.md');
+    change(repo, 'packages/sail-workflows/stages/review-bugs/prompt.md');
     change(repo, 'notes.txt');
-    commit(repo, '.sail/stages/review-bugs/prompt.md', 'notes.txt');
+    commit(repo, 'packages/sail-workflows/stages/review-bugs/prompt.md', 'notes.txt');
     const out = stage(repo, base);
     expect(out.code).toBe(0);
-    expect(JSON.parse(out.stdout)).toEqual({ paths: ['.sail/stages/review-bugs/prompt.md'] });
+    expect(JSON.parse(out.stdout)).toEqual({ paths: ['packages/sail-workflows/stages/review-bugs/prompt.md'] });
   });
 });
 
@@ -75,10 +76,10 @@ test('a head changing only notes and another workflow settings names nothing', a
 test('a head deleting a review prompt names its path', async () => {
   await withTempRepo((repo) => {
     const base = setup(repo);
-    rmSync(join(repo.dir, '.sail/stages/judge/prompt.md'));
+    rmSync(join(repo.dir, 'packages/sail-workflows/stages/judge/prompt.md'));
     repo.git('add', '-u');
     repo.git('commit', '-qm', 'delete');
-    expect(JSON.parse(stage(repo, base).stdout)).toEqual({ paths: ['.sail/stages/judge/prompt.md'] });
+    expect(JSON.parse(stage(repo, base).stdout)).toEqual({ paths: ['packages/sail-workflows/stages/judge/prompt.md'] });
   });
 });
 
@@ -93,6 +94,6 @@ test('a base that does not resolve exits 1 and prints no output line', async () 
 });
 
 test('the stage folder is a gate file', () => {
-  expect(gate.isGateFile('.sail/stages/replay-changes/changes.mjs')).toBe(true);
-  expect(gate.isGateFile('.sail/stages/replay-changes/stage.ts')).toBe(true);
+  expect(gate.isGateFile('packages/sail-workflows/stages/replay-changes/changes.mjs')).toBe(true);
+  expect(gate.isGateFile('packages/sail-workflows/stages/replay-changes/stage.ts')).toBe(true);
 });

@@ -1,20 +1,21 @@
 // review-light: a pull request labelled `review-light` in, merged out, for one that changes prose alone, such as a chore's,
 // or one labelled `hotfix` that meets the ship criteria's size and paths, such as a hotfix's.
-// A script, `prose-changes`, checks first that every file it changes is prose (.sail/lib/prose.mjs); on a pull request
-// labelled `hotfix`, `hotfix-changes` checks the ship criteria instead (.sail/lib/ship-criteria.mjs). One that fails is
+// A script, `prose-changes`, checks first that every file it changes is prose (packages/sail-workflows/lib/prose.mjs); on a pull request
+// labelled `hotfix`, `hotfix-changes` checks the ship criteria instead (packages/sail-workflows/lib/ship-criteria.mjs). One that fails is
 // sent on to the full review (`reroute`: `review-light` off, `factory` on, its comment saying why) and this run ends
 // completed, since nothing failed. Otherwise the shared review runs with the conventions reviewer, and for a hotfix the bugs reviewer too, and no demonstration:
 // validation, the leak check, those reviewers and the judge, fix rounds, push, the report and the landing loop are the full
-// review's own (.sail/lib/review/review.ts). Fix rounds run on the builder profile and may commit code, so the check
+// review's own (packages/sail-workflows/lib/review/review.ts). Fix rounds run on the builder profile and may commit code, so the check
 // runs again on the head about to merge, before the gate-files check.
 // A pull request that changes a gate file is handed to a human before any merge, as the full review does.
 // A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report.
 import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
-import { review } from '../../lib/review/review';
-import { Settings } from '../../lib/review/schemas';
-import { reviewBugs } from '../../stages/review-bugs/stage';
-import { reviewConventions } from '../../stages/review-conventions/stage';
+import { review } from 'sail-workflows/lib/review/review';
+import { Settings } from 'sail-workflows/lib/review/schemas';
+import { reviewBugs } from 'sail-workflows/stages/review-bugs/stage';
+import { reviewConventions } from 'sail-workflows/stages/review-conventions/stage';
+import { leakCheck } from '../../stages/leak-check/stage';
 import { proseChanges } from './stages/01-prose-changes/stage';
 import { reroute } from './stages/02-reroute/stage';
 import { hotfixChanges } from './stages/03-hotfix-changes/stage';
@@ -68,6 +69,7 @@ export default workflow(
     if (rerouted !== undefined) return rerouted;
     return review(run, {
       label: LABEL,
+      leakCheck,
       // A hotfix changes code, so one reviewer looks for what it breaks.
       reviewers: [
         ...(hotfix ? [{ lens: 'bugs' as const, stage: reviewBugs }] : []),

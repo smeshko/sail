@@ -2,10 +2,10 @@
 // record, asks Jev one noul per question; skip is true only when every answer is at or over `ruledYes` of $INPUT_THRESHOLDS, groom's settings.json. Jev
 // unreachable, or an answer missing, is not an error: `asked` is false with a note, and the full path runs.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const libDir = join(dirname(process.env.SAIL_CONFIG), 'lib');
+const libDir = join(process.env.SAIL_PACKAGE, 'lib');
 const lib = await import(pathToFileURL(join(libDir, 'rulings.mjs')).href);
 const jev = await import(pathToFileURL(join(libDir, 'jev-check.mjs')).href);
 

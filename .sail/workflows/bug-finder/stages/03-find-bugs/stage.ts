@@ -2,7 +2,7 @@
 // candidates, each with its `file:line` evidence and a trigger. It changes nothing: it may run a test or a script to
 // confirm a bug, under the `readonly` profile.
 import { agent, file, value } from 'sail';
-import { readonly } from '../../../../lib/permissions';
+import { readonly } from 'sail-workflows/lib/permissions';
 import { Candidates } from '../../schemas';
 import { Focus } from '../02-focus/stage';
 

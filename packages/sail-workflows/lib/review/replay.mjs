@@ -1,15 +1,21 @@
 // The review's replay rules, as pure functions: which changed paths start a replay, how two sets of scores compare, and
-// what makes a replay clean. The replay-changes and set-replay stages call them from the run's own copy of `.sail/lib/`.
+// what makes a replay clean. The replay-changes and set-replay stages call them from the run's own copy of the workflow
+// package, `$SAIL_PACKAGE`.
 export const SETTINGS_FILES = ['.sail/workflows/review/settings.json', '.sail/workflows/review-light/settings.json'];
 
-const REVIEW_STAGES = '.sail/workflows/review/stages/';
+/** The folders holding the review's own stages: in `.sail/`, and in sail's workflow package. */
+const REVIEW_STAGES = ['.sail/workflows/review/stages/', 'packages/sail-workflows/workflows/review/stages/'];
+
+/** The folders holding shared stages: in `.sail/`, and in sail's workflow package. */
+const SHARED_STAGES = ['.sail/stages/', 'packages/sail-workflows/stages/'];
 
 /** Whether `path` is a `.md` directly in a folder that holds a review stage. */
 function isStagePrompt(path, guardCodeDirs) {
   if (!path.endsWith('.md')) return false;
   const folder = path.slice(0, path.lastIndexOf('/') + 1);
-  if (folder.startsWith(REVIEW_STAGES)) return folder.slice(REVIEW_STAGES.length).split('/').length === 2;
-  return folder.startsWith('.sail/stages/') && guardCodeDirs.includes(folder);
+  const own = REVIEW_STAGES.find((stages) => folder.startsWith(stages));
+  if (own !== undefined) return folder.slice(own.length).split('/').length === 2;
+  return SHARED_STAGES.some((stages) => folder.startsWith(stages)) && guardCodeDirs.includes(folder);
 }
 
 /**

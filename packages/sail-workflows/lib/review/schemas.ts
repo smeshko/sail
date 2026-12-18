@@ -241,6 +241,42 @@ export const ReviewRecord = z.object({
 
 const Confidence = z.number().min(0).max(1);
 
+/**
+ * What a leak check finds, as the review reads it: every hit, and the groups the review makes one finding of each.
+ * The leak check itself is the repository's, passed to review() as an option.
+ */
+export const Leaks = z.object({
+  hits: z.array(
+    z.object({
+      file: z.string(),
+      line: z.number().int(),
+      match: z.string(),
+      kind: z.enum(['key', 'denylist', 'jev']),
+      yes: z.number().optional(),
+    }),
+  ),
+  /** One group per tracker-key prefix, per denylist term and per Jev hit, in order of its first hit. A denylist group names no term. */
+  groups: z.array(
+    z.object({
+      kind: z.enum(['key', 'denylist', 'jev']),
+      prefix: z.string().optional(),
+      count: z.number().int(),
+      files: z.number().int(),
+      examples: z.array(z.object({ file: z.string(), line: z.number().int(), match: z.string().optional() })).max(5),
+      yes: z.number().optional(),
+    }),
+  ),
+  /** Where the denylist was read from, or null when there is none and only tracker keys were scanned for. */
+  denylist: z.string().nullable(),
+  jev: z.object({
+    asked: z.boolean(),
+    failed: z.boolean(),
+    note: z.string(),
+    threshold: z.number(),
+    lines: z.number(),
+  }),
+});
+
 /** review's numbers, `settings.json` beside its workflow. */
 export const Settings = z
   .object({

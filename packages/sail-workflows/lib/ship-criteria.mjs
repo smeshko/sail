@@ -1,6 +1,6 @@
 // The ship criteria a diff can show: its size and the paths it touches. The hotfix workflow's `ship-criteria` stage and
-// review-light's `hotfix-changes` stage import it, so the rule is written once, as lib/prose.mjs is for the chore.
-import { isGateFile } from './gate-files.mjs';
+// review-light's `hotfix-changes` stage import it, so the rule is written once, as lib/prose.mjs is for the chore. The
+// gate files are the repository's (its `.sail/lib/gate-files.mjs`), handed in by each stage.
 
 export const MAX_FILES = 3;
 export const MAX_LINES = 100;
@@ -29,7 +29,7 @@ export const EXCLUDED = [
     'src/engine/untrusted.ts',
     'src/engine/budget.ts',
     'src/engine/env-allowlist.ts',
-    '.sail/lib/permissions.ts',
+    'packages/sail-workflows/lib/permissions.ts',
     // The harness adapters' code that decides every tool call against a step's permissions.
     'src/adapters/claude-code/gate.ts',
     'src/adapters/claude-code/tool-call.ts',
@@ -64,7 +64,7 @@ export function parseNumstat(text) {
   return changes;
 }
 
-function excludedReason(path) {
+function excludedReason(path, isGateFile) {
   for (const entry of EXCLUDED) {
     const hit = entry.path.endsWith('/') ? path.startsWith(entry.path) : path === entry.path;
     if (hit) return entry.why;
@@ -72,8 +72,11 @@ function excludedReason(path) {
   return isGateFile(path) ? 'no change to a gate file' : null;
 }
 
-/** Judges `changes` ({ path, added, deleted, binary }): `files` and `lines` count the paths outside `test/`. */
-export function shipCheck(changes) {
+/**
+ * Judges `changes` ({ path, added, deleted, binary }): `files` and `lines` count the paths outside `test/`. `isGateFile`
+ * is the repository's guard: a path it names misses the criteria.
+ */
+export function shipCheck(changes, isGateFile) {
   const outside = changes.filter((change) => !isTest(change.path));
   const files = outside.length;
   const lines = outside.reduce((sum, change) => sum + change.added + change.deleted, 0);
@@ -84,7 +87,7 @@ export function shipCheck(changes) {
     if (change.binary) missed.push(`no binary file outside tests: ${change.path}`);
   }
   for (const change of changes) {
-    const why = excludedReason(change.path);
+    const why = excludedReason(change.path, isGateFile);
     if (why !== null) missed.push(`${why}: ${change.path}`);
   }
   return { ok: missed.length === 0, paths: changes.map((change) => change.path), files, lines, missed };

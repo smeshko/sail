@@ -1,6 +1,6 @@
 {
   "stage": "jev-fix",
-  "origin": ".sail/stages/jev-fix",
+  "origin": "packages/sail-workflows/stages/jev-fix",
   "workflow": "review",
   "kind": "script",
   "runId": "pr-374-01M9Y98DP2F9V7FN0PD36T6GYX",

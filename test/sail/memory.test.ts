@@ -14,20 +14,20 @@ const SAIL = join(ROOT, '.sail');
 
 async function stepOf(path: string, name: string): Promise<AgentStep> {
   registerSail();
-  const module = (await import(join(SAIL, path))) as Record<string, AgentStep>;
+  const module = (await import(join(ROOT, path))) as Record<string, AgentStep>;
   const step = module[name];
   if (step === undefined) throw new Error(`${path} exports no ${name}`);
   return step;
 }
 
 test("review's judge names the memory 'review' and consumes the pull request's diff.patch", async () => {
-  const judge = await stepOf('stages/judge/stage.ts', 'judge');
+  const judge = await stepOf('packages/sail-workflows/stages/judge/stage.ts', 'judge');
   expect(judge.memory).toBe('review');
   expect(judge.consumes.diff).toMatchObject({ kind: 'file', name: 'diff.patch' });
 });
 
 test("groom's decide names the memory 'groom'", async () => {
-  const decide = await stepOf('workflows/groom/stages/05-decide/stage.ts', 'decide');
+  const decide = await stepOf('.sail/workflows/groom/stages/05-decide/stage.ts', 'decide');
   expect(decide.memory).toBe('groom');
 });
 
@@ -43,12 +43,12 @@ test('every memory file of the repository reads as valid, and review and groom h
 });
 
 test.each([
-  ['stages/judge/stage.ts', 'judge', 'stages/judge'],
-  ['workflows/groom/stages/05-decide/stage.ts', 'decide', 'workflows/groom/stages/05-decide'],
+  ['packages/sail-workflows/stages/judge/stage.ts', 'judge', 'packages/sail-workflows/stages/judge'],
+  ['.sail/workflows/groom/stages/05-decide/stage.ts', 'decide', '.sail/workflows/groom/stages/05-decide'],
 ])('%s names ./memory.md, which asks for memoryEntry, and agentKind accepts the step', async (path, name, folder) => {
   const step = await stepOf(path, name);
   expect(step.memoryPrompt).toBe('./memory.md');
-  const rules = readFileSync(join(SAIL, folder, 'memory.md'), 'utf8');
+  const rules = readFileSync(join(ROOT, folder, 'memory.md'), 'utf8');
   expect(rules).toContain('memoryEntry');
   expect(rules).not.toContain('"entry": null');
   const schema = z.toJSONSchema(step.output, { target: 'draft-07', io: 'input' }) as {

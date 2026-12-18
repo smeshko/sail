@@ -12,7 +12,7 @@
 // after anything in $INPUT_LANDING, or after a rerun, comments what it took. Prints the Merged.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const pr = JSON.parse(read('INPUT_PR'));
@@ -34,7 +34,7 @@ const deadline = Date.now() + waitMinutes * 60_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const rerun = [];
 const { failingTests, failures, bunVersion, coverageGaps, lineThreshold } = await import(
-  join(dirname(process.env.SAIL_CONFIG), 'lib/test-failures.mjs')
+  join(process.env.SAIL_PACKAGE, 'lib/test-failures.mjs')
 );
 
 /** Runs `sail port codehost …`: its parsed last line, or the error it printed. */

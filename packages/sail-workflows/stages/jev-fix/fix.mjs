@@ -2,10 +2,10 @@
 // prints the FixAsked, which is check-fix's hint: check-fix runs on every pass. Jev unreachable, or an answer missing, is
 // not an error: it carries a note.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const lib = await import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'jev-check.mjs')).href);
+const lib = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'jev-check.mjs')).href);
 
 const { findings } = JSON.parse(readFileSync(process.env.INPUT_FINDINGS, 'utf8'));
 const fixed = JSON.parse(readFileSync(process.env.INPUT_FIXED, 'utf8'));

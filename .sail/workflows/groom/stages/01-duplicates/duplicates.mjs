@@ -1,14 +1,14 @@
 // Ranks the tickets in $INPUT_OTHERS (the intake's list of the other open tickets) against the one in $INPUT_TICKET:
 // every title and description is cut and wrapped as untrusted input, one same-work question is asked of Jev for each
-// pair in batches (.sail/lib/duplicates.mjs), and the closest tickets over the floor are printed as the Duplicates.
+// pair in batches (packages/sail-workflows/lib/duplicates.mjs), and the closest tickets over the floor are printed as the Duplicates.
 // With no other ticket nothing is asked. When anything from wrapping to the last answer fails, it prints no candidates
 // and why in `unchecked`, and exits 0: a Jev that cannot be asked never fails a groom run.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { askSameWork, closest, excerpt, wrapAll } = await import(
-  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'duplicates.mjs')).href
+  pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'duplicates.mjs')).href
 );
 
 const ticket = JSON.parse(readFileSync(process.env.INPUT_TICKET, 'utf8'));

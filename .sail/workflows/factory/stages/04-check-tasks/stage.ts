@@ -1,7 +1,7 @@
 // check-tasks: a surface review once validation passes: is every task of the plan implemented on the branch? It reads
 // the commits against the plan's task list and judges nothing deeper: the review workflow reviews the pull request.
 import { agent, file, value, z } from 'sail';
-import { readonly } from '../../../../lib/permissions';
+import { readonly } from 'sail-workflows/lib/permissions';
 import { TasksAsked, TasksChecked } from '../../schemas';
 
 export const checkTasks = agent('check-tasks', {

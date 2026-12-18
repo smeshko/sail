@@ -1,6 +1,6 @@
 // Scores the replay set under the run's own definition and under it with the changed files laid over it, and prints the
-// Replayed value. Everything the replay loads comes from the run's own `.sail/` beside `$SAIL_CONFIG` and from sail's own
-// package, the one whose `bin/sail` the engine puts on a script step's PATH: the scoring command, the engine it imports
+// Replayed value. Everything the replay loads comes from the run's own `.sail/` beside `$SAIL_CONFIG`, the run's own copy
+// of its workflow package, `$SAIL_PACKAGE`, laid at the path the config names, and from sail's own package, the one whose `bin/sail` the engine puts on a script step's PATH: the scoring command, the engine it imports
 // and its dependencies. The pull request contributes only the named files, read from its head with `git show`, and
 // nothing of the workspace is run. Any failure ends as a replay that is not clean.
 import { spawnSync } from 'node:child_process';
@@ -8,9 +8,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFi
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 
 const sailDir = dirname(process.env.SAIL_CONFIG);
-const lib = join(sailDir, 'lib');
+const lib = join(process.env.SAIL_PACKAGE, 'lib');
 const { replayOutcome, notClean } = await import(join(lib, 'review', 'replay.mjs'));
-const { layDefinition } = await import(join(sailDir, 'stages', 'set-replay', 'definition.mjs'));
+const { layDefinition } = await import(join(process.env.SAIL_PACKAGE, 'stages', 'set-replay', 'definition.mjs'));
 const limits = JSON.parse(readFileSync(join(lib, 'review', 'replay-limits.json'), 'utf8'));
 const { paths } = JSON.parse(readFileSync(process.env.INPUT_CHANGES, 'utf8'));
 const tmp = process.env.TMPDIR ?? '/tmp';
@@ -33,7 +33,15 @@ function git(...args) {
   return spawnSync('git', args, { encoding: 'utf8' });
 }
 
-/** A repository root holding `definition` as its `.sail/`, with the workspace's objects, so the set's commits resolve,
+/** The workflow package's path in the repository, as the config names it, ending in `/`. */
+function packagePath() {
+  const named = /^workflowPackage:\s*\{\s*path:\s*([^,\s}]+)/m.exec(readFileSync(process.env.SAIL_CONFIG, 'utf8'));
+  return `${(named?.[1] ?? 'packages/sail-workflows').replace(/\/+$/, '')}/`;
+}
+/** The folders a definition is laid from: the run's own `.sail/` and its copy of the workflow package. */
+const sources = { '.sail/': sailDir, [packagePath()]: process.env.SAIL_PACKAGE };
+
+/** A repository root holding `definition` as its `.sail/` and its workflow package, with the workspace's objects, so the set's commits resolve,
  * and sail's own package files, never the workspace's. */
 function rootOf(name, definition, cap) {
   const root = join(tmp, name);
@@ -45,7 +53,7 @@ function rootOf(name, definition, cap) {
   for (const entry of ['package.json', 'tsconfig.json', 'node_modules', 'bun.lock', 'scripts'])
     if (sailPackage !== null && existsSync(join(sailPackage, entry)))
       symlinkSync(join(sailPackage, entry), join(root, entry));
-  definition(join(root, '.sail'));
+  definition(root);
   const capFile = join(root, '.sail', 'replay', 'cap.json');
   if (existsSync(capFile)) {
     const own = JSON.parse(readFileSync(capFile, 'utf8'));
@@ -86,10 +94,10 @@ function main() {
     const shown = git('show', `HEAD:${path}`);
     return shown.status === 0 ? shown.stdout : null;
   };
-  const baseRoot = rootOf('replay-base', (out) => layDefinition(sailDir, [], read, out), limits.capUsd);
+  const baseRoot = rootOf('replay-base', (out) => layDefinition(sources, [], read, out), limits.capUsd);
   const base = score(baseRoot);
   const left = Math.max(0, limits.capUsd - base.spentUsd);
-  const changedRoot = rootOf('replay-changed', (out) => layDefinition(sailDir, paths, read, out), left);
+  const changedRoot = rootOf('replay-changed', (out) => layDefinition(sources, paths, read, out), left);
   const changed = score(changedRoot);
   return replayOutcome({ paths, base, changed, limits });
 }

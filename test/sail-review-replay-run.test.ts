@@ -8,7 +8,7 @@ import { readJournal } from '../src/engine/journal';
 import { oneRound, pullRequest, review, reviewMarkdown, seedReplay, setUp } from './helpers/own-review';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
-const PROMPT = '.sail/stages/review-bugs/prompt.md';
+const PROMPT = 'packages/sail-workflows/stages/review-bugs/prompt.md';
 const SETTINGS = '.sail/workflows/review/settings.json';
 const scores = { agreement: 0.9, passRate: 0.8, costPerRun: 0.4 };
 const clean = (paths: string[], changed = { ...scores, costPerRun: 0.44 }, dropped: string[] = []) => ({

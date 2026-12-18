@@ -1,9 +1,9 @@
 // sail's own ticket routes: the criteria file read and checked, the Jev request built, Jev's ticket route picked from
-// its answers, and groom's ticket-route stage run as a script on the fake Jev. The helper is `.sail/lib/ticket-routes.mjs`.
+// its answers, and groom's ticket-route stage run as a script on the fake Jev. The helper is `packages/sail-workflows/lib/ticket-routes.mjs`.
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 interface Entry {
@@ -30,7 +30,7 @@ interface Lib {
 }
 const ROOT = join(import.meta.dir, '..', '..');
 const SAIL = join(ROOT, '.sail');
-const lib = (await import(join(SAIL, 'lib', 'ticket-routes.mjs'))) as Lib;
+const lib = (await import(join(OWN_PACKAGE, 'lib', 'ticket-routes.mjs'))) as Lib;
 
 const entry = (route: string, labels: string[], criterion?: string): Entry => ({
   route,
@@ -142,6 +142,7 @@ function runStage(repo: TempRepo): { code: number; output: Routed; stderr: strin
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       INPUT_TICKET: ticketFile,
       STAGE_OUT: out,
     },

@@ -2,8 +2,8 @@
 // `schemas/` and `.github/`, with no plan: it works from the brief. It commits, and writes the pull request's body. A
 // ticket that needs any other file ends it blocked.
 import { agent, file, value, z } from 'sail';
-import { builder } from '../../../../lib/permissions';
-import { Validation } from '../../../../stages/validate/stage';
+import { builder } from 'sail-workflows/lib/permissions';
+import { Validation } from 'sail-workflows/stages/validate/stage';
 
 export const Written = z.object({
   /** The pull request's title. */
@@ -19,10 +19,20 @@ export const write = agent('write', {
   output: Written,
   conventions: ['AGENTS.md', 'CONTEXT.md'],
   model: 'default',
-  // A prompt or a template is a `.md` that changes behaviour, so `.sail/` is out; so is every folder .sail/lib/prose.mjs excludes.
+  // A prompt or a template is a `.md` that changes behaviour, so `.sail/` is out; so is every folder packages/sail-workflows/lib/prose.mjs excludes.
   permissions: {
     ...builder,
-    write: ['**/*.md', '!.sail/**', '!src/**', '!test/**', '!types/**', '!schemas/**', '!.github/**', '$STAGE_OUT/**'],
+    write: [
+      '**/*.md',
+      '!.sail/**',
+      '!packages/sail-workflows/**',
+      '!src/**',
+      '!test/**',
+      '!types/**',
+      '!schemas/**',
+      '!.github/**',
+      '$STAGE_OUT/**',
+    ],
   },
   budget: { maxTurns: 80, maxUsd: 3, maxMinutes: 30 },
 });

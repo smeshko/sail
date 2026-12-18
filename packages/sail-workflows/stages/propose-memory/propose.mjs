@@ -8,10 +8,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const lib = (name) => import(join(dirname(process.env.SAIL_CONFIG), 'lib', name));
+// The package's own lib, and the leak scan, which is the repository's rule, from its `.sail/lib`.
+const lib = (name) => import(join(process.env.SAIL_PACKAGE, 'lib', name));
 const { leakRequests, askNouls, yesses } = await lib('jev-check.mjs');
 const { applyEntry, entriesOf, entryLines, leakHits, sameQuestions, SAME_ENTRY } = await lib('memory-proposal.mjs');
-const { denylist } = await lib('leak-scan.mjs');
+const { denylist, scanLine } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib', 'leak-scan.mjs'));
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
 const name = read('INPUT_MEMORY').trim();
@@ -98,7 +99,7 @@ function memoryAt(commit) {
 
 // The leak check: the exact scan, then Jev. An entry that can't be checked is not proposed.
 const lines = entryLines(entry, path);
-if (leakHits(lines, denylist().denied).length > 0) dropped('leak');
+if (leakHits(lines, denylist().denied, scanLine).length > 0) dropped('leak');
 const leakAsked = leakRequests(lines).map(({ state, questions }, i) =>
   askNouls(questions, state, process.env.STAGE_OUT, i === 0 ? 'jev-request.json' : `jev-request-${i + 1}.json`),
 );

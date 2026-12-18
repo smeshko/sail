@@ -1,9 +1,9 @@
 // One Jev request for all findings with cited hunks; the judge owns everything unclear.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 const { askNouls, triageRequest, triageAnswers, triageVerdict } = await import(
-  join(dirname(process.env.SAIL_CONFIG), 'lib/jev-check.mjs')
+  join(process.env.SAIL_PACKAGE, 'lib/jev-check.mjs')
 );
 const { findings } = JSON.parse(readFileSync(process.env.INPUT_FINDINGS, 'utf8'));
 const thresholds = JSON.parse(readFileSync(process.env.INPUT_THRESHOLDS, 'utf8'));

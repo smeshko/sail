@@ -2,8 +2,8 @@
 // request's body. It works from the scout's causes and the brief, with no plan. The ship criteria's limits are in its
 // prompt, and the `ship-criteria` and `proving-test` stages check them after it.
 import { agent, file, value, z } from 'sail';
-import { builder } from '../../../../lib/permissions';
-import { Validation } from '../../../../stages/validate/stage';
+import { builder } from 'sail-workflows/lib/permissions';
+import { Validation } from 'sail-workflows/stages/validate/stage';
 import { Cause } from '../../cause';
 
 export const Built = z.object({

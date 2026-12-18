@@ -4,7 +4,7 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -44,6 +44,7 @@ function env(repo: TempRepo, extra: Record<string, string> = {}): Record<string,
     PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
     SAIL_BUN: process.execPath,
     SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+    SAIL_PACKAGE: OWN_PACKAGE,
   };
 }
 
@@ -68,7 +69,7 @@ function runOpen(
     inputs[name] = join(out, `${name}.in`);
     writeFileSync(inputs[name], text);
   }
-  const child = Bun.spawnSync([join(repo.dir, '.sail', 'stages', 'open', 'run.sh')], {
+  const child = Bun.spawnSync([join(OWN_PACKAGE, 'stages', 'open', 'run.sh')], {
     cwd: repo.dir,
     env: env(repo, { ...inputs, BRANCH: 'sail/FAKE-1-open', RUN_ID: 'FAKE-1-RUN', STAGE_OUT: out }),
   });

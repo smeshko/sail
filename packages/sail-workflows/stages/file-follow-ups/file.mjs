@@ -10,11 +10,11 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { openTickets, wrapAll, excerpt, askSameWork, SAME_WORK } = await import(
-  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'duplicates.mjs')).href
+  pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'duplicates.mjs')).href
 );
 
 /** The most tickets one run files: a run that finds more has found mostly small things. */

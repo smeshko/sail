@@ -17,12 +17,16 @@
 // A gate that left the wide selection to CI's verify says so in its `affected tests:` line, which the verdicts lift, so
 // the tail's cut doesn't drop it.
 // Bun's output is read by lib/test-failures.mjs, which review's merge stage reads a CI log with too.
+// A gate command bound as $INPUT_GATE runs by `sh -c` in place of `bun run gate`, on the whole branch and under the lock:
+// its output is shown, and what lib/test-failures.mjs can't read in it is judged no failing test.
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const root = process.cwd();
+/** The repository's own gate command, or undefined for `bun run gate`. */
+const custom = process.env.INPUT_GATE ? readFileSync(process.env.INPUT_GATE, 'utf8').trim() : undefined;
 const bun = process.env.SAIL_BUN ?? 'bun';
 const tail = (text, lines = 80) => text.split('\n').slice(-lines).join('\n').slice(-8000);
 const GATE_SECONDS = Number(process.env.SAIL_GATE_SECONDS ?? 1500);
@@ -67,7 +71,7 @@ function lastValidated() {
   return commits.reverse().find((commit) => isAncestor(commit, 'HEAD') && !isAncestor(commit, BASE));
 }
 
-const since = lastValidated();
+const since = custom === undefined ? lastValidated() : undefined;
 if (since) process.stderr.write(`validate: testing what changed since ${since.slice(0, 12)}, validated last\n`);
 
 /**
@@ -76,7 +80,9 @@ if (since) process.stderr.write(`validate: testing what changed since ${since.sl
  */
 function gate() {
   return new Promise((resolve) => {
-    const child = spawn(bun, ['run', 'gate', ...(since ? ['--base', since] : [])], {
+    const argv =
+      custom === undefined ? [bun, 'run', 'gate', ...(since ? ['--base', since] : [])] : ['sh', '-c', custom];
+    const child = spawn(argv[0], argv.slice(1), {
       cwd: root,
       env: holderEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -119,9 +125,9 @@ function gate() {
   });
 }
 
-const { HOLDER_ENV, lock } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib/gate-lock.mjs'));
+const { HOLDER_ENV, lock } = await import(join(process.env.SAIL_PACKAGE, 'lib/gate-lock.mjs'));
 const { failingTests, failures, namePattern, ranCount } = await import(
-  join(dirname(process.env.SAIL_CONFIG), 'lib/test-failures.mjs')
+  join(process.env.SAIL_PACKAGE, 'lib/test-failures.mjs')
 );
 
 /** The test files `bun run gate` would run, or undefined when the list can't be read. */
@@ -151,7 +157,7 @@ async function narrow() {
   }
 }
 
-const light = await narrow();
+const light = custom === undefined ? await narrow() : undefined;
 let holderEnv;
 if (light) {
   holderEnv = { ...process.env };

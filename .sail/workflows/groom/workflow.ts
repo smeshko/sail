@@ -22,8 +22,8 @@
 // to a person instead (the hand-over-ticket stage): the `groom` label comes off and `needs-human` goes on, with the
 // state left alone. Composition only: every contract lives on its stage.
 import { workflow, type z } from 'sail';
-import { handOverTicket } from '../../stages/hand-over-ticket/stage';
-import { proposeMemory } from '../../stages/propose-memory/stage';
+import { handOverTicket } from 'sail-workflows/stages/hand-over-ticket/stage';
+import { proposeMemory } from 'sail-workflows/stages/propose-memory/stage';
 import { readTicket } from './intake';
 import {
   type Decision,

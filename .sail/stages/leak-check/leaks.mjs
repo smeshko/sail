@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const { leakLines, commitLines, leakRequests, askNouls, yesses, git } = await import(
-  join(dirname(process.env.SAIL_CONFIG), 'lib', 'jev-check.mjs')
+  join(process.env.SAIL_PACKAGE, 'lib', 'jev-check.mjs')
 );
 const { denylist, scanLine } = await import(join(dirname(process.env.SAIL_CONFIG), 'lib', 'leak-scan.mjs'));
 

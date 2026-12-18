@@ -2,11 +2,11 @@
 // are not prose. Exits 1 when any path is outside prose. The rule comes from the run's own `.sail/lib`, beside
 // `$SAIL_CONFIG`, never from the pull request's editable workspace.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitOut, resolveBase } from '../../pr-range.mjs';
 
-const { isProse } = await import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'prose.mjs')).href);
+const { isProse } = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'prose.mjs')).href);
 
 const pr = JSON.parse(readFileSync(process.env.INPUT_PR, 'utf8'));
 const headSha = readFileSync(process.env.INPUT_HEADSHA, 'utf8').trim();

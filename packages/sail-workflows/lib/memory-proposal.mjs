@@ -1,8 +1,7 @@
 // What the propose-memory stage does with an entry a memory prompt proposed: put it in a memory file's text, list its
-// strings as lines for the leak scan, and ask Jev whether it says what another entry already says. Pure, but for the
-// denylist the leak scan reads, so the stage and its test share it.
+// strings as lines for the leak scan, and ask Jev whether it says what another entry already says. Pure: the leak scan is
+// the repository's (its `.sail/lib/leak-scan.mjs`), handed in by the stage and its test.
 import { noul, SAIL_NOTE } from './jev-check.mjs';
-import { denylist, scanLine } from './leak-scan.mjs';
 
 /** The probability of yes at or over which an entry is dropped as the same as another one on the branch. */
 export const SAME_ENTRY = 0.8;
@@ -77,8 +76,8 @@ export function entryLines(entry, file) {
   return texts.map((text, i) => ({ file, line: i + 1, text }));
 }
 
-/** The exact scan's hits among `lines`: a tracker key that is not sail's, and a term of the denylist. */
-export function leakHits(lines, denied = denylist().denied) {
+/** The exact scan's hits among `lines`, by the repository's `scanLine(file, line, text, denied)` with its `denied` terms. */
+export function leakHits(lines, denied, scanLine) {
   return lines.flatMap(({ file, line, text }) => scanLine(file, line, text, denied));
 }
 

@@ -1,9 +1,9 @@
 // sail's own jev-fix stage: the state Jev is asked about the fixes built, and the stage run as a script on the fake Jev.
-// The helpers are `.sail/lib/jev-check.mjs`, which the stage and the agreement script share.
+// The helpers are `packages/sail-workflows/lib/jev-check.mjs`, which the stage and the agreement script share.
 import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 interface Finding {
@@ -23,7 +23,7 @@ interface Lib {
   fixQuestions(findings: Finding[]): Record<string, { type: string; instructions: string }>;
 }
 const ROOT = join(import.meta.dir, '..', '..');
-const lib = (await import(join(ROOT, '.sail', 'lib', 'jev-check.mjs'))) as Lib;
+const lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'jev-check.mjs'))) as Lib;
 
 const FINDINGS = [
   { id: 'V1', source: 'validate', severity: 'high', file: '', title: 'gate fails', detail: 'x' },
@@ -88,7 +88,7 @@ function runStage(
   thresholds: object = { clearYes: 0.8 },
 ): { code: number; stderr: string; output: Asked } {
   if (port) writeFileSync(join(repo.home, 'sail'), port, { mode: 0o755 });
-  const stageDir = join(repo.dir, '.sail', 'stages', 'jev-fix');
+  const stageDir = join(OWN_PACKAGE, 'stages', 'jev-fix');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const files = {
@@ -108,6 +108,7 @@ function runStage(
       PATH: `${port ? repo.home : join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       INPUT_FINDINGS: files.findings,
       INPUT_FIXED: files.fixed,
       INPUT_SINCE: files.since,

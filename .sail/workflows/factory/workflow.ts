@@ -11,10 +11,10 @@
 // Composition only: every contract lives on its stage, and every check that needs no judgment is a script.
 import { type ProducedFile, workflow, type z } from 'sail';
 import { ticket } from 'sail/intakes';
-import { fileFollowUps } from '../../stages/file-follow-ups/stage';
-import { handOverTicket } from '../../stages/hand-over-ticket/stage';
-import { open } from '../../stages/open/stage';
-import { redTests, timedOutAlone, validate } from '../../stages/validate/stage';
+import { fileFollowUps } from 'sail-workflows/stages/file-follow-ups/stage';
+import { handOverTicket } from 'sail-workflows/stages/hand-over-ticket/stage';
+import { open } from 'sail-workflows/stages/open/stage';
+import { redTests, timedOutAlone, validate } from 'sail-workflows/stages/validate/stage';
 import { PassFeedback, Settings } from './schemas';
 import { loadPlan } from './stages/01-load-plan/stage';
 import { type Implemented, implement } from './stages/02-implement/stage';

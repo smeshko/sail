@@ -3,7 +3,7 @@
 // rulings stage found the ticket's rulings to answer every earlier open question (Ruled), and which ticket route Jev
 // named for it (TicketRouted), whether Jev's answers would settle the worth or questions check (JevFirst), and the record of them beside the agents' verdicts (Settled).
 import { untrusted, z } from 'sail';
-import { PlanOutput } from '../../lib/plan';
+import { PlanOutput } from 'sail-workflows/lib/plan';
 
 export const GroomInput = z.object({
   ticketKey: z.string(),

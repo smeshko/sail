@@ -1,12 +1,15 @@
 // Reads what the pull request's head changes against its current base and prints the report: the ship criteria's verdict
-// on it (lib/ship-criteria.mjs). Exits 1 when a criterion is missed. The rule comes from the run's own `.sail/lib`, beside
-// `$SAIL_CONFIG`, never from the pull request's editable workspace.
+// on it (lib/ship-criteria.mjs). Exits 1 when a criterion is missed. The rule comes from the run's own copy of the package, and the
+// gate files from its own `.sail/lib`, beside `$SAIL_CONFIG`, never from the pull request's editable workspace.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitOut, resolveBase } from '../../pr-range.mjs';
 
-const lib = await import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'ship-criteria.mjs')).href);
+const lib = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'ship-criteria.mjs')).href);
+const { isGateFile } = await import(
+  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'gate-files.mjs')).href
+);
 
 const pr = JSON.parse(readFileSync(process.env.INPUT_PR, 'utf8'));
 const headSha = readFileSync(process.env.INPUT_HEADSHA, 'utf8').trim();
@@ -16,6 +19,6 @@ const numstat = gitOut(
   ['diff', '--numstat', '--no-renames', '-z', `${base}...${headSha}`],
   'diffing the pull request failed',
 );
-const verdict = lib.shipCheck(lib.parseNumstat(numstat));
+const verdict = lib.shipCheck(lib.parseNumstat(numstat), isGateFile);
 console.log(JSON.stringify(verdict));
 process.exit(verdict.ok ? 0 : 1);

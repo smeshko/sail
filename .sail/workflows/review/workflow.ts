@@ -15,14 +15,15 @@
 // does one a stage blocked, which also puts needs-human on, since no run of it would get further.
 // A pull request that changes a gate file is handed to a human before any merge.
 // The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
-// Composition only: the body is review() in .sail/lib/review/review.ts, shared with review-light; every contract lives on its stage, and every check that needs no judgment is a script.
+// Composition only: the body is review() in packages/sail-workflows/lib/review/review.ts, shared with review-light; every contract lives on its stage, and every check that needs no judgment is a script.
 // A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report.
 import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
-import { review } from '../../lib/review/review';
-import { Settings } from '../../lib/review/schemas';
-import { reviewBugs } from '../../stages/review-bugs/stage';
-import { reviewConventions } from '../../stages/review-conventions/stage';
+import { review } from 'sail-workflows/lib/review/review';
+import { Settings } from 'sail-workflows/lib/review/schemas';
+import { reviewBugs } from 'sail-workflows/stages/review-bugs/stage';
+import { reviewConventions } from 'sail-workflows/stages/review-conventions/stage';
+import { leakCheck } from '../../stages/leak-check/stage';
 import { noSurface } from './demonstration';
 import { demonstrate } from './stages/04-demonstrate/stage';
 import { reviewRequirements } from './stages/05-review-requirements/stage';
@@ -47,6 +48,7 @@ export default workflow(
   (run) =>
     review(run, {
       label: LABEL,
+      leakCheck,
       // The reviewers, in the order the group calls their stages.
       reviewers: [
         { lens: 'requirements', stage: reviewRequirements },

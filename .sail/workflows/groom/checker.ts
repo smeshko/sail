@@ -4,7 +4,7 @@
 // the groom stage that gets the glossary. Each names the model alias it runs on:
 // `default` unless it says otherwise.
 import { agent, file, type z } from 'sail';
-import { readonly } from '../../lib/permissions';
+import { readonly } from 'sail-workflows/lib/permissions';
 
 export function checker<const N extends string, O extends z.ZodType>(name: N, output: O, model = 'default') {
   return agent(name, {

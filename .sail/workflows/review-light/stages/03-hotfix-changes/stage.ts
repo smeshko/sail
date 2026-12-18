@@ -1,8 +1,8 @@
 // hotfix-changes: review-light's guard for a pull request labelled `hotfix`, in code. Reads what the pull request changes
-// against its base up to a named head and fails when it misses the ship criteria's size or paths (.sail/lib/ship-criteria.mjs).
+// against its base up to a named head and fails when it misses the ship criteria's size or paths (packages/sail-workflows/lib/ship-criteria.mjs).
 // The light review calls it before any reviewer and again on the head about to merge, as it does `prose-changes`.
 import { script, value, z } from 'sail';
-import { PullRequestRef } from '../../../../stages/file-follow-ups/stage';
+import { PullRequestRef } from 'sail-workflows/stages/file-follow-ups/stage';
 
 export const HotfixChanges = z.object({
   ok: z.boolean(),

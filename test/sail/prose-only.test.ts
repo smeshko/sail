@@ -1,13 +1,16 @@
 // sail's own chore workflow's prose rule and its prose-only stage: `isProse` on paths, and the stage's run.sh run in a
-// repository with an `origin/staging` ref and real commits on top. The rule is `.sail/lib/prose.mjs`.
+// repository with an `origin/staging` ref and real commits on top. The rule is `packages/sail-workflows/lib/prose.mjs`.
 import { expect, test } from 'bun:test';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { OWN_PACKAGE } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const CHORE = join(ROOT, '.sail', 'workflows', 'chore');
-const { isProse } = (await import(join(ROOT, '.sail', 'lib', 'prose.mjs'))) as { isProse(path: string): boolean };
+const { isProse } = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'prose.mjs'))) as {
+  isProse(path: string): boolean;
+};
 
 test('isProse is true for README.md, CONTEXT.md and scripts/NOTES.MD', () => {
   for (const path of ['README.md', 'CONTEXT.md', 'scripts/NOTES.MD']) expect(isProse(path)).toBe(true);
@@ -35,8 +38,8 @@ interface ProseOnly {
 function stubSail(repo: TempRepo): string {
   const sail = mkdtempSync(join(repo.home, 'sail-'));
   mkdirSync(join(sail, 'lib'));
-  cpSync(join(ROOT, '.sail', 'lib', 'play.sh'), join(sail, 'lib', 'play.sh'));
-  cpSync(join(ROOT, '.sail', 'lib', 'prose.mjs'), join(sail, 'lib', 'prose.mjs'));
+  cpSync(join(ROOT, 'packages', 'sail-workflows', 'lib', 'play.sh'), join(sail, 'lib', 'play.sh'));
+  cpSync(join(ROOT, 'packages', 'sail-workflows', 'lib', 'prose.mjs'), join(sail, 'lib', 'prose.mjs'));
   writeFileSync(join(sail, 'project.yaml'), 'adapters:\n  workspace: { use: git-worktree }\n');
   return sail;
 }
@@ -59,6 +62,7 @@ function runStage(repo: TempRepo, files: Record<string, string>, base = true): {
       ...repo.env,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(stubSail(repo), 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       STAGE: 'prose-only',
     },
   });
@@ -117,10 +121,12 @@ test('the stage counts a non-ASCII .md name as prose, unquoted', async () => {
 }, 60_000);
 
 test("the write stage's write globs and its prompt exclude exactly the folders prose.mjs excludes", async () => {
-  const { PROSE_EXCLUDED } = (await import(join(ROOT, '.sail', 'lib', 'prose.mjs'))) as { PROSE_EXCLUDED: string[] };
-  // The stage imports `sail`, which resolves only in a run, so its source is read: its one `write: [...]` line.
+  const { PROSE_EXCLUDED } = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'prose.mjs'))) as {
+    PROSE_EXCLUDED: string[];
+  };
+  // The stage imports `sail`, which resolves only in a run, so its source is read: its one `write: [...]` list.
   const stage = readFileSync(join(CHORE, 'stages', '01-write', 'stage.ts'), 'utf8');
-  const globs = [...(stage.match(/^\s*write: \[(.*)\],$/m)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
+  const globs = [...(stage.match(/^\s*write: \[([^\]]*)\],$/m)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
     (m) => m[1] as string,
   );
   const excluded = globs.filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1).replace(/\*\*$/, ''));

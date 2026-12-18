@@ -1,10 +1,10 @@
 // Asks Jev one noul per task of the plan in $INPUT_PLAN that has a commit (not those in $INPUT_VERIFIED), and prints the TasksAsked. Jev unreachable, or an answer
 // missing, is not an error: `checked` is null with a note, and check-tasks runs as it would without Jev.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const lib = await import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'jev-check.mjs')).href);
+const lib = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'jev-check.mjs')).href);
 
 const plan = lib.parseTasks(readFileSync(process.env.INPUT_PLAN, 'utf8'));
 const verified = new Set(JSON.parse(readFileSync(process.env.INPUT_VERIFIED, 'utf8')));

@@ -19,6 +19,8 @@ const tree = [
   'src/ports/a.ts',
   '.sail/lib/play.mjs',
   '.sail/lib/play.sh',
+  'packages/sail-workflows/lib/builder.ts',
+  'packages/sail-workflows/stages/open/prompt.md',
   '.sail/fake/harness.ts',
   '.sail/fake/seed.mjs',
   '.sail/workflows/chore/workflow.ts',
@@ -37,7 +39,7 @@ test('pickFocus gives the same directory and files for the same seed, at most fi
   for (const file of first.files) expect(dirname(file)).toBe(first.directory);
 });
 
-test('pickFocus takes only source files under src/ and .sail/, never a .d.ts, a .md or .sail/fake/', () => {
+test('pickFocus takes only source files under src/, .sail/ and the workflow package, never a .d.ts, a .md or .sail/fake/', () => {
   const seen = new Set<string>();
   for (let n = 0; n < 60; n++) for (const file of pickFocus(`seed-${n}`, tree).files) seen.add(file);
   expect([...seen].sort()).toEqual(
@@ -55,6 +57,7 @@ test('pickFocus takes only source files under src/ and .sail/, never a .d.ts, a 
       'src/ports/a.ts',
       '.sail/lib/play.mjs',
       '.sail/lib/play.sh',
+      'packages/sail-workflows/lib/builder.ts',
       '.sail/workflows/chore/workflow.ts',
     ].sort(),
   );

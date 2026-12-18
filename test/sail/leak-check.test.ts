@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 interface Line {
@@ -18,7 +18,7 @@ interface Lib {
   leakRequests(lines: Line[]): { state: unknown; questions: Record<string, unknown> }[];
   MAX_REQUEST_BYTES: number;
 }
-const lib = (await import(join(import.meta.dir, '../../.sail/lib/jev-check.mjs'))) as Lib;
+const lib = (await import(join(import.meta.dir, '../../packages/sail-workflows/lib/jev-check.mjs'))) as Lib;
 const lines = [
   { file: 'a.md', line: 2, text: 'Hello' },
   { file: 'a.ts', line: 4, text: '// comment' },
@@ -45,6 +45,7 @@ function stage(
       PATH: `${join(import.meta.dir, '../../bin')}:${repo.env.PATH}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail/project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       SAIL_HOME: repo.home,
       STAGE_OUT: out,
       INPUT_DIFF: patch,

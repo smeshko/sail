@@ -7,7 +7,7 @@
 // prerequisites still open (`waitingOn`).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { ticketKey } = JSON.parse(readFileSync(process.env.INPUT_SOURCE, 'utf8'));
@@ -42,7 +42,7 @@ const open = [
   ...json(['ticket-source', 'list', '--state', 'started']),
 ].filter((other) => other.ticketKey !== ticketKey);
 const { openPrerequisites, waitingOnText } = await import(
-  pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', 'prerequisites.mjs')).href
+  pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'prerequisites.mjs')).href
 );
 writeFileSync(join(out, 'ticket.json'), `${JSON.stringify(ticket, null, 2)}\n`);
 

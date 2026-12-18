@@ -7,9 +7,9 @@
 // it wrong, and no second pass fixes that. Composition only: every contract lives on its stage.
 import { type ProducedFile, workflow } from 'sail';
 import { ticket } from 'sail/intakes';
-import { handOverTicket } from '../../stages/hand-over-ticket/stage';
-import { open } from '../../stages/open/stage';
-import { redTests, Validation, validate } from '../../stages/validate/stage';
+import { handOverTicket } from 'sail-workflows/stages/hand-over-ticket/stage';
+import { open } from 'sail-workflows/stages/open/stage';
+import { redTests, Validation, validate } from 'sail-workflows/stages/validate/stage';
 import { write } from './stages/01-write/stage';
 import { proseOnly } from './stages/02-prose-only/stage';
 

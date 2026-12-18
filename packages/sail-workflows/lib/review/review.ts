@@ -29,7 +29,6 @@ import { handOver } from '../../stages/hand-over/stage';
 import { jevFix } from '../../stages/jev-fix/stage';
 import { jevTriage } from '../../stages/jev-triage/stage';
 import { judge } from '../../stages/judge/stage';
-import { leakCheck } from '../../stages/leak-check/stage';
 import { merge } from '../../stages/merge/stage';
 import { proposeMemory } from '../../stages/propose-memory/stage';
 import { push } from '../../stages/push/stage';
@@ -45,6 +44,7 @@ import type { reviewer } from './reviewer';
 import type {
   Demonstrated,
   Judgement,
+  Leaks,
   Lens,
   NumberedFinding,
   Replayed,
@@ -72,9 +72,23 @@ const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`
 /** The run a review is called with: a pull request's, with the review's settings. */
 export type ReviewRun = Run<(typeof pr)['output'], (typeof pr)['produces'], z.infer<typeof Settings>>;
 
+/** What a review with no leak check reads as its result: nothing found, and no Jev pass. */
+const NO_LEAKS: z.infer<typeof Leaks> = {
+  hits: [],
+  groups: [],
+  denylist: null,
+  jev: { asked: false, failed: false, note: '', threshold: 0, lines: 0 },
+};
+
 export interface ReviewOptions {
   /** The designation label: the pull request carries it, and a review that can't finish takes it off. */
   readonly label: string;
+  /**
+   * The repository's leak check, run beside validation: a script stage that consumes `diff` (the patch), `base` and
+   * `thresholds: { leakYes }`, and outputs `Leaks`. Each group it finds is an `L<n>` finding. Without it nothing is
+   * checked for leaks.
+   */
+  readonly leakCheck?: StageDefinition;
   /** The reviewers' lenses and stages, in the order the group calls them. */
   readonly reviewers: readonly {
     readonly lens: z.infer<typeof Lens>;
@@ -121,20 +135,29 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   // Everything that looks at the pull request, at once. The reviewers come last, in the order given. The demonstrate agent
   // joins them unless the caller gave none, or the body's Demonstration section says there is no surface: that is decided
   // by the caller, once.
-  const { demonstrate, skipped = null } = options;
-  const checks = [
-    [validate],
-    [leakCheck, { diff: run.intake.files['diff.patch'], base, thresholds: { leakYes: run.settings.leakYes } }],
-  ] as const;
+  const { demonstrate, skipped = null, leakCheck } = options;
+  const leakCalls =
+    leakCheck === undefined
+      ? []
+      : ([
+          [leakCheck, { diff: run.intake.files['diff.patch'], base, thresholds: { leakYes: run.settings.leakYes } }],
+        ] as const);
   const reviewers = options.reviewers.map(({ stage }) => [stage, reviewing] as const);
   const shows = demonstrate !== undefined && skipped === null;
-  const group = [...checks, ...(shows ? ([[demonstrate, reading]] as const) : []), ...reviewers] as const;
-  const results = (await run.all(group as never)) as unknown as [
-    Awaited<ReturnType<typeof run.all<typeof checks>>>[0],
-    Awaited<ReturnType<typeof run.all<typeof checks>>>[1],
+  const group = [
+    [validate],
+    ...leakCalls,
+    ...(shows ? ([[demonstrate, reading]] as const) : []),
+    ...reviewers,
+  ] as const;
+  const [validated, ...results] = (await run.all(group as never)) as unknown as [
+    Awaited<ReturnType<typeof run.all<readonly [readonly [typeof validate]]>>>[0],
     ...unknown[],
   ];
-  const [validated, leaks, ...rest] = results;
+  const rest = leakCheck === undefined ? results : results.slice(1);
+  const leaks = {
+    output: leakCheck === undefined ? NO_LEAKS : (results[0] as { output: z.infer<typeof Leaks> }).output,
+  };
   let demonstration: z.infer<typeof Demonstrated> = { criteria: [], skipped: NO_SURFACE, transcript: '' };
   let reviews = rest as Result<ReturnType<typeof reviewer<string>>>[];
   if (shows) {
@@ -467,8 +490,8 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
         verdict: answers.get(each.id)?.verdict ?? 'pass',
         evidence: answers.get(each.id)?.evidence ?? '',
       })),
-      jevIncomplete: [{ stage: 'leak-check', jev: leaks.output.jev }].flatMap(({ stage, jev }) =>
-        jev.failed ? [{ stage, note: jev.note }] : [],
+      jevIncomplete: (leakCheck === undefined ? [] : [{ stage: 'leak-check', jev: leaks.output.jev }]).flatMap(
+        ({ stage, jev }) => (jev.failed ? [{ stage, note: jev.note }] : []),
       ),
       ...(replayed === undefined ? {} : { replay: replayed }),
     },

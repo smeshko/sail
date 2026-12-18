@@ -1,4 +1,4 @@
-// The reader of Bun's test output (.sail/lib/test-failures.mjs), over a log as CI prints it, with an Actions timestamp and
+// The reader of Bun's test output (packages/sail-workflows/lib/test-failures.mjs), over a log as CI prints it, with an Actions timestamp and
 // colour on every line, and over a gate's own plain output.
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -19,7 +19,9 @@ interface Reader {
 
 let lib: Reader;
 beforeAll(async () => {
-  lib = (await import(join(import.meta.dir, '..', '..', '.sail', 'lib', 'test-failures.mjs'))) as Reader;
+  lib = (await import(
+    join(import.meta.dir, '..', '..', 'packages', 'sail-workflows', 'lib', 'test-failures.mjs')
+  )) as Reader;
 });
 
 const PLAIN = `bun test v1.4.2 (744846f84) 4x PARALLEL
@@ -98,8 +100,8 @@ const TABLE = [
   HEAD,
   RULE,
   'All files                                        |   99.26 |   99.06 |',
-  ' .sail/lib/gate-lock.mjs                         |  100.00 |   88.89 | 56-57,71,79-82,115',
-  ' .sail/lib/jev-first.mjs                         |   93.33 |   70.33 | 74-100',
+  ' packages/sail-workflows/lib/gate-lock.mjs                         |  100.00 |   88.89 | 56-57,71,79-82,115',
+  ' packages/sail-workflows/lib/jev-first.mjs                         |   93.33 |   70.33 | 74-100',
   RULE,
 ];
 const stamp = (rows: string[]) => rows.map((row) => `2026-12-16T00:11:11.0474418Z ${row}`).join('\n');
@@ -114,7 +116,7 @@ const COVERED = stamp([
 const COVERAGE_ONLY = stamp([...TABLE, ' 0 fail', 'Ran 8731 tests across 388 files. [641.89s]']);
 const SECTION =
   'Files under the 80% line threshold (bunfig.toml), which fails `verify` though every test passes:\n' +
-  '.sail/lib/jev-first.mjs: 70.33% of lines, uncovered 74-100';
+  'packages/sail-workflows/lib/jev-first.mjs: 70.33% of lines, uncovered 74-100';
 
 test('coverageGaps lists the file under the threshold beside the failing test', () => {
   expect(lib.failures(COVERED)).toContain('(fail) groom rules a ticket manual');
@@ -129,10 +131,10 @@ test('coverageGaps names the file when only coverage fails, where failures is un
 test('underThreshold lists only table rows under the threshold, in a plain log too', () => {
   const plain = TABLE.join('\n');
   expect(lib.underThreshold(plain, 0.8)).toEqual([
-    { file: '.sail/lib/jev-first.mjs', lines: 70.33, uncovered: '74-100' },
+    { file: 'packages/sail-workflows/lib/jev-first.mjs', lines: 70.33, uncovered: '74-100' },
   ]);
   const exact = [...TABLE, ' x.mjs | 100.00 | 80.00 | 1'].join('\n');
-  expect(lib.underThreshold(exact, 0.8).map((row) => row.file)).toEqual(['.sail/lib/jev-first.mjs']);
+  expect(lib.underThreshold(exact, 0.8).map((row) => row.file)).toEqual(['packages/sail-workflows/lib/jev-first.mjs']);
   const seventy = ['File | % Funcs | % Lines | Uncovered Line #s', ' y.mjs | 1 | 70.00 | 3'].join('\n');
   expect(lib.underThreshold(seventy, 0.7)).toEqual([]);
 });
@@ -140,10 +142,10 @@ test('underThreshold lists only table rows under the threshold, in a plain log t
 test('underThreshold ignores a pipe line outside a table and orders the lowest first', () => {
   expect(
     lib.underThreshold(`a | 1 | 2 | 3\n${TABLE.join('\n')}\n 1 fail\nb | 1 | 2 | 3`, 0.8).map((row) => row.file),
-  ).toEqual(['.sail/lib/jev-first.mjs']);
+  ).toEqual(['packages/sail-workflows/lib/jev-first.mjs']);
   expect(lib.underThreshold(TABLE.join('\n'), 0.9).map((row) => row.file)).toEqual([
-    '.sail/lib/jev-first.mjs',
-    '.sail/lib/gate-lock.mjs',
+    'packages/sail-workflows/lib/jev-first.mjs',
+    'packages/sail-workflows/lib/gate-lock.mjs',
   ]);
 });
 

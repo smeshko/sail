@@ -1,16 +1,16 @@
 // Names the ticket the one in $INPUT_TICKETKEY must wait on, given its new plan in $INPUT_PLAN: the open ticket labelled
 // `planned` whose plan, the one attached last by its trailer's `attachedAt`, names a path the new plan names too
-// (.sail/lib/overlap.mjs). Among several it takes the one whose plan was attached last. A candidate that already waits
+// (packages/sail-workflows/lib/overlap.mjs). Among several it takes the one whose plan was attached last. A candidate that already waits
 // on this ticket, directly or through its open prerequisites, is passed over for the next, since blocking each by the
 // other would hold both for good. Each candidate's files are downloaded into $TMPDIR/<ticket key>/. Prints the Overlap;
 // a `sail port` call that fails fails the step.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const library = (name) => import(pathToFileURL(join(dirname(process.env.SAIL_CONFIG), 'lib', name)).href);
+const library = (name) => import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', name)).href);
 const lib = await library('overlap.mjs');
 const { parseTasks } = await library('jev-check.mjs');
 

@@ -3,7 +3,7 @@ import { expect, spyOn, test } from 'bun:test';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { builder, readonly, withTools } from '../../.sail/lib/permissions';
+import { builder, readonly, withTools } from '../../packages/sail-workflows/lib/permissions';
 import { cloneOf, copyDocs, main } from '../../scripts/workspace-docs';
 import { createGitWorktreeWorkspace } from '../../src/adapters/workspace/git-worktree';
 import { readConfig } from '../../src/engine/config';

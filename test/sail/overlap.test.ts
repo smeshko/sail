@@ -1,10 +1,11 @@
-// groom's overlap comparison (.sail/lib/overlap.mjs): the paths a plan names, the paths two plans share, the plan
+// groom's overlap comparison (packages/sail-workflows/lib/overlap.mjs): the paths a plan names, the paths two plans share, the plan
 // attached last, and the order overlapping tickets are tried in. Then the overlap stage's script, run on a `sail` that
 // answers `sail port ticket-source` from a file.
 import { beforeAll, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { OWN_PACKAGE } from '../helpers/own-sail';
 
 interface Candidate {
   ticketKey: string;
@@ -25,8 +26,8 @@ const ROOT = join(import.meta.dir, '..', '..');
 let lib: Overlap;
 let jev: { parseTasks(plan: string): { id: string; paths: string[] }[] };
 beforeAll(async () => {
-  lib = (await import(join(ROOT, '.sail', 'lib', 'overlap.mjs'))) as Overlap;
-  jev = await import(join(ROOT, '.sail', 'lib', 'jev-check.mjs'));
+  lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'overlap.mjs'))) as Overlap;
+  jev = await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'jev-check.mjs'));
 });
 
 /** A plan of two tasks, each with the Files block given. */
@@ -215,6 +216,7 @@ function runStage(paths: string[], world: Record<string, StubTicket>) {
       PATH: `${bin}:${process.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(ROOT, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       INPUT_TICKETKEY: join(dir, 'ticketKey'),
       INPUT_PLAN: join(dir, 'plan.md'),
       TMPDIR: join(dir, 'scratch'),

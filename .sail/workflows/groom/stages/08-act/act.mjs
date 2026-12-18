@@ -1,5 +1,5 @@
 // Applies the actions in $INPUT_ACTIONS (the verdict) to the ticket in $INPUT_TICKETKEY. For a `planned` verdict it
-// attaches $INPUT_PLAN, the plan.md the plan stage wrote, with an AttachedPlan trailer (.sail/lib/plan.ts) as its last
+// attaches $INPUT_PLAN, the plan.md the plan stage wrote, with an AttachedPlan trailer (packages/sail-workflows/lib/plan.ts) as its last
 // line: the plan's structured part, this run, the commit the workspace stands on and when it was attached, which is how
 // the factory finds the plan. Then it comments report.md, a `## Plan` section for a planned ticket, an `## Open questions`
 // section rendered from the verdict's questions, a `## Ticket route` section when the verdict took one and an `## Actions`
@@ -19,7 +19,7 @@
 // A slice is filed once per run: a later try finds the ones this run filed by their line and reuses them, and a ticket an
 // earlier run split, whose slices are still open, stops the step.
 // A `groomed` verdict with `waitsOn` is a held plan: the comment gets a `## Waits on` section before `## Actions` and
-// ends with the `<!-- sail:groom-waits KEY… -->` marker (.sail/lib/prerequisites.mjs) just before the run's line.
+// ends with the `<!-- sail:groom-waits KEY… -->` marker (packages/sail-workflows/lib/prerequisites.mjs) just before the run's line.
 // Prints the Acted.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,8 +33,8 @@ const label = read('INPUT_LABEL').trim();
 const verdict = JSON.parse(read('INPUT_ACTIONS'));
 const report = read('INPUT_REPORT').trimEnd();
 const sailDir = dirname(process.env.SAIL_CONFIG);
-const routesLib = await import(pathToFileURL(join(sailDir, 'lib', 'ticket-routes.mjs')).href);
-const { waitsMarker } = await import(pathToFileURL(join(sailDir, 'lib', 'prerequisites.mjs')).href);
+const routesLib = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'ticket-routes.mjs')).href);
+const { waitsMarker } = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'prerequisites.mjs')).href);
 const planDoc = process.env.INPUT_PLAN ? read('INPUT_PLAN').trimEnd() : null;
 if (verdict.outcome === 'planned' && (planDoc === null || verdict.plan === null)) {
   throw new Error('a planned verdict needs its plan.md and its plan');

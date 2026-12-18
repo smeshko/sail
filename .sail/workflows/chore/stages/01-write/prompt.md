@@ -1,5 +1,6 @@
 Make the prose change the ticket at `{{brief}}` asks for. There is no plan: the ticket is the whole ask. Change `.md`
-files only, and never one under `.sail/`, `src/`, `test/`, `types/`, `schemas/` or `.github/`: those are not prose.
+files only, and never one under `.sail/`, `packages/sail-workflows/`, `src/`, `test/`, `types/`, `schemas/` or `.github/`:
+those are not prose.
 A ticket that needs any other file changed is not a chore: end **blocked**, saying what else must change, and commit
 nothing.
 

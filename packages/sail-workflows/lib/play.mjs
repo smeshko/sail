@@ -1,6 +1,6 @@
 // Plays one seeded script report: the seed is a list of { exit, output, files? } by call, and the last one repeats.
 // It writes the report's files into $STAGE_OUT, prints its output as the last stdout line, and exits with its code.
-// Usage: bun .sail/lib/play.mjs <seed.json>
+// Usage: bun packages/sail-workflows/lib/play.mjs <seed.json>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

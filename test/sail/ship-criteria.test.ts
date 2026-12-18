@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { OWN_PACKAGE } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -19,16 +20,21 @@ interface Check {
   lines: number;
   missed: string[];
 }
-const lib = (await import(join(ROOT, '.sail', 'lib', 'ship-criteria.mjs'))) as {
+const lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'ship-criteria.mjs'))) as {
   EXCLUDED: { path: string; why: string }[];
   parseNumstat(text: string): Change[];
-  shipCheck(changes: Change[]): Check;
+  shipCheck(changes: Change[], isGateFile: (path: string) => boolean): Check;
 };
+// sail's own guard, which each stage hands in.
+const { isGateFile } = (await import(join(ROOT, '.sail', 'lib', 'gate-files.mjs'))) as {
+  isGateFile(path: string): boolean;
+};
+const shipCheck = (changes: Change[]) => lib.shipCheck(changes, isGateFile);
 
 const change = (path: string, added = 1, deleted = 0, binary = false): Change => ({ path, added, deleted, binary });
 
 test('shipCheck is ok for 3 files and 100 lines outside test/ plus any number of lines under test/', () => {
-  const result = lib.shipCheck([
+  const result = shipCheck([
     change('src/a.ts', 50, 10),
     change('src/b.ts', 20, 10),
     change('src/c.ts', 10, 0),
@@ -41,38 +47,40 @@ test('shipCheck is ok for 3 files and 100 lines outside test/ plus any number of
 });
 
 test('shipCheck names a fourth file outside test/', () => {
-  const result = lib.shipCheck(['a', 'b', 'c', 'd'].map((name) => change(`src/${name}.ts`)));
+  const result = shipCheck(['a', 'b', 'c', 'd'].map((name) => change(`src/${name}.ts`)));
   expect(result.ok).toBe(false);
   expect(result.missed).toEqual(['at most 3 files outside tests: it changes 4']);
 });
 
 test('shipCheck names a 101st changed line outside test/', () => {
-  const result = lib.shipCheck([change('src/a.ts', 100, 1)]);
+  const result = shipCheck([change('src/a.ts', 100, 1)]);
   expect(result.missed).toEqual(['at most 100 changed lines outside tests: it changes 101']);
 });
 
 test('shipCheck names a binary file outside test/ and lets one under test/ be', () => {
-  expect(lib.shipCheck([change('assets/a.png', 0, 0, true)]).missed).toEqual([
+  expect(shipCheck([change('assets/a.png', 0, 0, true)]).missed).toEqual([
     'no binary file outside tests: assets/a.png',
   ]);
-  expect(lib.shipCheck([change('test/a.png', 0, 0, true)]).ok).toBe(true);
+  expect(shipCheck([change('test/a.png', 0, 0, true)]).ok).toBe(true);
 });
 
 test('shipCheck names each excluded path with the reason of its group', () => {
   for (const entry of lib.EXCLUDED) {
     const path = entry.path.endsWith('/') ? `${entry.path}x.ts` : entry.path;
-    const result = lib.shipCheck([change(path)]);
+    const result = shipCheck([change(path)]);
     expect(result.ok).toBe(false);
     expect(result.missed).toEqual([`${entry.why}: ${path}`]);
   }
 });
 
 test("shipCheck excludes every path review's on-disk-state criteria file names, so the two lists can't drift", async () => {
-  const { parseCriteriaFile } = await import(join(ROOT, '.sail', 'stages', 'criteria', 'criteria.mjs'));
+  const { parseCriteriaFile } = await import(
+    join(ROOT, 'packages', 'sail-workflows', 'stages', 'criteria', 'criteria.mjs')
+  );
   const file = '.sail/expertise/on-disk-state.md';
   const { paths } = parseCriteriaFile(readFileSync(join(ROOT, file), 'utf8'), file) as { paths: string[] };
   expect(paths.length).toBeGreaterThan(5);
-  const shipped = paths.map((path) => path.replace('**', 'x.json')).filter((path) => lib.shipCheck([change(path)]).ok);
+  const shipped = paths.map((path) => path.replace('**', 'x.json')).filter((path) => shipCheck([change(path)]).ok);
   expect(shipped).toEqual([]);
 });
 
@@ -84,12 +92,12 @@ test('shipCheck names each harness adapter file that decides a tool call as a gu
     'src/adapters/pi/gate.ts',
     'src/adapters/pi/tool-call.ts',
   ]) {
-    expect(lib.shipCheck([change(path)]).missed).toEqual([`no change to permissions or guardrails: ${path}`]);
+    expect(shipCheck([change(path)]).missed).toEqual([`no change to permissions or guardrails: ${path}`]);
   }
 });
 
 test('shipCheck names a gate file as a gate file', () => {
-  expect(lib.shipCheck([change('.github/workflows/verify.yml')]).missed).toEqual([
+  expect(shipCheck([change('.github/workflows/verify.yml')]).missed).toEqual([
     'no change to a gate file: .github/workflows/verify.yml',
   ]);
 });
@@ -111,7 +119,7 @@ test('every literal file path and folder in EXCLUDED exists in the repository', 
 function stubSail(repo: TempRepo): string {
   const sail = mkdtempSync(join(repo.home, 'sail-'));
   mkdirSync(join(sail, 'lib'));
-  for (const name of ['play.sh', 'ship-criteria.mjs', 'gate-files.mjs']) {
+  for (const name of ['gate-files.mjs']) {
     cpSync(join(ROOT, '.sail', 'lib', name), join(sail, 'lib', name));
   }
   writeFileSync(join(sail, 'project.yaml'), 'adapters:\n  workspace: { use: git-worktree }\n');
@@ -133,6 +141,7 @@ function runStage(repo: TempRepo, files: Record<string, string>): { code: number
       ...repo.env,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(stubSail(repo), 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       STAGE: 'ship-criteria',
     },
   });

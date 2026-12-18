@@ -4,7 +4,7 @@ import { registerSail } from '../../src/engine/definitions';
 
 // The stage imports `sail`, which the engine registers as a module before it loads a definition.
 registerSail();
-const { redTests, timedOutAlone } = await import('../../.sail/stages/validate/stage');
+const { redTests, timedOutAlone } = await import('../../packages/sail-workflows/stages/validate/stage');
 
 type Verdict = 'change' | 'flaky' | 'base';
 

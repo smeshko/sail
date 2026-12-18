@@ -2,7 +2,7 @@
 // and one next step for a person. It reads the workspace's code when a failure points there and changes no file. Whether
 // the item is requeued is code's decision, in `act`.
 import { agent, file, value } from 'sail';
-import { reader } from '../../../../lib/permissions';
+import { reader } from 'sail-workflows/lib/permissions';
 import { Diagnosis, Item } from '../../schemas';
 
 export const diagnose = agent('diagnose', {

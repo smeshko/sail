@@ -9,9 +9,9 @@
 // Composition only: every contract lives on its stage.
 import { type ProducedFile, workflow } from 'sail';
 import { ticket } from 'sail/intakes';
-import { handOverTicket } from '../../stages/hand-over-ticket/stage';
-import { open } from '../../stages/open/stage';
-import { redTests, Validation, validate } from '../../stages/validate/stage';
+import { handOverTicket } from 'sail-workflows/stages/hand-over-ticket/stage';
+import { open } from 'sail-workflows/stages/open/stage';
+import { redTests, Validation, validate } from 'sail-workflows/stages/validate/stage';
 import { scout } from './stages/01-scout/stage';
 import { build } from './stages/02-build/stage';
 import { shipCriteria } from './stages/03-ship-criteria/stage';

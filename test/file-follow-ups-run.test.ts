@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { EXIT_OK } from '../src/cli/exit-codes';
 import { readEvents } from '../src/events/consumers/ndjson';
 import { edit, seedHarness } from './helpers/fixture';
-import { fakeTicket, nouls, OWN_SAIL, onlyRun, writeOwnSail } from './helpers/own-sail';
+import { fakeTicket, nouls, OWN_PACKAGE, OWN_SAIL, onlyRun, writeOwnSail } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
@@ -116,13 +116,14 @@ if (args[1] === 'jev') {
         PATH: `${bin}:${repo.env.PATH}`,
         SAIL_BUN: process.execPath,
         SAIL_CONFIG: join(sailDir, 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
       };
       for (const [name, value] of Object.entries(inputs)) {
         const path = join(repo.home, name);
         writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value));
         env[name] = path;
       }
-      const child = Bun.spawnSync([process.execPath, join(OWN_SAIL, 'stages', 'file-follow-ups', 'file.mjs')], {
+      const child = Bun.spawnSync([process.execPath, join(OWN_PACKAGE, 'stages', 'file-follow-ups', 'file.mjs')], {
         cwd: repo.dir,
         env,
       });
@@ -422,6 +423,7 @@ else console.log(JSON.stringify({ ticketKey: 'FAKE-3', url: 'fake://tickets/FAKE
       PATH: `${bin}:${repo.env.PATH}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(sailDir, 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       ...vars,
     };
     for (const [name, value] of Object.entries(inputs)) {
@@ -429,7 +431,7 @@ else console.log(JSON.stringify({ ticketKey: 'FAKE-3', url: 'fake://tickets/FAKE
       writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value));
       env[name] = path;
     }
-    const child = Bun.spawnSync([process.execPath, join(OWN_SAIL, 'stages', 'file-follow-ups', 'file.mjs')], {
+    const child = Bun.spawnSync([process.execPath, join(OWN_PACKAGE, 'stages', 'file-follow-ups', 'file.mjs')], {
       cwd: repo.dir,
       env,
     });

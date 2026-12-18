@@ -25,6 +25,7 @@ import {
   reseed,
   writeGroomRepo,
 } from './helpers/groom-fixture';
+import { OWN_PACKAGE } from './helpers/own-sail';
 import { runCaptured } from './helpers/run-captured';
 import { sail } from './helpers/sail-process';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
@@ -200,6 +201,7 @@ test('groom wraps every title and description among 150 additional open tickets'
         ...repo.env,
         PATH: `${bin}:${repo.env.PATH}`,
         SAIL_CONFIG: join(sailDir, 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
         INPUT_SOURCE: source,
         STAGE_OUT: out,
       },
@@ -252,6 +254,7 @@ test("groom's intake wraps all passages with one render process for several open
           PATH: `${bin}:${repo.env.PATH}`,
           SAIL_BUN: process.execPath,
           SAIL_CONFIG: join(sailDir, 'project.yaml'),
+          SAIL_PACKAGE: OWN_PACKAGE,
           INPUT_SOURCE: source,
           STAGE_OUT: out,
         },

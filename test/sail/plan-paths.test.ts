@@ -15,11 +15,13 @@ let builderWrite: readonly string[];
 let jev: { parseTasks(plan: string): { id: string; paths: string[] }[] };
 beforeAll(async () => {
   registerSail();
-  lib = (await import(join(ROOT, '.sail', 'lib', 'plan-paths.ts'))) as PlanPaths;
+  lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'plan-paths.ts'))) as PlanPaths;
   builderWrite = (
-    (await import(join(ROOT, '.sail', 'lib', 'permissions.ts'))) as { builder: { write: readonly string[] } }
+    (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'permissions.ts'))) as {
+      builder: { write: readonly string[] };
+    }
   ).builder.write;
-  jev = await import(join(ROOT, '.sail', 'lib', 'jev-check.mjs'));
+  jev = await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'jev-check.mjs'));
 });
 
 function plan(second: string, first = '`src/a.ts` (new)'): string {
@@ -128,7 +130,7 @@ test("the plan stage's Question accepts a recommend that is one of its options, 
     ],
     recommend: 'no',
     why: 'review gates it',
-    cites: ['.sail/lib/permissions.ts:77'],
+    cites: ['packages/sail-workflows/lib/permissions.ts:77'],
   };
   const issues = (value: unknown) =>
     (Question.safeParse(value).error?.issues ?? []).map(({ path, message }) => `${path.join('.')}: ${message}`);

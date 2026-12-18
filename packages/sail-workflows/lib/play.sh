@@ -12,5 +12,5 @@ on_fake() {
 }
 if on_fake &&
   [ -f "$sail_dir/fake/scripts/$STAGE.json" ]; then
-  exec "${SAIL_BUN:-bun}" "$sail_dir/lib/play.mjs" "$sail_dir/fake/scripts/$STAGE.json"
+  exec "${SAIL_BUN:-bun}" "${SAIL_PACKAGE:?}/lib/play.mjs" "$sail_dir/fake/scripts/$STAGE.json"
 fi

@@ -27,7 +27,7 @@ async function demo(env: Record<string, string>, ...args: string[]) {
   return { code, stdout, stderr };
 }
 
-test("new --own holds the repository's own .sail/ with every adapter, named harnesses too, on fake", async () => {
+test("new --own holds the repository's own .sail/ and workflow package with every adapter, named harnesses too, on fake", async () => {
   await withTempRepo(async (repo) => {
     const dir = join(repo.dir, 'demo');
     const { code } = await demo(repo.env, 'new', dir, '--own');
@@ -47,6 +47,7 @@ test("new --own holds the repository's own .sail/ with every adapter, named harn
       adapters: project.adapters,
       workflows: existsSync(join(dir, 'repo', '.sail', 'workflows', 'groom', 'workflow.ts')),
       conventions: existsSync(join(dir, 'repo', 'AGENTS.md')) && existsSync(join(dir, 'repo', 'CONTEXT.md')),
+      workflowPackage: existsSync(join(dir, 'repo', 'packages', 'sail-workflows', 'package.json')),
     }).toEqual({
       code: 0,
       adapters: {
@@ -57,6 +58,7 @@ test("new --own holds the repository's own .sail/ with every adapter, named harn
       },
       workflows: true,
       conventions: true,
+      workflowPackage: true,
     });
   });
 });

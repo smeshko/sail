@@ -1,5 +1,5 @@
 // Downloads the files of the ticket in $INPUT_TICKETKEY through `sail port ticket-source download`, and finds each one
-// that ends with groom's AttachedPlan trailer, `<!-- sail:plan {…} -->` (.sail/lib/plan.ts). The plan attached last, by
+// that ends with groom's AttachedPlan trailer, `<!-- sail:plan {…} -->` (packages/sail-workflows/lib/plan.ts). The plan attached last, by
 // its trailer's `attachedAt`, is copied to $STAGE_OUT/plan.md, and its trailer is the output's plan. With no plan, the
 // step writes a plan.md saying so, prints a null plan and exits 1. A trailer that isn't JSON or lacks a field is passed
 // over with a note, so one damaged attachment does not hide a sound one. A ticket that can't be read fails the step.
