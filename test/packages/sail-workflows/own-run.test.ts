@@ -12,12 +12,12 @@ import { withTempRepo } from '../../helpers/temp-repo';
 const ROOT = join(import.meta.dir, '..', '..', '..');
 const SAIL = join(ROOT, 'src', 'cli', 'main.ts');
 
-test("sail's own config names packages/sail-workflows, which resolves against the repository to sail-workflows at 1.3.0", () => {
+test("sail's own config names packages/sail-workflows, which resolves against the repository to sail-workflows at 1.4.0", () => {
   const config = readConfig(join(ROOT, '.sail'));
   if ('issues' in config) throw new Error(JSON.stringify(config.issues));
-  expect(config.workflowPackage).toEqual({ path: 'packages/sail-workflows', version: '1.3.0' });
+  expect(config.workflowPackage).toEqual({ path: 'packages/sail-workflows', version: '1.4.0' });
   expect(resolveWorkflowPackage(config, ROOT)).toEqual({
-    package: { name: 'sail-workflows', version: '1.3.0', dir: join(ROOT, 'packages', 'sail-workflows') },
+    package: { name: 'sail-workflows', version: '1.4.0', dir: join(ROOT, 'packages', 'sail-workflows') },
   });
 });
 
@@ -66,7 +66,7 @@ export const probe = script('probe', {
     expect({ code: spawned.exitCode, stderr: spawned.stderr.toString() }).toEqual({ code: 0, stderr: '' });
     const runDir = onlyRun(repo.dir);
     const header = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8'));
-    expect(header.workflowPackage).toEqual({ name: 'sail-workflows', version: '1.3.0' });
+    expect(header.workflowPackage).toEqual({ name: 'sail-workflows', version: '1.4.0' });
     const result = JSON.parse(readFileSync(join(runDir, '01-probe', 'call-1', 'result.json'), 'utf8'));
     expect(result.output).toEqual({ package: join(runDir, 'definition', '.sail-package'), conventions: 'AGENTS.md' });
   });

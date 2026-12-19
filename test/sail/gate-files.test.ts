@@ -25,12 +25,23 @@ function commit(repo: TempRepo, ...paths: string[]): string {
   repo.git('commit', '-qm', 'change');
   return repo.git('rev-parse', 'HEAD').trim();
 }
+function writeReplay(repo: TempRepo, replay: GateReplay): string {
+  const file = join(repo.home, 'replay');
+  writeFileSync(file, JSON.stringify(replay));
+  return file;
+}
 function setup(repo: TempRepo): string {
   writeOwnSail(repo, { workflowPackage: true });
   for (const path of ['bunfig.toml', 'tsconfig.json']) put(repo, path, 'original\n');
   return commit(repo, 'bunfig.toml', 'tsconfig.json');
 }
-function stage(repo: TempRepo, base: string, head = repo.git('rev-parse', 'HEAD').trim()) {
+type GateReplay = { head: string; result: Record<string, unknown> | null };
+function stage(repo: TempRepo, base: string, head = repo.git('rev-parse', 'HEAD').trim(), replay?: GateReplay) {
+  const full = run(repo, base, head, replay);
+  const { handOver: _handOver, ...output } = full.output ?? {};
+  return { code: full.code, output: full.output === null ? null : output };
+}
+function run(repo: TempRepo, base: string, head: string, replay?: GateReplay) {
   const seed = join(repo.dir, '.sail/fake/prs.json');
   const world = JSON.parse(readFileSync(seed, 'utf8'));
   Object.assign(world.pullRequests[0], { base: 'staging', baseSha: base, headSha: head });
@@ -49,6 +60,7 @@ function stage(repo: TempRepo, base: string, head = repo.git('rev-parse', 'HEAD'
       SAIL_PACKAGE: join(repo.dir, 'packages/sail-workflows'),
       INPUT_PR: pr,
       INPUT_HEADSHA: sha,
+      ...(replay === undefined ? {} : { INPUT_REPLAY: writeReplay(repo, replay) }),
     },
   });
   if (child.exitCode !== 0) console.error(child.stderr.toString());
@@ -430,4 +442,52 @@ test('a path under packages/sail-workflows/ is a gate file, so review hands a ch
     expect(lib.isGateFile(path)).toBe(true);
   }
   expect(lib.isGateFile('packages/other/x.ts')).toBe(false);
+});
+
+const SETTINGS = '.sail/workflows/review/settings.json';
+const cleanReplay = (head: string): GateReplay => ({
+  head,
+  result: {
+    paths: [SETTINGS],
+    clean: true,
+    reason: null,
+    base: null,
+    changed: null,
+    dropped: [],
+    costMarginPercent: 20,
+    capUsd: 10,
+    spentUsd: 1,
+  },
+});
+
+test("with no replay a head touching bunfig.toml is handed over with today's message", async () => {
+  await withTempRepo((repo) => {
+    const base = setup(repo);
+    put(repo, 'bunfig.toml');
+    const head = commit(repo, 'bunfig.toml');
+    expect(run(repo, base, head).output.handOver).toBe(
+      'the pull request changes gate files: bunfig.toml; a person merges it',
+    );
+  });
+});
+
+test('a settings-only head with a clean replay on it names the file and has no hand-over', async () => {
+  await withTempRepo((repo) => {
+    const base = setup(repo);
+    put(repo, SETTINGS);
+    const head = commit(repo, SETTINGS);
+    expect(run(repo, base, head, cleanReplay(head)).output).toEqual({ base, touched: [SETTINGS], handOver: null });
+  });
+});
+
+test('a settings-only head replayed on another head is handed over, saying the head moved', async () => {
+  await withTempRepo((repo) => {
+    const base = setup(repo);
+    put(repo, SETTINGS);
+    const head = commit(repo, SETTINGS);
+    const other = 'abcdef0123456789';
+    expect(run(repo, base, head, cleanReplay(other)).output.handOver).toBe(
+      `the pull request changes gate files: ${SETTINGS}, and its head moved to ${head.slice(0, 7)} since the replay ran on ${other.slice(0, 7)}; a person merges it`,
+    );
+  });
 });

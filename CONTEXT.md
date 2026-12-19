@@ -689,7 +689,8 @@ _Avoid_: golden output, label, ground truth
 One trial or more of every replay entry under the working tree's definition, ending clean, with three scores, or not clean, with the reason.
 `bun scripts/replay-set.ts` makes one.
 The review runs two for a pull request that changes a review stage's prompt or a review workflow's `settings.json`: one under the run's own definition and one under it with those files laid over, its `replay-changes` stage naming them and its `set-replay` stage scoring them.
-Its report's `### Replay` section shows the three scores for both and which dropped, or `No clean replay` with the reason, and none of it changes a merge or a hand-over.
+Its report's `### Replay` section shows the three scores for both and which dropped, or `No clean replay` with the reason.
+A clean replay with no score dropped lets a change whose only gate files are review settings files a replay entry reads merge; otherwise the replay changes no merge or hand-over.
 _Avoid_: replay (alone, the journal's word), benchmark run, evaluation
 
 **Expected agreement**:
@@ -785,6 +786,8 @@ So is every file of `packages/sail-workflows/`, since a package's code and promp
 So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
 So are the replay set and its cap, `.sail/replay/`, and the code that scores them, `scripts/replay/`, `scripts/replay-set.ts` and the leak check's scan, `.sail/lib/leak-scan.mjs`, since a change to them could loosen what later judges a change to the review.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
+The one exception is a pull request whose changed gate files are all review settings files a replay entry reads, today `.sail/workflows/review/settings.json` alone: it merges when its set replay was clean, with no score dropped, on the head about to merge.
+A drop, a replay that is not clean, a moved head or any other gate file hands it over with the reason.
 _Avoid_: protected file, CI file
 
 **Criteria file**:
