@@ -620,3 +620,84 @@ test("a group records the ts of its first all:start and of its all:end, and a re
     endedAt: '2026-09-25T09:02:00.000Z',
   });
 });
+
+const turnEvents = () => {
+  const events = golden();
+  const at = { ts: '2026-09-25T09:00:30.000Z', runId: 'x', key: 'spec#1' };
+  const start = events.find((event) => event.type === 'stage:start' && event.key === 'spec#1');
+  const session = (seq: number) => ({
+    ...at,
+    seq,
+    type: 'harness:session_start',
+    adapter: 'fake',
+    sessionId: `s${seq}`,
+    model: 'm',
+  });
+  const usage = (seq: number, turn: unknown, cacheWrite: number, costUsdSoFar: number) => ({
+    ...at,
+    seq,
+    type: 'usage:update',
+    turn,
+    tokens: { input: turn as number, output: 1, cacheRead: 10, cacheWrite },
+    costUsdSoFar,
+  });
+  return { head: [events[0], start], at, session, usage };
+};
+
+test('a card keeps one usage record per turn, a repeated turn updating it', () => {
+  const { head, session, usage } = turnEvents();
+  const card = foldRun([
+    ...head,
+    session(901),
+    usage(902, 1, 100, 0.1),
+    usage(903, 2, 200, 0.2),
+    usage(904, 2, 300, 0.25),
+  ]).cards[0];
+  expect(card?.turnUsage).toEqual([
+    { session: 0, turn: 1, input: 1, cacheRead: 10, cacheWrite: 100, output: 1, costUsdSoFar: 0.1, at: 0 },
+    { session: 0, turn: 2, input: 2, cacheRead: 10, cacheWrite: 300, output: 1, costUsdSoFar: 0.25, at: 0 },
+  ]);
+});
+
+test("a running call's turn records grow with each update", () => {
+  const { head, session, usage } = turnEvents();
+  const model = foldRun([...head, session(901)]);
+  expect(model.cards[0]?.turnUsage.length).toBe(0);
+  applyEvent(model, usage(902, 1, 0, 0.1));
+  expect(model.cards[0]?.turnUsage.length).toBe(1);
+  applyEvent(model, usage(903, 2, 0, 0.2));
+  expect(model.cards[0]?.turnUsage.length).toBe(2);
+  applyEvent(model, usage(904, 2, 0, 0.3));
+  expect(model.cards[0]?.turnUsage.length).toBe(2);
+});
+
+test('a new session starts its turns in a new record', () => {
+  const { head, session, usage } = turnEvents();
+  const card = foldRun([...head, session(901), usage(902, 1, 0, 0.1), session(903), usage(904, 1, 0, 0.05)]).cards[0];
+  expect(card?.turnUsage.map((record) => [record.session, record.turn, record.costUsdSoFar])).toEqual([
+    [0, 1, 0.1],
+    [1, 1, 0.05],
+  ]);
+});
+
+test('a turn record notes where the turn ends in the timeline', () => {
+  const { head, at, session, usage } = turnEvents();
+  const message = { ...at, seq: 905, type: 'agent:message', text: 'hello' };
+  const card = foldRun([...head, session(901), message, usage(902, 1, 0, 0.1)]).cards[0];
+  expect(card?.timeline.length).toBe(1);
+  expect(card?.turnUsage[0]?.at).toBe(1);
+});
+
+test('an update missing its tokens or turn keeps the previous values', () => {
+  const { head, at, session, usage } = turnEvents();
+  const bare = { ...at, seq: 905, type: 'usage:update', turn: 'x', costUsdSoFar: 0.5 };
+  const model = foldRun([...head, session(901), usage(902, 3, 70, 0.1), bare]);
+  expect(model.unreadable).toBe(0);
+  expect(model.cards[0]?.turnUsage).toEqual([
+    { session: 0, turn: 3, input: 3, cacheRead: 10, cacheWrite: 70, output: 1, costUsdSoFar: 0.5, at: 0 },
+  ]);
+  const first = foldRun([...head, { ...bare, seq: 906 }]).cards[0];
+  expect(first?.turnUsage).toEqual([
+    { session: 0, turn: 1, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, costUsdSoFar: 0.5, at: 0 },
+  ]);
+});

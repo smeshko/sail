@@ -96,6 +96,20 @@ export interface Tokens {
 
 const noTokens = (): Tokens => ({ input: 0, output: 0, cacheRead: 0 });
 
+/** One turn's cumulative usage within its session, the latest update of that turn. */
+export interface TurnUsage {
+  /** Which harness session of the card it belongs to, counting from 0. */
+  session: number;
+  turn: number;
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  costUsdSoFar: number;
+  /** The card's timeline length when the turn's first update arrived: where the turn ends. */
+  at: number;
+}
+
 /** What a call's harness sessions have spent: the ended ones in all, and the one still going. */
 interface Sessions {
   costEnded: number;
@@ -108,6 +122,8 @@ interface Sessions {
   toolsLive: number;
   /** Whether any session started, or any usage was reported. */
   seen: boolean;
+  /** How many sessions started before the live one, from 0. */
+  session: number;
 }
 
 /** One call's card. */
@@ -146,6 +162,8 @@ export interface StageCard {
   resultPath?: string;
   /** The call's last agent message. */
   message?: string;
+  /** One record per turn of its sessions, in order. */
+  turnUsage: TurnUsage[];
   /** What the call did, in order: its thinking, messages, steps, tries, tool calls and script commands. */
   timeline: TimelineEntry[];
   /** How many events carried its key. */
@@ -281,6 +299,7 @@ function newCard(
     files: [],
     steps: [],
     timeline: [],
+    turnUsage: [],
     events: 0,
     other: dict(),
     sessions: {
@@ -293,12 +312,30 @@ function newCard(
       toolsEnded: 0,
       toolsLive: 0,
       seen: false,
+      session: 0,
     },
   };
   if (open !== undefined && loop !== undefined)
     card.iteration = { loop: open, iteration: loop.iteration, max: loop.max };
   model.cards.push(card);
   return card;
+}
+
+/** Keeps the update as its turn's record: a repeated turn of a session replaces the numbers, a new one is added. */
+function recordTurn(card: StageCard, turn: unknown, tokens: Fields | undefined, spent: number): void {
+  const session = card.sessions.session;
+  const last = card.turnUsage.at(-1);
+  const before = last?.session === session ? last : undefined;
+  const fields = {
+    turn: num(turn) ?? last?.turn ?? 1,
+    input: num(tokens?.input) ?? before?.input ?? 0,
+    cacheRead: num(tokens?.cacheRead) ?? before?.cacheRead ?? 0,
+    cacheWrite: num(tokens?.cacheWrite) ?? before?.cacheWrite ?? 0,
+    output: num(tokens?.output) ?? before?.output ?? 0,
+    costUsdSoFar: spent,
+  };
+  if (before !== undefined && before.turn === fields.turn) Object.assign(before, fields);
+  else card.turnUsage.push({ session, ...fields, at: card.timeline.length });
 }
 
 /** Brings the card's cost, turns and tool calls up to date with its sessions. */
@@ -558,7 +595,10 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
     }
     case 'harness:session_start': {
       if (card === undefined) return false;
-      if (card.sessions.seen) endSession(card);
+      if (card.sessions.seen) {
+        endSession(card);
+        card.sessions.session++;
+      }
       card.sessions.seen = true;
       meter(card);
       return true;
@@ -583,6 +623,7 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
         live.output = num(tokens.output) ?? live.output;
         live.cacheRead = num(tokens.cacheRead) ?? live.cacheRead;
       }
+      recordTurn(card, e.turn, tokens, spent);
       meter(card);
       return true;
     }
