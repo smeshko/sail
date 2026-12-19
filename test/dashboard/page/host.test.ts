@@ -895,7 +895,7 @@ describe('Enter and Space on a focused control', () => {
       fake.fire('keydown', { key, target, preventDefault: () => prevented++ });
       return prevented;
     };
-    return { actions, keys, press };
+    return { actions, keys, press, fake };
   };
   const card = () => element({ tagName: 'DIV', dataset: { action: 'select-card', key: 'spec#1' } });
 
@@ -930,6 +930,15 @@ describe('Enter and Space on a focused control', () => {
       ['Enter', true],
     ]);
     expect(actions).toEqual([]);
+  });
+
+  test('Enter on a focused turn bar is left to the browser, whose click selects it', () => {
+    const { actions, keys, press, fake } = setup();
+    const bar = element({ tagName: 'BUTTON', dataset: { action: 'select-turn', turn: '2' } });
+    expect(press('Enter', bar)).toBe(0);
+    expect([actions, keys]).toEqual([[], []]);
+    fake.fire('click', { target: bar });
+    expect(actions).toEqual([['select-turn', { action: 'select-turn', turn: '2' }]]);
   });
 
   const addForm = (found: boolean, tick = false) => {
@@ -1458,6 +1467,18 @@ describe('the list host members (ADW-522)', () => {
     host.reveal('status');
     host.reveal('main');
     expect(scrolled).toEqual([{ block: 'nearest' }]);
+  });
+
+  test("reveal('main', 'turn') scrolls the .turn-at entry into view", () => {
+    const fake = fakeWindow();
+    const scrolled: string[] = [];
+    const turn = element({ scrollIntoView: (options) => void scrolled.push(`turn ${JSON.stringify(options)}`) });
+    const cur = element({ scrollIntoView: () => void scrolled.push('cur') });
+    fake.elements.main = element({
+      querySelector: (selectors: string) => (selectors === '.turn-at' ? turn : selectors === '.cur' ? cur : null),
+    });
+    browserHost(fake.win).reveal('main', 'turn');
+    expect(scrolled).toEqual(['turn {"block":"nearest"}']);
   });
 
   test("reveal('list', 'sel') scrolls the selected row, not the cursor's", () => {

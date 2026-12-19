@@ -367,3 +367,44 @@ test('a call with no usage draws no strip', () => {
   expect(card.turnUsage).toEqual([]);
   expect(renderTimeline(card, ui(), NOW).value).not.toContain('tb-');
 });
+
+/** Three turns, each ending in a usage update, with a message in each: m0, usage 1, m1, m2, usage 2, m3, usage 3. */
+function turns(): StageCard {
+  const message = (seq: number, text: string) => ({ ...fixKey, seq, type: 'agent:message', text });
+  const usage = (seq: number, turn: number) => ({
+    ...fixKey,
+    seq,
+    type: 'usage:update',
+    turn,
+    tokens: { input: turn, output: turn, cacheRead: turn, cacheWrite: 0 },
+    costUsdSoFar: turn * 0.1,
+  });
+  const card = foldRun([
+    { ...fixKey, seq: 1, type: 'stage:start', stage: 'fix', call: 1, try: 1, kind: 'agent' },
+    message(2, 'm0'),
+    usage(3, 1),
+    message(4, 'm1'),
+    message(5, 'm2'),
+    usage(6, 2),
+    message(7, 'm3'),
+    usage(8, 3),
+  ]).cards[0];
+  if (card === undefined) throw new Error('no card');
+  return card;
+}
+const turnAt = (markup: string) => [...markup.matchAll(/class="turn-at[^"]*"/g)];
+
+test("the selected turn's bar is pressed and its first entry carries turn-at", () => {
+  const markup = renderTimeline(turns(), ui({ turn: 1 }), NOW).value;
+  expect(buttons(markup).map((bar) => bar.includes('aria-pressed="true"'))).toEqual([false, true, false]);
+  expect(buttons(markup)[1]).toContain(' on"');
+  expect(turnAt(markup).length).toBe(1);
+  expect(markup).toContain('<div class="turn-at ev msg"><span class="ts">09:00:30</span><div class="col"><p>m1</p>');
+  expect(renderTimeline(turns(), ui(), NOW).value).not.toContain('turn-at');
+  // A hidden kind: the next shown entry takes it, else the closing row.
+  const hidden = renderTimeline({ ...turns(), state: 'settled' }, ui({ turn: 1, hidden: ['messages'] }), NOW).value;
+  expect(hidden).toContain('<div class="turn-at logend">');
+  expect(turnAt(hidden).length).toBe(1);
+  const running = renderTimeline({ ...turns(), state: 'running' }, ui({ turn: 2, hidden: ['messages'] }), NOW).value;
+  expect(running).toContain('<div class="turn-at streaming">');
+});

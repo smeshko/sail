@@ -153,6 +153,13 @@ export const actions: Record<string, Action> = {
     if (openedOutputKeys(store).some((key) => store.outputs?.[key] === undefined)) readOutput(store);
     store.mark('main');
   },
+  'select-turn': (store, data) => {
+    if (!/^\d+$/.test(data.turn ?? '')) return;
+    store.ui.turn = Number(data.turn);
+    store.ui.follow = false;
+    store.revealTurn = true;
+    store.mark('main', 'inspector');
+  },
   'toggle-filter': (store, data) => {
     if (!(FILTERS as readonly string[]).includes(data.filter ?? '')) return;
     const kind = data.filter as TimelineFilter;

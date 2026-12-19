@@ -62,7 +62,7 @@ export interface PageHost {
   /** Takes the focus off the focused element. */
   blur(): void;
   /** Scrolls the `.cur` element of `region`, or with `sel` its selected row (`[data-row].sel`), into view, as little as it takes. */
-  reveal(region: Region, what?: 'cur' | 'sel'): void;
+  reveal(region: Region, what?: 'cur' | 'sel' | 'turn'): void;
   /**
    * Opens the confirmation dialog with `html`, modal, and remembers what had the focus. A close the browser makes
    * itself reaches the action handler as `dialog-cancel`, and a `change` of a field inside it as `dialog-change`.
@@ -674,7 +674,7 @@ export function browserHost(win: BrowserWindow): PageHost {
     reveal(region, what = 'cur') {
       doc
         .getElementById(region)
-        ?.querySelector?.(what === 'sel' ? '[data-row].sel' : '.cur')
+        ?.querySelector?.(what === 'sel' ? '[data-row].sel' : what === 'turn' ? '.turn-at' : '.cur')
         ?.scrollIntoView?.({ block: 'nearest' });
     },
     onKey(handler) {
