@@ -438,6 +438,55 @@ test.each<[string, NewEvent[], string]>([
     ),
   ],
   [
+    'a handed-over run adds handed over and next rows after its stop row',
+    [
+      rosterStart(),
+      {
+        type: 'run:end',
+        status: 'failed',
+        stopReason: 'workflow_failed',
+        message: 'gate files',
+        handOver: { reason: 'gate files', nextStep: 'a person merges it' },
+        replays: 1,
+      },
+    ],
+    view(
+      'sail · ticket-to-pr v1 · RUN-1',
+      '',
+      'failed · 100ms',
+      '  stop         workflow_failed: gate files',
+      '  handed over  gate files',
+      '  next         a person merges it',
+      '  calls        0',
+      '  replays      1',
+      '  run          .sail-runs/RUN-1',
+    ),
+  ],
+  [
+    'a handed-over run with no next step has a handed over row alone',
+    [
+      rosterStart(),
+      {
+        type: 'run:end',
+        status: 'failed',
+        stopReason: 'workflow_failed',
+        message: 'gate files',
+        handOver: { reason: 'gate files' },
+        replays: 1,
+      },
+    ],
+    view(
+      'sail · ticket-to-pr v1 · RUN-1',
+      '',
+      'failed · 100ms',
+      '  stop         workflow_failed: gate files',
+      '  handed over  gate files',
+      '  calls        0',
+      '  replays      1',
+      '  run          .sail-runs/RUN-1',
+    ),
+  ],
+  [
     'a suspended run with no call and no loop has calls 0 and no loops row',
     [
       rosterStart(),

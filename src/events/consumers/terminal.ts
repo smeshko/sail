@@ -373,6 +373,14 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
       return n === 0 ? [] : [`${n} ${outcome}`];
     });
     const reusedText = reused > 0 ? ` · ${reused} reused` : '';
+    if (event.handOver !== undefined) {
+      const handed = (label: string, text: string): [string, string][] => {
+        const [first = '', ...more] = textLines(text);
+        return [[label, first], ...more.map((line): [string, string] => ['', `  ${line}`])];
+      };
+      rows.push(...handed('handed over', event.handOver.reason));
+      if (event.handOver.nextStep !== undefined) rows.push(...handed('next', event.handOver.nextStep));
+    }
     rows.push(['calls', `${own.length === 0 ? '0' : `${own.length} · ${counts.join(', ')}`}${reusedText}`]);
     if (loops.size > 0) {
       rows.push(['loops', [...loops].map(([name, loop]) => `${name} ${loop.iteration}/${loop.max}`).join(', ')]);
@@ -383,10 +391,12 @@ export function terminalConsumer(options: TerminalOptions): TerminalConsumer {
     rows.push(['run', `${options.shownRunsDir}/${event.runId}`]);
     const at = Date.parse(event.ts);
     const duration = formatDuration(at - (startedAt ?? firstAt ?? at));
+    // 7 holds every label but a hand-over's `handed over`.
+    const width = Math.max(7, ...rows.map(([label]) => label.length));
     return [
       [],
       [[['bold', STATUS_STYLE[event.status]], event.status], ` · ${duration}`],
-      ...rows.map(([label, value]): Line => [`  ${label.padEnd(7)}  ${value}`]),
+      ...rows.map(([label, value]): Line => [`  ${label.padEnd(width)}  ${value}`]),
     ];
   }
 

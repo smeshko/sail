@@ -98,6 +98,27 @@ test('a failed run shows its stop reason in the title and a stop row, and sail s
   });
 }, 20_000);
 
+test('sail show prints handed over and next rows for a handed-over run, and neither for a failed one', async () => {
+  await withTempRepo(async (repo) => {
+    emptySailDir(repo.dir);
+    const ended = (extra: Parameters<typeof runEnd>[2]) =>
+      runWith(
+        repo.dir,
+        ndjson(stamp([0, runStart()], [500, runEnd('failed', 1, { stopReason: 'workflow_failed', ...extra })])),
+      );
+    ended({ message: 'gate files', handOver: { reason: 'gate files', nextStep: 'a person merges it' } });
+    const handed = await runCaptured(['show', GOLDEN_RUN_ID], repo.dir);
+    expect(handed.code).toBe(EXIT_OK);
+    expect(handed.stdout).toContain('stop         workflow_failed: gate files\n');
+    expect(handed.stdout).toContain('handed over  gate files\n');
+    expect(handed.stdout).toContain('next         a person merges it\n');
+    ended({ message: 'broke' });
+    const plain = await runCaptured(['show', GOLDEN_RUN_ID], repo.dir);
+    expect(plain.stdout).not.toContain('handed over');
+    expect(plain.stdout).not.toContain('next  ');
+  });
+});
+
 test('a run recorded with a banned-words#1 call, a stage review no longer has, still lists it, and sail show exits 0', async () => {
   await withTempRepo(async (repo) => {
     emptySailDir(repo.dir);
