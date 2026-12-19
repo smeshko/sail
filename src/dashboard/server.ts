@@ -87,6 +87,7 @@ import { createPage } from './page';
 import { findQueueDir, readQueue } from './queues';
 import { forcedOf, overrideOf, runKeyOf, StartBody, StartRequest, startArgs } from './start';
 import { createIndexFeed, openQueueFollow, openRunStream, resolveTarget } from './streams';
+import { ticketStory } from './ticket-story';
 
 export interface DashboardOptions {
   registryDir: string;
@@ -1069,6 +1070,9 @@ async function route(
     return Response.json(
       costReport(entry.sailDir, { cache, refuse: costProblem, ...(since === undefined ? {} : { since }) }),
     );
+  }
+  if (kind === 'tickets' && runId !== undefined && part === 'story' && key === undefined) {
+    return Response.json(ticketStory(entry, runId));
   }
   if (kind !== 'runs') return error(404, 'no such route');
   if (runId === undefined) return Response.json(runItems(entry));

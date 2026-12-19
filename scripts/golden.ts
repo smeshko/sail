@@ -70,6 +70,7 @@ import {
   TICKET_KEY,
 } from '../test/helpers/dashboard';
 import { FAKE_4_ID } from '../test/helpers/review-fixture';
+import { writeAdw653Fixture } from './adw-653-fixture';
 import { writeDenseFixture } from './dense-fixture';
 import { writeTicketFixture } from './ticket-fixture';
 
@@ -80,6 +81,7 @@ const VIEWS = join(root, 'test', 'fixtures', 'terminal');
 const DASHBOARD_VIEWS = join(root, 'test', 'fixtures', 'dashboard', 'views');
 const DENSE_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'dense');
 const TICKET_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'ticket');
+const ADW_653_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'adw-653');
 /** Recordings: the scripted run's, and each real set's. A set carries the `.sail/` it was recorded on, when it has one. */
 export const SESSIONS = join(root, 'test', 'fixtures', 'sessions');
 /** The golden run directory a recorded set plays back to, one folder per set. */
@@ -673,6 +675,8 @@ if (import.meta.main) {
   for (const file of writeDenseFixture(DENSE_FIXTURE)) console.log(relative(root, join(DENSE_FIXTURE, file)));
   rmSync(TICKET_FIXTURE, { recursive: true, force: true });
   for (const file of writeTicketFixture(TICKET_FIXTURE)) console.log(relative(root, join(TICKET_FIXTURE, file)));
+  rmSync(ADW_653_FIXTURE, { recursive: true, force: true });
+  for (const file of writeAdw653Fixture(ADW_653_FIXTURE)) console.log(relative(root, join(ADW_653_FIXTURE, file)));
   rmSync(DASHBOARD_VIEWS, { recursive: true, force: true });
   for (const file of await renderDashboardViews(DASHBOARD_VIEWS))
     console.log(relative(root, join(DASHBOARD_VIEWS, file)));

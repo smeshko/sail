@@ -6,15 +6,19 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { writeAdw653Fixture } from '../../scripts/adw-653-fixture';
 import { writeDenseFixture } from '../../scripts/dense-fixture';
 import { writeTicketFixture } from '../../scripts/ticket-fixture';
 import { index } from '../../src/dashboard/files';
 import { statusOf } from '../../src/dashboard/page/index-model';
+import { readJournal } from '../../src/engine/journal';
 import { formatIssue, validateDocument, validateRunDir } from '../../src/engine/schemas';
 import { readEvents } from '../../src/events/consumers/ndjson';
 import { summarize } from '../../src/events/summary';
 import { QueueFile } from '../../src/watch/queue-store';
 import {
+  ADW_653_KEY,
+  ADW_653_RUNS,
   DASHBOARD_FIXTURES,
   type DenseMachine,
   FAKE_2_ID,
@@ -22,6 +26,7 @@ import {
   GOLDEN_RUN_ID,
   type Machine,
   QUEUE_WORKFLOW,
+  seedAdw653,
   seedDense,
   seedFixtures,
   seedTicket,
@@ -283,5 +288,63 @@ describe('the ticket fixture (ADW-623)', () => {
     const cost = summaries.reduce((sum, each) => sum + each.totals.usage.costUsd, 0);
     expect(Math.round(cost * 100) / 100).toBe(4.4);
     expect(summaries.reduce((sum, each) => sum + each.durationMs, 0)).toBe(3_410_000);
+  });
+});
+
+describe('the ADW-653 fixture (ADW-702)', () => {
+  const DIR = join(DASHBOARD_FIXTURES, 'adw-653');
+  let machine: DenseMachine | undefined;
+  afterEach(() => {
+    machine?.remove();
+    machine = undefined;
+  });
+
+  test('the committed folder is byte for byte what writeAdw653Fixture writes, and holds no machine path', () => {
+    const fresh = mkdtempSync(join(tmpdir(), 'sail-adw-653-'));
+    try {
+      const written = writeAdw653Fixture(fresh);
+      expect(filesIn(DIR)).toEqual([...written].sort());
+      const stale = written.filter(
+        (file) => readFileSync(join(fresh, file), 'utf8') !== readFileSync(join(DIR, file), 'utf8'),
+      );
+      expect(stale).toEqual([]);
+      const text = written.map((file) => readFileSync(join(DIR, file), 'utf8'));
+      const machine = [homedir(), tmpdir(), process.cwd(), '/Users/', '/home/', '/private/', '/var/folders/'];
+      expect(text.flatMap((each) => machine.filter((path) => path !== '' && each.includes(path)))).toEqual([]);
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
+  test('index() over seedAdw653() lists the three runs of ADW-653 with no problem', () => {
+    machine = seedAdw653();
+    const runs = index(machine.registryDir).flatMap((repo) => repo.runs);
+    expect(runs.map((run) => [run.runId, run.ofTicket, run.problem]).sort()).toEqual(
+      [...ADW_653_RUNS].map((id) => [id, ADW_653_KEY, undefined]).sort(),
+    );
+  });
+
+  test('each run has a valid run.json and summary.json, agreeing STATUS, summary and last event, and a journal that reads', () => {
+    const problems: string[] = [];
+    for (const id of ADW_653_RUNS) {
+      const dir = join(DIR, id);
+      const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
+      for (const [schema, data] of [
+        ['sail.run.v1', JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'))],
+        ['sail.summary.v1', summary],
+      ] as const) {
+        problems.push(...validateDocument(schema, data).map((issue) => `${id} ${schema} ${formatIssue(issue)}`));
+      }
+      const status = readFileSync(join(dir, 'STATUS'), 'utf8').split(/\s/)[0];
+      const last = readEvents(dir).at(-1);
+      const ended = last?.type === 'run:end' ? last.status : 'running';
+      if (new Set([status, summary.status, ended]).size !== 1) problems.push(`${id} disagrees`);
+      try {
+        if (readJournal(dir).entries.length === 0) problems.push(`${id} has an empty journal`);
+      } catch (error) {
+        problems.push(`${id} journal: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+    expect(problems).toEqual([]);
   });
 });

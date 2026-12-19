@@ -166,6 +166,24 @@ export function seedTicket(): DenseMachine {
   return { root, sailHome, registryDir, clones: [clone], remove: () => rmSync(root, { recursive: true, force: true }) };
 }
 
+/** The ticket of the ADW-653 fixture, and its three runs in the order the ticket view lists them: groom, factory, review. */
+export const ADW_653_KEY = 'ADW-653';
+export const ADW_653_RUNS = [
+  'ADW-653-01M9Z0AC11KSH194VR53H063WR',
+  'ADW-653-01M9ZJ79JC1KGNRTEP3R19XW60',
+  'pr-404-01M9ZM6RP5TPWF5YMTYWKCMJ3J',
+] as const;
+
+/** A machine whose registry holds one clone, `sail`, with the three runs of `test/fixtures/dashboard/adw-653/` as its `.sail-runs/`. */
+export function seedAdw653(): DenseMachine {
+  const { root, sailHome, registryDir } = machineRoot();
+  const clone = register(root, registryDir, 'sail', (dir) => {
+    cpSync(join(DASHBOARD_FIXTURES, 'adw-653'), join(dir, '.sail-runs'), { recursive: true });
+    return join(dir, '.sail-runs');
+  });
+  return { root, sailHome, registryDir, clones: [clone], remove: () => rmSync(root, { recursive: true, force: true }) };
+}
+
 /**
  * A machine whose registry holds alpha, with the golden run and FAKE-2, and beta, with FAKE-3 and its queue. alpha's
  * `runDir` is its golden run, and beta's is FAKE-3.
