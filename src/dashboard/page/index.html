@@ -1378,6 +1378,101 @@
         color: var(--fg-3);
         margin-bottom: 7px;
       }
+      .lens {
+        display: inline-flex;
+        gap: 2px;
+        margin-left: auto;
+      }
+      .lens .btn[aria-pressed="true"] {
+        border-color: var(--run);
+        color: var(--fg);
+      }
+      .tlgrp {
+        margin-bottom: 14px;
+      }
+      .tl-lane {
+        display: grid;
+        grid-template-columns: 150px 1fr auto;
+        align-items: center;
+        gap: 10px;
+        padding: 2px 4px;
+        border-radius: 4px;
+      }
+      .tl-lane.cursor {
+        box-shadow: 0 0 0 1px var(--run);
+      }
+      :root[data-keys="list"] .tl-lane.cursor {
+        box-shadow: none;
+      }
+      .tl-lane.sel {
+        background: var(--hover);
+      }
+      .tl-label {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+        background: none;
+        border: 0;
+        padding: 0;
+        text-align: left;
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tl-track {
+        position: relative;
+        height: 14px;
+        background: var(--inset);
+        border-radius: 3px;
+      }
+      .tl-bar {
+        position: absolute;
+        top: 2px;
+        bottom: 2px;
+        border-radius: 2px;
+        background: var(--idle);
+      }
+      .tl-agent {
+        background: var(--run);
+      }
+      .tl-script {
+        background: var(--ok);
+      }
+      .tl-other {
+        background: var(--idle);
+      }
+      .tl-run {
+        opacity: 0.7;
+      }
+      .tl-err {
+        background: var(--err);
+      }
+      .tl-tick {
+        min-width: 2px;
+      }
+      .tl-facts {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-3);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .tl-axis {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--fg-4);
+        padding: 0 4px 0 160px;
+        margin-bottom: 8px;
+      }
+      .tl-crit,
+      .tl-none {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+      }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

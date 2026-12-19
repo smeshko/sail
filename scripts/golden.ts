@@ -482,6 +482,18 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
         undefined,
         ofTicket,
       );
+      // The review run, a `run.all` of six calls, in the timeline lens.
+      if (name === 'review') {
+        views['run-review-timeline.html'] = renderRun(
+          model,
+          summaryOf(repo, runId),
+          ui({ repo, runId, lens: 'timeline' }),
+          VIEWS_NOW,
+          offers,
+          undefined,
+          ofTicket,
+        );
+      }
       // What a run offers shows in the list, under its row, once its ⋯ is opened.
       if (offers !== undefined && runControls(offers, ui()) !== undefined) {
         const open = ui({ repo, runId, runMenu: { runId, at: 'row' } });

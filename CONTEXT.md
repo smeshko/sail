@@ -1236,7 +1236,7 @@ Everything else is the CLI's.
 The status bar under the centre is never blank once an index lists a repository: a run's calls, tools, denials, tokens and cost; with a queue open, its repository and workflow, its watch state and how many items wait and run; with nothing open, the view's name and the line the empty centre holds.
 A view opens with its first row selected, on the page's first load and on every change of view, except where the URL names a run or queue, which wins, and under 800px, where the list and the centre are two screens.
 Esc closes the open run or queue and leaves an empty state in the centre, a headline, the view's counts and the keys, with no row selected until one is opened or the view changes; the list keeps its width.
-Its URL names what the centre shows (a run, a queue or a ticket view), the selected call, inspector tab and open file, and the list's view and filters (the repository, the text, History's status and workflow); Back and forward move through a person's selections and chosen filters (typing in the filter field adds no entry), and a Copy link button in the top bar copies it.
+Its URL names what the centre shows (a run, a queue or a ticket view), the run view's lens, the selected call, inspector tab and open file, and the list's view and filters (the repository, the text, History's status and workflow); Back and forward move through a person's selections and chosen filters (typing in the filter field adds no entry), and a Copy link button in the top bar copies it.
 A URL naming a run or queue that is not listed opens none and says so in a toast.
 Under 1210px, where the sidebar, the list, the centre's 320px floor and the inspector no longer fit side by side, the inspector lies over the centre; under 900px the sidebar folds behind a button so the list keeps its width; and under 800px the list and the open run or queue are two screens, a queue item's title runs under its key, the status bar wraps, and an open timeline's back control replaces the list's.
 _Avoid_: UI, console, monitor, board
@@ -1349,6 +1349,17 @@ One call's events in order, drawn where the run view's cards were when a stage c
 It shows thinking, messages, steps, tries, script commands, a step queued for its exclusive slot with the run holding it, and each tool call: its input, and once it ends, its status, duration, the start of its result and any denial.
 It comes from the run's events alone, so a running call shows one before its transcript is written.
 _Avoid_: feed, activity, live log, stream (the event stream's word)
+
+**Lens**:
+One way the run view draws its run, under the same view header: `cards` (the default) or `timeline`.
+A switch in the view header or `v` chooses it, and the URL names it as `lens` when it is not `cards`.
+_Avoid_: tab, mode, view (the list's)
+
+**Run timeline**:
+The `timeline` lens: one lane per call on the run's time axis, from its `stage:start` to its `stage:end`.
+A group's lanes sit under `run.all · <n> in parallel · <duration>` and an iteration's under `<loop> loop · iteration <i> of <max>`.
+Each bar carries its duration and cost, and under the lanes is the critical path: its three longest calls, a `run.all` group counting as its longest member, with their share of the run.
+_Avoid_: timeline (alone; that is one call's), Gantt
 
 **Inspector**:
 The dashboard's panel for one call, with its overview, files, permissions and log tabs. It explains a denial from the run's files alone: the command, the rule, and the step's permissions under it. It opens when a stage card is selected and closes with it; `i` pins it open.

@@ -146,6 +146,7 @@ test("the shell's actions are exactly the page's view actions: every action of t
       'cost-since',
       'cost-refresh',
       'open',
+      'lens',
       'close-timeline',
       'open-file',
       'close-file',
