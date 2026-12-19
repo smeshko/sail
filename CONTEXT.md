@@ -394,6 +394,12 @@ A session a loop's later pass continues, in the same process, sent the step's re
 It reads its prefix from the prompt cache, and the harness reports only what the resumed pass spent.
 _Avoid_: continued session, warm session, thread
 
+**Turn**:
+One model reply of a session and the tool calls it asks for, numbered from 1 within its session; the harness reports usage per turn in a `usage:update`, with its tokens and cost so far, a subagent's included in the turn whose tool call runs it.
+The dashboard keeps one turn record per turn of each session of a call: the latest update's cumulative tokens (`cacheWrite` included) and cost, and where in the call's timeline the turn ends.
+A repeated turn number within one session replaces its record's numbers and its end, and a new session's turns start new records, measured from zero.
+_Avoid_: round, step (a stage's body), message
+
 **Transcript**:
 What was said in a session, as the harness returns it. The engine keeps it as `session.log` beside the try's result.
 _Avoid_: log, history, conversation
@@ -1348,7 +1354,15 @@ _Avoid_: tile, step card, job
 One call's events in order, drawn where the run view's cards were when a stage card is opened, and followed live while the call runs.
 It shows thinking, messages, steps, tries, script commands, a step queued for its exclusive slot with the run holding it, and each tool call: its input, and once it ends, its status, duration, the start of its result and any denial.
 It comes from the run's events alone, so a running call shows one before its transcript is written.
+A call that reported usage opens it with its cost-per-turn strip.
 _Avoid_: feed, activity, live log, stream (the event stream's word)
+
+**Cost-per-turn strip**:
+The bars above a timeline, one per turn record of the call, each its turn's cost and tokens less the turn's before it in the same session.
+A turn that wrote over 3,000 cache tokens is marked as a cache write, else one whose output outweighs the rest at Anthropic's price ratios as mostly output, and the scale tops out at three times the median turn's cost, a bar over it drawn capped.
+A line under it sums up how the cached context grew and how much of the input was cached.
+Each bar is a button: selecting one (`select-turn`, kept as `ui.turn`) scrolls the timeline to the turn's first entry, and a change of call or run lets it go.
+_Avoid_: cost chart, turn graph, sparkline
 
 **Lens**:
 One way the run view draws its run, under the same view header: `cards` (the default) or `timeline`.
