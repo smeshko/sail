@@ -71,6 +71,19 @@ test('--since leaves out a run started before the window, by the clock it is giv
   });
 });
 
+test("sail cost --since today counts only today's runs", async () => {
+  await withTempRepo(async (repo) => {
+    emptySailDir(repo.dir);
+    const now = new Date(2026, 8, 30, 12);
+    copyGoldenRun(repo.dir, { startedAt: new Date(2026, 8, 29, 23, 0).toISOString() });
+    copyGoldenRun(repo.dir, { runId: RUN_2, startedAt: new Date(2026, 8, 30, 1, 0).toISOString() });
+    const { stdout, code } = await runCaptured(['cost', '--since', 'today'], repo.dir, { now: () => now });
+    expect(code).toBe(0);
+    expect(stdout).toContain('runs                     1 run,');
+    expect(stdout).toContain('total                    $1.35\n');
+  });
+});
+
 test('--workflow of a name no run has says so and exits 0', async () => {
   await withTempRepo(async (repo) => {
     emptySailDir(repo.dir);
@@ -148,5 +161,5 @@ test('sail cost in a directory with no .sail/ is refused', async () => {
 
 test('the usage lists sail cost', async () => {
   const { stdout } = await runCaptured(['--help']);
-  expect(stdout).toContain('sail cost [--since <7d|YYYY-MM-DD>] [--workflow <name>] [--top <n>]');
+  expect(stdout).toContain('sail cost [--since <7d|YYYY-MM-DD|today>] [--workflow <name>] [--top <n>]');
 });

@@ -71,9 +71,9 @@ Usage:
                                                              Run a stage's recorded calls again under the recorded configuration and under a variant of it, and compare
   sail ab ls                                                 List the comparisons in .sail-runs/
   sail ab show <comparison>                                  Print a stored comparison's report again
-  sail cost [--since <7d|YYYY-MM-DD>] [--workflow <name>] [--top <n>]
+  sail cost [--since <7d|YYYY-MM-DD|today>] [--workflow <name>] [--top <n>]
                                                              Add up what the runs in .sail-runs/ cost: in all, per merged pull request, and by workflow, stage and model
-  sail models [--since <7d|YYYY-MM-DD>]                      List the model aliases by tier and grade with their effort, price, and the sessions and cost of this repository's runs
+  sail models [--since <7d|YYYY-MM-DD|today>]                      List the model aliases by tier and grade with their effort, price, and the sessions and cost of this repository's runs
   sail show <run> [--events|--follow|--rebuild] [-q|-v|-vv]  Show a run's calls, loops, routes and totals
   sail stage run <stage-dir> [--bind name=value]...          Run one stage in isolation
   sail dashboard [--port <n>]                                Serve every repository's runs and queues on localhost
