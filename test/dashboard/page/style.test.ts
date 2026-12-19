@@ -496,3 +496,19 @@ test('the sidebar, the list, the inspector and the file drawer each carry a labe
   expect(html).toContain('<aside class="inspector" aria-label="inspector">');
   expect(html).toContain('<aside class="drawer" id="drawer" aria-label="file">');
 });
+
+test("a turn's tip and cap escape the strip's clip: the tip's box is the sticky .tl-top, the cap a zero-width item (review R3)", () => {
+  const body = (selector: string) =>
+    rules().find(([sel]) => sel.replace(/\/\*[\s\S]*?\*\//g, '').trim() === selector)?.[1] ?? '';
+  // The strip scrolls sideways, so it clips down too: an absolute tip must take a box outside it, the sticky .tl-top.
+  expect(body('.tb-strip')).toContain('overflow-x: auto');
+  expect(body('.tl-top')).toContain('position: sticky');
+  expect(body('.tb')).not.toMatch(/position:/);
+  expect(body('.tb-tip')).toContain('position: absolute');
+  expect(body('.tb-tip')).not.toMatch(/(^|\s)top:/);
+  expect(body('.tb-tip')).toContain('margin-top: 44px');
+  // The cap's value runs out of a zero-width item beside its bar, into the strip's room at its end.
+  expect(body('.tb-cap')).not.toMatch(/position:/);
+  expect(body('.tb-cap')).toContain('width: 0');
+  expect(body('.tb-strip')).toContain('padding: 0 44px 0 14px');
+});

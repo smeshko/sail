@@ -2236,18 +2236,19 @@
         top: 0;
         z-index: 1;
       }
-      /* the cost-per-turn strip: one native button per turn, bars bottom-aligned in a 40px band */
+      /* the cost-per-turn strip: one native button per turn, bars bottom-aligned in a 40px band. It scrolls sideways, so it
+         clips down too: a bar is no box for its tip, which takes the sticky .tl-top's and so is drawn under the strip;
+         the room at its end holds the last bar's cap */
       .tb-strip {
         display: flex;
         align-items: flex-end;
         gap: 2px;
         height: 40px;
-        padding: 0 14px;
+        padding: 0 44px 0 14px;
         overflow-x: auto;
         background: var(--bg);
       }
       .tb {
-        position: relative;
         flex: 1 0 8px;
         max-width: 24px;
         height: 40px;
@@ -2274,19 +2275,22 @@
       .tb.on {
         outline: 1px solid var(--fg-2);
       }
+      /* a zero-width item after its bar, its value running out to the right */
       .tb-cap {
-        position: absolute;
-        top: 0;
-        left: 100%;
+        flex: none;
+        width: 0;
+        min-width: 0;
+        align-self: flex-start;
         font-size: 10px;
         white-space: nowrap;
         color: var(--fg-3);
       }
+      /* at its bar's left, from the bar's top 44px down: just under the 40px strip */
       .tb-tip {
         display: none;
         position: absolute;
-        top: 100%;
-        left: 0;
+        align-self: flex-start;
+        margin-top: 44px;
         z-index: 2;
         padding: 3px 6px;
         font-size: 11px;
