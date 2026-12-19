@@ -163,3 +163,46 @@ test('a completed run has no stop node, and a run with no calls no columns', () 
   expect(flow.columns.flatMap((column) => column.nodes).some((node) => node.stop !== undefined)).toBe(false);
   expect(flowOf(emptyRun()).columns).toEqual([]);
 });
+
+test('a running multi-step call draws no hand-off between its own steps before it ends', () => {
+  const model = emptyRun();
+  const ts = '2026-09-25T09:00:00.000Z';
+  applyEvent(model, { seq: ++seq, ts, type: 'stage:start', key: 'a#1', stage: 'a', call: 1, try: 1, kind: 'script' });
+  applyEvent(model, {
+    seq: ++seq,
+    ts,
+    type: 'stage:end',
+    key: 'a#1',
+    outcome: 'passed',
+    resultPath: '01-a/call-1/result.json',
+  });
+  applyEvent(model, {
+    seq: ++seq,
+    ts,
+    type: 'stage:start',
+    key: 'publish#1',
+    stage: 'publish',
+    call: 1,
+    try: 1,
+    kind: 'script',
+  });
+  applyEvent(model, {
+    seq: ++seq,
+    ts,
+    type: 'input:materialised',
+    key: 'publish#1',
+    binding: 'title',
+    from: '02-publish/call-1/steps/1-describe/result.json#/output/title',
+  });
+  applyEvent(model, {
+    seq: ++seq,
+    ts,
+    type: 'input:materialised',
+    key: 'publish#1',
+    binding: 'other',
+    from: '01-a/call-1/steps/1-x/result.json#/output/other',
+  });
+  const node = nodeOf(flowOf(model), 'publish#1');
+  expect(node?.state).toBe('running');
+  expect(node?.consumed.map((chip) => [chip.label, chip.origin])).toEqual([['other', 'a#1']]);
+});

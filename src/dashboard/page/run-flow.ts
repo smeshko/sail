@@ -5,7 +5,7 @@
 //
 // A hand-off is found by the call directory of a `from` (`01-spec/call-1`): the producer is the card whose result or
 // file lives there. A call's input whose producer is the call itself is a step-to-step hand-off inside one stage, and is
-// not drawn.
+// not drawn, and so is one from a directory no card holds yet whose name is the call's own, as while it runs.
 import type { RunModel, StageCard } from './run-model';
 
 export interface FlowChip {
@@ -71,6 +71,17 @@ function fieldOf(from: string): string {
   return field === '' ? 'output' : field;
 }
 
+/** Whether a call directory is the card's own by its name, `NN-<stage>/call-<call>`, as a running call's is before any
+ * result or file tells its directory. */
+function namesCard(dir: string, card: StageCard): boolean {
+  const slash = dir.indexOf('/');
+  return (
+    dir.slice(slash) === `/call-${card.call}` &&
+    /^\d+-/.test(dir) &&
+    dir.slice(dir.indexOf('-') + 1, slash) === card.stage
+  );
+}
+
 const unique = <T>(items: T[]) => [...new Set(items)];
 
 /** The stop node's key: the last call in error, else the last call. */
@@ -101,7 +112,7 @@ export function flowOf(model: RunModel): RunFlow {
         continue;
       }
       const producer = producerOf(dir);
-      if (producer === card) continue;
+      if (producer === card || (producer === undefined && namesCard(dir, card))) continue;
       const chip: FlowChip = {
         dir: 'in',
         label: isOutFile(input.from) ? baseName(input.from) : input.binding,
