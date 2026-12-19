@@ -1359,7 +1359,7 @@ It comes from the run's events alone, so a running call shows one before its tra
 _Avoid_: feed, activity, live log, stream (the event stream's word)
 
 **Lens**:
-One way the run view draws its run, under the same view header: `cards` (the default) or `timeline`.
+One way the run view draws its run, under the same view header: `cards` (the default), `timeline` or `flow`.
 A switch in the view header or `v` chooses it, and the URL names it as `lens` when it is not `cards`.
 _Avoid_: tab, mode, view (the list's)
 
@@ -1368,6 +1368,13 @@ The `timeline` lens: one lane per call on the run's time axis, from its `stage:s
 A group's lanes sit under `run.all · <n> in parallel · <duration>` and an iteration's under `<loop> loop · iteration <i> of <max>`.
 Each bar carries its duration and cost, and under the lanes is the critical path: its three longest calls, a `run.all` group counting as its longest member, with their share of the run.
 _Avoid_: timeline (alone; that is one call's), Gantt
+
+**Run flow**:
+The `flow` lens: one column per phase (a call, a `run.all` group or a loop iteration), each call a node with its outcome.
+Under a node are chips for what it consumed (`← <name> · <producer or workflow>`) and what it produced (`→ <name>`), from its start's `consumed`, its `input:materialised` and its `file:produced` events.
+A chip with a run file behind it opens that file in the drawer.
+A stopped run's stop node is red on a failure and amber on a suspension, with its stop reason under it.
+_Avoid_: flow (alone), pipeline view, handoff graph
 
 **Inspector**:
 The dashboard's panel for one call, with its overview, files, permissions and log tabs, and for an agent call an agent tab between permissions and log.

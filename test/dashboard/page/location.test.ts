@@ -235,7 +235,9 @@ test("a run's lens is written as lens=timeline after run, cards is left out, and
   expect(toQuery(ui({ repo: 'a', runId: 'r', lens: 'cards' }))).toBe('repo=a&run=r');
   expect(toQuery(ui({ queue: 'a/w', lens: 'timeline' }))).toBe('queue=a%2Fw');
   expect(fromQuery({ repo: 'a', run: 'r', lens: 'timeline' }).lens).toBe('timeline');
-  expect(fromQuery({ repo: 'a', run: 'r', lens: 'flow' }).lens).toBeUndefined();
+  expect(toQuery(ui({ repo: 'a', runId: 'r', lens: 'flow' }))).toBe('repo=a&run=r&lens=flow');
+  expect(fromQuery({ repo: 'a', run: 'r', lens: 'flow' }).lens).toBe('flow');
+  expect(fromQuery({ repo: 'a', run: 'r', lens: 'bogus' }).lens).toBeUndefined();
   expect(fromQuery({ repo: 'a', run: 'r' }).lens).toBeUndefined();
   expect(fromQuery({ queue: 'a/w', lens: 'timeline' }).lens).toBeUndefined();
 });

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { applyEvent, elapsedMs, emptyRun, foldRun } from '../../../src/dashboard/page/run-model';
 import { readEvents } from '../../../src/events/consumers/ndjson';
 import type { Summary } from '../../../src/events/summary';
-import { DASHBOARD_FIXTURES, FAKE_2_ID, FAKE_3_ID, GOLDEN_RUN } from '../../helpers/dashboard';
+import { DASHBOARD_FIXTURES, FAKE_2_ID, FAKE_3_ID, GOLDEN_RUN, PR_404_RUN } from '../../helpers/dashboard';
 import { FAKE_4_ID, REVIEW_KEYS } from '../../helpers/review-fixture';
 
 const golden = () => readEvents(GOLDEN_RUN);
@@ -723,4 +723,46 @@ test("a group records the ts of its first all:start and of its all:end, and a re
     startedAt: '2026-09-25T09:00:00.000Z',
     endedAt: '2026-09-25T09:02:00.000Z',
   });
+});
+
+test('a call of the recorded PR 404 run keeps what its start consumed, with the producer path of each binding', () => {
+  const model = foldRun(readEvents(PR_404_RUN));
+  const fix = model.cards.find((card) => card.key === 'fix#1');
+  expect(fix?.consumed).toContainEqual({ binding: 'requirements', from: '01-requirements/call-1/out/requirements.md' });
+  expect(fix?.consumed).toContainEqual({ binding: 'findings', from: 'workflow' });
+});
+
+test('a binding the start and an input:materialised both name is kept once, and a step input lands on its call', () => {
+  const model = foldRun(golden());
+  const implement = model.cards.find((card) => card.key === 'implement#2');
+  expect(implement?.consumed).toEqual([
+    { binding: 'spec', from: '01-spec/call-1/out/spec.md' },
+    { binding: 'feedback', from: '03-tests/call-1/result.json#/output' },
+  ]);
+  const publish = model.cards.find((card) => card.key === 'publish#1');
+  expect(publish?.consumed).toContainEqual({ binding: 'ticketKey', from: 'workflow' });
+  expect(publish?.consumed).toContainEqual({
+    binding: 'title',
+    from: '05-publish/call-1/steps/1-describe/result.json#/output/title',
+  });
+});
+
+test('a null consumed binding is left out, and an input:materialised with no binding counts as unreadable', () => {
+  const model = emptyRun();
+  applyEvent(model, {
+    runId: 'x',
+    seq: 1,
+    ts: '2026-09-25T09:00:00.000Z',
+    type: 'stage:start',
+    key: 'a#1',
+    stage: 'a',
+    call: 1,
+    try: 1,
+    kind: 'script',
+    consumed: { optional: null, given: 'workflow' },
+  });
+  expect(model.cards[0]?.consumed).toEqual([{ binding: 'given', from: 'workflow' }]);
+  expect(model.unreadable).toBe(0);
+  applyEvent(model, { runId: 'x', seq: 2, ts: '', type: 'input:materialised', key: 'a#1', from: 'workflow' });
+  expect(model.unreadable).toBe(1);
 });

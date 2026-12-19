@@ -6756,7 +6756,36 @@ describe("the run view's lens (ADW-674)", () => {
     host.press('v');
     expect([page.ui.lens, lensOf()]).toEqual(['timeline', 'timeline']);
     host.press('v');
+    expect([page.ui.lens, lensOf()]).toEqual(['flow', 'flow']);
+    host.press('v');
     expect([page.ui.lens, lensOf()]).toEqual(['cards', null]);
+  });
+
+  test("the flow lens's produced chip opens its file in the drawer, and a reload of lens=flow draws the flow (ADW-675)", () => {
+    page = boot(host);
+    plainIndex();
+    host.click({ action: 'select-run', repo: 'alpha', run: GOLDEN_RUN_ID });
+    replay(host.open('run=')[0], GOLDEN());
+    host.click({ action: 'lens', lens: 'flow' });
+    host.advance(100);
+    expect(lensOf()).toBe('flow');
+    expect(host.regions.main).toContain(
+      'data-action="open-file" data-name="spec.md" data-path="01-spec/call-1/out/spec.md"',
+    );
+    host.click({ action: 'open-file', name: 'spec.md', path: '01-spec/call-1/out/spec.md' });
+    host.advance(100);
+    expect(page.ui.file).toEqual({ name: 'spec.md', path: '01-spec/call-1/out/spec.md' });
+    expect(host.reads.some((read) => read.path.includes('file?path=01-spec%2Fcall-1%2Fout%2Fspec.md'))).toBe(true);
+    const query = host.urls.at(-1)?.query ?? '';
+    page.stop();
+    host = new FakeHost(m);
+    host.startAt = Object.fromEntries(new URLSearchParams(query));
+    page = boot(host);
+    plainIndex();
+    replay(host.open('run=')[0], GOLDEN());
+    host.advance(100);
+    expect(page.ui.lens).toBe('flow');
+    expect(host.regions.main).toContain('class="fl-node');
   });
 
   test("live: a running run's timeline bar grows with each event and each tick, without a reload", () => {
