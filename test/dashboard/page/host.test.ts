@@ -1469,7 +1469,7 @@ describe('the list host members (ADW-522)', () => {
     expect(scrolled).toEqual([{ block: 'nearest' }]);
   });
 
-  test("reveal('main', 'turn') scrolls the .turn-at entry into view", () => {
+  test("reveal('main', 'turn') scrolls the .turn-at entry to the middle, clear of the sticky header (review R2)", () => {
     const fake = fakeWindow();
     const scrolled: string[] = [];
     const turn = element({ scrollIntoView: (options) => void scrolled.push(`turn ${JSON.stringify(options)}`) });
@@ -1478,7 +1478,7 @@ describe('the list host members (ADW-522)', () => {
       querySelector: (selectors: string) => (selectors === '.turn-at' ? turn : selectors === '.cur' ? cur : null),
     });
     browserHost(fake.win).reveal('main', 'turn');
-    expect(scrolled).toEqual(['turn {"block":"nearest"}']);
+    expect(scrolled).toEqual(['turn {"block":"center"}']);
   });
 
   test("reveal('list', 'sel') scrolls the selected row, not the cursor's", () => {

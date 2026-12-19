@@ -61,7 +61,7 @@ export interface PageHost {
   focusMenu(): void;
   /** Takes the focus off the focused element. */
   blur(): void;
-  /** Scrolls the `.cur` element of `region`, or with `sel` its selected row (`[data-row].sel`), into view, as little as it takes. */
+  /** Scrolls the `.cur` element of `region`, or with `sel` its selected row (`[data-row].sel`), into view, as little as it takes; with `turn`, the `.turn-at` entry to the middle. */
   reveal(region: Region, what?: 'cur' | 'sel' | 'turn'): void;
   /**
    * Opens the confirmation dialog with `html`, modal, and remembers what had the focus. A close the browser makes
@@ -672,10 +672,11 @@ export function browserHost(win: BrowserWindow): PageHost {
       doc.activeElement?.blur?.();
     },
     reveal(region, what = 'cur') {
+      // A turn's entry goes to the middle: 'nearest' would line an entry above the view up under the sticky .tl-top.
       doc
         .getElementById(region)
         ?.querySelector?.(what === 'sel' ? '[data-row].sel' : what === 'turn' ? '.turn-at' : '.cur')
-        ?.scrollIntoView?.({ block: 'nearest' });
+        ?.scrollIntoView?.({ block: what === 'turn' ? 'center' : 'nearest' });
     },
     onKey(handler) {
       doc.addEventListener('keydown', (event) => {
