@@ -63,6 +63,7 @@ test('the committed dashboard views are what the fixtures render now', async () 
     'list-menu-fake-3.html',
     'dialog-suspend.html',
     'run-review.html',
+    'run-review-timeline.html',
     'list-menu-review.html',
     'toasts.html',
     'inspector-fake-2-implement-1-permissions.html',
