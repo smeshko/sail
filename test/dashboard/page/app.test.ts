@@ -6678,3 +6678,34 @@ test("a URL naming a call's agent tab reads its prompt.md once its prompt:render
   host.advance(100);
   expect(host.regions.inspector).toContain('<pre class="code">Second try.</pre>');
 });
+
+test('a URL naming a file and what it is diffed against opens the diff, and one naming the same file plain or diffed switches between them (review R2)', async () => {
+  const file = (path: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/file?path=${encodeURIComponent(path)}`;
+  const promptPath = '02-implement/call-1/prompt.md';
+  const source = 'definition/.sail/stages/implement/prompt.md';
+  host.bodies.set(file(promptPath), { status: 200, body: 'Do the thing.\nAnd more.\n' });
+  host.bodies.set(file(source), { status: 200, body: 'Do the thing.\n' });
+  host.bodies.set(`${file(promptPath)}&as=html`, { status: 200, body: '<p>Do the thing.</p>' });
+  host.startAt = { repo: 'alpha', run: GOLDEN_RUN_ID };
+  page = boot(host);
+  plainIndex();
+  replay(host.open('run=')[0], GOLDEN());
+  host.advance(100);
+  const base = `repo=alpha&run=${GOLDEN_RUN_ID}&file=${encodeURIComponent(promptPath)}`;
+  const diffed = `${base}&against=${encodeURIComponent(source)}`;
+  host.go(diffed);
+  await settle();
+  host.advance(100);
+  expect(page.ui.file).toEqual({ name: 'prompt.md', path: promptPath, against: source });
+  expect(host.regions.drawer).toContain('<span class="add">+And more.\n</span>');
+  host.go(base);
+  await settle();
+  host.advance(100);
+  expect(page.ui.file).toEqual({ name: 'prompt.md', path: promptPath });
+  expect(host.regions.drawer).not.toContain('<span class="add">');
+  host.go(diffed);
+  await settle();
+  host.advance(100);
+  expect(page.ui.file).toEqual({ name: 'prompt.md', path: promptPath, against: source });
+  expect(host.regions.drawer).toContain('<span class="add">+And more.\n</span>');
+});
