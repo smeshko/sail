@@ -100,3 +100,47 @@ test('a model with no start time gives no timeline, and an unparseable card star
   });
   expect(timelineOf(model, Date.parse('2026-09-25T09:00:10.000Z'))?.blocks).toEqual([]);
 });
+
+test("an ended run's unsettled group and call are measured to its end, not to now, so no share passes 100%", () => {
+  const at = { runId: 'x', ts: '2026-09-25T09:00:00.000Z' };
+  const model = emptyRun();
+  applyEvent(model, {
+    ...at,
+    seq: 1,
+    type: 'run:start',
+    source: { kind: 'ticket', ticketKey: 'X-1' },
+    workflow: { name: 'w', version: 1 },
+    roster: { intake: {}, stages: {} },
+  });
+  applyEvent(model, { ...at, seq: 2, type: 'all:start', keys: ['a#1', 'b#1'], running: ['a#1', 'b#1'] });
+  for (const [seq, key] of [
+    [3, 'a#1'],
+    [4, 'b#1'],
+  ] as const) {
+    applyEvent(model, {
+      ...at,
+      seq,
+      type: 'stage:start',
+      key,
+      stage: key.slice(0, 1),
+      call: 1,
+      try: 1,
+      kind: 'script',
+    });
+  }
+  applyEvent(model, {
+    ...at,
+    ts: '2026-09-25T09:00:10.000Z',
+    seq: 5,
+    type: 'run:end',
+    status: 'failed',
+    stopReason: 'crashed',
+    replays: 0,
+  });
+  const days = Date.parse(at.ts) + 2 * 86_400_000;
+  const timeline = timelineOf(model, days);
+  expect(timeline?.spanMs).toBe(10_000);
+  expect(timeline?.blocks[0]?.heading?.startsWith('run.all · 2 in parallel · 10.0s')).toBe(true);
+  expect(timeline?.critical[0]).toMatchObject({ durationMs: 10_000, share: 100 });
+  expect(timeline?.blocks[0]?.lanes[0]?.durationMs).toBe(10_000);
+});

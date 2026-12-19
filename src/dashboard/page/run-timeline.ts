@@ -93,10 +93,12 @@ function criticalPath(model: RunModel, now: number, spanMs: number): CriticalCal
 }
 
 /** The run's timeline, or undefined while it has no readable start time. */
-export function timelineOf(model: RunModel, now: number): RunTimeline | undefined {
+export function timelineOf(model: RunModel, at: number): RunTimeline | undefined {
   const origin = model.startedAt === undefined ? Number.NaN : Date.parse(model.startedAt);
   if (Number.isNaN(origin)) return undefined;
   const ended = model.endedAt === undefined ? Number.NaN : Date.parse(model.endedAt);
+  // An ended run's clock stops at its end, so a call or group that never settled stops growing with it.
+  const now = Number.isNaN(ended) ? at : Math.min(at, ended);
   const spanMs = Math.max(1, (Number.isNaN(ended) ? now : ended) - origin);
   const blocks: LaneBlock[] = [];
   let current: string | undefined;
