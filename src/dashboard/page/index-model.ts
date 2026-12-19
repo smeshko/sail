@@ -25,6 +25,8 @@ export interface ListRun {
   merged?: true;
   /** The summary's message: why the run ended as it did. */
   message?: string;
+  /** The summary's hand-over: the run's workflow gave it to a person, which is no real failure. */
+  handOver?: { reason: string; nextStep?: string };
   status: string;
   stalled?: string;
   stopReason?: string;
@@ -150,6 +152,7 @@ function listRun(run: RunItem, now: number, queued: ReadonlyMap<string, string>)
     ofTicket: run.ofTicket,
     merged: run.merged,
     message: summary?.message,
+    handOver: summary?.handOver,
     startedAt,
     durationMs,
     costUsd: summary?.totals.usage.costUsd,

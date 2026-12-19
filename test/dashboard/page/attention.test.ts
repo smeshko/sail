@@ -211,6 +211,15 @@ test("a failed run without a message keeps the ticket's title and its denials as
   expect(details).toEqual(['FAKE-2: Print the version with --version · 1 denial']);
 });
 
+test('the attention item of a handed-over failed run carries its hand-over, and a failed run without one has no key', () => {
+  const repos = index(m.registryDir);
+  const failed = () => attention(repos).find((item) => item.kind === 'failed');
+  expect(failed()).not.toHaveProperty('handOver');
+  const summary = runOf(repos, 'alpha', FAKE_2_ID)?.summary;
+  if (summary) summary.handOver = { reason: 'gate files', nextStep: 'merge it' };
+  expect(failed()?.handOver).toEqual({ reason: 'gate files', nextStep: 'merge it' });
+});
+
 test('a suspended run adds no item', () => {
   const repos = index(m.registryDir);
   const suspended = repos.find((r) => r.name === 'beta')?.runs.find((r) => r.runId === FAKE_3_ID);
