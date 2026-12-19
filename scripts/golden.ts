@@ -48,6 +48,7 @@ import { renderTicket } from '../src/dashboard/page/ticket-view';
 import { renderTimeline } from '../src/dashboard/page/timeline-view';
 import { renderToasts } from '../src/dashboard/page/toast-view';
 import { type InspectorTab, initialUi, type MenuState, type UiState } from '../src/dashboard/page/ui-state';
+import { ticketStory } from '../src/dashboard/ticket-story';
 import { resolveAdapters } from '../src/engine/adapters';
 import { type AdapterConfig, readConfig } from '../src/engine/config';
 import { costReport } from '../src/engine/cost';
@@ -58,12 +59,14 @@ import { readEvents } from '../src/events/consumers/ndjson';
 import { terminalConsumer, type Verbosity } from '../src/events/consumers/terminal';
 import type { QueueEvent, SailEvent } from '../src/events/types';
 import {
+  ADW_653_KEY,
   FAKE_2_ID,
   FAKE_3_ID,
   fake2Dir,
   fakeClonePorts,
   QUEUE_WORKFLOW,
   queueDirOf,
+  seedAdw653,
   seedDense,
   seedFixtures,
   seedTicket,
@@ -301,8 +304,38 @@ function renderTicketViews(): Record<string, SafeHtml> {
   try {
     const repos = listRepos(index(machine.registryDir), VIEWS_NOW);
     const view = ticketView(repos, ticketId('ticket', TICKET_KEY));
-    if (view === undefined) throw new Error('the ticket fixture lists no ticket view');
-    return { 'ticket.html': renderTicket(view, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW) };
+    const entry = findRepo(machine.registryDir, 'ticket');
+    if (view === undefined || entry === undefined) throw new Error('the ticket fixture lists no ticket view');
+    const story = ticketStory(entry, TICKET_KEY);
+    return {
+      'ticket.html': renderTicket(view, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW, {
+        id: ticketId('ticket', TICKET_KEY),
+        state: 'loaded',
+        story,
+      }),
+      ...renderAdw653View(),
+    };
+  } finally {
+    machine.remove();
+  }
+}
+
+/** The ADW-653 fixture's ticket view: its three runs, each with its story line, and no questions. */
+function renderAdw653View(): Record<string, SafeHtml> {
+  const machine = seedAdw653();
+  try {
+    const repos = listRepos(index(machine.registryDir), VIEWS_NOW);
+    const view = ticketView(repos, ticketId('sail', ADW_653_KEY));
+    const entry = findRepo(machine.registryDir, 'sail');
+    if (view === undefined || entry === undefined) throw new Error('the ADW-653 fixture lists no ticket view');
+    const story = ticketStory(entry, ADW_653_KEY);
+    return {
+      'ticket-adw-653.html': renderTicket(view, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW, {
+        id: ticketId('sail', ADW_653_KEY),
+        state: 'loaded',
+        story,
+      }),
+    };
   } finally {
     machine.remove();
   }
