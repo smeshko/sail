@@ -250,6 +250,11 @@ test('a blocked implement hands the ticket over: commented, needs-human on, fact
     expect(keys.at(-1)).toBe('hand-over-ticket#1');
     const handed = readJournal(dir).entries.find((entry) => entry.key === 'hand-over-ticket#1');
     expect(handed?.output).toEqual({ handedOver: true });
+    const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
+    expect(summary.handOver).toEqual({
+      reason: expect.stringContaining('implement blocked: the prerequisite has not landed'),
+      nextStep: 'clear the cause and put `factory` back to run it again',
+    });
 
     const ticket = fakeTicket(repo.dir, 'FAKE-1');
     expect(ticket.state.type).toBe('unstarted');

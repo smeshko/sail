@@ -107,6 +107,10 @@ export const compiles = workflow('compiles', { intake: ticket }, async (run) => 
 
   // A loop may resume its stages' sessions, and only with a boolean.
   for (const iteration of run.loop('resumed', { max: 2, resume: true })) iteration.fail();
+  // run.handOver ends the workflow like run.fail, with an optional next step.
+  if (run.input.ticketKey === 'none') return run.handOver('why', { nextStep: 'x' });
+  // @ts-expect-error TS2353: nextStep is the only option
+  if (run.input.ticketKey === 'bad') return run.handOver('why', { next: 'x' });
   // @ts-expect-error TS2769: a loop's resume is a boolean
   for (const _ of run.loop('resumed-twice', { max: 2, resume: 'yes' })) break;
 

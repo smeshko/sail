@@ -174,6 +174,25 @@ test('a failed run:end with a message puts it in the summary, and one without le
   expect(failed({})).not.toHaveProperty('message');
 });
 
+test('a run:end with a handOver puts it in the summary, and a later event clears it with the ending', () => {
+  const handOver = { reason: 'gate files', nextStep: 'merge it' };
+  const ended = folded(
+    stamp(
+      [0, runStart()],
+      [400, runEnd('failed', 0, { stopReason: 'workflow_failed', message: 'gate files', handOver })],
+    ),
+  );
+  expect(ended?.handOver).toEqual(handOver);
+  const resumed = folded(
+    stamp(
+      [0, runStart()],
+      [400, runEnd('failed', 0, { stopReason: 'workflow_failed', message: 'gate files', handOver })],
+      [500, loopIteration('fix', 1, 3)],
+    ),
+  );
+  expect(resumed).not.toHaveProperty('handOver');
+});
+
 test('an event after run:end, other than error:consumer, sets the run back to running', () => {
   const summary = folded(
     stamp(

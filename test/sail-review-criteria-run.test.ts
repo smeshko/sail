@@ -76,6 +76,7 @@ test('a judge that leaves a picked criterion unanswered fails the run, naming th
     expect(code).toBe(1);
     const ended = readEvents(dir).find((event) => event.type === 'run:end');
     expect(JSON.stringify(ended)).toContain(`judge left criterion ${ID} without a verdict`);
+    expect(JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'))).not.toHaveProperty('handOver');
   });
 }, 120_000);
 

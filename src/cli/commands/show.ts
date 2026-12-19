@@ -79,6 +79,12 @@ function render(summary: Summary): string[] {
   const { budget } = totals;
   const facts = [
     ...(stopReason === undefined ? [] : [['stop', message === undefined ? stopReason : `${stopReason}: ${message}`]]),
+    ...(summary.handOver === undefined
+      ? []
+      : [
+          ['handed over', summary.handOver.reason],
+          ...(summary.handOver.nextStep === undefined ? [] : [['next', summary.handOver.nextStep]]),
+        ]),
     ...(loops.length === 0 ? [] : [['loops', loops.join(', ')]]),
     [
       'totals',

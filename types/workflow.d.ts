@@ -193,6 +193,17 @@ export interface Run<I extends z.ZodType = z.ZodType, P extends Produces = Produ
      * the result it guards un-narrowed.
      */
     fail(reason: string): never;
+    /**
+     * Hands the run's ticket or pull request to a person. Like `fail` it ends the run `failed` with `workflow_failed`,
+     * its message the reason, and write `return run.handOver(…)` for the same narrowing reason; it also records the
+     * hand-over, the reason and the next step, on `run:end` and in the summary, so it is told from a real failure.
+     */
+    handOver(reason: string, options?: HandOverOptions): never;
+}
+/** What `run.handOver()` records beside its reason. */
+export interface HandOverOptions {
+    /** What the person does next. */
+    readonly nextStep?: string;
 }
 /** A watch interval: a number of seconds, minutes or hours, such as `30s`, `5m` or `1h`. */
 export type Duration = `${number}${'s' | 'm' | 'h'}`;

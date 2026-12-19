@@ -27,6 +27,8 @@ export interface AttentionItem {
   about: string;
   title: string;
   detail: string;
+  /** Set on a failed run's item when its workflow handed it to a person: why, and what they do next. */
+  handOver?: { reason: string; nextStep?: string };
   opens?: Opens;
 }
 
@@ -82,6 +84,7 @@ function repoItems(repo: IndexRepo): AttentionItem[] {
         detail: reasons.filter((part) => part !== undefined && part !== '').join(' · '),
         opens,
       };
+      if (run.summary?.handOver !== undefined) item.handOver = run.summary.handOver;
       if (last !== undefined) {
         item.key = last.key;
         item.opens = { ...opens, key: last.key };

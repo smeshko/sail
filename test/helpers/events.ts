@@ -37,7 +37,12 @@ export const runStart = (budget?: { maxUsd?: number; maxMinutes?: number }): New
 export const runEnd = (
   status: 'completed' | 'failed' | 'suspended',
   replays: number,
-  extra: { stopReason?: 'workflow_failed' | 'interrupted'; message?: string; result?: unknown } = {},
+  extra: {
+    stopReason?: 'workflow_failed' | 'interrupted';
+    message?: string;
+    handOver?: { reason: string; nextStep?: string };
+    result?: unknown;
+  } = {},
 ): NewEvent => ({ type: 'run:end', status, ...extra, replays });
 
 const stageOf = (key: string) => key.split('#')[0] ?? '';

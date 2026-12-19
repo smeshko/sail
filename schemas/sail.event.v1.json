@@ -869,6 +869,16 @@
           ]
         },
         "message": { "type": "string" },
+        "handOver": {
+          "description": "set when the workflow handed the run to a person with run.handOver(): why, and what they do next",
+          "type": "object",
+          "properties": {
+            "reason": { "type": "string" },
+            "nextStep": { "type": "string" }
+          },
+          "required": ["reason"],
+          "additionalProperties": false
+        },
         "result": true,
         "replays": { "description": "the replays this process ran", "type": "integer", "minimum": 0 }
       },
@@ -878,6 +888,10 @@
           "if": { "properties": { "status": { "enum": ["failed", "suspended"] } }, "required": ["status"] },
           "then": { "properties": { "stopReason": true }, "required": ["stopReason"] },
           "else": { "properties": { "stopReason": false } }
+        },
+        {
+          "if": { "properties": { "handOver": true }, "required": ["handOver"] },
+          "then": { "properties": { "status": { "const": "failed" } } }
         }
       ],
       "unevaluatedProperties": false

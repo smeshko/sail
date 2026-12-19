@@ -423,6 +423,19 @@ test('listRun carries ofTicket, merged and the summary message, and a pull-reque
   ]);
 });
 
+test("listRun carries a run's hand-over from its summary, and a run whose summary has none lists none", () => {
+  const [repo] = index(m.registryDir);
+  const run = repo?.runs[0];
+  if (repo === undefined || run === undefined || run.summary === null) throw new Error('no run');
+  const handOver = { reason: 'gate files', nextStep: 'merge it' };
+  const handed = { ...run, summary: { ...run.summary, handOver } };
+  const plain = { ...run, summary: { ...run.summary } };
+  Reflect.deleteProperty(plain.summary, 'handOver');
+  const [listedHanded, listedPlain] = listRepos([{ ...repo, runs: [handed, plain] }], NOW)[0]?.runs ?? [];
+  expect(listedHanded?.handOver).toEqual(handOver);
+  expect(listedPlain).not.toHaveProperty('handOver');
+});
+
 test('todayCost sums and counts only the runs started today across every repository, at the given offset', () => {
   const repos = [
     {

@@ -535,6 +535,11 @@ It is released at the end, or by the OS when the process dies: `caffeinate` on m
 It doesn't stop a laptop on battery sleeping when its lid is closed.
 _Avoid_: wake lock, caffeinate, sleep assertion
 
+**Hand-over**:
+A workflow giving its ticket or pull request to a person with `run.handOver(reason, { nextStep })`.
+It ends the run `failed` with `workflow_failed`, its message the reason, and records `handOver` (the reason and the next step) on `run:end` and in `summary.json`, so a hand-over is told from a real failure.
+_Avoid_: escalation, handoff
+
 **Suspended**:
 The status of a run that has exited with nothing running and a resume expected, for example because the run budget was exceeded, it hit the provider's usage limit, a step of it ended on a provider that was unavailable, a script step of it was ended by a signal sail didn't send (SIGTERM, SIGKILL, SIGHUP or SIGINT), it crashed on an exception inside sail, it was interrupted by Ctrl-C or SIGTERM, or a person suspended it with `sail stop --suspend` or the dashboard's Suspend and hold.
 It keeps its workspace and its branch lease, and takes no slot of its workflow's cap unless it is a held run.

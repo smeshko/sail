@@ -32,7 +32,7 @@ export function hotfix(args: HotfixArguments = {}) {
     'hotfix',
     {
       intake: ticket,
-      version: 5,
+      version: 6,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 1,
       description:
@@ -44,7 +44,9 @@ export function hotfix(args: HotfixArguments = {}) {
       const { ticketKey } = run.input;
       const handOff = async (reason: string) => {
         await run.stage(handOverTicket, { ticketKey, label: LABEL, reason, workflow: 'hotfix', unstart: true });
-        return run.fail(reason);
+        return run.handOver(reason, {
+          nextStep: `clear the cause and put \`${LABEL}\` back to run it again`,
+        });
       };
 
       const scouted = await run.stage(scout, { brief: run.intake.files['brief.md'] });

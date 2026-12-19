@@ -201,6 +201,8 @@ export interface RunEnd {
   stopReason?: StopReason;
   /** Why a failed or suspended run stopped, for people. */
   message?: string;
+  /** Set when the workflow handed the run to a person with `run.handOver()`: why, and what they do next. */
+  handOver?: { reason: string; nextStep?: string };
   /** What the workflow returned, when it completed. */
   result?: unknown;
   /** The budget a run suspended with `budget_exceeded` used up. */
@@ -698,6 +700,7 @@ async function drive(
       status,
       ...(stopReason === undefined ? {} : { stopReason }),
       ...(message === undefined ? {} : { message }),
+      ...(end.handOver === undefined ? {} : { handOver: end.handOver }),
       ...(status === 'completed' ? resultOf(end.result) : {}),
       replays,
     });
@@ -718,8 +721,12 @@ async function drive(
     }
     return end;
   };
-  const failed = (stopReason: StopReason, message: string): Promise<RunEnd> =>
-    finish({ runId, dir, status: 'failed', stopReason, message });
+  const failed = (
+    stopReason: StopReason,
+    message: string,
+    handOver?: { reason: string; nextStep?: string },
+  ): Promise<RunEnd> =>
+    finish({ runId, dir, status: 'failed', stopReason, message, ...(handOver === undefined ? {} : { handOver }) });
   const suspended = (stopReason: 'interrupted' | 'until', message: string): Promise<RunEnd> =>
     finish({ runId, dir, status: 'suspended', stopReason, message });
   /** How the run ends at the boundary before `key` once it has used up its budget, or undefined to go on. */
@@ -1213,7 +1220,7 @@ async function drive(
         }
       }
       if (end.kind === 'completed') return await finish({ runId, dir, status: 'completed', result: end.result });
-      if (end.kind === 'failed') return await failed(end.stopReason, end.message);
+      if (end.kind === 'failed') return await failed(end.stopReason, end.message, end.handOver);
       const first = end.kind === 'call' ? end.call.key : (end.keys[0] as string);
       // Ahead of an abort seen at the same moment: the run stopped where it was asked to, whatever else stops it. A
       // control request goes first: a stop asked during the call `--until` names ends the run, not waits with it.

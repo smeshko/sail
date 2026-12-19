@@ -137,6 +137,8 @@ export interface Summary {
   stopReason?: StopReason;
   /** Why the run stopped, as its `run:end` said it. */
   message?: string;
+  /** Set when the run's `run:end` said the workflow handed it to a person: why, and what they do next. */
+  handOver?: { reason: string; nextStep?: string };
   startedAt: string;
   endedAt?: string;
   durationMs?: number;
@@ -221,6 +223,7 @@ export interface SummaryState {
         status: 'completed' | 'failed' | 'suspended';
         stopReason?: StopReason;
         message?: string;
+        handOver?: { reason: string; nextStep?: string };
         endedAt: string;
         result?: unknown;
       }
@@ -381,6 +384,7 @@ function foldRunEnd(state: SummaryState, event: EventOf<'run:end'>): void {
     status: event.status,
     stopReason: event.stopReason,
     message: event.message,
+    handOver: event.handOver === undefined ? undefined : { ...event.handOver },
     endedAt: event.ts,
     result: event.status === 'completed' ? event.result : undefined,
   });
@@ -587,6 +591,7 @@ export function toSummary(state: SummaryState): Summary | undefined {
     status: ending?.status ?? 'running',
     stopReason: ending?.stopReason,
     message: ending?.message,
+    handOver: ending?.handOver,
     startedAt: run.startedAt,
     endedAt: ending?.endedAt,
     durationMs: elapsed(run.startedAt, ending?.endedAt ?? state.latestTs ?? run.startedAt),

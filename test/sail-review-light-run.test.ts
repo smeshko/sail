@@ -124,10 +124,13 @@ test('a head that stops being prose-only after the review is rerouted before mer
 test('a pull request that changes a gate file is handed to a person before any merge', async () => {
   await withTempRepo(async (repo) => {
     prepare(repo, 'bunfig.toml');
-    const { code, keys } = await review(repo, LIGHT);
+    const { code, keys, dir } = await review(repo, LIGHT);
     expect(code).toBe(1);
     expect(keys.filter((key) => key.startsWith('merge#'))).toEqual([]);
     expect(keys.slice(-2)).toEqual(['gate-files#1', 'hand-over#1']);
+    const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
+    expect(summary.handOver.reason).toContain('bunfig.toml');
+    expect(summary.handOver.nextStep).toContain(LIGHT);
     const pr = await pullRequest(repo);
     expect(pr.labels).toContain('needs-human');
     expect(pr.labels).not.toContain(LIGHT);
