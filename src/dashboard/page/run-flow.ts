@@ -1,7 +1,8 @@
 // The run flow lens's model (ADW-675): a run model becomes columns of calls by phase, each call a node with chips for
 // what it consumed and produced, and the stop node of a run that did not complete. It is pure, so the view and its tests
 // read the same values; `run-flow-view.ts` draws them. Everything is read from the cards the fold keeps, which come from
-// events alone: `consumed` from a start and its `input:materialised`, files from `file:produced`.
+// events alone: `consumed` from a start and its `input:materialised`, files from `file:produced`. The one thing no event
+// carries, a call's commits, comes from the outputs the page read from `result.json` and passes as `outputs`.
 //
 // A hand-off is found by the call directory of a `from` (`01-spec/call-1`): the producer is the card whose result or
 // file lives there. A call's input whose producer is the call itself is a step-to-step hand-off inside one stage, and is
@@ -90,7 +91,29 @@ function stopKey(model: RunModel): string | undefined {
   return (errored ?? model.cards.at(-1))?.key;
 }
 
-export function flowOf(model: RunModel): RunFlow {
+const SHA = /^[0-9a-f]{7,40}$/i;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The commit shas a call's output holds: string `tasks[].commit`, string `commits[]` items and `commits[].sha`, only
+ * those that look like a sha, once each in order. */
+export function commitsOf(output: unknown): string[] {
+  if (!isRecord(output)) return [];
+  const found: unknown[] = [];
+  if (Array.isArray(output.tasks)) for (const task of output.tasks) if (isRecord(task)) found.push(task.commit);
+  if (Array.isArray(output.commits))
+    for (const commit of output.commits) found.push(isRecord(commit) ? commit.sha : commit);
+  return unique(found.filter((value): value is string => typeof value === 'string' && SHA.test(value)));
+}
+
+/** `commits a b c +N`: the first three shas, 7 characters each, and how many more there are. */
+export function commitsLabel(shas: string[]): string {
+  const shown = shas.slice(0, 3).map((sha) => sha.slice(0, 7));
+  const more = shas.length > 3 ? [`+${shas.length - 3}`] : [];
+  return ['commits', ...shown, ...more].join(' ');
+}
+
+export function flowOf(model: RunModel, outputs: Record<string, unknown> = {}): RunFlow {
   const dirs = model.cards.map(dirsOf);
   const producerOf = (dir: string): StageCard | undefined => model.cards[dirs.findIndex((each) => each.has(dir))];
 
@@ -160,6 +183,16 @@ export function flowOf(model: RunModel): RunFlow {
           open: { name: baseName(path), path },
         });
       }
+    }
+
+    const shas = card.resultPath === undefined ? [] : commitsOf(outputs[card.key]);
+    if (card.resultPath !== undefined && shas.length > 0) {
+      const label = commitsLabel(shas);
+      const chip = produced.find(
+        (each) => each.label === 'commits' && each.open?.path === pathOf(card.resultPath ?? ''),
+      );
+      if (chip !== undefined) chip.label = label;
+      else produced.push({ dir: 'out', label, readers: [], open: { name: 'result.json', path: card.resultPath } });
     }
 
     const node: FlowNode = { key: card.key, kind: card.kind, state: card.state, place, consumed, produced };

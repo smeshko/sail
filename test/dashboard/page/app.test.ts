@@ -6860,3 +6860,158 @@ describe("the run view's lens (ADW-674)", () => {
     expect(new URLSearchParams(host.urls.at(-1)?.query).get('key')).toBe('intake#1');
   });
 });
+
+describe("the flow lens reads each settled call's result.json (ADW-709)", () => {
+  const CHIP = '→ commits 8954145 17c569c';
+  const resultReads = () => host.reads.filter((read) => read.path.endsWith('/result'));
+  const resultPath = (key: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/calls/${encodeURIComponent(key)}/result`;
+  const openGolden = () => {
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    replay(socket, GOLDEN());
+    host.advance(100);
+    return socket;
+  };
+
+  test('in the cards lens no result is read until a call is selected', async () => {
+    openGolden();
+    await settle();
+    expect(resultReads()).toEqual([]);
+    host.click({ action: 'select-card', key: 'implement#1' });
+    expect(resultReads().map((read) => read.path)).toEqual([resultPath('implement#1')]);
+  });
+
+  test('the flow lens reads each settled call once and draws the commits chips, and switching lenses reads nothing more', async () => {
+    openGolden();
+    host.click({ action: 'lens', lens: 'flow' });
+    await settle();
+    host.advance(100);
+    const paths = resultReads().map((read) => read.path);
+    expect(new Set(paths).size).toBe(paths.length);
+    expect(paths).toContain(resultPath('implement#1'));
+    expect(paths).toContain(resultPath('implement#2'));
+    expect(host.regions.main).toContain(CHIP);
+    expect(host.regions.main).toContain('→ commits b4efb0c');
+    host.click({ action: 'lens', lens: 'timeline' });
+    host.click({ action: 'lens', lens: 'flow' });
+    host.press('v');
+    host.press('v');
+    await settle();
+    expect(resultReads().map((read) => read.path)).toEqual(paths);
+  });
+
+  test('a call that settles while the flow lens is open is read, and no other', async () => {
+    const lines = [...readEvents(GOLDEN())];
+    const end = lines.findIndex((event) => event.type === 'stage:end' && event.key === 'tests#1');
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    for (const event of lines.slice(0, end)) host.push(socket, { kind: 'event', event });
+    host.click({ action: 'lens', lens: 'flow' });
+    await settle();
+    const before = resultReads().map((read) => read.path);
+    expect(before).not.toContain(resultPath('tests#1'));
+    host.push(socket, { kind: 'event', event: lines[end] });
+    await settle();
+    expect(resultReads().map((read) => read.path)).toEqual([...before, resultPath('tests#1')]);
+  });
+
+  test('an answer that arrives after another run was opened is not drawn on it', async () => {
+    const socket = openGolden();
+    host.hold = true;
+    host.click({ action: 'lens', lens: 'flow' });
+    const stale = [...host.reads];
+    expect(stale.length).toBeGreaterThan(0);
+    host.click({ action: 'select-run', repo: 'alpha', run: FAKE_2_ID });
+    const next = host.open('run=').at(-1);
+    expect(next).not.toBe(socket);
+    replay(next, GOLDEN());
+    host.advance(100);
+    expect(page?.ui.lens).toBe('flow');
+    for (const read of stale) read.resolve();
+    await settle();
+    host.advance(100);
+    expect(host.regions.main).not.toContain('→ commits');
+  });
+
+  test('a 404 or a body that is no JSON draws no commits chip and the other chips stay', async () => {
+    openGolden();
+    host.bodies.set(resultPath('implement#1'), { status: 404, body: '' });
+    host.bodies.set(resultPath('implement#2'), { status: 200, body: '{"output":' });
+    host.click({ action: 'lens', lens: 'flow' });
+    await settle();
+    host.advance(100);
+    expect(host.regions.main).not.toContain('→ commits');
+    expect(host.regions.main).toContain('→ spec.md');
+  });
+});
+
+describe("the flow lens reads a call's result.json again once it may have changed (ADW-709, review R1)", () => {
+  const resultPath = (key: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/calls/${encodeURIComponent(key)}/result`;
+  const reads = (key: string) => host.reads.filter((read) => read.path === resultPath(key));
+  const NEW = { status: 200, body: JSON.stringify({ output: { commits: [{ sha: 'abcdef0123456789' }] } }) };
+
+  test("a corrective try's end reads the call again and draws its own commits", async () => {
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    const lines = [...readEvents(GOLDEN())];
+    replay(socket, GOLDEN());
+    host.click({ action: 'lens', lens: 'flow' });
+    await settle();
+    host.advance(100);
+    expect(reads('implement#1')).toHaveLength(1);
+    expect(host.regions.main).toContain('→ commits 8954145');
+    const end = lines.find((event) => event.type === 'stage:end' && event.key === 'implement#1');
+    const last = lines.at(-1)?.seq ?? 0;
+    host.bodies.set(resultPath('implement#1'), NEW);
+    host.push(socket, { kind: 'event', event: { ...end, seq: last + 1 } });
+    await settle();
+    host.advance(100);
+    expect(reads('implement#1')).toHaveLength(2);
+    expect(host.regions.main).toContain('→ commits abcdef0');
+    expect(host.regions.main).not.toContain('→ commits 8954145');
+  });
+
+  test("an answer of the first read that arrives after the corrective try's read is dropped", async () => {
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    const lines = [...readEvents(GOLDEN())];
+    replay(socket, GOLDEN());
+    host.hold = true;
+    host.click({ action: 'lens', lens: 'flow' });
+    const first = reads('implement#1')[0];
+    const end = lines.find((event) => event.type === 'stage:end' && event.key === 'implement#1');
+    host.bodies.set(resultPath('implement#1'), NEW);
+    host.push(socket, { kind: 'event', event: { ...end, seq: (lines.at(-1)?.seq ?? 0) + 1 } });
+    const second = reads('implement#1')[1];
+    second?.resolve();
+    await settle();
+    first?.resolve();
+    await settle();
+    host.advance(100);
+    expect(host.regions.main).toContain('→ commits abcdef0');
+  });
+
+  test('a reconnect follows the run from an empty model and reads its calls again', async () => {
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    replay(socket, GOLDEN(), false);
+    host.click({ action: 'lens', lens: 'flow' });
+    await settle();
+    expect(reads('implement#1')).toHaveLength(1);
+    host.drop(socket);
+    host.advance(10_000);
+    const again = host.open('run=').at(-1);
+    expect(again).not.toBe(socket);
+    host.bodies.set(resultPath('implement#1'), NEW);
+    replay(again, GOLDEN());
+    await settle();
+    host.advance(100);
+    expect(reads('implement#1')).toHaveLength(2);
+    expect(host.regions.main).toContain('→ commits abcdef0');
+  });
+});

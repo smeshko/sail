@@ -1386,6 +1386,7 @@ _Avoid_: timeline (alone; that is one call's), Gantt
 **Run flow**:
 The `flow` lens: one column per phase (a call, a `run.all` group or a loop iteration), each call a node with its outcome.
 Under a node are chips for what it consumed (`← <name> · <producer or workflow>`) and what it produced (`→ <name>`), from its start's `consumed`, its `input:materialised` and its `file:produced` events.
+A call's commits, which no event carries, come from the output in its `result.json`, read only while the lens is `flow`, as `→ commits <short shas>`.
 A chip with a run file behind it opens that file in the drawer.
 A stopped run's stop node is red on a failure and amber on a suspension, with its stop reason under it.
 _Avoid_: flow (alone), pipeline view, handoff graph

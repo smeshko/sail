@@ -2,6 +2,7 @@
 // what it consumed (`← name · producer`) and produced (`→ name`). A chip with a run file behind it opens that file in the
 // drawer; a node selects its card. Every run text goes through `html`, which escapes it.
 import { html, type SafeHtml } from './html';
+import type { Loaded } from './inspector-view';
 import { type FlowChip, type FlowNode, flowOf } from './run-flow';
 import type { RunModel } from './run-model';
 import { pillOf, type UiState } from './ui-state';
@@ -27,8 +28,10 @@ function node(item: FlowNode, ui: UiState): SafeHtml {
 }
 
 /** The run flow lens: what `renderRun` draws in place of the cards while the lens is `flow`. */
-export function renderRunFlow(model: RunModel, ui: UiState): SafeHtml {
-  const { columns } = flowOf(model);
+export function renderRunFlow(model: RunModel, ui: UiState, outputs?: Record<string, Loaded<unknown>>): SafeHtml {
+  const loaded: Record<string, unknown> = {};
+  for (const [key, each] of Object.entries(outputs ?? {})) if (each.state === 'loaded') loaded[key] = each.value;
+  const { columns } = flowOf(model, loaded);
   if (columns.length === 0) return html`<div class="fl-none">no calls yet</div>`;
   return html`<div class="fl">${columns.map(
     (column) =>

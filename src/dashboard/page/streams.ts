@@ -16,6 +16,7 @@ import {
   clearCall,
   closeFile,
   offerSignature,
+  readCallOutputs,
   readOffers,
   readPrompt,
   readResult,
@@ -68,6 +69,11 @@ export function onRunMessage(store: Store, open: OpenRun, text: string) {
     const event = message.event as SailEvent & { key?: unknown };
     applyEvent(open.model, event);
     store.mark('main', 'status');
+    if (event.type === 'stage:end' || event.type === 'intake:end') {
+      // Each try ends, and a corrective try writes its own result.json, so its output is read again (review R1).
+      if (typeof event.key === 'string') delete open.callOutputs?.[event.key];
+      readCallOutputs(store);
+    }
     tick(store);
     const place = store.cursorPending ? open.model.cards.findIndex((entry) => entry.key === ui.key) : -1;
     if (place >= 0) {
@@ -124,6 +130,7 @@ export function openRunSocket(store: Store, open: OpenRun) {
       () => !(open !== store.run || open.ended || open.connection !== connection),
       () => {
         open.model = emptyRun();
+        delete open.callOutputs;
         delete open.error;
         openRunSocket(store, open);
         store.mark('main', 'status', 'inspector');
@@ -159,6 +166,7 @@ export function followAgain(store: Store, open: OpenRun, fromIndex = false) {
   delete open.retry;
   open.ended = false;
   open.model = emptyRun();
+  delete open.callOutputs;
   delete open.error;
   openRunSocket(store, open);
   store.mark('main', 'status', 'inspector');

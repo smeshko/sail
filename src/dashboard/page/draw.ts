@@ -114,6 +114,7 @@ export function regions(store: Store): Record<Region, () => string> {
               store.offers,
               problemOf(store),
               ofTicketOf(store),
+              store.run.callOutputs,
             )
           : renderTimeline(card, ui, host.now(), store.outputs);
       return html`${error}${view}`.value;
