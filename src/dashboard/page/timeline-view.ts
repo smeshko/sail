@@ -97,7 +97,7 @@ const tipOf = (bar: TurnBar): string =>
 function strip(card: StageCard, ui: UiState): SafeHtml {
   if (card.turnUsage.length === 0) return html``;
   const bars = turnBars(card.turnUsage);
-  return html`<div class="tb-strip" role="group" aria-label="Cost per turn">${bars.map((bar, i) => {
+  return html`<div class="tb-strip" data-scroll="turns" role="group" aria-label="Cost per turn">${bars.map((bar, i) => {
     const tip = tipOf(bar);
     const on = ui.turn === i;
     const mark = bar.mark === 'cache-write' ? ' tb-cw' : bar.mark === 'output' ? ' tb-out' : '';

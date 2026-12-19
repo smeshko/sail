@@ -55,7 +55,7 @@ function scrollRegion(): ReturnType<typeof element> & { boxes: Map<string, Eleme
       boxes = new Map(
         [...next.matchAll(/data-scroll="([^"]*)"/g)].map(([, key]) => [
           key as string,
-          element({ dataset: { scroll: key }, scrollTop: 0 }),
+          element({ dataset: { scroll: key }, scrollTop: 0, scrollLeft: 0 }),
         ]),
       );
     },
@@ -804,6 +804,24 @@ test("render keeps an opened tool call's result box, and an opened script's stdo
   host.render('main', drawn());
   expect(main.boxes.get('stdout:script:0')?.scrollTop).toBe(75);
   expect(main.boxes.get('stderr:script:0')?.scrollTop).toBe(0);
+});
+
+test("render keeps a call's cost-per-turn strip scrolled sideways across a redraw (review R4)", () => {
+  const fake = fakeWindow();
+  const main = scrollRegion();
+  fake.elements.main = main as never;
+  const host = browserHost(fake.win);
+  const golden = foldRun(readEvents(GOLDEN_RUN)).cards.find((card) => card.key === 'publish#1') as StageCard;
+  const drawn = () => renderTimeline(golden, { ...initialUi(0), timeline: true }, NOW, {}).value;
+  host.render('main', drawn());
+  const strip = main.boxes.get('turns');
+  if (strip === undefined) throw new Error('no strip box');
+  strip.scrollLeft = 320;
+  host.render('main', drawn());
+  const again = main.boxes.get('turns');
+  expect(again).not.toBe(strip);
+  expect(again?.scrollLeft).toBe(320);
+  expect(again?.scrollTop).toBe(0);
 });
 
 test('render passes on no offset to a box that is gone, and renders a region without querySelectorAll', () => {
