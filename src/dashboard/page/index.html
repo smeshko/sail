@@ -1522,6 +1522,78 @@
       .code.bad {
         color: var(--del);
       }
+      .code.diff {
+        white-space: pre;
+        max-height: none;
+      }
+      .diff .add {
+        color: var(--add);
+      }
+      .diff .del {
+        color: var(--del);
+      }
+      .diff .ctx {
+        color: var(--fg-3);
+      }
+      .meter-row {
+        margin-bottom: 8px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+      }
+      .meter {
+        height: 6px;
+        margin-top: 3px;
+        border-radius: 3px;
+        background: var(--inset);
+        border: 1px solid var(--line);
+        overflow: hidden;
+      }
+      .meter .fill {
+        display: block;
+        height: 100%;
+        background: var(--run);
+      }
+      .meter.over .fill {
+        background: var(--err);
+      }
+      .mkbar {
+        display: flex;
+        height: 12px;
+        margin-bottom: 8px;
+        border-radius: 3px;
+        overflow: hidden;
+        background: var(--inset);
+        border: 1px solid var(--line);
+      }
+      .mkbar .seg {
+        display: block;
+        height: 100%;
+        min-width: 1px;
+        border-right: 1px solid var(--bg);
+      }
+      .seg-convention {
+        background: var(--run);
+      }
+      .seg-system {
+        background: var(--focus);
+      }
+      .seg-task {
+        background: var(--ok);
+      }
+      .seg-fragment {
+        background: var(--warn);
+      }
+      .seg-memory,
+      .seg-memory-rules {
+        background: var(--add);
+      }
+      .seg-feedback {
+        background: var(--err);
+      }
+      .seg-other {
+        background: var(--idle);
+      }
       .busy {
         font-family: var(--mono);
         font-size: 11px;

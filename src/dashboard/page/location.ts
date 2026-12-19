@@ -26,7 +26,10 @@ export function toQuery(ui: UiState): string {
       if (ui.tab !== 'overview') query.set('tab', ui.tab);
       if (ui.timeline) query.set('timeline', '1');
     }
-    if (ui.file !== undefined) query.set('file', ui.file.path);
+    if (ui.file !== undefined) {
+      query.set('file', ui.file.path);
+      if (ui.file.against !== undefined) query.set('against', ui.file.against);
+    }
   }
   if (ui.view !== 'active') query.set('view', ui.view);
   if (ui.repoFilter !== undefined) query.set('in', ui.repoFilter);
@@ -63,6 +66,8 @@ export interface Target {
   tab: InspectorTab;
   timeline: boolean;
   file?: string;
+  /** The run file `file` is diffed against, when the query names one. */
+  against?: string;
   /** The list's view, when the query names a known one. */
   view?: ViewName;
   /** The list's filters, each present only when the query names it. */
@@ -99,6 +104,7 @@ export function fromQuery(asked: Record<string, string>): Target {
     tab,
     timeline: asked.timeline === '1',
     ...(asked.file === undefined ? {} : { file: asked.file }),
+    ...(asked.file === undefined || asked.against === undefined ? {} : { against: asked.against }),
     ...view,
   };
 }

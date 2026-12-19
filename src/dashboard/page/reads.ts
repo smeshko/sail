@@ -41,6 +41,23 @@ export function readResult(store: Store) {
   });
 }
 
+/** Reads the selected agent call's `prompt.md`, raw, for the agent tab, dropping an answer the page has moved on from. */
+export function readPrompt(store: Store) {
+  const { ui, host } = store;
+  const open = store.run;
+  const card = open?.model.cards.find((entry) => entry.key === ui.key);
+  const path = card?.prompt?.path;
+  if (open === undefined || path === undefined) return;
+  const asked = ++store.promptRead;
+  const forSelection = store.selection;
+  store.prompt = { state: 'loading' };
+  void host.get(`/api/repos/${enc(open.repo)}/runs/${enc(open.runId)}/file?path=${enc(path)}`).then((answer) => {
+    if (asked !== store.promptRead || forSelection !== store.selection) return;
+    store.prompt = answer.status === 200 ? { state: 'loaded', value: answer.body } : { state: 'missing' };
+    store.mark('inspector');
+  });
+}
+
 export function readLog(store: Store) {
   const { ui, host } = store;
   const open = store.run;
@@ -133,6 +150,8 @@ export function clearCall(store: Store) {
   store.selection++;
   store.result = undefined;
   store.log = undefined;
+  store.prompt = undefined;
+  store.promptRead++;
   store.outputs = undefined;
   if (store.logTimer !== undefined) host.cancel(store.logTimer);
   store.logTimer = undefined;
@@ -158,6 +177,7 @@ export function selectCard(store: Store, key: string | undefined, tab?: Inspecto
   if (key !== undefined) {
     readResult(store);
     if (ui.tab === 'log') readLog(store);
+    if (ui.tab === 'agent') readPrompt(store);
   }
   store.mark('main', 'inspector');
 }
@@ -167,25 +187,37 @@ export function closeFile(store: Store) {
   if (ui.file === undefined) return;
   delete ui.file;
   store.doc = undefined;
+  store.docAgainst = undefined;
   store.docRead++;
   store.mark('drawer');
 }
 
 /** Opens `path` in the drawer. `onMissing` is called when the latest read of it answers other than 200. */
-export function openFile(store: Store, name: string, path: string, onMissing?: () => void) {
+export function openFile(store: Store, name: string, path: string, onMissing?: () => void, against?: string) {
   const { ui, host } = store;
   const open = store.run;
   if (open === undefined) return;
-  ui.file = { name, path };
+  ui.file = against === undefined ? { name, path } : { name, path, against };
   store.doc = { state: 'loading' };
+  store.docAgainst = against === undefined ? undefined : { state: 'loading' };
   const asked = ++store.docRead;
-  const as = isMarkdown(path) ? '&as=html' : '';
-  void host.get(`/api/repos/${enc(open.repo)}/runs/${enc(open.runId)}/file?path=${enc(path)}${as}`).then((answer) => {
+  // A diff compares the files' own text, so neither is read as HTML.
+  const as = isMarkdown(path) && against === undefined ? '&as=html' : '';
+  const fileOf = (each: string, suffix: string) =>
+    `/api/repos/${enc(open.repo)}/runs/${enc(open.runId)}/file?path=${enc(each)}${suffix}`;
+  void host.get(fileOf(path, as)).then((answer) => {
     if (asked !== store.docRead) return;
     store.doc = answer.status === 200 ? { state: 'loaded', value: answer.body } : { state: 'missing' };
     store.mark('drawer');
     if (answer.status !== 200) onMissing?.();
   });
+  if (against !== undefined) {
+    void host.get(fileOf(against, '')).then((answer) => {
+      if (asked !== store.docRead) return;
+      store.docAgainst = answer.status === 200 ? { state: 'loaded', value: answer.body } : { state: 'missing' };
+      store.mark('drawer');
+    });
+  }
   store.mark('drawer');
 }
 

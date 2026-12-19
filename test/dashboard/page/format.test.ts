@@ -9,6 +9,8 @@ import {
   dayOfMs,
   duration,
   fromClone,
+  kb,
+  limit,
   minute,
   percent,
   sentence,
@@ -130,5 +132,21 @@ describe('sentence (ADW-548)', () => {
   });
   test('an empty string stays empty', () => {
     expect(sentence('')).toBe('');
+  });
+});
+
+describe('the agent tab (ADW-676)', () => {
+  test('limit drops the cents of a whole number of dollars, and cost writes any other', () => {
+    expect(limit(6)).toBe('$6');
+    expect(limit(1.5)).toBe('$1.50');
+    expect(limit(0.004)).toBe('$0.004');
+  });
+
+  test('kb rounds to whole thousands of bytes, and says bytes below 1000', () => {
+    expect(kb(134_000)).toBe('134 KB');
+    expect(kb(111_220)).toBe('111 KB');
+    expect(kb(12_060)).toBe('12 KB');
+    expect(kb(999)).toBe('999 bytes');
+    expect(kb(1)).toBe('1 byte');
   });
 });

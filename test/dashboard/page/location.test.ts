@@ -205,3 +205,24 @@ test('a ticket view is named by its repository and ticket key, a queue beside it
     view: 'history',
   });
 });
+
+test('a file diffed against another keeps both in the URL, and a lone against is dropped (ADW-676)', () => {
+  const state = ui({
+    repo: 'a',
+    runId: 'r',
+    key: 'k#1',
+    tab: 'agent',
+    file: { name: 'prompt.md', path: 'p/prompt.md', against: 'definition/s/prompt.md' },
+  });
+  expect(toQuery(state)).toBe('repo=a&run=r&key=k%231&tab=agent&file=p%2Fprompt.md&against=definition%2Fs%2Fprompt.md');
+  expect(fromQuery(asked(toQuery(state)))).toEqual({
+    repo: 'a',
+    run: 'r',
+    key: 'k#1',
+    tab: 'agent',
+    timeline: false,
+    file: 'p/prompt.md',
+    against: 'definition/s/prompt.md',
+  });
+  expect(fromQuery(asked('repo=a&run=r&against=x')).against).toBeUndefined();
+});

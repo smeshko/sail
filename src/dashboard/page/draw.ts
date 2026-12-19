@@ -119,7 +119,15 @@ export function regions(store: Store): Record<Region, () => string> {
       return html`${error}${view}`.value;
     },
     inspector: () =>
-      renderInspector(centreCard(store), centreRun(store)?.model.roster, store.result, store.log, ui).value,
+      renderInspector(
+        centreCard(store),
+        centreRun(store)?.model.roster,
+        store.result,
+        store.log,
+        ui,
+        store.prompt,
+        host.now(),
+      ).value,
     status: () => {
       const run = centreRun(store);
       if (run !== undefined) return renderStatus(run.model, summaryOf(store, run)).value;
@@ -134,7 +142,7 @@ export function regions(store: Store): Record<Region, () => string> {
       const groups = emptyGroups(store);
       return groups === undefined || store.index?.length === 0 ? '' : renderViewStatus(ui.view, groups, ui).value;
     },
-    drawer: () => renderDrawer(ui, store.doc).value,
+    drawer: () => renderDrawer(ui, store.doc, store.docAgainst).value,
     menu: () => {
       const { menu } = ui;
       // The shortcut sheet is drawn in the menu's place while no menu is open.
