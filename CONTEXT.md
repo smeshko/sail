@@ -1303,7 +1303,7 @@ _Avoid_: run header (the `run.json` one), title bar, toolbar
 
 **Cost view**:
 The list of repositories, one row each, whose open row shows that repository's cost report in the centre in place of a run or queue.
-The centre holds the report's totals, the merged count, and its workflow, stage and model tables, over a window of `7d`, `30d` (the default) or `all`.
+The centre holds the report's totals, the merged count, and its workflow, stage and model tables, over a window of `today` (since the machine's local midnight), `7d`, `30d` (the default) or `all`.
 Its URL names it as `cost=<repo>` and `since` unless `30d`, and `g c` or `5` goes to it.
 _Avoid_: spend view, billing view
 
