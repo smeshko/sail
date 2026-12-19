@@ -101,7 +101,9 @@ function reviewLine(entries: JournalEntry[], stopReason: string | undefined): st
   for (const entry of entries
     .filter((each) => each.stage === 'fix' && each.step === undefined)
     .sort((a, b) => a.call - b.call)) {
+    // A fix with a null commit is a finding the pass made no change for: listed, not fixed.
     for (const fix of list(fields(entry.output).fixes)) {
+      if (str(fields(fix).commit) === undefined) continue;
       const id = str(fields(fix).finding);
       if (id !== undefined && !ids.includes(id)) ids.push(id);
     }

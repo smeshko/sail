@@ -137,11 +137,41 @@ describe("a run's line", () => {
       stopReason: 'workflow_failed',
       entries: [
         entry('judge', {}),
-        entry('fix', { fixes: [{ finding: 'R1' }, { finding: 'R4' }] }, 1),
-        entry('fix', { fixes: [{ finding: 'R1' }, { finding: 'R2' }] }, 2),
+        entry(
+          'fix',
+          {
+            fixes: [
+              { finding: 'R1', commit: 'a1' },
+              { finding: 'R4', commit: 'a2' },
+            ],
+          },
+          1,
+        ),
+        entry(
+          'fix',
+          {
+            fixes: [
+              { finding: 'R1', commit: 'a3' },
+              { finding: 'R2', commit: 'a4' },
+            ],
+          },
+          2,
+        ),
       ],
     };
     expect(storyLine(run)).toBe('3 findings fixed (R1, R4, R2); workflow_failed');
+  });
+
+  test('review: a finding the fix stage listed with no commit is not counted as fixed', () => {
+    const run = {
+      runId: 'r',
+      stopReason: 'workflow_failed',
+      entries: [
+        entry('judge', {}),
+        entry('fix', { fixes: [{ finding: 'R1', commit: 'a1' }, { finding: 'R2', commit: null }, { finding: 'R3' }] }),
+      ],
+    };
+    expect(storyLine(run)).toBe('1 finding fixed (R1); workflow_failed');
   });
 
   test('review with no fixes and no stop reason gives "no findings fixed"', () => {
