@@ -1,5 +1,5 @@
 // The page's URL, kept in step with what it shows. `toQuery()` is the query string of a `UiState`: a cost report open in the
-// centre is `cost=<repo>`, a queue `queue=<repo>/<workflow>`, a ticket view `ticket=<repo>/<ticket key>`, else a run is `repo`, `run`, `lens=timeline` while the run view draws its run timeline, then, with a call selected, `key`, `tab` unless it
+// centre is `cost=<repo>`, a queue `queue=<repo>/<workflow>`, a ticket view `ticket=<repo>/<ticket key>`, else a run is `repo`, `run`, `lens=<lens>` unless it is `cards`, while the run view draws another lens, then, with a call selected, `key`, `tab` unless it
 // is `overview`, `timeline=1` while the centre shows the call's timeline, and `file` while the drawer holds a file.
 // Then `view`, the list's view, unless it is `active`, and the list's filters: `in`, the sidebar's repository, `q`, the
 // text typed in the filter field, and in History alone `status` and `workflow`; an empty filter writes no parameter,

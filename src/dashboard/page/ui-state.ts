@@ -20,8 +20,8 @@ export type InspectorTab = (typeof TABS)[number];
 export const FILTERS = ['thinking', 'messages', 'tools', 'scripts', 'errors'] as const;
 export type TimelineFilter = (typeof FILTERS)[number];
 
-/** The ways the run view draws a run: its cards, or its run timeline. */
-export const LENSES = ['cards', 'timeline'] as const;
+/** The ways the run view draws a run: its cards, its run timeline, or its run flow. */
+export const LENSES = ['cards', 'timeline', 'flow'] as const;
 export type Lens = (typeof LENSES)[number];
 
 export const THEMES = ['dark', 'light', 'system'] as const;

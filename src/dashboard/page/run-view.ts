@@ -14,6 +14,7 @@ import { runCommands } from './commands';
 import { cost, duration, fromClone, percent, tokens } from './format';
 import { html, type SafeHtml, safeHref, text } from './html';
 import { withKey } from './keymap';
+import { renderRunFlow } from './run-flow-view';
 import { elapsedMs, type PendingCard, type RunModel, type StageCard } from './run-model';
 import { renderRunTimeline } from './run-timeline-view';
 import { LENSES, pillOf, type UiState } from './ui-state';
@@ -135,6 +136,13 @@ function lensSwitch(ui: UiState): SafeHtml {
   )}</span>`;
 }
 
+/** What the run view draws for the chosen lens: the cards, the run timeline or the run flow. */
+function lensBody(model: RunModel, ui: UiState, now: number): SafeHtml | SafeHtml[] {
+  if (ui.lens === 'timeline') return renderRunTimeline(model, ui, now);
+  if (ui.lens === 'flow') return renderRunFlow(model, ui);
+  return groups(model, ui, now);
+}
+
 /** The run actions the menus draw, in the registry's order: every action done to a run. */
 const RUN_ACTIONS = ACTIONS.filter((def) => def.appliesTo.includes('run'));
 
@@ -252,9 +260,9 @@ ${problem === undefined ? '' : unreadable(problem, runId, offers, ui)}
 ${model.end?.message === undefined ? '' : html`<div class="d-msg">${model.end.message}</div>`}
 <div class="run-b">
 ${totals(model, summary, now)}
-${ui.lens === 'timeline' ? renderRunTimeline(model, ui, now) : groups(model, ui, now)}
+${lensBody(model, ui, now)}
 ${
-  model.pending.length === 0 || ui.lens === 'timeline'
+  model.pending.length === 0 || ui.lens !== 'cards'
     ? ''
     : html`<div class="cgrp"><div class="grp-t">not called yet</div><div class="grid">${model.pending.map(pendingCard)}</div></div>`
 }

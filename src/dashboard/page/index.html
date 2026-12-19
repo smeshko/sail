@@ -1473,6 +1473,83 @@
         font-size: 11px;
         color: var(--fg-2);
       }
+      .fl {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        align-items: flex-start;
+        padding-bottom: 8px;
+      }
+      .fl-col {
+        flex: none;
+        width: 220px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .fl-node {
+        display: block;
+        width: 100%;
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+        background: var(--inset);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 4px 6px;
+        cursor: pointer;
+      }
+      .fl-node.cursor {
+        box-shadow: 0 0 0 1px var(--run);
+      }
+      :root[data-keys="list"] .fl-node.cursor {
+        box-shadow: none;
+      }
+      .fl-node.sel {
+        background: var(--hover);
+      }
+      .fl-node.fl-err {
+        border-color: var(--err);
+        color: var(--err);
+      }
+      .fl-node.fl-warn {
+        border-color: var(--warn);
+        color: var(--warn);
+      }
+      .fl-stop {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-3);
+        padding: 2px 6px 0;
+      }
+      .fl-chips {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 0 0 6px;
+      }
+      .fl-chip {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+        background: none;
+        border: 0;
+        padding: 0;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      button.fl-chip {
+        cursor: pointer;
+      }
+      .fl-chip .d {
+        color: var(--fg-3);
+      }
+      .fl-none {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+      }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
