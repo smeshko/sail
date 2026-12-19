@@ -83,6 +83,7 @@ test('the roster of the fixture, with its last two stages as one multi-step stag
     const review = { read: ['**'], write: ['$STAGE_OUT/**'], commands: ['git log *', 'git diff *'] };
     expect(roster.stages.spec).toEqual({
       kind: 'agent',
+      alias: 'deep',
       origin: 'repo:.sail/workflows/ticket-to-pr/stages/spec',
       model: 'claude-opus-5-5',
       output: 'SpecOutput',
@@ -112,6 +113,7 @@ test('the roster of the fixture, with its last two stages as one multi-step stag
         {
           step: 'describe',
           kind: 'agent',
+          alias: 'default',
           model: 'claude-sonnet-5',
           output: 'PrDescription',
           produces: ['pr-body.md'],
@@ -158,6 +160,7 @@ test("an agent records its permissions as declared, network included, and leaves
   const step = agent('offline', { prompt: './p.md', output: Out, permissions: offline, budget });
   expect(entryOf(step)).toEqual({
     kind: 'agent',
+    alias: 'default',
     origin: 'repo:.sail/stages/offline',
     model: 'model-default',
     output: 'Out',
@@ -172,6 +175,7 @@ test('an agent records the tools it lists as declared, and run.json takes them',
   const entry = entryOf(step);
   expect(entry).toEqual({
     kind: 'agent',
+    alias: 'default',
     origin: 'repo:.sail/stages/fetcher',
     model: 'model-default',
     output: 'Out',
@@ -279,7 +283,7 @@ test('a multi-step stage records its steps, and its own files when it declares a
     output: 'Out',
     produces: ['report.md'],
     steps: [
-      { step: 'first', kind: 'agent', model: 'model-default', output: 'Out', permissions, budget },
+      { step: 'first', kind: 'agent', alias: 'default', model: 'model-default', output: 'Out', permissions, budget },
       { step: 'last', kind: 'script', output: 'Out', network: [] },
     ],
   });
@@ -324,7 +328,7 @@ test("a repository's intake records its origin, and its steps like a stage's", (
     produces: ['brief.md'],
     steps: [
       { step: 'fetch', kind: 'script', output: 'Input', produces: ['raw.json'] },
-      { step: 'brief', kind: 'agent', model: 'model-default', output: 'Input', permissions, budget },
+      { step: 'brief', kind: 'agent', alias: 'default', model: 'model-default', output: 'Input', permissions, budget },
     ],
   });
 });
@@ -502,8 +506,17 @@ test('the steps of a multi-step stage each record their own harness', () => {
   const last = agent('last', { prompt: './p.md', output: Out, permissions, budget });
   const two = stage('two', { output: Out, steps: [first, last] });
   expect(entryOf(two, NAMED)?.steps).toEqual([
-    { step: 'first', kind: 'agent', model: 'model-deep', harness: 'second', output: 'Out', permissions, budget },
-    { step: 'last', kind: 'agent', model: 'model-default', output: 'Out', permissions, budget },
+    {
+      step: 'first',
+      kind: 'agent',
+      alias: 'deep',
+      model: 'model-deep',
+      harness: 'second',
+      output: 'Out',
+      permissions,
+      budget,
+    },
+    { step: 'last', kind: 'agent', alias: 'default', model: 'model-default', output: 'Out', permissions, budget },
   ]);
 });
 
@@ -629,4 +642,38 @@ test('an agent step records the memory it names, and one that names none records
   const steps = entryOf(multi)?.steps;
   expect(steps?.[0]?.memory).toBe('groom');
   expect(steps?.[1]).not.toHaveProperty('memory');
+});
+
+test('an agent step records the model alias it named, default when it named none, a script records none, and run.json takes them', () => {
+  const deep = agent('deep', { prompt: './p.md', output: Out, model: 'deep', permissions, budget });
+  const plain = agent('plain', { prompt: './p.md', output: Out, permissions, budget });
+  const lint = script('lint', { run: './r.sh', output: Out });
+  const two = stage('two', {
+    output: Out,
+    steps: [agent('first', { prompt: './p.md', output: Out, model: 'deep', permissions, budget }), lint],
+  });
+  const entries = { deep: entryOf(deep), plain: entryOf(plain), lint: entryOf(lint), two: entryOf(two) };
+  expect(entries.deep).toMatchObject({ alias: 'deep', model: 'model-deep' });
+  expect(entries.plain).toMatchObject({ alias: 'default', model: 'model-default' });
+  expect(entries.lint).not.toHaveProperty('alias');
+  expect(entries.two?.steps?.map((step) => step.alias)).toEqual(['deep', undefined]);
+  expect(entries.two?.steps?.[1]).not.toHaveProperty('alias');
+  const header = {
+    schema: 'sail.run.v1',
+    runId: 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N',
+    source: { kind: 'ticket', ticketKey: 'FAKE-1', via: 'cli', forced: [] },
+    claim: { claimed: true, state: { type: 'started', name: 'In Progress' } },
+    workflow: { name: 'unit', version: 1 },
+    sail: { version: '0.0.0', runtime: 'bun' },
+    adapters: Object.fromEntries(
+      Object.keys(CONFIG.adapters).map((port) => [port, { use: 'fake', origin: 'builtin' }]),
+    ),
+    intake: { name: 'ticket', origin: 'builtin' },
+    stages: entries,
+    startedAt: '2026-09-27T09:00:00.000Z',
+  };
+  expect(validateDocument('sail.run.v1', header)).toEqual([]);
+  expect(validateDocument('sail.run.v1', { ...header, stages: { deep: { ...entries.deep, alias: '' } } })).not.toEqual(
+    [],
+  );
 });
