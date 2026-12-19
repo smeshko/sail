@@ -3,11 +3,13 @@
 // whole input, denial and result; step and try separators, a script's command and exit, and the end or the work going on.
 // The filter chips count each kind of entry and hide the kinds the page hides, keeping separators.
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { foldRun, type StageCard } from '../../../src/dashboard/page/run-model';
 import { filterOf, inputSummary, OUTPUT_LINES, renderTimeline } from '../../../src/dashboard/page/timeline-view';
 import { initialUi, type UiState } from '../../../src/dashboard/page/ui-state';
 import { readEvents } from '../../../src/events/consumers/ndjson';
-import { GOLDEN_RUN } from '../../helpers/dashboard';
+import { DASHBOARD_FIXTURES, GOLDEN_RUN } from '../../helpers/dashboard';
 
 const NOW = Date.parse('2026-09-25T09:00:31.000Z');
 const ui = (fields: Partial<UiState> = {}): UiState => ({ ...initialUi(0), timeline: true, ...fields });
@@ -309,4 +311,59 @@ test('the timeline is drawn in a .tl-top holding the close-timeline button, the 
   expect(markup).toContain('<div class="tl-top">');
   expect(markup).toContain('data-action="close-timeline"');
   expect(markup.indexOf('class="tl-top"')).toBeLessThan(markup.indexOf('data-action="close-timeline"'));
+});
+
+const FIX_LINES = readFileSync(join(DASHBOARD_FIXTURES, 'turns', 'fix-1.ndjson'), 'utf8')
+  .trim()
+  .split('\n');
+const fixKey = { ...at, key: 'fix#1' };
+
+/** `fix#1` of the review run: a session with its first `count` usage lines, running. */
+function fix(count = FIX_LINES.length): StageCard {
+  const card = foldRun([
+    { ...fixKey, seq: 1, type: 'stage:start', stage: 'fix', call: 1, try: 1, kind: 'agent' },
+    { ...fixKey, seq: 2, type: 'harness:session_start', adapter: 'fake', sessionId: 's', model: 'm' },
+    ...FIX_LINES.slice(0, count).map((line, i) => ({ ...fixKey, ...JSON.parse(line), seq: 3 + i })),
+  ]).cards[0];
+  if (card === undefined) throw new Error('no fix#1');
+  return card;
+}
+const buttons = (markup: string) => markup.match(/<button class="tb[^"]*"[^>]*>/g) ?? [];
+
+test("fix#1's timeline opens with 29 cost bars, the last capped at $0.23, five cache-write turns and one mostly output", () => {
+  const markup = renderTimeline(fix(), ui(), NOW).value;
+  const bars = buttons(markup);
+  expect(bars.length).toBe(29);
+  expect(bars.at(-1)).toContain('aria-label="turn 31 · $0.23');
+  expect(bars.at(-1)).toContain('capped');
+  expect(markup).toContain('<span class="tb-cap">$0.23</span>');
+  const cw = bars.filter((bar) => bar.includes('tb-cw')).map((bar) => bar.match(/data-turn="(\d+)"/)?.[1]);
+  expect(cw).toEqual(['0', '2', '6', '7', '16']);
+  expect(bars.filter((bar) => bar.includes('tb-out')).length).toBe(1);
+  expect(bars.at(-1)).toContain('tb-out');
+});
+
+test("the strip's legend and context line sit in the pinned top above the filters", () => {
+  const markup = renderTimeline(fix(), ui(), NOW).value;
+  const top = markup.indexOf('class="tl-top"');
+  const line = markup.indexOf('context 51.1k → 95.7k cached tokens a turn · 98% of input cached');
+  expect(top).toBeGreaterThan(-1);
+  expect(line).toBeGreaterThan(top);
+  expect(line).toBeLessThan(markup.indexOf('<div class="tl">'));
+  expect(markup).toContain('cache write over 3k');
+  expect(markup).toContain('mostly output');
+  expect(markup.indexOf('class="tb-strip"')).toBeGreaterThan(markup.indexOf('class="d-h tl-h"'));
+});
+
+test("a running call's strip gains a bar with each turn", () => {
+  expect(buttons(renderTimeline(fix(2), ui(), NOW).value).length).toBe(2);
+  expect(buttons(renderTimeline(fix(3), ui(), NOW).value).length).toBe(3);
+});
+
+test('a call with no usage draws no strip', () => {
+  const card = foldRun([{ ...fixKey, seq: 1, type: 'stage:start', stage: 'tests', call: 1, try: 1, kind: 'script' }])
+    .cards[0];
+  if (card === undefined) throw new Error('no card');
+  expect(card.turnUsage).toEqual([]);
+  expect(renderTimeline(card, ui(), NOW).value).not.toContain('tb-');
 });
