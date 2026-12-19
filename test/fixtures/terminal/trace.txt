@@ -13,7 +13,7 @@ intake#1            ✓ passed
 intake#1              journal line 1
 spec#1              ▶ spec · agent · claude-opus-5-5
 spec#1                in brief ← 00-intake/call-1/out/brief.md
-spec#1              · prompt:rendered {"try":1,"path":"01-spec/call-1/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[]}
+spec#1              · prompt:rendered {"try":1,"path":"01-spec/call-1/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[],"bytes":1272,"parts":[{"kind":"task","name":".sail/workflows/ticket-to-pr/stages/spec/prompt.md","bytes":418,"untrusted":0},{"kind":"fragment","name":"untrusted-input","bytes":578,"untrusted":0},{"kind":"fragment","name":"finish","bytes":271,"untrusted":0}],"source":"definition/.sail/workflows/ticket-to-pr/stages/spec/prompt.md"}
 spec#1              · harness:session_start {"adapter":"fake","sessionId":"fake-session-spec-1","model":"claude-opus-5-5"}
 spec#1              · agent:message {"text":"Spec written: two tasks, greet() and the CLI first, then the tests."}
 spec#1              · usage:update {"turn":1,"tokens":{"input":1300,"cacheRead":4600,"cacheWrite":775,"output":363},"costUsdSoFar":0.078125}
@@ -30,7 +30,7 @@ fix                 ↻ iteration 1/3
 spec#1              → implement#1 · on done
 implement#1         ▶ implement · agent · claude-sonnet-5
 implement#1           in spec ← 01-spec/call-1/out/spec.md
-implement#1         · prompt:rendered {"try":1,"path":"02-implement/call-1/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[]}
+implement#1         · prompt:rendered {"try":1,"path":"02-implement/call-1/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[],"bytes":1212,"parts":[{"kind":"task","name":".sail/stages/implement/prompt.md","bytes":358,"untrusted":0},{"kind":"fragment","name":"untrusted-input","bytes":578,"untrusted":0},{"kind":"fragment","name":"finish","bytes":271,"untrusted":0}],"source":"definition/.sail/stages/implement/prompt.md"}
 implement#1         · harness:session_start {"adapter":"fake","sessionId":"fake-session-implement-1","model":"claude-sonnet-5"}
 implement#1         · agent:message {"text":"Implemented both tasks in two commits. Pushing is not allowed here, so the branch stays local."}
 implement#1         · usage:update {"turn":1,"tokens":{"input":1960,"cacheRead":12800,"cacheWrite":1480,"output":780},"costUsdSoFar":0.09519999999999999}
@@ -62,7 +62,7 @@ tests#1             → implement#2 · on failed
 implement#2         ▶ implement · agent · claude-sonnet-5
 implement#2           in spec ← 01-spec/call-1/out/spec.md
 implement#2           in feedback ← 03-tests/call-1/result.json#/output
-implement#2         · prompt:rendered {"try":1,"path":"02-implement/call-2/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[]}
+implement#2         · prompt:rendered {"try":1,"path":"02-implement/call-2/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[],"bytes":1212,"parts":[{"kind":"task","name":".sail/stages/implement/prompt.md","bytes":358,"untrusted":0},{"kind":"fragment","name":"untrusted-input","bytes":578,"untrusted":0},{"kind":"fragment","name":"finish","bytes":271,"untrusted":0}],"source":"definition/.sail/stages/implement/prompt.md"}
 implement#2         · harness:session_start {"adapter":"fake","sessionId":"fake-session-implement-2","model":"claude-sonnet-5"}
 implement#2         · agent:message {"text":"Fixed: the whole line is upper-cased. Added a test for the help text."}
 implement#2         · usage:update {"turn":1,"tokens":{"input":1525,"cacheRead":17875,"cacheWrite":550,"output":425},"costUsdSoFar":0.05975}
@@ -90,7 +90,7 @@ tests#2               journal line 6
 tests#2             → self-review#1 · on passed
 self-review#1       ▶ self-review · agent · claude-opus-5-5
 self-review#1         in spec ← 01-spec/call-1/out/spec.md
-self-review#1       · prompt:rendered {"try":1,"path":"04-self-review/call-1/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[]}
+self-review#1       · prompt:rendered {"try":1,"path":"04-self-review/call-1/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[],"bytes":1167,"parts":[{"kind":"task","name":".sail/workflows/ticket-to-pr/stages/self-review/prompt.md","bytes":313,"untrusted":0},{"kind":"fragment","name":"untrusted-input","bytes":578,"untrusted":0},{"kind":"fragment","name":"finish","bytes":271,"untrusted":0}],"source":"definition/.sail/workflows/ticket-to-pr/stages/self-review/prompt.md"}
 self-review#1       · harness:session_start {"adapter":"fake","sessionId":"fake-session-self-review-1","model":"claude-opus-5-5"}
 self-review#1       · agent:message {"text":"Every requirement is met. One low finding and one nit."}
 self-review#1       · usage:update {"turn":1,"tokens":{"input":1075,"cacheRead":5700,"cacheWrite":475,"output":275},"costUsdSoFar":0.055375}
@@ -108,7 +108,7 @@ publish#1           ▶ publish · 2 steps
 publish#1/describe  ▶ describe · step 1/2 · agent · claude-sonnet-5
 publish#1/describe    in ticket ← 00-intake/call-1/result.json#/output
 publish#1/describe    in spec ← 01-spec/call-1/out/spec.md
-publish#1/describe  · prompt:rendered {"try":1,"path":"05-publish/call-1/steps/1-describe/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[]}
+publish#1/describe  · prompt:rendered {"try":1,"path":"05-publish/call-1/steps/1-describe/prompt.md","untrusted":0,"fragments":[{"name":"untrusted-input","origin":"builtin"},{"name":"finish","origin":"builtin"}],"conventions":[],"bytes":1205,"parts":[{"kind":"task","name":".sail/workflows/ticket-to-pr/stages/publish/describe.md","bytes":351,"untrusted":0},{"kind":"fragment","name":"untrusted-input","bytes":578,"untrusted":0},{"kind":"fragment","name":"finish","bytes":271,"untrusted":0}],"source":"definition/.sail/workflows/ticket-to-pr/stages/publish/describe.md"}
 publish#1/describe  · harness:session_start {"adapter":"fake","sessionId":"fake-session-publish-1-describe","model":"claude-sonnet-5"}
 publish#1/describe  · agent:message {"text":"PR description written."}
 publish#1/describe  · usage:update {"turn":1,"tokens":{"input":750,"cacheRead":3125,"cacheWrite":225,"output":200},"costUsdSoFar":0.02525}

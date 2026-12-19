@@ -12,7 +12,7 @@ import { listRepos, queuePanels } from './index-model';
 import { historyWorkflows } from './list-model';
 import { fromQuery, syncUrl } from './location';
 import { queueId } from './queue-view';
-import { closeFile, openCostReport, openFile, readLog, selectCard } from './reads';
+import { closeFile, openCostReport, openFile, readLog, readPrompt, selectCard } from './reads';
 import { selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
@@ -115,11 +115,16 @@ export function navigate(store: Store, asked: Record<string, string>, moved: boo
         ui.tab = target.tab;
         ui.timeline = target.timeline;
         if (ui.tab === 'log') readLog(store);
+        if (ui.tab === 'agent') readPrompt(store);
       }
       if (target.file === undefined) closeFile(store);
-      else if (ui.file?.path !== target.file)
-        openFile(store, target.file.split('/').at(-1) ?? target.file, target.file, () =>
-          missing(store, target.file ?? '', run),
+      else if (ui.file?.path !== target.file || ui.file.against !== target.against)
+        openFile(
+          store,
+          target.file.split('/').at(-1) ?? target.file,
+          target.file,
+          () => missing(store, target.file ?? '', run),
+          target.against,
         );
     } else sayMissing(store, `run ${run} of ${repo} is not listed`);
   } else if (moved) {

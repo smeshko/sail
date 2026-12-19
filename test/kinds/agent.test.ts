@@ -589,7 +589,13 @@ test('a done session gives its output and the hashes of its files, and records i
   expect(s.read('session.log')?.trimEnd()).toBe('assistant: Spec written.');
   expect(s.read('prompt.md')).toContain('Indent with tabs.');
   expect(s.events).toEqual([
-    { type: 'prompt:rendered', try: 1, ...prompt },
+    {
+      type: 'prompt:rendered',
+      try: 1,
+      ...prompt,
+      bytes: expect.any(Number),
+      parts: expect.any(Array),
+    },
     expect.objectContaining({ type: 'harness:session_end', sessionId: 'session-7', outcome: 'done', usage: USAGE }),
     { type: 'output:validated' },
     {
@@ -1608,4 +1614,50 @@ test("a call's conventions replace the step's own list and the project's, for th
   expect(harness.requests[0]?.conventions).not.toContain('Indent with tabs.');
   expect(harness.requests[0]?.conventions).not.toContain('one ticket through a workflow');
   expect(s.read('prompt.md')).toContain('## Repository conventions: STYLE.md');
+});
+
+test('prompt:rendered carries the size of prompt.md, its parts and the stage prompt it came from, and passes the event schema', async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  // The run directory is the workspace here, so the stage's prompt is inside it as it is in a run's `definition/`.
+  const run = await agentKind.run(step, { ...s.context(harness), runDir: s.workspace });
+  expect(run.outcome).toBe('done');
+  const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+  if (rendered?.type !== 'prompt:rendered') throw new Error('no prompt:rendered');
+  expect(rendered.bytes).toBe(Buffer.byteLength(s.read('prompt.md') ?? ''));
+  expect(rendered.parts?.map(({ kind, name }) => `${kind}:${name}`)).toEqual([
+    'task:.sail/stages/spec/prompt.md',
+    'fragment:untrusted-input',
+    'fragment:finish',
+  ]);
+  expect(rendered.source).toBe('.sail/stages/spec/prompt.md');
+  const envelope = { seq: 1, ts: '2026-10-22T09:00:00.000Z', runId: RUN_ID, key: 'spec#1' };
+  expect(validateDocument('sail.event.v1', { ...envelope, ...rendered })).toEqual([]);
+});
+
+test('a stage prompt outside the run directory records no source', async () => {
+  const step = spec();
+  const s = setup(step);
+  const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+  await agentKind.run(step, s.context(harness));
+  const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+  expect(rendered).not.toHaveProperty('source');
+  expect(rendered).toHaveProperty('bytes');
+});
+
+test("a resumed try's source is the stage's resume prompt, and a fresh try's on the same step its prompt (review R3)", async () => {
+  const step = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(step);
+  const sourceOf = async (change: Partial<AgentTry>) => {
+    const s = setup(step);
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+    const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+    await agentKind.run(step, { ...s.context(harness, change), runDir: s.workspace });
+    const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+    return rendered?.type === 'prompt:rendered' ? rendered.source : undefined;
+  };
+  const resume = { from: 'spec#0', sessionId: 'session-7', spent: { costUsd: 0.5 }, shape };
+  expect(await sourceOf({ resume })).toBe('.sail/stages/spec/resume.md');
+  expect(await sourceOf({})).toBe('.sail/stages/spec/prompt.md');
 });

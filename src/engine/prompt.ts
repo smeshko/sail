@@ -27,23 +27,35 @@ export interface RenderedPrompt {
   text: string;
   untrusted: number;
   fragments: { name: FragmentName; origin: string }[];
+  /** Each non-empty rendered piece of `text`: the step's prompt, then each fragment, with the untrusted values it prints. */
+  parts: { kind: 'task' | 'fragment'; name: string; text: string; untrusted: number }[];
 }
 
 /** `file` is the prompt's absolute path. The parts are trimmed, joined by a blank line, and an empty one is left out. */
 export function renderPrompt(options: { sailDir: string; file: string; values: RenderValues }): RenderedPrompt {
   const { sailDir, file, values } = options;
   const fragments = FRAGMENTS.map((name) => readFragment(sailDir, name));
+  const taskLabel = origin(dirname(sailDir), file).slice('repo:'.length);
   const parts = [
-    { label: origin(dirname(sailDir), file).slice('repo:'.length), text: readFileSync(file, 'utf8') },
-    ...fragments.map((fragment) => ({ label: fragment.origin, text: fragment.text })),
+    { kind: 'task' as const, name: taskLabel, label: taskLabel, text: readFileSync(file, 'utf8') },
+    ...fragments.map((fragment) => ({
+      kind: 'fragment' as const,
+      name: fragment.name as string,
+      label: fragment.origin,
+      text: fragment.text,
+    })),
   ];
   let untrusted = 0;
   const rendered: string[] = [];
+  const pieces: RenderedPrompt['parts'] = [];
   for (const part of parts) {
     try {
       const result = render(part.text, values);
       untrusted += result.untrusted;
-      if (result.text.trim() !== '') rendered.push(result.text.trimEnd());
+      if (result.text.trim() !== '') {
+        rendered.push(result.text.trimEnd());
+        pieces.push({ kind: part.kind, name: part.name, text: result.text.trimEnd(), untrusted: result.untrusted });
+      }
     } catch (error) {
       if (error instanceof RenderError) {
         const reason = error.message.replace(/^line \d+: /, '');
@@ -56,5 +68,6 @@ export function renderPrompt(options: { sailDir: string; file: string; values: R
     text: `${rendered.join('\n\n')}\n`,
     untrusted,
     fragments: fragments.map(({ name, origin }) => ({ name, origin })),
+    parts: pieces,
   };
 }

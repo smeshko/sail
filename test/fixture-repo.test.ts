@@ -65,7 +65,7 @@ function recorded(module: Module, step: Step, flat = true): Record<string, unkno
     kind: step.kind,
     output: schemaName(module, step.output),
     ...produced(step.produces),
-    ...(step.kind === 'agent' ? { model: models[step.model ?? 'default'] } : {}),
+    ...(step.kind === 'agent' ? { alias: step.model ?? 'default', model: models[step.model ?? 'default'] } : {}),
     ...(step.kind === 'agent' ? { permissions: step.permissions, budget: step.budget } : {}),
     ...(flat && step.kind === 'script' && step.exitCodes !== undefined ? { exitCodes: step.exitCodes } : {}),
   };

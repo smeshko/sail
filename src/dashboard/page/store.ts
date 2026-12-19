@@ -54,6 +54,10 @@ export interface Store {
   outputs: Record<string, CallOutput> | undefined;
   /** The drawer's file, as read. */
   doc: Loaded<string> | undefined;
+  /** The file the drawer's is diffed against, as read. */
+  docAgainst: Loaded<string> | undefined;
+  /** The selected agent call's `prompt.md`, as read. */
+  prompt: Loaded<string> | undefined;
   /** What the open run offers, as its actions route answered. */
   offers: RunActions | undefined;
   /** What the open run's status and queue item were when its actions were read. */
@@ -93,6 +97,9 @@ export interface Store {
   logRead: number;
   outputRead: number;
   docRead: number;
+  promptRead: number;
+  /** The `prompt.md` path `prompt` was last read from, so a prompt that arrives or moves later is read again. */
+  promptFor: string | undefined;
   offersRead: number;
   /** The open repository's cost report, as read, and the count of reads asked for it. */
   cost?: CostState;
@@ -147,6 +154,8 @@ export function createStore(host: PageHost): Store {
     logFor: undefined,
     outputs: undefined,
     doc: undefined,
+    docAgainst: undefined,
+    prompt: undefined,
     offers: undefined,
     offersFor: undefined,
     subjectOffers: undefined,
@@ -169,6 +178,8 @@ export function createStore(host: PageHost): Store {
     logRead: 0,
     outputRead: 0,
     docRead: 0,
+    promptRead: 0,
+    promptFor: undefined,
     offersRead: 0,
     costRead: 0,
     selectionRead: 0,
