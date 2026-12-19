@@ -1645,3 +1645,19 @@ test('a stage prompt outside the run directory records no source', async () => {
   expect(rendered).not.toHaveProperty('source');
   expect(rendered).toHaveProperty('bytes');
 });
+
+test("a resumed try's source is the stage's resume prompt, and a fresh try's on the same step its prompt (review R3)", async () => {
+  const step = spec({ resumePrompt: './resume.md' });
+  const { shape } = await resumeOf(step);
+  const sourceOf = async (change: Partial<AgentTry>) => {
+    const s = setup(step);
+    write(join(s.workspace, '.sail', 'stages', 'spec', 'resume.md'), RESUME);
+    const harness = scripted({ resolves: done(VALID), files: { 'spec.md': '# Spec\n' } });
+    await agentKind.run(step, { ...s.context(harness, change), runDir: s.workspace });
+    const rendered = s.events.find((event) => event.type === 'prompt:rendered');
+    return rendered?.type === 'prompt:rendered' ? rendered.source : undefined;
+  };
+  const resume = { from: 'spec#0', sessionId: 'session-7', spent: { costUsd: 0.5 }, shape };
+  expect(await sourceOf({ resume })).toBe('.sail/stages/spec/resume.md');
+  expect(await sourceOf({})).toBe('.sail/stages/spec/prompt.md');
+});
