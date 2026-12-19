@@ -20,7 +20,10 @@ const enc = encodeURIComponent;
 const callPath = (open: OpenRun, key: string) =>
   `/api/repos/${enc(open.repo)}/runs/${enc(open.runId)}/calls/${enc(key)}`;
 
-/** Reads, once, the `result.json` output of each settled call of the open run that has none yet, for the flow lens. */
+/**
+ * Reads the `result.json` output of each settled call of the open run that has none yet, for the flow lens. A call's
+ * end drops its entry, since a corrective try writes its own result.json, and a model followed again drops them all.
+ */
 export function readCallOutputs(store: Store) {
   const open = store.run;
   if (open === undefined || store.ui.lens !== 'flow') return;
@@ -29,9 +32,11 @@ export function readCallOutputs(store: Store) {
   for (const card of open.model.cards) {
     if (card.state !== 'settled' || card.resultPath === undefined || outputs[card.key] !== undefined) continue;
     const key = card.key;
-    outputs[key] = { state: 'loading' };
+    const asked: Loaded<unknown> = { state: 'loading' };
+    outputs[key] = asked;
     void store.host.get(`${callPath(open, key)}/result`).then((answer) => {
-      if (store.run !== open) return;
+      // A read a corrective try's end, a reconnect or another run has since replaced is dropped (review R1).
+      if (store.run !== open || open.callOutputs !== outputs || outputs[key] !== asked) return;
       let read: Loaded<unknown> = { state: 'missing' };
       if (answer.status === 200) {
         try {

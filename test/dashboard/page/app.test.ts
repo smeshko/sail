@@ -6912,3 +6912,72 @@ describe("the flow lens reads each settled call's result.json (ADW-709)", () => 
     expect(host.regions.main).toContain('→ spec.md');
   });
 });
+
+describe("the flow lens reads a call's result.json again once it may have changed (ADW-709, review R1)", () => {
+  const resultPath = (key: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/calls/${encodeURIComponent(key)}/result`;
+  const reads = (key: string) => host.reads.filter((read) => read.path === resultPath(key));
+  const NEW = { status: 200, body: JSON.stringify({ output: { commits: [{ sha: 'abcdef0123456789' }] } }) };
+
+  test("a corrective try's end reads the call again and draws its own commits", async () => {
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    const lines = [...readEvents(GOLDEN())];
+    replay(socket, GOLDEN());
+    host.click({ action: 'lens', lens: 'flow' });
+    await settle();
+    host.advance(100);
+    expect(reads('implement#1')).toHaveLength(1);
+    expect(host.regions.main).toContain('→ commits 8954145');
+    const end = lines.find((event) => event.type === 'stage:end' && event.key === 'implement#1');
+    const last = lines.at(-1)?.seq ?? 0;
+    host.bodies.set(resultPath('implement#1'), NEW);
+    host.push(socket, { kind: 'event', event: { ...end, seq: last + 1 } });
+    await settle();
+    host.advance(100);
+    expect(reads('implement#1')).toHaveLength(2);
+    expect(host.regions.main).toContain('→ commits abcdef0');
+    expect(host.regions.main).not.toContain('→ commits 8954145');
+  });
+
+  test("an answer of the first read that arrives after the corrective try's read is dropped", async () => {
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    const lines = [...readEvents(GOLDEN())];
+    replay(socket, GOLDEN());
+    host.hold = true;
+    host.click({ action: 'lens', lens: 'flow' });
+    const first = reads('implement#1')[0];
+    const end = lines.find((event) => event.type === 'stage:end' && event.key === 'implement#1');
+    host.bodies.set(resultPath('implement#1'), NEW);
+    host.push(socket, { kind: 'event', event: { ...end, seq: (lines.at(-1)?.seq ?? 0) + 1 } });
+    const second = reads('implement#1')[1];
+    second?.resolve();
+    await settle();
+    first?.resolve();
+    await settle();
+    host.advance(100);
+    expect(host.regions.main).toContain('→ commits abcdef0');
+  });
+
+  test('a reconnect follows the run from an empty model and reads its calls again', async () => {
+    page = boot(host);
+    firstIndex();
+    const socket = host.open('run=')[0];
+    replay(socket, GOLDEN(), false);
+    host.click({ action: 'lens', lens: 'flow' });
+    await settle();
+    expect(reads('implement#1')).toHaveLength(1);
+    host.drop(socket);
+    host.advance(10_000);
+    const again = host.open('run=').at(-1);
+    expect(again).not.toBe(socket);
+    host.bodies.set(resultPath('implement#1'), NEW);
+    replay(again, GOLDEN());
+    await settle();
+    host.advance(100);
+    expect(reads('implement#1')).toHaveLength(2);
+    expect(host.regions.main).toContain('→ commits abcdef0');
+  });
+});
