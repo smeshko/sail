@@ -142,6 +142,7 @@ test("the shell's actions are exactly the page's view actions: every action of t
       'select-queue',
       'select-ticket',
       'select-card',
+      'select-turn',
       'select-cost',
       'cost-since',
       'cost-refresh',
