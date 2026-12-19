@@ -40,6 +40,25 @@ function dropSelectionRead(store: Store) {
   delete store.ui.underway.selection;
 }
 
+/**
+ * Switches the list to `view` as a change of view does: the view opens with its first row and the keys walk its list
+ * (ADW-535), and its filter, History's status and workflow, its selection and that selection's read and its cursor go.
+ */
+function switchView(store: Store, view: ViewName) {
+  const { ui } = store;
+  ui.view = view;
+  store.deselected = false;
+  ui.pane = 'list';
+  ui.listFilter = '';
+  delete ui.historyStatus;
+  delete ui.historyWorkflow;
+  ui.listSelected = [];
+  dropSelectionRead(store);
+  delete ui.listCursor;
+  // The filter field gives up what was typed in it, so it reads as empty as the filter now is.
+  store.fresh.add('list');
+}
+
 export type Action = (store: Store, data: Record<string, string>) => void;
 
 /** The clicks that open a run or queue in the centre, and so give it the keys: a list row's, or a link to a run. */
@@ -123,16 +142,12 @@ export const actions: Record<string, Action> = {
       (name) => name !== undefined && repos.includes(name),
     );
     const repo = open ?? repos[0];
-    ui.view = 'cost';
+    switchView(store, 'cost');
     ui.costSince = 'today';
-    ui.listFilter = '';
-    store.ui.listSelected = [];
-    store.fresh.add('list');
     if (repo !== undefined) {
       endMissing(store);
       openCostReport(store, repo);
     }
-    store.deselected = false;
     store.revealOpen = true;
     store.mark('sidebar', 'list', 'main', 'inspector', 'status');
   },
@@ -221,18 +236,7 @@ export const actions: Record<string, Action> = {
   },
   'select-view': (store, data) => {
     if (!(VIEWS as readonly string[]).includes(data.view ?? '')) return;
-    store.ui.view = data.view as ViewName;
-    store.deselected = false;
-    // The view opens with its first row, and the keys walk its list (ADW-535).
-    store.ui.pane = 'list';
-    store.ui.listFilter = '';
-    delete store.ui.historyStatus;
-    delete store.ui.historyWorkflow;
-    store.ui.listSelected = [];
-    dropSelectionRead(store);
-    delete store.ui.listCursor;
-    // The filter field gives up what was typed in it, so it reads as empty as the filter now is.
-    store.fresh.add('list');
+    switchView(store, data.view as ViewName);
     store.mark('sidebar', 'list', 'main');
     selectFirst(store);
   },

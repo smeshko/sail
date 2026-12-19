@@ -2194,6 +2194,22 @@ describe('the list by keyboard (ADW-522)', () => {
     expect(host.regions.list).toContain('<span class="c">3</span>');
   });
 
+  test("the top bar's figure leaves History as a change of view does: its filters and its selection's read go (review R1)", () => {
+    const p = bootHistory();
+    host.type('list-status', 'failed');
+    host.type('list-workflow', 'fake');
+    host.press('j');
+    host.advance(100);
+    p.ui.underway.selection = 'checking';
+    const read = p.store.selectionRead;
+    host.click({ action: 'open-cost-today' });
+    host.advance(100);
+    expect(p.ui.view).toBe('cost');
+    expect([p.ui.historyStatus, p.ui.historyWorkflow]).toEqual([undefined, undefined]);
+    expect(p.ui.underway.selection).toBeUndefined();
+    expect(p.store.selectionRead).toBe(read + 1);
+  });
+
   test('x marks and unmarks the History run under the cursor and the head counts the marks', () => {
     const p = bootHistory();
     toFake2();
