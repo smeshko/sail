@@ -1375,7 +1375,8 @@ _Avoid_: feed, activity, live log, stream (the event stream's word)
 **Cost-per-turn strip**:
 The bars above a timeline, one per turn record of the call, each its turn's cost and tokens less the turn's before it in the same session.
 A turn that wrote over 3,000 cache tokens is marked as a cache write, else one whose output outweighs the rest at Anthropic's price ratios as mostly output, and the scale tops out at three times the median turn's cost, a bar over it drawn capped.
-A line under it sums up how the cached context grew and how much of the input was cached.
+It spans the timeline's width under a `cost per turn` heading with a swatch legend (cache read, cache write over 3,000, output-heavy), names its first turn at the left and sums up its last turn at the right: its cost, its share of the call, its output and its number.
+A line under it sums up how the cached context grew, from the first turn's whole context, and how much of the input was cached.
 Each bar is a button: selecting one (`select-turn`, kept as `ui.turn`) scrolls the timeline to the turn's first entry, and a change of call or run lets it go.
 _Avoid_: cost chart, turn graph, sparkline
 

@@ -511,4 +511,8 @@ test("a turn's tip and cap escape the strip's clip: the tip's box is the sticky 
   expect(body('.tb-cap')).not.toMatch(/position:/);
   expect(body('.tb-cap')).toContain('width: 0');
   expect(body('.tb-strip')).toContain('padding: 0 44px 0 14px');
+  // The bars span the timeline: they grow and carry no width cap.
+  expect(body('.tb')).toContain('flex: 1 1');
+  expect(body('.tb')).not.toContain('max-width');
+  for (const sel of ['.k-cr .sw', '.k-cw .sw', '.k-out .sw']) expect(body(sel)).toContain('background:');
 });

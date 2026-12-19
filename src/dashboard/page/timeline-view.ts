@@ -5,13 +5,15 @@
 // else comes from the card, so a running call's timeline grows with its events. An opened box carries a data-scroll key,
 // by which the host keeps its scroll across a redraw.
 // Under the header, a call that reported usage has a strip of one bar per turn: its cost, coloured when a turn wrote a lot
-// of cache or is mostly output, with a legend and the line saying how the context grew. Each bar is a native button.
+// of cache or is mostly output, spanning the width under a heading with a swatch legend, with its first turn and a summary
+// of its last under it, then the line saying how the context grew. Each bar is a native button.
 // Above the entries, a chip for each kind the call has, with its count, shows or hides that kind; separators always stay.
+// The errors chip is always there once the call has an entry to filter, so a clean call says `errors 0`.
 import { clock, cost, duration, tokens } from './format';
 import { html, raw, type SafeHtml, text } from './html';
 import type { Loaded } from './inspector-view';
 import { elapsedMs, type StageCard, type TimelineEntry, type TimelineScript, type TimelineTool } from './run-model';
-import { contextLine, type TurnBar, turnBars } from './turns';
+import { contextLine, lastTurnLine, type TurnBar, turnBars } from './turns';
 import { FILTERS, pillOf, type TimelineFilter, type UiState } from './ui-state';
 
 /** A call or step's stdout and stderr, as the shell read them for its timeline. */
@@ -97,14 +99,16 @@ const tipOf = (bar: TurnBar): string =>
 function strip(card: StageCard, ui: UiState): SafeHtml {
   if (card.turnUsage.length === 0) return html``;
   const bars = turnBars(card.turnUsage);
-  return html`<div class="tb-strip" data-scroll="turns" role="group" aria-label="Cost per turn">${bars.map((bar, i) => {
-    const tip = tipOf(bar);
-    const on = ui.turn === i;
-    const mark = bar.mark === 'cache-write' ? ' tb-cw' : bar.mark === 'output' ? ' tb-out' : '';
-    return html`<button class="tb${mark}${bar.capped ? ' capped' : ''}${on ? ' on' : ''}" data-action="select-turn" data-turn="${i}" aria-label="${tip}" aria-pressed="${on ? 'true' : 'false'}"><span class="tb-bar" style="height:${Math.round(bar.height * 100)}%"></span>${
-      bar.capped ? html`<span class="tb-cap">${cost(bar.costUsd)}</span>` : ''
-    }<span class="tb-tip">${tip}</span></button>`;
-  })}</div><div class="tb-legend"><span class="k-cw">cache write over 3k</span><span class="k-out">mostly output</span><span>cache write wins when both</span></div><div class="tb-line">${contextLine(card.turnUsage)}</div>`;
+  return html`<div class="tb-head"><span class="tb-title">cost per turn</span><span class="tb-legend"><span class="k k-cr"><i class="sw"></i>cache read</span><span class="k k-cw" title="cache write wins when both"><i class="sw"></i>cache write &gt; 3k</span><span class="k k-out"><i class="sw"></i>output-heavy</span></span></div><div class="tb-strip" data-scroll="turns" role="group" aria-label="Cost per turn">${bars.map(
+    (bar, i) => {
+      const tip = tipOf(bar);
+      const on = ui.turn === i;
+      const mark = bar.mark === 'cache-write' ? ' tb-cw' : bar.mark === 'output' ? ' tb-out' : '';
+      return html`<button class="tb${mark}${bar.capped ? ' capped' : ''}${on ? ' on' : ''}" data-action="select-turn" data-turn="${i}" aria-label="${tip}" aria-pressed="${on ? 'true' : 'false'}"><span class="tb-bar" style="height:${Math.round(bar.height * 100)}%"></span>${
+        bar.capped ? html`<span class="tb-cap">${cost(bar.costUsd)}</span>` : ''
+      }<span class="tb-tip">${tip}</span></button>`;
+    },
+  )}</div><div class="tb-foot"><span>turn ${bars[0]?.turn}</span><span class="tb-last">${lastTurnLine(bars)}</span></div><div class="tb-line">${contextLine(card.turnUsage)}</div>`;
 }
 
 /** A chip for each kind of entry in `entries`, with its count, and `all` while one of them is hidden. */
@@ -114,8 +118,8 @@ function filters(entries: readonly TimelineEntry[], ui: UiState): SafeHtml {
     const kind = filterOf(entry);
     if (kind !== undefined) counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
-  const present = FILTERS.filter((kind) => counts.has(kind));
-  if (present.length === 0) return html``;
+  if (counts.size === 0) return html``;
+  const present = FILTERS.filter((kind) => counts.has(kind) || kind === 'errors');
   const hiding = present.some((kind) => ui.hidden.includes(kind));
   return html`<div class="tl-f">${present.map(
     (kind) =>
