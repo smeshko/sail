@@ -32,7 +32,7 @@ export function hotfix(args: HotfixArguments = {}) {
     'hotfix',
     {
       intake: ticket,
-      version: 3,
+      version: 4,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 1,
       description:
@@ -66,7 +66,8 @@ export function hotfix(args: HotfixArguments = {}) {
         described = { title: built.output.title, body: built.files['pr-body.md'] };
 
         const v = await run.stage(validate);
-        if (v.outcome === 'failed' && v.output.baseRed) return run.fail(`staging is red: ${redTests(v.output)}`);
+        if (v.outcome === 'failed' && v.output.baseRed)
+          return run.fail(`${settings.base} is red: ${redTests(v.output)}`);
         if (v.outcome === 'failed') {
           if (passes === PASSES) break;
           iteration.fail(v.output);

@@ -1,7 +1,7 @@
 Check that every task of the plan at `{{plan}}` is implemented on this branch. Validation has passed already: this is
 a surface check that nothing was skipped, not a code review.
 
-Read the plan's Tasks list and each task's details. Then read the branch's commits (`git log origin/staging..HEAD`) and,
+Read the plan's Tasks list and each task's details. Then read the branch's commits (`git log origin/{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}..HEAD`) and,
 for each task, the commit that carries it (`git show --stat <sha>`, and the diff where the stat leaves it unclear).
 
 A task is implemented when a commit makes the change its details describe, in the files they name or the ones the code

@@ -1,7 +1,7 @@
 // factory: a planned ticket in, a pull request out, along the plan lifecycle: load the plan groom attached to the ticket,
 // implement it task by task, test first, validate it, check every task is implemented, then open the pull request
 // with the title and the body implement's last pass wrote, the body carrying the evidence of any task that changed no
-// file (the verification stage). A run that continues a kept branch merges staging in before implement, and a conflict
+// file (the verification stage). A run that continues a kept branch merges the base branch in before implement, and a conflict
 // hands the ticket over with nothing pushed (sync-staging). A ticket with no plan attached
 // fails the run before any work: groom plans it. An implement that ends in error pushes the branch as any failed run
 // that committed does. A run that ends because an agent
@@ -43,7 +43,7 @@ export function factory(args: FactoryArguments = {}) {
     'factory',
     {
       intake: ticket,
-      version: 19,
+      version: 20,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },
@@ -78,7 +78,7 @@ export function factory(args: FactoryArguments = {}) {
       if (p.outcome === 'failed' || p.output.plan === null) return handOff(`no plan: ${p.output.note}`, false);
       const synced = await run.stage(syncStaging, { ticketKey: run.input.ticketKey });
       if (synced.output.conflicts.length > 0)
-        return handOff(`staging conflicts with the kept branch: ${synced.output.conflicts.join(', ')}`, false);
+        return handOff(`${settings.base} conflicts with the kept branch: ${synced.output.conflicts.join(', ')}`, false);
       const planFile = p.files['plan.md'];
       const commit = { ticketKey: run.input.ticketKey, slug: p.output.plan.slug, scope: p.output.plan.scope };
 
@@ -117,7 +117,7 @@ export function factory(args: FactoryArguments = {}) {
         ];
         let v = await run.stage(validate);
         if (v.outcome === 'failed' && v.output.baseRed)
-          return run.fail(await failKeeping(`staging is red: ${redTests(v.output)}`));
+          return run.fail(await failKeeping(`${settings.base} is red: ${redTests(v.output)}`));
         // A gate stopped at its time limit with nothing that is the change's, no failure judged `change` and nothing
         // uncommitted, is validated once more in this pass: another implement pass would fix nothing. A second one fails.
         if (v.outcome === 'failed' && timedOutAlone(v.output)) {
@@ -127,7 +127,7 @@ export function factory(args: FactoryArguments = {}) {
           }
         }
         if (v.outcome === 'failed' && v.output.baseRed)
-          return run.fail(await failKeeping(`staging is red: ${redTests(v.output)}`));
+          return run.fail(await failKeeping(`${settings.base} is red: ${redTests(v.output)}`));
         if (v.outcome === 'failed') {
           if (passes === IMPLEMENT_PASSES) break;
           iteration.fail({ validation: v.output, tasks: null });

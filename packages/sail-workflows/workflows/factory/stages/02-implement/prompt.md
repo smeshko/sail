@@ -1,7 +1,7 @@
 Implement the plan at `{{plan}}`: walk its tasks in order, test first, and make exactly one commit per task that changes a file. Read the
 plan end to end first: its Goal, Scope, Decisions and Acceptance Criteria bound everything you do.
 
-Before the first task, run `git log --oneline origin/staging..HEAD`. A task already committed there, an earlier
+Before the first task, run `git log --oneline origin/{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}..HEAD`. A task already committed there, an earlier
 run's work this run continues, is done: skip it, and report its existing commit sha.
 
 {{#if feedback}}
@@ -81,8 +81,8 @@ stages push and open the pull request.
 
 ## Describe the pull request
 
-After the last task of this pass, describe the change on this branch for its pull request into `staging`. Describe the
-whole branch, from the plan and every commit in `git log origin/staging..HEAD`: an earlier pass's commits and an
+After the last task of this pass, describe the change on this branch for its pull request into `{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}`. Describe the
+whole branch, from the plan and every commit in `git log origin/{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}..HEAD`: an earlier pass's commits and an
 earlier run's are part of it, so a pass that only fixed what validation or the task check reported still writes the
 body again for all of them, never for its own commits alone.
 

@@ -33,5 +33,5 @@ and `bun run lint` and only the test files you changed or named, by path: never 
 {{/if}}
 
 Then describe the whole branch again: write `$STAGE_OUT/pr-body.md` afresh, with the same sections as before, covering
-every commit in `git log origin/staging..HEAD`, and submit again with the tasks' commits and evidence, the pull
+every commit in `git log origin/{{#if baseBranch}}{{baseBranch}}{{else}}staging{{/if}}..HEAD`, and submit again with the tasks' commits and evidence, the pull
 request's `title` and `followUps`.

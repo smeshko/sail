@@ -8,7 +8,13 @@ export const checkTasks = agent('check-tasks', {
   prompt: './prompt.md',
   // jev: what Jev answered before this agent was called, a hint where to look.
   // verified: the ids of the tasks implement reported with no commit, which the workflow accepts on implement's evidence.
-  consumes: { plan: file('plan.md'), jev: value(TasksAsked), verified: value(z.array(z.string())) },
+  consumes: {
+    plan: file('plan.md'),
+    jev: value(TasksAsked),
+    verified: value(z.array(z.string())),
+    /** The base branch, when it is not `staging`, which the prompt names. */
+    baseBranch: value(z.string()).optional(),
+  },
   output: TasksChecked,
   model: 'default',
   permissions: readonly,

@@ -59,6 +59,22 @@ test("the gate is `bun run gate` by default, and only sail's own arguments are t
   expect(builderSettings({ shipExcluded: [] }).defaults).toBe(false);
   expect(builderSettings({ conventions: 'CLAUDE.md' }).defaults).toBe(false);
   expect(builderSettings({ stages: { before: { open: [] } } }).defaults).toBe(false);
+  expect(builderSettings({ base: 'main' }).defaults).toBe(false);
+  expect(builderSettings({ testCommands: ['npm test *'] }).defaults).toBe(false);
+  // sail's own values given are still the defaults.
+  expect(builderSettings({ base: 'staging', testCommands: [] }).defaults).toBe(true);
+});
+
+test('the base branch is staging and the test commands none by default, each replaced when given', () => {
+  expect({ base: builderSettings().base, testCommands: builderSettings().testCommands }).toEqual({
+    base: 'staging',
+    testCommands: [],
+  });
+  const given = builderSettings({ base: 'main', testCommands: ['npm test *', 'npm run test *'] });
+  expect({ base: given.base, testCommands: given.testCommands }).toEqual({
+    base: 'main',
+    testCommands: ['npm test *', 'npm run test *'],
+  });
 });
 
 test('workflowConventions declares the conventions file only when it is not AGENTS.md', () => {
@@ -112,6 +128,40 @@ test("bindings() names each value only when it is not sail's: the gate, the repo
   });
   const excluded = [{ path: 'db/', why: 'no change to the schema' }];
   expect(bindings(builderSettings({ shipExcluded: excluded }))).toEqual({ shipExcluded: excluded });
+  // A base other than staging is bound as `baseBranch`, apart from the pull request's `base` some stages take.
+  expect(bindings(builderSettings({ base: 'main' }))).toEqual({ baseBranch: 'main' });
+  expect(bindings(builderSettings({ testCommands: ['npm test *'] }))).toEqual({});
+});
+
+test('builderRun binds baseBranch where a stage declares it, and leaves a stage whose `base` is its own alone', async () => {
+  const { run, calls } = recordingRun();
+  const wrapped = builderRun(run, builderSettings({ base: 'main' }));
+  const open = { kind: 'script', name: 'open', consumes: { title: {}, baseBranch: {} } } as never;
+  const commits = { kind: 'script', name: 'commits', consumes: { base: {} } } as never;
+  await wrapped.stage(open, { title: 't' } as never);
+  await wrapped.stage(commits, { base: 'abc123' } as never);
+  expect(calls).toEqual([
+    [open, { title: 't', baseBranch: 'main' }],
+    [commits, { base: 'abc123' }],
+  ]);
+});
+
+test('builderRun allows the test commands on every agent call, after any the call allows itself, and on no script call', async () => {
+  const { run, calls } = recordingRun();
+  const wrapped = builderRun(run, builderSettings({ testCommands: ['npm test *', 'npm run test *'] }));
+  await wrapped.stage(agentStage as never, { plan: 'p' } as never);
+  await wrapped.stage(agentStage as never, { plan: 'p' } as never, { onError: 'return', allow: ['make test *'] });
+  await wrapped.stage(twoSteps);
+  await wrapped.stage(scriptStage as never);
+  await wrapped.all([[agentStage, { plan: 'q' }]] as never);
+  const allowed = ['npm test *', 'npm run test *'];
+  expect(calls).toEqual([
+    [agentStage, { plan: 'p' }, { allow: allowed }],
+    [agentStage, { plan: 'p' }, { onError: 'return', allow: ['make test *', ...allowed] }],
+    [twoSteps, {}, { allow: allowed }],
+    [scriptStage],
+    ['all', [[agentStage, { plan: 'q' }, { allow: allowed }]]],
+  ]);
 });
 
 test('builderRun binds a value only to a stage that declares it, and never over a binding the call gives', async () => {

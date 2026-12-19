@@ -36,7 +36,7 @@ export function reviewLight(args: ReviewArguments = {}) {
     'review-light',
     {
       intake: pr,
-      version: 6,
+      version: 7,
       settings: Settings,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 2,
@@ -79,6 +79,7 @@ export function reviewLight(args: ReviewArguments = {}) {
         label: LABEL,
         tracker: settings.tracker,
         gate: settings.gate,
+        baseBranch: settings.base,
         ...(args.leakCheck === undefined ? {} : { leakCheck: args.leakCheck }),
         // A hotfix changes code, so one reviewer looks for what it breaks.
         reviewers: [

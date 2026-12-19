@@ -50,6 +50,17 @@ export interface BuilderArguments {
    * refuse. sail's list, `EXCLUDED` in lib/ship-criteria.mjs, by default.
    */
   readonly shipExcluded?: readonly ExcludedPath[];
+  /**
+   * The branch pull requests go into and a run's branch is compared with: the one opened, synced, validated against
+   * and kept past, and the one the prompts name. `staging` by default.
+   */
+  readonly base?: string;
+  /**
+   * The command patterns an agent may run though the permission profiles deny them, such as
+   * `['npm test *', 'npm run test *']`: every call of an agent stage allows them (`allow`), and nothing else that
+   * `lib/permissions.ts` denies. None by default.
+   */
+  readonly testCommands?: readonly string[];
 }
 
 /** A path a hotfix may not change: a folder when it ends in `/`, and the sentence that says why. */
@@ -79,6 +90,8 @@ export interface BuilderSettings {
   readonly gate: string;
   readonly tracker: string | null;
   readonly shipExcluded: readonly ExcludedPath[] | undefined;
+  readonly base: string;
+  readonly testCommands: readonly string[];
   /** Whether the gate, the conventions file and the tracker are sail's: the prompts then speak of sail's own tooling. */
   readonly sail: boolean;
   /** `name`, with the suffix after a dash when there is one. */
@@ -96,6 +109,8 @@ export const SAIL_BUILDER_DEFAULTS = {
   stages: { before: {}, after: {} },
   gate: 'bun run gate',
   tracker: 'ADW',
+  base: 'staging',
+  testCommands: [],
 } as const;
 
 /** `args` over sail's defaults. */
@@ -111,6 +126,8 @@ export function builderSettings(args: BuilderArguments = {}): BuilderSettings {
   const after = args.stages?.after ?? SAIL_BUILDER_DEFAULTS.stages.after;
   const gate = args.gate ?? SAIL_BUILDER_DEFAULTS.gate;
   const tracker = args.tracker === undefined ? SAIL_BUILDER_DEFAULTS.tracker : args.tracker;
+  const base = args.base ?? SAIL_BUILDER_DEFAULTS.base;
+  const testCommands = args.testCommands ?? SAIL_BUILDER_DEFAULTS.testCommands;
   const extra = Object.keys(before).length > 0 || Object.keys(after).length > 0;
   const sail =
     gate === SAIL_BUILDER_DEFAULTS.gate &&
@@ -124,17 +141,21 @@ export function builderSettings(args: BuilderArguments = {}): BuilderSettings {
     gate,
     tracker,
     shipExcluded: args.shipExcluded,
+    base,
+    testCommands,
     sail,
     label,
   };
-  return { ...settings, defaults: !extra && sail && Object.keys(bindings(settings)).length === 0 };
+  const allows = testCommands.length > 0;
+  return { ...settings, defaults: !extra && !allows && sail && Object.keys(bindings(settings)).length === 0 };
 }
 
 /**
  * The bindings a builder's run adds to every call of a stage that declares them, by binding name, each only when it is
  * not sail's: `gate` (validate), `repository` (the agent stages whose prompts name the gate, the conventions file or
  * the tracker), `needsHuman` (the stages that hand a ticket or pull request to a person), `labelRoles` (the stages that put
- * labels on by role) and `shipExcluded` (the hotfix checks). A call that binds one itself keeps its own.
+ * labels on by role), `shipExcluded` (the hotfix checks) and `baseBranch` (the stages that open, sync, compare with or
+ * name the base branch). A call that binds one itself keeps its own.
  */
 export function bindings(settings: Omit<BuilderSettings, 'defaults'>): Readonly<Record<string, unknown>> {
   const found: Record<string, unknown> = {};
@@ -146,6 +167,7 @@ export function bindings(settings: Omit<BuilderSettings, 'defaults'>): Readonly<
   const named = customLabels(settings);
   if (named !== undefined) found.labelRoles = named;
   if (settings.shipExcluded !== undefined) found.shipExcluded = settings.shipExcluded;
+  if (settings.base !== SAIL_BUILDER_DEFAULTS.base) found.baseBranch = settings.base;
   return found;
 }
 
@@ -172,9 +194,9 @@ type Call = readonly [StageDefinition, ...unknown[]];
 
 /**
  * `run`, as a builder's workflow calls it. With sail's own arguments it is `run` itself. Otherwise each call runs the
- * extra stages named for its stage before and after it, an agent stage's call names the conventions file, and a call
- * of a stage that declares one of `bindings()` is bound it. The extra stages are found by name, not imported here, so a
- * workflow's roster holds only the stages it imports itself.
+ * extra stages named for its stage before and after it, an agent stage's call names the conventions file and allows the
+ * test commands, and a call of a stage that declares one of `bindings()` is bound it. The extra stages are found by
+ * name, not imported here, so a workflow's roster holds only the stages it imports itself.
  */
 // biome-ignore lint/suspicious/noExplicitAny: a builder's run is any workflow's.
 export function builderRun<R extends Run<any, any, any>>(run: R, settings: BuilderSettings): R {
@@ -190,12 +212,18 @@ export function builderRun<R extends Run<any, any, any>>(run: R, settings: Build
     const bound = Object.fromEntries(
       Object.entries(added).filter(([name]) => name in declared && !(given !== undefined && name in given)),
     );
-    const named = hasAgent(definition) && settings.conventions !== SAIL_BUILDER_DEFAULTS.conventions;
-    if (Object.keys(bound).length === 0 && !named) return [...rest];
-    return [
-      { ...given, ...bound },
-      ...(named ? [{ ...options, conventions: [settings.conventions] }] : options === undefined ? [] : [options]),
-    ];
+    const agentic = hasAgent(definition);
+    const named = agentic && settings.conventions !== SAIL_BUILDER_DEFAULTS.conventions;
+    const allows = agentic && settings.testCommands.length > 0;
+    if (Object.keys(bound).length === 0 && !named && !allows) return [...rest];
+    const extended = {
+      ...options,
+      ...(named ? { conventions: [settings.conventions] } : {}),
+      ...(allows
+        ? { allow: [...((options?.allow as readonly string[] | undefined) ?? []), ...settings.testCommands] }
+        : {}),
+    };
+    return [{ ...given, ...bound }, ...(named || allows ? [extended] : options === undefined ? [] : [options])];
   };
   const stage = async (definition: StageDefinition, ...rest: unknown[]) => {
     await extras(settings.stages.before, definition);

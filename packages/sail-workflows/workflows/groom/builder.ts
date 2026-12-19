@@ -338,7 +338,7 @@ export function groom(args: GroomArguments = {}) {
     'groom',
     {
       intake: readTicket,
-      version: 12,
+      version: 13,
       settings: Settings,
       watch: { every: '15m', label: LABEL },
       // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:

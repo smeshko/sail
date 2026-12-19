@@ -49,6 +49,8 @@ export const implement = agent('implement', {
     feedback: value(PassFeedback).optional(),
     /** A repository that is not sail: its gate, conventions file and tracker, which the prompt names. */
     repository: value(Repository).optional(),
+    /** The base branch, when it is not `staging`, which the prompt names. */
+    baseBranch: value(z.string()).optional(),
   },
   // The pull request's body, for the whole branch: a pass that submits without it gets a corrective try.
   produces: { 'pr-body.md': 'file' },

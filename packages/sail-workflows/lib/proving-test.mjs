@@ -1,14 +1,16 @@
 // Whether a test of the change fails without the fix. Run in a workspace: takes the `test/**/*.test.ts` files the branch
-// changed (against origin/staging) as the tests and every other changed path as the fix, puts the fix back to its
-// merge-base content in a scratch worktree, and runs the tests there. Prints `{ ok, tests, reason }` as its last line:
+// changed (against the base branch: origin/staging, or the bound `baseBranch`'s) as the tests and every other changed
+// path as the fix, puts the fix back to its merge-base content in a scratch worktree, and runs the tests there. Prints
+// `{ ok, tests, reason }` as its last line:
 // ok when they failed without the fix, naming a failing test, so they prove it. Exits 1 when they passed, when the
 // launcher failed naming no test, or when there is no test or no fix.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { baseBranch } from './repository.mjs';
 
-const BASE = 'origin/staging';
+const BASE = `origin/${baseBranch()}`;
 const bun = process.env.SAIL_BUN ?? 'bun';
 
 function git(args, cwd = process.cwd()) {

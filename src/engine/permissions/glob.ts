@@ -17,3 +17,10 @@ export function commandPatternToRegExp(pattern: string): RegExp {
 export function matchesCommand(text: string, patterns: readonly string[]): boolean {
   return patterns.some((pattern) => commandPatternToRegExp(pattern).test(text));
 }
+
+/** Whether a step's `deny` holds the command text: a pattern matches it, and no `!` pattern takes it back out. */
+export function matchesDeny(text: string, patterns: readonly string[]): boolean {
+  const kept = patterns.filter((pattern) => !pattern.startsWith('!'));
+  const taken = patterns.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1));
+  return matchesCommand(text, kept) && !matchesCommand(text, taken);
+}

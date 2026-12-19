@@ -1,6 +1,6 @@
 // chore: a ticket labelled `chore`, which groom's ticket route sent here, becomes a pull request with no plan: the agent
 // writes the prose change from the ticket's brief, a script checks the branch changed prose only, validation runs
-// `bun run gate`, and the shared `open` stage pushes the branch and opens the pull request into staging. The pull
+// `bun run gate`, and the shared `open` stage pushes the branch and opens the pull request into the base branch. The pull
 // request carries the `review-light` label, so the light review takes it (it sends one that changes more than prose to the full review), and its body says
 // `Surface: none`, so the review has nothing to demonstrate. A pass whose validation fails goes back to `write` once;
 // a branch that changed anything but prose, or an agent that ends blocked, hands the ticket to a person: groom judged
@@ -28,7 +28,7 @@ export function chore(args: ChoreArguments = {}) {
     'chore',
     {
       intake: ticket,
-      version: 3,
+      version: 4,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 1,
       description: 'write a prose-only ticket with no plan, check it changed prose only, validate, pull request',
@@ -63,7 +63,8 @@ export function chore(args: ChoreArguments = {}) {
         }
 
         const v = await run.stage(validate);
-        if (v.outcome === 'failed' && v.output.baseRed) return run.fail(`staging is red: ${redTests(v.output)}`);
+        if (v.outcome === 'failed' && v.output.baseRed)
+          return run.fail(`${settings.base} is red: ${redTests(v.output)}`);
         if (v.outcome === 'failed') {
           if (passes === PASSES) break;
           iteration.fail(v.output);
