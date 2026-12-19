@@ -106,7 +106,7 @@ export interface TurnUsage {
   cacheWrite: number;
   output: number;
   costUsdSoFar: number;
-  /** The card's timeline length when the turn's first update arrived: where the turn ends. */
+  /** The card's timeline length when the turn's latest update arrived: where the turn ends, since a subagent's update comes mid-turn. */
   at: number;
 }
 
@@ -321,7 +321,7 @@ function newCard(
   return card;
 }
 
-/** Keeps the update as its turn's record: a repeated turn of a session replaces the numbers, a new one is added. */
+/** Keeps the update as its turn's record: a repeated turn of a session replaces the numbers and its end, a new one is added. */
 function recordTurn(card: StageCard, turn: unknown, tokens: Fields | undefined, spent: number): void {
   const session = card.sessions.session;
   const last = card.turnUsage.at(-1);
@@ -333,9 +333,10 @@ function recordTurn(card: StageCard, turn: unknown, tokens: Fields | undefined, 
     cacheWrite: num(tokens?.cacheWrite) ?? before?.cacheWrite ?? 0,
     output: num(tokens?.output) ?? before?.output ?? 0,
     costUsdSoFar: spent,
+    at: card.timeline.length,
   };
   if (before !== undefined && before.turn === fields.turn) Object.assign(before, fields);
-  else card.turnUsage.push({ session, ...fields, at: card.timeline.length });
+  else card.turnUsage.push({ session, ...fields });
 }
 
 /** Brings the card's cost, turns and tool calls up to date with its sessions. */

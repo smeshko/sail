@@ -701,3 +701,25 @@ test('an update missing its tokens or turn keeps the previous values', () => {
     { session: 0, turn: 1, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, costUsdSoFar: 0.5, at: 0 },
   ]);
 });
+
+test("a turn's record ends at its last update, so a subagent's update mid-turn moves neither its start nor the next", () => {
+  const { head, at, session, usage } = turnEvents();
+  const message = (seq: number) => ({ ...at, seq, type: 'agent:message', text: `m${seq}` });
+  const card = foldRun([
+    ...head,
+    session(901),
+    message(902),
+    usage(903, 1, 0, 0.1),
+    message(904),
+    usage(905, 2, 0, 0.5),
+    message(906),
+    usage(907, 2, 0, 0.6),
+    message(908),
+    usage(909, 3, 0, 0.7),
+  ]).cards[0];
+  expect(card?.turnUsage.map((record) => [record.turn, record.costUsdSoFar, record.at])).toEqual([
+    [1, 0.1, 1],
+    [2, 0.6, 3],
+    [3, 0.7, 4],
+  ]);
+});

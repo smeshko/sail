@@ -223,7 +223,8 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
   function assistant(message: SDKAssistantMessage): HarnessEvent[] {
     const found: HarnessEvent[] = [];
     // A subagent's messages are no turns of this session: their tokens count in the running totals, in an update that
-    // opens no turn, and the result's modelUsage replaces the estimate at the end.
+    // opens no turn, numbered as the open turn whose tool call runs the subagent, and the result's modelUsage replaces
+    // the estimate at the end.
     if (message.parent_tool_use_id !== null) {
       const before = totals();
       subUsage.set(message.message.id, {
@@ -235,7 +236,7 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
         spent = usageOf(after.tokens, after.cost);
         found.push({
           type: 'usage:update',
-          turn: Math.max(1, turns),
+          turn: turns + 1,
           tokens: after.tokens,
           costUsdSoFar: after.cost,
         });
