@@ -358,6 +358,7 @@ A step's system file goes there too, after them or in place of the harness's own
 A resumed session is sent the resume prompt in its place.
 A step's memory prompt ends it.
 `prompt.md` records the conventions and the prompt together.
+Its `prompt:rendered` event gives the record's size and its prompt parts, and, when the stage's unrendered prompt (its resume prompt for a resumed try) is inside the run directory, that file's run-relative path as its `source`.
 A harness ends the prompt it sends a session with the call's own values, under "Where you work".
 _Avoid_: instructions file; "system prompt" for the prompt (it names the harness's own session text, where the conventions go)
 
@@ -365,6 +366,12 @@ _Avoid_: instructions file; "system prompt" for the prompt (it names the harness
 The file an agent step's `resumePrompt` names, relative to its stage directory, rendered with the call's bindings and sent to a resumed session in place of the prompt.
 Only a step that names one is resumed.
 _Avoid_: follow-up prompt, feedback prompt
+
+**Prompt part**:
+One piece of a try's `prompt.md`, in the order the record holds them, as its `prompt:rendered` event lists them: its kind (`convention`, `system`, `task`, `fragment`, `memory`, `memory-rules` or `feedback`), its name, its size in bytes and how many untrusted inputs it holds.
+The parts' sizes and the separators between them add up to the record's size.
+The dashboard's agent tab draws them as the prompt's make-up.
+_Avoid_: section, chunk, segment
 
 **Fragment**:
 A piece of prompt text sail appends to every agent step's prompt: one about untrusted input, one about submitting. Each is a built-in that a repository may shadow.
@@ -1370,7 +1377,10 @@ A stopped run's stop node is red on a failure and amber on a suspension, with it
 _Avoid_: flow (alone), pipeline view, handoff graph
 
 **Inspector**:
-The dashboard's panel for one call, with its overview, files, permissions and log tabs. It explains a denial from the run's files alone: the command, the rule, and the step's permissions under it. It opens when a stage card is selected and closes with it; `i` pins it open.
+The dashboard's panel for one call, with its overview, files, permissions and log tabs, and for an agent call an agent tab between permissions and log.
+The agent tab says what the call was told: its model, effort, model alias, harness and session, its budget used against the stage's limits as a meter each for turns, dollars and minutes, its prompt's make-up from its prompt parts, the first lines of its task with buttons to open `prompt.md` and diff it against its `source`, its output schema with its validation, and the bindings it consumed.
+It explains a denial from the run's files alone: the command, the rule, and the step's permissions under it.
+It opens when a stage card is selected and closes with it; `i` pins it open.
 _Avoid_: details pane, drawer
 
 **Needs attention**:

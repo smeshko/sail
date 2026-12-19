@@ -37,3 +37,40 @@ test("the drawer's close button is named (ADW-508)", () => {
     'data-action="close-file" aria-label="close" title="close (Esc)">✕</button>',
   );
 });
+
+test('with a file to diff against, the drawer draws each line prefixed + - or a space, naming both paths (ADW-676)', () => {
+  const diffing = ui({ name: 'prompt.md', path: '01-fix/call-1/prompt.md', against: 'definition/fix/prompt.md' });
+  const markup = renderDrawer(
+    diffing,
+    { state: 'loaded', value: '## Conventions\nkeep\nnew' },
+    { state: 'loaded', value: 'keep\nold' },
+  ).value;
+  expect(markup).toContain('<span class="d">01-fix/call-1/prompt.md against definition/fix/prompt.md</span>');
+  expect(markup).toContain(
+    '<pre class="code diff"><span class="add">+## Conventions\n</span><span class="ctx"> keep\n</span><span class="del">-old\n</span><span class="add">+new\n</span></pre>',
+  );
+  // It is a diff of the files' text even for markdown: the file is never drawn as HTML.
+  expect(markup).not.toContain('class="md"');
+});
+
+test('a diff waits for both files, says one is missing, and says a pair too large to diff is', () => {
+  const diffing = ui({ name: 'prompt.md', path: 'a.md', against: 'b.md' });
+  const loaded = { state: 'loaded' as const, value: 'x' };
+  expect(renderDrawer(diffing, loaded, { state: 'loading' }).value).toContain('loading…');
+  expect(renderDrawer(diffing, loaded, undefined).value).toContain('loading…');
+  expect(renderDrawer(diffing, loaded, { state: 'missing' }).value).toContain(
+    '<div class="code bad">this file is not in the run</div>',
+  );
+  const lines = (prefix: string) => ({
+    state: 'loaded' as const,
+    value: Array.from({ length: 2500 }, (_, i) => `${prefix}${i}`).join('\n'),
+  });
+  expect(renderDrawer(diffing, lines('a'), lines('b')).value).toContain('<div class="code">too large to diff</div>');
+});
+
+test('prompt.md with no file to diff against draws as markdown, as any markdown file does', () => {
+  const plain = ui({ name: 'prompt.md', path: '01-fix/call-1/prompt.md' });
+  expect(renderDrawer(plain, { state: 'loaded', value: '<h1>Task</h1>' }).value).toContain(
+    '<div class="md"><h1>Task</h1></div>',
+  );
+});

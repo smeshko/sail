@@ -118,6 +118,20 @@ export interface CardInput {
   from: string;
 }
 
+/** What a try's prompt was made of: its `prompt:rendered`, with the fields an older run lacks left out. */
+export interface CardPrompt {
+  /** `prompt.md`, relative to the run directory. */
+  path: string;
+  untrusted: number;
+  conventions: string[];
+  /** The step names a system file. */
+  system?: true;
+  bytes?: number;
+  parts?: { kind: string; name: string; bytes: number; untrusted: number }[];
+  /** The stage's unrendered prompt, relative to the run directory. */
+  source?: string;
+}
+
 /** One call's card. */
 export interface StageCard {
   key: string;
@@ -154,6 +168,14 @@ export interface StageCard {
   /** The index in `groups` of the group the call ran in. */
   group?: number;
   resultPath?: string;
+  /** What its latest try's prompt was made of, from `prompt:rendered`. */
+  prompt?: CardPrompt;
+  /** Its latest session, from `harness:session_start`. */
+  session?: { id: string; adapter: string };
+  /** The inputs it consumed, by binding, the latest try's `from` winning. */
+  inputs: { binding: string; from: string }[];
+  /** Whether its latest try's output validated, and the messages when it didn't. */
+  validation?: { ok: boolean; messages: string[] };
   /** The call's last agent message. */
   message?: string;
   /** What the call did, in order: its thinking, messages, steps, tries, tool calls and script commands. */
@@ -239,6 +261,22 @@ const num = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const obj = (value: unknown): Fields | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : undefined;
+/** The parts of a prompt, or undefined when the list or any entry doesn't fit, so one bad entry drops them all. */
+function partsOf(value: unknown): CardPrompt['parts'] {
+  if (!Array.isArray(value)) return undefined;
+  const parts: NonNullable<CardPrompt['parts']> = [];
+  for (const item of value) {
+    const part = obj(item);
+    const kind = str(part?.kind);
+    const name = str(part?.name);
+    const bytes = num(part?.bytes);
+    const untrusted = num(part?.untrusted);
+    if (kind === undefined || name === undefined || bytes === undefined || untrusted === undefined) return undefined;
+    parts.push({ kind, name, bytes, untrusted });
+  }
+  return parts;
+}
+
 const strings = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : undefined;
 
@@ -250,8 +288,6 @@ const PASSED_OVER = new Set([
   'run:adopted',
   'run:resumed',
   'journal:append',
-  'prompt:rendered',
-  'output:validated',
   'run:keep_awake',
   'backup:skipped',
   'workflow:route',
@@ -289,6 +325,7 @@ function newCard(
     denials: [],
     files: [],
     consumed: [],
+    inputs: [],
     steps: [],
     timeline: [],
     events: 0,
@@ -518,13 +555,6 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       }
       return true;
     }
-    case 'input:materialised': {
-      const binding = str(e.binding);
-      const from = str(e.from);
-      if (card === undefined || binding === undefined || from === undefined) return false;
-      addConsumed(card, binding, from);
-      return true;
-    }
     case 'step:start': {
       const step = str(e.step);
       const index = num(e.index);
@@ -589,8 +619,51 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       } else if (known === undefined) model.groups.push({ keys, ended: false, startedAt: ts });
       return true;
     }
+    case 'input:materialised': {
+      const binding = str(e.binding);
+      const from = str(e.from);
+      if (binding === undefined || from === undefined) return false;
+      if (card === undefined) return true;
+      addConsumed(card, binding, from);
+      if (key?.includes('/')) return true;
+      const known = card.inputs.find((input) => input.binding === binding);
+      if (known === undefined) card.inputs.push({ binding, from });
+      else known.from = from;
+      return true;
+    }
+    case 'prompt:rendered': {
+      const path = str(e.path);
+      const untrusted = num(e.untrusted);
+      const conventions = strings(e.conventions);
+      if (path === undefined || untrusted === undefined || conventions === undefined) return false;
+      if (card === undefined || key?.includes('/')) return true;
+      const bytes = num(e.bytes);
+      const source = str(e.source);
+      const parts = partsOf(e.parts);
+      card.prompt = {
+        path,
+        untrusted,
+        conventions,
+        ...(obj(e.system) === undefined ? {} : { system: true as const }),
+        ...(bytes === undefined ? {} : { bytes }),
+        ...(parts === undefined ? {} : { parts }),
+        ...(source === undefined ? {} : { source }),
+      };
+      return true;
+    }
+    case 'output:validated':
+    case 'output:invalid': {
+      if (type === 'output:invalid' && str(e.message) === undefined) return false;
+      if (card === undefined || key?.includes('/')) return true;
+      card.validation =
+        type === 'output:validated' ? { ok: true, messages: [] } : { ok: false, messages: [str(e.message) ?? ''] };
+      return true;
+    }
     case 'harness:session_start': {
       if (card === undefined) return false;
+      const id = str(e.sessionId);
+      const adapter = str(e.adapter);
+      if (id !== undefined && adapter !== undefined && !key?.includes('/')) card.session = { id, adapter };
       if (card.sessions.seen) endSession(card);
       card.sessions.seen = true;
       meter(card);

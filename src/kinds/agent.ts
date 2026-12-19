@@ -8,7 +8,7 @@
 import { writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { bindingValues, prepareAgentPrompt } from '../engine/agent-prompt';
+import { bindingValues, isWithin, prepareAgentPrompt } from '../engine/agent-prompt';
 import { runRelative, stageOut, writeOwnFile } from '../engine/call-dir';
 import { systemClock } from '../engine/clock';
 import { type ContractError, type FileEntry, producesProblems, recordFiles, validateOutput } from '../engine/contract';
@@ -396,6 +396,10 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     const identityBefore = await cloneIdentity(context.workspace, context.env ?? process.env);
     const promptPath = join(context.paths.dir, 'prompt.md');
     writeFileSync(promptPath, prompt.text);
+    const sourceFile = resolve(
+      context.stageDir,
+      resuming === undefined ? step.prompt : (step.resumePrompt ?? step.prompt),
+    );
     const rendered = {
       path: runRelative(context.runDir, promptPath),
       untrusted: prompt.untrusted,
@@ -408,6 +412,9 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       type: 'prompt:rendered',
       try: context.try,
       ...rendered,
+      bytes: prompt.bytes,
+      parts: prompt.parts,
+      ...(isWithin(context.runDir, sourceFile) ? { source: runRelative(context.runDir, sourceFile) } : {}),
       ...(resuming === undefined ? {} : { resumes: resuming.from }),
     });
 

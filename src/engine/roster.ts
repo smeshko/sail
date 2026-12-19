@@ -29,6 +29,8 @@ export interface StepRosterEntry {
   harness?: string;
   /** The targets tried in order after a usage limit, left out when the alias has none. */
   backups?: { model: string; harness?: string }[];
+  /** The model alias an agent step named, `default` when it named none. */
+  alias?: string;
   /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
   /** What the step's model alias charges per million tokens, which a call on its first model is recorded at. */
@@ -55,6 +57,8 @@ export interface RosterEntry {
   harness?: string;
   /** The targets tried in order after a usage limit, left out when the alias has none. */
   backups?: { model: string; harness?: string }[];
+  /** The model alias an agent step named, `default` when it named none. */
+  alias?: string;
   /** An agent step's reasoning effort, the one it runs at: its own, else its model alias's. */
   effort?: Effort;
   /** What the step's model alias charges per million tokens, which a call on its first model is recorded at. */
@@ -246,6 +250,7 @@ function stepFields(
     const conventions = step.conventions === undefined ? {} : { conventions: [...step.conventions] };
     return {
       kind: 'agent',
+      alias: step.model ?? 'default',
       ...field('model', model),
       ...field('harness', harness),
       ...field('backups', backups),

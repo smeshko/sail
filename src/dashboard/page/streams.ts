@@ -17,6 +17,7 @@ import {
   closeFile,
   offerSignature,
   readOffers,
+  readPrompt,
   readResult,
   refreshLog,
   refreshOutput,
@@ -82,6 +83,9 @@ export function onRunMessage(store: Store, open: OpenRun, text: string) {
       const ended = (event.type === 'stage:end' || event.type === 'intake:end') && event.key === key;
       if (ended) readResult(store);
       if (ui.tab === 'log' && (card?.state === 'running' || ended)) refreshLog(store);
+      // A prompt that renders after the tab opened, as on a deep link, or that a later try moved (review R1).
+      if (ui.tab === 'agent' && card?.prompt?.path !== undefined && card.prompt.path !== store.promptFor)
+        readPrompt(store);
       if (ui.timeline && store.outputs !== undefined && (card?.state === 'running' || ended)) refreshOutput(store);
     }
   } else if (message?.kind === 'end') {

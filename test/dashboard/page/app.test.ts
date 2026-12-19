@@ -22,6 +22,7 @@ import { attention, identity } from '../../../src/dashboard/page/attention';
 import { focused, setFocus } from '../../../src/dashboard/page/focus';
 import { browserHost, type ConnectHandlers, type PageHost, type Region } from '../../../src/dashboard/page/host';
 import { listRepos, newestFirst } from '../../../src/dashboard/page/index-model';
+import { toQuery } from '../../../src/dashboard/page/location';
 import { offerSignature, readSubjectOffers } from '../../../src/dashboard/page/reads';
 import { sourceFor } from '../../../src/dashboard/page/store';
 import { toast } from '../../../src/dashboard/page/toast';
@@ -6611,6 +6612,102 @@ describe('the ticket view (ADW-623)', () => {
     expect(page?.ui.ticket).toBeUndefined();
     expect(toasts().join('\n')).toContain('ticket FAKE-999 of alpha is not listed');
   });
+});
+
+test("the agent tab reads the call's prompt.md raw, once on switching to it, and its diff button reads both files raw into the drawer and the URL (ADW-676)", async () => {
+  const file = (path: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/file?path=${encodeURIComponent(path)}`;
+  page = boot(host);
+  firstIndex();
+  replay(host.open('run=')[0], GOLDEN(), false);
+  host.click({ action: 'select-card', key: 'implement#1' });
+  const promptPath = '02-implement/call-1/prompt.md';
+  host.bodies.set(file(promptPath), { status: 200, body: 'Do the thing.\nAnd more.\n' });
+  const reads = () => host.reads.map((read) => read.path).filter((path) => path.includes('/file?'));
+  expect(reads()).toEqual([]);
+  host.click({ action: 'tab', tab: 'agent' });
+  expect(reads()).toEqual([file(promptPath)]);
+  await settle();
+  host.advance(100);
+  expect(host.regions.inspector).toContain('<pre class="code">Do the thing.\nAnd more.</pre>');
+  host.click({ action: 'tab', tab: 'overview' });
+  expect(reads()).toEqual([file(promptPath)]);
+  host.bodies.set(file('definition/.sail/stages/implement/prompt.md'), { status: 200, body: 'Do the thing.\n' });
+  host.click({
+    action: 'open-file',
+    name: 'prompt.md',
+    path: promptPath,
+    against: 'definition/.sail/stages/implement/prompt.md',
+  });
+  expect(page.ui.file).toEqual({
+    name: 'prompt.md',
+    path: promptPath,
+    against: 'definition/.sail/stages/implement/prompt.md',
+  });
+  await settle();
+  host.advance(100);
+  expect(reads().slice(1)).toEqual([file(promptPath), file('definition/.sail/stages/implement/prompt.md')]);
+  expect(host.regions.drawer).toContain('<span class="add">+And more.\n</span>');
+  expect(toQuery(page.ui)).toContain(`against=${encodeURIComponent('definition/.sail/stages/implement/prompt.md')}`);
+  host.click({ action: 'close-file' });
+  expect(page.ui.file).toBeUndefined();
+});
+
+test("a URL naming a call's agent tab reads its prompt.md once its prompt:rendered arrives, and again when a later try moves it (review R1)", async () => {
+  const file = (path: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/file?path=${encodeURIComponent(path)}`;
+  const promptPath = '02-implement/call-1/prompt.md';
+  const laterPath = '02-implement/call-1/try-2/prompt.md';
+  host.bodies.set(file(promptPath), { status: 200, body: 'First try.\n' });
+  host.bodies.set(file(laterPath), { status: 200, body: 'Second try.\n' });
+  host.startAt = { repo: 'alpha', run: GOLDEN_RUN_ID, key: 'implement#1', tab: 'agent' };
+  page = boot(host);
+  plainIndex();
+  const reads = () => host.reads.map((read) => read.path).filter((path) => path.includes('/file?'));
+  expect(reads()).toEqual([]);
+  const socket = host.open('run=')[0];
+  replay(socket, GOLDEN(), false);
+  expect(reads()).toEqual([file(promptPath)]);
+  await settle();
+  host.advance(100);
+  expect(host.regions.inspector).toContain('<pre class="code">First try.</pre>');
+  const rendered = readEvents(GOLDEN()).find(
+    (event) => event.type === 'prompt:rendered' && event.key === 'implement#1',
+  );
+  host.push(socket, { kind: 'event', event: { ...rendered, seq: 10_000, try: 2, path: laterPath } });
+  expect(reads()).toEqual([file(promptPath), file(laterPath)]);
+  await settle();
+  host.advance(100);
+  expect(host.regions.inspector).toContain('<pre class="code">Second try.</pre>');
+});
+
+test('a URL naming a file and what it is diffed against opens the diff, and one naming the same file plain or diffed switches between them (review R2)', async () => {
+  const file = (path: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/file?path=${encodeURIComponent(path)}`;
+  const promptPath = '02-implement/call-1/prompt.md';
+  const source = 'definition/.sail/stages/implement/prompt.md';
+  host.bodies.set(file(promptPath), { status: 200, body: 'Do the thing.\nAnd more.\n' });
+  host.bodies.set(file(source), { status: 200, body: 'Do the thing.\n' });
+  host.bodies.set(`${file(promptPath)}&as=html`, { status: 200, body: '<p>Do the thing.</p>' });
+  host.startAt = { repo: 'alpha', run: GOLDEN_RUN_ID };
+  page = boot(host);
+  plainIndex();
+  replay(host.open('run=')[0], GOLDEN());
+  host.advance(100);
+  const base = `repo=alpha&run=${GOLDEN_RUN_ID}&file=${encodeURIComponent(promptPath)}`;
+  const diffed = `${base}&against=${encodeURIComponent(source)}`;
+  host.go(diffed);
+  await settle();
+  host.advance(100);
+  expect(page.ui.file).toEqual({ name: 'prompt.md', path: promptPath, against: source });
+  expect(host.regions.drawer).toContain('<span class="add">+And more.\n</span>');
+  host.go(base);
+  await settle();
+  host.advance(100);
+  expect(page.ui.file).toEqual({ name: 'prompt.md', path: promptPath });
+  expect(host.regions.drawer).not.toContain('<span class="add">');
+  host.go(diffed);
+  await settle();
+  host.advance(100);
+  expect(page.ui.file).toEqual({ name: 'prompt.md', path: promptPath, against: source });
+  expect(host.regions.drawer).toContain('<span class="add">+And more.\n</span>');
 });
 
 describe("the run view's lens (ADW-674)", () => {

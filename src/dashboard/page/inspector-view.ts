@@ -1,12 +1,13 @@
-// The inspector: one call, on up to four tabs. Overview has its facts, output and errors; files, what it produced and how
+// The inspector: one call, on up to five tabs. Overview has its facts, output and errors; files, what it produced and how
 // each was validated, each name opening the file in the drawer; permissions, the step's permissions and budget from the
-// roster and each denial with the command it refused; log, its session or its stdout and stderr, and for a multi-step
+// roster and each denial with the command it refused; agent, for an agent call, what it was told: its model, budget
+// used, the make-up of its prompt, the start of its task and the inputs it consumed; log, its session or its stdout and stderr, and for a multi-step
 // call a bar of its steps above them, each step's streams read by its step key. A script call has no
 // permissions tab, and a call with no files no files tab. Everything comes from the run's own files: the card from its
 // events, the roster from `run:start`, and the call's `result.json` and logs over REST.
-import { clock, cost, duration } from './format';
+import { clock, cost, duration, kb, limit } from './format';
 import { html, type SafeHtml, text } from './html';
-import type { CardStep, Roster, StageCard } from './run-model';
+import { type CardStep, elapsedMs, type Roster, type StageCard } from './run-model';
 import { type InspectorTab, pillOf, TABS, type UiState } from './ui-state';
 
 /** A read the shell made for the inspector: still going, not there, or what came back. */
@@ -82,11 +83,13 @@ function filesOf(card: StageCard, result: Fields | undefined): Fields[] {
   return fromResult.length > 0 ? fromResult : card.files.map((file) => ({ ...file }));
 }
 
-/** The tabs the call has: a script has no permissions, and a call with no files no files tab. */
+/** The tabs the call has: a script has no permissions, a call with no files no files tab, and only an agent call an agent tab. */
 export function tabsOf(card: StageCard, result: Fields | undefined): InspectorTab[] {
   return TABS.filter(
     (tab) =>
-      !(tab === 'permissions' && card.kind === 'script') && !(tab === 'files' && filesOf(card, result).length === 0),
+      !(tab === 'permissions' && card.kind === 'script') &&
+      !(tab === 'files' && filesOf(card, result).length === 0) &&
+      !(tab === 'agent' && card.kind !== 'agent'),
   );
 }
 
@@ -146,6 +149,109 @@ ${budget === undefined ? '' : html`<div class="grp"><div class="grp-t">budget</d
   }</div>`;
 }
 
+/** The heading of the task in a prompt record, there when the conventions or a system file come before it. */
+const TASK_HEADING = '## Your task';
+/** The lines of the task the agent tab shows. */
+const TASK_LINES = 8;
+
+/** The first lines of the task in the record `text`: after the task heading when something precedes it, else from the top. */
+function taskLines(text: string, precededBy: boolean): string[] {
+  const lines = text.split('\n');
+  const heading = precededBy ? lines.indexOf(TASK_HEADING) : -1;
+  return lines
+    .slice(heading + 1)
+    .filter((line) => line.trim() !== '')
+    .slice(0, TASK_LINES);
+}
+
+/** One budget meter: its label as `used/limit unit`, and a bar of the share used once the stage sets a limit. */
+function meter(used: string, unit: string, share?: { used: number; max: number; shown: string }): SafeHtml {
+  if (share === undefined || !(share.max > 0)) return html`<div class="meter-row">${used}${unit}</div>`;
+  const width = Math.round(Math.min(1, share.used / share.max) * 100);
+  return html`<div class="meter-row">${used}/${share.shown}${unit}<div class="meter${share.used >= share.max ? ' over' : ''}"><span class="fill" style="width:${width}%"></span></div></div>`;
+}
+
+/** The agent tab: what the call was told. `prompt` is its `prompt.md` as the shell read it, `now` the page's clock. */
+function agent(
+  card: StageCard,
+  roster: Roster | undefined,
+  prompt: Loaded<string> | undefined,
+  now: number | undefined,
+): SafeHtml {
+  const entry = roster?.stages[card.stage];
+  const budget = obj(entry?.budget);
+  const limitOf = (name: string) => (typeof budget?.[name] === 'number' ? (budget[name] as number) : undefined);
+  const maxTurns = limitOf('maxTurns');
+  const maxUsd = limitOf('maxUsd');
+  const maxMinutes = limitOf('maxMinutes');
+  const allowed = obj(entry?.permissions) ?? {};
+  const made = card.prompt;
+  const elapsed = card.durationMs ?? (now === undefined ? undefined : elapsedMs(card, now));
+  const minutes = elapsed === undefined ? 0 : Math.floor(elapsed / 60_000);
+  const turns = card.turns ?? 0;
+  const spent = card.costUsd ?? 0;
+  const validation = card.validation;
+  const size = made?.bytes ?? (prompt?.state === 'loaded' ? new TextEncoder().encode(prompt.value).length : undefined);
+  const total = made?.bytes ?? 0;
+  const share = (bytes: number) => (total > 0 ? bytes / total : 0);
+  const percent = (bytes: number) => Math.round(share(bytes) * 100);
+  const width = (bytes: number) => Math.round(share(bytes) * 10_000) / 100;
+  const parts = made?.parts;
+  const other = total - (parts ?? []).reduce((sum, part) => sum + part.bytes, 0);
+  const makeup =
+    made === undefined
+      ? ''
+      : parts === undefined || total <= 0
+        ? html`<div class="hint">this run recorded no make-up of its prompt</div>`
+        : html`<div class="mkbar">${parts.map(
+            (part) =>
+              html`<span class="seg seg-${part.kind}" style="width:${width(part.bytes)}%" title="${part.name} · ${percent(part.bytes)}%"></span>`,
+          )}${
+            other > 0
+              ? html`<span class="seg seg-other" style="width:${width(other)}%" title="other · ${percent(other)}%"></span>`
+              : ''
+          }</div><ul class="polylist">${parts.map(
+            (part) =>
+              html`<li>${part.name} · ${kb(part.bytes)} · ${percent(part.bytes)}%${
+                part.untrusted > 0 ? html` <span class="pill p-warn">untrusted</span>` : ''
+              }</li>`,
+          )}${other > 0 ? html`<li>other · ${kb(other)} · ${percent(other)}%</li>` : ''}</ul>`;
+  const task =
+    made === undefined
+      ? ''
+      : html`<div class="grp"><div class="grp-t">task</div>${
+          prompt === undefined || prompt.state === 'loading'
+            ? html`<div class="code">loading…</div>`
+            : prompt.state === 'missing'
+              ? html`<div class="code">prompt.md is not in the run</div>`
+              : html`<pre class="code">${taskLines(prompt.value, made.conventions.length > 0 || made.system === true).join('\n')}</pre>`
+        }<div class="logbar"><button class="btn" data-action="open-file" data-name="prompt.md" data-path="${made.path}">open prompt.md</button>${
+          made.source === undefined
+            ? ''
+            : html`<button class="btn" data-action="open-file" data-name="prompt.md" data-path="${made.path}" data-against="${made.source}">diff against source</button>`
+        }</div></div>`;
+  return html`<div class="grp"><div class="grp-t">call</div>${kv([
+    ['model', card.backup === true ? `${card.model ?? '—'} · backup` : (card.model ?? '—')],
+    ['effort', card.effort ?? '—'],
+    ['alias', entry?.alias ?? '—'],
+    ['harness', card.harness ?? 'default'],
+    ['session', card.session?.id ?? '—'],
+  ])}</div>
+<div class="grp"><div class="grp-t">budget</div>${meter(String(turns), ' turns', maxTurns === undefined ? undefined : { used: turns, max: maxTurns, shown: String(maxTurns) })}${meter(cost(spent), '', maxUsd === undefined ? undefined : { used: spent, max: maxUsd, shown: limit(maxUsd) })}${meter(String(minutes), ' min', maxMinutes === undefined ? undefined : { used: minutes, max: maxMinutes, shown: String(maxMinutes) })}</div>
+${
+  made === undefined
+    ? ''
+    : html`<div class="grp"><div class="grp-t">prompt · ${size === undefined ? '' : `${kb(size)} · `}${made.untrusted} untrusted</div>${makeup}</div>`
+}${task}
+<div class="grp"><div class="grp-t">permissions</div><div class="code">read ${list(allowed.read).length} · write ${list(allowed.write).length} · commands ${list(allowed.commands).length} · denials · ${card.denials.length}</div><button class="tog" data-action="tab" data-tab="permissions">permissions</button></div>
+<div class="grp"><div class="grp-t">output</div><dl class="kv"><dt>schema</dt><dd>${entry?.output ?? '—'}</dd><dt>validation</dt><dd>${
+    validation === undefined
+      ? '—'
+      : html`<span class="pill ${validation.ok ? 'p-pass' : 'p-fail'}">${validation.ok ? 'valid' : 'invalid'}</span>${validation.messages.map((message) => html` ${message}`)}`
+  }</dd></dl></div>
+${card.inputs.length === 0 ? '' : html`<div class="grp"><div class="grp-t">inputs · ${card.inputs.length}</div>${kv(card.inputs.map(({ binding, from }) => [binding, from]))}</div>`}`;
+}
+
 /** What the log tab reads: the key, the streams and, for a multi-step call, the chosen step. */
 export function logTarget(card: StageCard, ui: UiState): { key: string; streams: string[]; step?: CardStep } {
   if (card.kind !== 'stage') return { key: card.key, streams: streamsOf(card.kind) };
@@ -191,6 +297,8 @@ export function renderInspector(
   result: Loaded<unknown> | undefined,
   logText: Loaded<string> | undefined,
   ui: UiState,
+  prompt?: Loaded<string>,
+  now?: number,
 ): SafeHtml {
   if (card === undefined) {
     return html`<div class="ins-h"><span>inspector</span></div><div class="ins-b"><div class="code">select a stage card</div></div>`;
@@ -212,7 +320,9 @@ export function renderInspector(
         ? files(card, value)
         : tab === 'permissions'
           ? permissions(card, roster, ui)
-          : log(card, logText, ui);
+          : tab === 'agent'
+            ? agent(card, roster, prompt, now)
+            : log(card, logText, ui);
   return html`<div class="ins-h"><span>${card.key}</span><span class="pill ${pillOf(card.state === 'running' ? 'running' : card.outcome)}">${
     card.state === 'running' ? 'running' : (card.outcome ?? '—')
   }</span></div>

@@ -170,10 +170,16 @@ test('a script call has no permissions tab, a call with no files no files tab, a
   expect(script).toContain('<button class="tab on" data-action="tab" data-tab="overview">overview</button>');
   expect(script).not.toContain('denials ·');
   const noFiles = inspect(FAKE_2, 'implement#1', 'files');
-  expect(tabs(noFiles)).toEqual(['overview', 'permissions', 'log']);
+  expect(tabs(noFiles)).toEqual(['overview', 'permissions', 'agent', 'log']);
   expect(noFiles).toContain('<button class="tab on" data-action="tab" data-tab="overview">overview</button>');
   expect(noFiles).not.toContain('this call produced no files');
-  expect(tabs(inspect(GOLDEN_RUN, 'implement#2', 'overview'))).toEqual(['overview', 'files', 'permissions', 'log']);
+  expect(tabs(inspect(GOLDEN_RUN, 'implement#2', 'overview'))).toEqual([
+    'overview',
+    'files',
+    'permissions',
+    'agent',
+    'log',
+  ]);
 });
 
 test("a multi-step call's log tab shows its steps, the last chosen until one is picked", () => {
@@ -232,4 +238,222 @@ test("the overview's model row reads <model> · backup for a call whose latest t
     ).value;
   expect(drawn('spec#1')).toContain('<dt>model</dt><dd>claude-opus-5-5 · backup</dd>');
   expect(drawn('implement#1')).not.toContain('· backup');
+});
+
+// The agent tab (ADW-676): what an agent call was told. A run is built by hand, as a run's events would give it.
+const AT = { seq: 1, ts: '2026-10-01T10:00:00.000Z', runId: 'r' };
+const ROSTER = {
+  intake: { name: 'ticket', origin: 'builtin' },
+  stages: {
+    fix: {
+      kind: 'agent',
+      origin: 'repo:.sail/stages/fix',
+      alias: 'deep',
+      model: 'claude-fable-5-2',
+      output: 'FixOutput',
+      permissions: { read: ['**'], write: ['a', 'b', 'c'], commands: ['git *', 'bun *'] },
+      budget: { maxTurns: 150, maxUsd: 6, maxMinutes: 90 },
+    },
+    lint: { kind: 'script', origin: 'repo:.sail/stages/lint', output: 'Lint' },
+  },
+};
+const PARTS = [
+  { kind: 'convention', name: 'CONTEXT.md', bytes: 111_220, untrusted: 0 },
+  { kind: 'convention', name: 'AGENTS.md', bytes: 12_060, untrusted: 0 },
+  { kind: 'task', name: '.sail/stages/fix/prompt.md', bytes: 9380, untrusted: 3 },
+  { kind: 'fragment', name: 'untrusted-input', bytes: 700, untrusted: 0 },
+  { kind: 'fragment', name: 'finish', bytes: 640, untrusted: 0 },
+];
+const TASK = ['Fix the failing check.', '', 'Line two.', 'Line three.'].join('\n');
+const PROMPT_TEXT = `## Repository conventions: CONTEXT.md\n\nlong\n\n## Your task\n\n${TASK}\n`;
+
+/** The call `fix#1` as its events fold it: `prompt` is the `prompt:rendered` fields, left out for an older run. */
+function fixRun(prompt: object | null = {}, extra: unknown[] = [], roster: unknown = ROSTER) {
+  const rendered =
+    prompt === null
+      ? []
+      : [
+          {
+            type: 'prompt:rendered',
+            try: 1,
+            path: '01-fix/call-1/prompt.md',
+            untrusted: 3,
+            fragments: [],
+            conventions: ['CONTEXT.md', 'AGENTS.md'],
+            bytes: 134_000,
+            parts: PARTS,
+            source: 'definition/.sail/stages/fix/prompt.md',
+            ...prompt,
+          },
+        ];
+  const events = [
+    { ...AT, type: 'run:start', workflow: { name: 'w', version: 1 }, roster },
+    {
+      ...AT,
+      type: 'stage:start',
+      key: 'fix#1',
+      stage: 'fix',
+      call: 1,
+      kind: 'agent',
+      try: 1,
+      model: 'claude-fable-5-2',
+    },
+    { ...AT, key: 'fix#1', type: 'input:materialised', binding: 'plan', from: 'plan#1/out/plan.md' },
+    ...rendered.map((event) => ({ ...AT, key: 'fix#1', ...event })),
+    { ...AT, key: 'fix#1', type: 'harness:session_start', adapter: 'claude-code', sessionId: 'sess-9', model: 'm' },
+    {
+      ...AT,
+      key: 'fix#1',
+      type: 'harness:session_end',
+      sessionId: 'sess-9',
+      outcome: 'done',
+      turns: 31,
+      toolCalls: 4,
+      denials: 0,
+      usage: { costUsd: 1.04 },
+    },
+    { ...AT, key: 'fix#1', type: 'output:validated' },
+    ...extra.map((event) => ({ ...AT, key: 'fix#1', ...(event as object) })),
+    { ...AT, key: 'fix#1', type: 'stage:end', outcome: 'done', durationMs: 17 * 60_000 + 5000 },
+  ];
+  const model = foldRun(events);
+  const drawn = (prompt: Loaded<string> | undefined = { state: 'loaded', value: PROMPT_TEXT }, key = 'fix#1') =>
+    renderInspector(
+      model.cards.find((entry) => entry.key === key),
+      model.roster,
+      undefined,
+      undefined,
+      { ...initialUi(0), key, tab: 'agent' },
+      prompt,
+    ).value;
+  return { model, drawn };
+}
+
+test('fix#1 of PR #404 shows CONTEXT.md 83%, AGENTS.md 9%, the task 7% and its budget as 31/150 turns, $1.04/$6 and 17/90 min', () => {
+  const markup = fixRun().drawn();
+  expect(markup).toContain('<div class="grp-t">prompt · 134 KB · 3 untrusted</div>');
+  expect(markup).toContain('CONTEXT.md · 111 KB · 83%');
+  expect(markup).toContain('AGENTS.md · 12 KB · 9%');
+  expect(markup).toContain('.sail/stages/fix/prompt.md · 9 KB · 7%');
+  expect(markup).toContain('<span class="seg seg-convention" style="width:83%" title="CONTEXT.md · 83%"></span>');
+  expect(markup).toContain('31/150 turns');
+  expect(markup).toContain('$1.04/$6');
+  expect(markup).toContain('17/90 min');
+  // The task's part carries the untrusted pill, and the other parts don't.
+  expect(markup.match(/<span class="pill p-warn">untrusted<\/span>/g)).toHaveLength(1);
+  expect(markup).toContain('<div class="meter"><span class="fill" style="width:21%"></span></div>');
+});
+
+test('the agent tab shows the call, its permissions and denials, its output and validation, and each input with its from', () => {
+  const markup = fixRun().drawn();
+  expect(markup).toContain('<dt>model</dt><dd>claude-fable-5-2</dd>');
+  expect(markup).toContain('<dt>alias</dt><dd>deep</dd>');
+  expect(markup).toContain('<dt>harness</dt><dd>default</dd>');
+  expect(markup).toContain('<dt>session</dt><dd>sess-9</dd>');
+  expect(markup).toContain('read 1 · write 3 · commands 2');
+  expect(markup).toContain('denials · 0');
+  expect(markup).toContain('<button class="tog" data-action="tab" data-tab="permissions">permissions</button>');
+  expect(markup).toContain('<dt>schema</dt><dd>FixOutput</dd>');
+  expect(markup).toContain('<span class="pill p-pass">valid</span>');
+  expect(markup).toContain(
+    '<div class="grp-t">inputs · 1</div><dl class="kv"><dt>plan</dt><dd>plan#1/out/plan.md</dd></dl>',
+  );
+});
+
+test('a call whose output was invalid says so with its message, and one with no validation shows a dash', () => {
+  const invalid = fixRun({}, [{ type: 'output:invalid', message: 'no summary' }]).drawn();
+  expect(invalid).toContain('<span class="pill p-fail">invalid</span>');
+  expect(invalid).toContain('no summary');
+});
+
+test('the task lines start after the task heading when the prompt has conventions, and at the top when it has none', () => {
+  const withConventions = fixRun().drawn();
+  expect(withConventions).toContain('<pre class="code">Fix the failing check.\nLine two.\nLine three.</pre>');
+  expect(withConventions).not.toContain('long');
+  const bare = fixRun({ conventions: [] }).drawn({ state: 'loaded', value: 'Do <b>it</b>.\n\nTwice.\n' });
+  expect(bare).toContain('<pre class="code">Do &lt;b&gt;it&lt;/b&gt;.\nTwice.</pre>');
+  const many = fixRun({ conventions: [] }).drawn({
+    state: 'loaded',
+    value: Array.from({ length: 12 }, (_, i) => `l${i + 1}`).join('\n'),
+  });
+  expect(many).toContain('l8</pre>');
+  expect(many).not.toContain('l9');
+});
+
+test('the task says loading while prompt.md is read, and that it is not in the run when it is missing', () => {
+  expect(fixRun().drawn({ state: 'loading' })).toContain('loading…');
+  expect(fixRun().drawn({ state: 'missing' })).toContain('prompt.md is not in the run');
+});
+
+test('an older run, whose prompt:rendered has no parts, shows the size of the loaded prompt and its untrusted count with no bar', () => {
+  const old = fixRun({ bytes: undefined, parts: undefined, source: undefined }).drawn({
+    state: 'loaded',
+    value: 'x'.repeat(2500),
+  });
+  expect(old).toContain('<div class="grp-t">prompt · 3 KB · 3 untrusted</div>');
+  expect(old).toContain('this run recorded no make-up');
+  expect(old).not.toContain('mkbar');
+  expect(old).not.toContain('diff against source');
+});
+
+test('a stage with no limits shows its usage with no meter, and a call with no prompt:rendered shows no prompt group', () => {
+  const roster = { ...ROSTER, stages: { ...ROSTER.stages, fix: { ...ROSTER.stages.fix, budget: { maxUsd: 6 } } } };
+  const markup = fixRun({}, [], roster).drawn();
+  expect(markup).toContain('<div class="meter-row">31 turns</div>');
+  expect(markup).toContain('$1.04/$6');
+  expect(markup).toContain('17 min');
+  const none = fixRun(null).drawn(undefined);
+  expect(none).not.toContain('<div class="grp-t">prompt');
+  expect(none).toContain('<dt>alias</dt><dd>deep</dd>');
+});
+
+test('a meter is over at its limit, and a running call measures its minutes to now', () => {
+  const over = fixRun({}, [], {
+    ...ROSTER,
+    stages: { ...ROSTER.stages, fix: { ...ROSTER.stages.fix, budget: { maxTurns: 31, maxUsd: 6, maxMinutes: 10 } } },
+  }).drawn();
+  expect(over).toContain('<div class="meter over"><span class="fill" style="width:100%"></span></div>');
+  const events = [
+    { ...AT, type: 'run:start', workflow: { name: 'w', version: 1 }, roster: ROSTER },
+    { ...AT, type: 'stage:start', key: 'fix#1', stage: 'fix', call: 1, kind: 'agent', try: 1 },
+  ];
+  const model = foldRun(events);
+  const running = renderInspector(
+    model.cards[0],
+    model.roster,
+    undefined,
+    undefined,
+    { ...initialUi(0), key: 'fix#1', tab: 'agent' },
+    undefined,
+    Date.parse(AT.ts) + 5 * 60_000,
+  ).value;
+  expect(running).toContain('5/90 min');
+});
+
+test('open prompt.md and diff against source are buttons, the diff one only when the call recorded its source', () => {
+  const markup = fixRun().drawn();
+  expect(markup).toContain(
+    '<button class="btn" data-action="open-file" data-name="prompt.md" data-path="01-fix/call-1/prompt.md">open prompt.md</button>',
+  );
+  expect(markup).toContain(
+    '<button class="btn" data-action="open-file" data-name="prompt.md" data-path="01-fix/call-1/prompt.md" data-against="definition/.sail/stages/fix/prompt.md">diff against source</button>',
+  );
+  const noSource = fixRun({ source: undefined }).drawn();
+  expect(noSource).toContain('open prompt.md');
+  expect(noSource).not.toContain('diff against source');
+});
+
+test('an agent call has an agent tab between permissions and log, and a script call has none', () => {
+  const tabs = (markup: string) => [...markup.matchAll(/data-action="tab" data-tab="([a-z]+)"/g)].map(([, tab]) => tab);
+  expect(tabs(inspect(GOLDEN_RUN, 'implement#2', 'overview'))).toEqual([
+    'overview',
+    'files',
+    'permissions',
+    'agent',
+    'log',
+  ]);
+  expect(tabs(inspect(GOLDEN_RUN, 'tests#1', 'overview'))).not.toContain('agent');
+  // A script call asked for the agent tab shows its overview.
+  const script = inspect(GOLDEN_RUN, 'tests#1', 'agent');
+  expect(script).toContain('<button class="tab on" data-action="tab" data-tab="overview">overview</button>');
 });

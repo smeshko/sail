@@ -21,6 +21,17 @@ export function cost(usd: number | undefined): string {
   return usd > 0 && usd < 0.01 ? `$${usd.toFixed(3)}` : `$${usd.toFixed(2)}`;
 }
 
+/** A dollar limit: `$6` for a whole number, else as `cost()` writes it. */
+export function limit(usd: number | undefined): string {
+  return isNumber(usd) && Number.isInteger(usd) ? `$${usd}` : cost(usd);
+}
+
+/** `134 KB` for a size in bytes, rounded to whole thousands, and `999 bytes` below 1000. */
+export function kb(bytes: number): string {
+  if (bytes >= 1000) return `${Math.round(bytes / 1000)} KB`;
+  return bytes === 1 ? '1 byte' : `${bytes} bytes`;
+}
+
 /** `999`, `12.6k`, `189k`, `1.2m` or `13m`: one decimal below 100k and below 10m, as the count rounds. */
 export function tokens(n: number | undefined): string {
   if (!isNumber(n)) return '?';
