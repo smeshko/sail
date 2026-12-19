@@ -32,7 +32,7 @@ import { LEADS, NAV, type NavId, navOf, withKey } from './keymap';
 import { VIEWS } from './list-model';
 import { syncUrl } from './location';
 import { menuKey, toggleMenu } from './menu';
-import { closeFile, selectCard } from './reads';
+import { closeFile, selectCard, setLens } from './reads';
 import { centreRun, detailOpen, drivenPane, type Store, summaryOf } from './store';
 import { dismissNewest, toast, undoToast } from './toast';
 import { LENSES } from './ui-state';
@@ -143,8 +143,7 @@ export const does: Record<NavId, (store: Store) => void> = {
     if (centreRun(store) === undefined)
       return toast(store, 'hint', keyed('lens', 'switch the lens'), 'needs an open run');
     const { ui } = store;
-    ui.lens = LENSES[(LENSES.indexOf(ui.lens) + 1) % LENSES.length] ?? 'cards';
-    store.mark('main');
+    setLens(store, LENSES[(LENSES.indexOf(ui.lens) + 1) % LENSES.length] ?? 'cards');
   },
   log: (store) => callTab(store, 'log'),
   files: (store) => callTab(store, 'files'),

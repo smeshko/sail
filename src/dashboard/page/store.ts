@@ -32,6 +32,8 @@ export interface OpenRun {
   error?: string;
   connection?: { close(): void };
   retry?: number;
+  /** Each settled call's `result.json` output by call key, read while the lens is `flow` (ADW-709). */
+  callOutputs?: Record<string, Loaded<unknown>>;
 }
 
 export interface OpenQueue {

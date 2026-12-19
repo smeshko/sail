@@ -1,7 +1,10 @@
 // The run flow model (ADW-675): phase columns, nodes with consumed and produced chips, and the stop node, over the
 // recorded PR 404 run, the golden run and hand-built events for the branches they lack.
+
 import { expect, test } from 'bun:test';
-import { callDirOf, flowOf } from '../../../src/dashboard/page/run-flow';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { callDirOf, commitsLabel, commitsOf, flowOf } from '../../../src/dashboard/page/run-flow';
 import { applyEvent, emptyRun, foldRun } from '../../../src/dashboard/page/run-model';
 import { readEvents } from '../../../src/events/consumers/ndjson';
 import { GOLDEN_RUN, PR_404_RUN } from '../../helpers/dashboard';
@@ -205,4 +208,84 @@ test('a running multi-step call draws no hand-off between its own steps before i
   const node = nodeOf(flowOf(model), 'publish#1');
   expect(node?.state).toBe('running');
   expect(node?.consumed.map((chip) => [chip.label, chip.origin])).toEqual([['other', 'a#1']]);
+});
+
+const goldenOutput = (dir: string) =>
+  (JSON.parse(readFileSync(join(GOLDEN_RUN, dir, 'result.json'), 'utf8')) as { output: unknown }).output;
+const goldenOutputs = () => ({
+  'implement#1': goldenOutput('02-implement/call-1'),
+  'implement#2': goldenOutput('02-implement/call-2'),
+});
+
+test('the golden run: implement calls draw their commits as a produced chip opening result.json', () => {
+  const flow = flowOf(foldRun(readEvents(GOLDEN_RUN)), goldenOutputs());
+  const one = nodeOf(flow, 'implement#1')?.produced.find((chip) => chip.label.startsWith('commits'));
+  expect(one).toEqual({
+    dir: 'out',
+    label: 'commits 8954145 17c569c',
+    readers: [],
+    open: { name: 'result.json', path: '02-implement/call-1/result.json' },
+  });
+  const two = nodeOf(flow, 'implement#2')?.produced.find((chip) => chip.label.startsWith('commits'));
+  expect(two?.label).toBe('commits b4efb0c');
+  expect(two?.open?.path).toBe('02-implement/call-2/result.json');
+});
+
+test('with no outputs the golden flow draws no commits chip', () => {
+  const flow = golden();
+  const chips = flow.columns.flatMap((column) => column.nodes).flatMap((node) => node.produced);
+  expect(chips.some((chip) => chip.label.startsWith('commits'))).toBe(false);
+  expect(JSON.stringify(flowOf(foldRun(readEvents(GOLDEN_RUN)), {}))).toBe(JSON.stringify(flow));
+});
+
+test('commitsOf takes tasks[].commit, string commits and { sha } commits, skipping null, non-hex and duplicates', () => {
+  expect(commitsOf({ tasks: [{ commit: 'abcdef1234' }, { commit: null }, { commit: 'not a sha' }, {}] })).toEqual([
+    'abcdef1234',
+  ]);
+  expect(commitsOf({ commits: ['1234567', { sha: 'ABCDEF0', message: 'm' }, { sha: 5 }, 7, '1234567'] })).toEqual([
+    '1234567',
+    'ABCDEF0',
+  ]);
+  expect(commitsOf({ commits: ['123456'] })).toEqual([]);
+  expect(commitsOf(null)).toEqual([]);
+  expect(commitsOf('x')).toEqual([]);
+  expect(commitsOf({ commits: 'abcdef1' })).toEqual([]);
+});
+
+test('a commits label shows three short shas and then the rest as +N', () => {
+  const shas = ['1111111aaaa', '2222222', '3333333', '4444444', '5555555'];
+  expect(commitsLabel(shas)).toBe('commits 1111111 2222222 3333333 +2');
+  expect(commitsLabel(shas.slice(0, 3))).toBe('commits 1111111 2222222 3333333');
+});
+
+test('a consumed commits pointer chip is relabelled with the shas and keeps its readers, not duplicated', () => {
+  const model = emptyRun();
+  const ts = '2026-09-25T09:00:00.000Z';
+  applyEvent(model, { seq: 1, ts, type: 'stage:start', key: 'a#1', stage: 'a', call: 1, try: 1, kind: 'script' });
+  applyEvent(model, {
+    seq: 2,
+    ts,
+    type: 'stage:end',
+    key: 'a#1',
+    outcome: 'passed',
+    resultPath: '01-a/call-1/result.json',
+  });
+  applyEvent(model, { seq: 3, ts, type: 'stage:start', key: 'b#1', stage: 'b', call: 1, try: 1, kind: 'script' });
+  applyEvent(model, {
+    seq: 4,
+    ts,
+    type: 'input:materialised',
+    key: 'b#1',
+    binding: 'commits',
+    from: '01-a/call-1/result.json#/output/commits',
+  });
+  const flow = flowOf(model, { 'a#1': { commits: [{ sha: 'abcdef12' }] } });
+  expect(nodeOf(flow, 'a#1')?.produced).toEqual([
+    {
+      dir: 'out',
+      label: 'commits abcdef1',
+      readers: ['b#1'],
+      open: { name: 'result.json', path: '01-a/call-1/result.json' },
+    },
+  ]);
 });
