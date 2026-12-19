@@ -34,7 +34,7 @@ import { renderDialog } from '../src/dashboard/page/dialog-view';
 import { renderEmpty } from '../src/dashboard/page/empty-view';
 import type { SafeHtml } from '../src/dashboard/page/html';
 import { listRepos, pollKind, queuePanels } from '../src/dashboard/page/index-model';
-import { renderInspector } from '../src/dashboard/page/inspector-view';
+import { type Loaded, renderInspector } from '../src/dashboard/page/inspector-view';
 import { groupsOf, VIEWS as LIST_VIEWS, shownGroups, viewCounts } from '../src/dashboard/page/list-model';
 import { renderList } from '../src/dashboard/page/list-view';
 import { menuRows } from '../src/dashboard/page/menu-model';
@@ -496,6 +496,13 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
       }
       // The golden run's flow lens: its hand-offs as chips under each call.
       if (name === 'golden') {
+        // Each call's output as the page reads it from its result.json, which draws the commits chips.
+        const callOutputs: Record<string, Loaded<unknown>> = {};
+        for (const card of model.cards) {
+          if (card.resultPath === undefined || card.state !== 'settled') continue;
+          const output = (JSON.parse(readFileSync(join(dir, card.resultPath), 'utf8')) as { output?: unknown }).output;
+          callOutputs[card.key] = { state: 'loaded', value: output };
+        }
         views['run-golden-flow.html'] = renderRun(
           model,
           summaryOf(repo, runId),
@@ -504,6 +511,7 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
           offers,
           undefined,
           ofTicket,
+          callOutputs,
         );
       }
       // What a run offers shows in the list, under its row, once its ⋯ is opened.
