@@ -143,3 +143,31 @@ test('the spec prompt rendered with the fixture ticket equals the golden prompt'
   expect(rendered.text).toBe(readFileSync(join(dir, 'spec-prompt.expected.md'), 'utf8'));
   expect(rendered.untrusted).toBe(3);
 });
+
+test('renderPrompt lists each non-empty piece as a part, with the untrusted values that piece prints', () => {
+  const dir = join(fixtures, 'render');
+  const ticket = TicketInput.parse(JSON.parse(readFileSync(join(dir, 'ticket.json'), 'utf8')));
+  const values = {
+    ticket: markUntrusted(TicketInput, ticket, 'ticket'),
+    in: { brief: 'brief.md', ticket: 'ticket.json' },
+    out: { spec: 'spec.md' },
+    feedback: null,
+  };
+  const rendered = renderPrompt({ sailDir: fixtureSailDir, file: join(dir, 'spec-prompt.md'), values });
+  expect(rendered.parts.map(({ kind, name, untrusted }) => ({ kind, name, untrusted }))).toEqual([
+    { kind: 'task', name: '../render/spec-prompt.md', untrusted: 3 },
+    { kind: 'fragment', name: 'untrusted-input', untrusted: 0 },
+    { kind: 'fragment', name: 'finish', untrusted: 0 },
+  ]);
+  expect(rendered.parts.map(({ text }) => text).join('\n\n')).toBe(rendered.text.trimEnd());
+});
+
+test('an empty fragment is no part', async () => {
+  await withTempRepo((repo) => {
+    const sailDir = join(repo.dir, '.sail');
+    write(join(sailDir, 'prompts', '_shared', 'finish.md'), '');
+    const file = write(join(sailDir, 'stages', 'spec', 'prompt.md'), 'Write the spec.\n');
+    const rendered = renderPrompt({ sailDir, file, values: {} });
+    expect(rendered.parts.map(({ name }) => name)).toEqual(['.sail/stages/spec/prompt.md', 'untrusted-input']);
+  });
+});

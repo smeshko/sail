@@ -6,6 +6,7 @@
 // no key of their own: a group is not a call. The schema still leaves some families open for the adapters to come
 // (ADR-0012), but nothing emits them other than as typed here. Types only, apart from `EVENT_TYPES` and
 // `QUEUE_EVENT_TYPES`, so importing this module does nothing.
+import type { PromptPart } from '../engine/agent-prompt';
 import type { ContractError } from '../engine/contract';
 import type { JournalEntry } from '../engine/journal';
 import type { IntakeEntry, RosterEntry } from '../engine/roster';
@@ -245,6 +246,12 @@ interface Payloads {
     system?: { path: string; mode: SystemMode };
     /** The step's memory: its name, its file relative to the workspace and the ids of the entries loaded. */
     memory?: { name: string; path: string; loaded: string[] };
+    /** The size of `prompt.md` in UTF-8 bytes. */
+    bytes?: number;
+    /** The pieces of `prompt.md` in record order, each with its UTF-8 bytes and the untrusted values it prints. */
+    parts?: PromptPart[];
+    /** The stage's unrendered prompt file this try rendered, relative to the run directory, when it is inside it. */
+    source?: string;
     /** The key of the call whose session this try resumes, sent the step's resume prompt. */
     resumes?: string;
   };
