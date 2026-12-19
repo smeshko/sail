@@ -95,3 +95,11 @@ test('a key is drawn as the boxes of its keys', () => {
   expect([withKey('stop', 's'), withKey('copy link', undefined)]).toEqual(['stop (S)', 'copy link']);
   expect([...LEADS]).toEqual(['g']);
 });
+
+test('v switches the lens, listed under Run (ADW-674)', () => {
+  expect([navOf('v')?.id, navOf('v')?.group, navOf('v')?.text]).toEqual(['lens', 'Run', 'switch the lens']);
+  expect(sheetLines().find((each) => each.group === 'Run')?.lines).toContainEqual({
+    text: 'switch the lens',
+    keys: ['v'],
+  });
+});

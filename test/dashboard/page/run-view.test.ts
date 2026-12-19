@@ -536,3 +536,27 @@ describe('the ticket key in the view header opens the ticket view (ADW-623)', ()
     expect(markup).not.toContain('select-ticket');
   });
 });
+
+test("the view header's second row holds the cards · timeline switch with the chosen lens pressed (ADW-674)", () => {
+  const model = foldRun(readEvents(FAKE_4));
+  const cardsMarkup = renderRun(model, summaryOf(FAKE_4), initialUi(0), NOW).value;
+  expect(cardsMarkup).toContain(
+    '<span class="lens"><button class="btn" data-action="lens" data-lens="cards" aria-pressed="true" title="switch the lens (V)">cards</button><button class="btn" data-action="lens" data-lens="timeline" aria-pressed="false" title="switch the lens (V)">timeline</button></span>',
+  );
+  const timelineMarkup = renderRun(model, summaryOf(FAKE_4), { ...initialUi(0), lens: 'timeline' }, NOW).value;
+  expect(timelineMarkup).toContain('data-lens="cards" aria-pressed="false"');
+  expect(timelineMarkup).toContain('data-lens="timeline" aria-pressed="true"');
+});
+
+test('the timeline lens draws lanes in place of the cards and the not called yet group, keeping the totals and commands (ADW-674)', () => {
+  const model = foldRun(readEvents(FAKE_3));
+  const ui = { ...initialUi(0), lens: 'timeline' as const };
+  const markup = renderRun(model, summaryOf(FAKE_3), ui, NOW).value;
+  expect(markup).toContain('class="tl-lane');
+  expect(markup).toContain('critical path ·');
+  expect(markup).not.toContain('class="card');
+  expect(markup).not.toContain('not called yet');
+  expect(markup).toContain('class="stats totals"');
+  expect(markup).toContain('<div class="grp-t">commands</div>');
+  expect(renderRun(model, summaryOf(FAKE_3), initialUi(0), NOW).value).toContain('not called yet');
+});

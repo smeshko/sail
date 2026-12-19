@@ -13,8 +13,10 @@ import { actionControl } from './action-view';
 import { runCommands } from './commands';
 import { cost, duration, fromClone, percent, tokens } from './format';
 import { html, type SafeHtml, safeHref, text } from './html';
+import { withKey } from './keymap';
 import { elapsedMs, type PendingCard, type RunModel, type StageCard } from './run-model';
-import { pillOf, type UiState } from './ui-state';
+import { renderRunTimeline } from './run-timeline-view';
+import { LENSES, pillOf, type UiState } from './ui-state';
 
 const fieldsOf = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -122,6 +124,15 @@ function totals(model: RunModel, summary: Summary | null | undefined, now: numbe
 <div class="stat"><b>${cost(spent)}</b><span>${maxUsd === undefined ? 'cost' : `of ${cost(maxUsd)} (${used === undefined ? percent(spent, maxUsd) : `${used}%`})`}</span></div>
 <div class="stat"><b>${settled}/${model.cards.length}</b><span>calls settled</span></div>
 </div>`;
+}
+
+/** The lens switch: one button per lens, the chosen one pressed. A view action, not a Dashboard action. */
+function lensSwitch(ui: UiState): SafeHtml {
+  const title = withKey('switch the lens', 'v');
+  return html`<span class="lens">${LENSES.map(
+    (lens) =>
+      html`<button class="btn" data-action="lens" data-lens="${lens}" aria-pressed="${ui.lens === lens ? 'true' : 'false'}" title="${title}">${lens}</button>`,
+  )}</span>`;
 }
 
 /** The run actions the menus draw, in the registry's order: every action done to a run. */
@@ -236,14 +247,14 @@ export function renderRun(
       : html`<span class="${status === 'failed' ? 'pill p-fail' : 'warnchip'}">${stopReason}</span>`
   }</div><div class="h-row"><span class="d-agent">${runId}${model.workflow === undefined ? '' : html` · ${model.workflow}`}${
     model.fromRun === undefined ? '' : html` · seeded from ${model.fromRun}`
-  }</span>${runHeaderActions(status, runId, offers, ui)}</div></div>
+  }</span>${lensSwitch(ui)}${runHeaderActions(status, runId, offers, ui)}</div></div>
 ${problem === undefined ? '' : unreadable(problem, runId, offers, ui)}
 ${model.end?.message === undefined ? '' : html`<div class="d-msg">${model.end.message}</div>`}
 <div class="run-b">
 ${totals(model, summary, now)}
-${groups(model, ui, now)}
+${ui.lens === 'timeline' ? renderRunTimeline(model, ui, now) : groups(model, ui, now)}
 ${
-  model.pending.length === 0
+  model.pending.length === 0 || ui.lens === 'timeline'
     ? ''
     : html`<div class="cgrp"><div class="grp-t">not called yet</div><div class="grid">${model.pending.map(pendingCard)}</div></div>`
 }

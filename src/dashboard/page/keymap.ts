@@ -40,6 +40,7 @@ export const NAV = [
   { id: 'row-menu', keys: ['.'], group: 'List', text: "the row's actions" },
   { id: 'copy', keys: ['Mod+.'], group: 'List', text: 'copy the id' },
   { id: 'link', keys: ['o'], group: 'Run', text: 'open its pull request, else its ticket' },
+  { id: 'lens', keys: ['v'], group: 'Run', text: 'switch the lens' },
   { id: 'log', keys: ['l'], group: 'Run', text: 'log' },
   { id: 'files', keys: ['f'], group: 'Run', text: 'files' },
   { id: 'previous', keys: ['['], group: 'Run', text: 'previous call' },

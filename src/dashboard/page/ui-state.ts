@@ -20,6 +20,10 @@ export type InspectorTab = (typeof TABS)[number];
 export const FILTERS = ['thinking', 'messages', 'tools', 'scripts', 'errors'] as const;
 export type TimelineFilter = (typeof FILTERS)[number];
 
+/** The ways the run view draws a run: its cards, or its run timeline. */
+export const LENSES = ['cards', 'timeline'] as const;
+export type Lens = (typeof LENSES)[number];
+
 export const THEMES = ['dark', 'light', 'system'] as const;
 export type Theme = (typeof THEMES)[number];
 
@@ -84,6 +88,8 @@ export interface UiState {
   cost?: string;
   /** The Cost view's window. */
   costSince: CostWindow;
+  /** How the run view draws the open run. */
+  lens: Lens;
   /** Whether the centre shows the selected card's timeline, rather than the run's cards. */
   timeline: boolean;
   /** The timeline's tool calls opened to show their input and result, by call id. */
@@ -154,6 +160,7 @@ export interface UiState {
 export function initialUi(tz: number): UiState {
   return {
     tab: 'overview',
+    lens: 'cards',
     timeline: false,
     opened: [],
     hidden: [],

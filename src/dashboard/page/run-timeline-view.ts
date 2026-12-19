@@ -13,7 +13,7 @@ function laneRow(lane: Lane, ui: UiState): SafeHtml {
   const colour = lane.kind === 'agent' || lane.kind === 'script' ? lane.kind : 'other';
   const bar = `tl-bar tl-${colour}${lane.state === 'running' ? ' tl-run' : ''}${lane.outcome === 'error' ? ' tl-err' : ''}`;
   const shape = lane.tick ? `tl-tick ${bar}` : bar;
-  return html`<div class="${classes}"><button class="tl-label" type="button" data-action="select-card" data-key="${lane.key}">${lane.key}</button><div class="tl-track"><span class="${shape}" style="left:${pct(lane.left)}%;width:${pct(lane.tick ? 0 : lane.width)}%"></span></div><span class="tl-facts"><b>${duration(lane.durationMs)}</b> <span>${cost(lane.costUsd)}</span></span></div>`;
+  return html`<div class="${classes}"><button class="tl-label" type="button" data-action="select-card" data-key="${lane.key}">${lane.key}</button><div class="tl-track"><span class="${shape}" style="left:${pct(lane.left)}%;width:${pct(lane.width)}%"></span></div><span class="tl-facts"><b>${duration(lane.durationMs)}</b> <span>${cost(lane.costUsd)}</span></span></div>`;
 }
 
 /** The run timeline lens: what `renderRun` draws in place of the cards while the lens is `timeline`. */

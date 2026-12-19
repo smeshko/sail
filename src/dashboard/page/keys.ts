@@ -20,7 +20,7 @@
 // History selection, then the newest toast and, last, the open run or queue, which leaves the centre's empty state and
 // no row selected. `/` focuses the list's filter field, `1` to `5` and `g` then `i`, `a`, `q`, `h` or `c` open Inbox,
 // Active, Queues, History and Cost, and `i` pins the inspector open or unpins it. `o` opens the open run's pull request, else its
-// ticket, `l` and `f` its call's log and files, and `z` undoes what the newest toast with an Undo did. A key that can't
+// ticket, `l` and `f` its call's log and files, `v` the run view's lens, and `z` undoes what the newest toast with an Undo did. A key that can't
 // be done here says what it needs in a hint. A key typed in an input does nothing but, for Escape, take the focus off.
 
 import { subjectName } from './action-registry';
@@ -35,6 +35,7 @@ import { menuKey, toggleMenu } from './menu';
 import { closeFile, selectCard } from './reads';
 import { centreRun, detailOpen, drivenPane, type Store, summaryOf } from './store';
 import { dismissNewest, toast, undoToast } from './toast';
+import { LENSES } from './ui-state';
 
 export { inboxRow } from './cursor';
 
@@ -138,6 +139,13 @@ export const does: Record<NavId, (store: Store) => void> = {
   },
   copy: copyId,
   link: openLink,
+  lens: (store) => {
+    if (centreRun(store) === undefined)
+      return toast(store, 'hint', keyed('lens', 'switch the lens'), 'needs an open run');
+    const { ui } = store;
+    ui.lens = LENSES[(LENSES.indexOf(ui.lens) + 1) % LENSES.length] ?? 'cards';
+    store.mark('main');
+  },
   log: (store) => callTab(store, 'log'),
   files: (store) => callTab(store, 'files'),
   previous: (store) => step(store, -1),
