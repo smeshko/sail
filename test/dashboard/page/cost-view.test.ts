@@ -8,7 +8,7 @@ import { initialUi } from '../../../src/dashboard/page/ui-state';
 import { type CostReport, costReport } from '../../../src/engine/cost';
 import { seedFixtures } from '../../helpers/dashboard';
 
-const ui = (since: '7d' | '30d' | 'all' = '30d') => ({ ...initialUi(0), costSince: since });
+const ui = (since: 'today' | '7d' | '30d' | 'all' = '30d') => ({ ...initialUi(0), costSince: since });
 
 const REPORT: CostReport = {
   runs: 2,
@@ -60,6 +60,14 @@ test('a loaded report draws each figure, the n/a, the cut line and the pressed w
     '<td class="l">claude-sonnet-5</td><td class="r">4</td><td class="r">$3.50</td><td class="r">100%</td>',
   );
   expect(html).toContain('data-since="7d" aria-pressed="true">7d</button>');
+});
+
+test('the head draws a today window, pressed when it is the window', () => {
+  const html = renderCost('alpha', { repo: 'alpha', since: 'today', state: 'loading' }, ui('today')).value;
+  expect(html).toContain('data-since="today" aria-pressed="true">today</button>');
+  expect(renderCost('alpha', { repo: 'alpha', since: '30d', state: 'loading' }, ui()).value).toContain(
+    'data-since="today" aria-pressed="false">today</button>',
+  );
 });
 
 test('no merged pull request reads n/a, and a report with no run says so', () => {

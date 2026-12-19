@@ -1,7 +1,7 @@
 // The dashboard's server: the registry's run files and queues, read-only but for a few requests, on 127.0.0.1. Every
 // request passes the guard first:
 //
-// 0. `GET /api/repos/<repo>/cost[?since=<7d|YYYY-MM-DD|all>]` answers the clone's cost report (src/engine/cost.ts) as JSON,
+// 0. `GET /api/repos/<repo>/cost[?since=<today|7d|30d|YYYY-MM-DD|all>]` answers the clone's cost report (src/engine/cost.ts) as JSON,
 //    400 for a `since` it can't read.
 // 1. `Host` must be this server's (`127.0.0.1:<port>` or `localhost:<port>`), so a DNS-rebinding page gets 403.
 // 2. Only GET: anything else is 405, OPTIONS included, so a cross-origin preflight fails. The one exception is a POST to

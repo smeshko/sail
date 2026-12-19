@@ -7,6 +7,7 @@ import type { IndexRepo, RunItem } from '../files';
 import type { QueueOffers, RepoOffers } from '../offers';
 import type { QueueWatch, WatchState } from '../watch-state';
 import type { OfferSource } from './action-registry';
+import { dayOf, dayOfMs } from './format';
 
 /** One run as the list shows it. */
 export interface ListRun {
@@ -286,4 +287,31 @@ export function queuePanels(index: readonly IndexRepo[]): QueuePanel[] {
 export function pollKind(events: readonly { type: string }[]): 'ticket' | 'pr' | 'tick' | undefined {
   const kind = (events.findLast((event) => event.type === 'queue:polled') as { kind?: unknown } | undefined)?.kind;
   return kind === 'ticket' || kind === 'pr' || kind === 'tick' ? kind : undefined;
+}
+
+/** What the runs that started today cost, summed, and their count. */
+export interface TodayCost {
+  usd: number;
+  runs: number;
+}
+
+/**
+ * Today's cost across every repository: the sum of `costUsd` and the count of the runs whose `startedAt` falls on the
+ * local day of `clock.now` (ms since the epoch, `clock.tz` minutes east of UTC). A run with no cost counts as $0.
+ */
+export function todayCost(
+  repos: readonly { runs: readonly { startedAt?: string | undefined; costUsd?: number | undefined }[] }[],
+  clock: { now: number; tz: number },
+): TodayCost {
+  const today = dayOfMs(clock.now, clock.tz);
+  let usd = 0;
+  let runs = 0;
+  for (const repo of repos) {
+    for (const run of repo.runs) {
+      if (dayOf(run.startedAt, clock.tz) !== today) continue;
+      runs += 1;
+      usd += run.costUsd ?? 0;
+    }
+  }
+  return { usd, runs };
 }

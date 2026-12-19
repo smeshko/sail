@@ -541,12 +541,13 @@ test('boot draws the sidebar and the list from the first index and opens no run;
     'sidebar',
     'status',
     'toasts',
+    'today-cost',
   ]);
   plainIndex();
   expect(host.open('run=')).toEqual([]);
   host.renders = [];
   host.advance(100);
-  expect(host.renders.sort()).toEqual(['list', 'main', 'sidebar', 'status']);
+  expect(host.renders.sort()).toEqual(['list', 'main', 'sidebar', 'status', 'today-cost']);
   expect(host.regions.status).toContain('<span>Active</span><span>1 waiting on you</span>');
   expect(host.regions.sidebar).toContain('<span class="nm">alpha</span>');
   expect(host.regions.sidebar).toContain('<span class="nm">beta</span>');
@@ -1820,7 +1821,7 @@ test("a region whose draw throws shows that it couldn't be drawn, and every othe
   host.renders = [];
   host.push(host.open('index')[0], broken);
   expect(() => host.advance(100)).not.toThrow();
-  expect(host.renders.sort()).toEqual(['list', 'sidebar']);
+  expect(host.renders.sort()).toEqual(['list', 'sidebar', 'today-cost']);
   expect(host.regions.list).toContain('this part of the page could not be drawn');
   expect(cards(host.regions.main)).toHaveLength(8);
 });
@@ -2191,6 +2192,22 @@ describe('the list by keyboard (ADW-522)', () => {
     host.advance(100);
     expect([p.ui.historyStatus, p.ui.historyWorkflow]).toEqual([undefined, undefined]);
     expect(host.regions.list).toContain('<span class="c">3</span>');
+  });
+
+  test("the top bar's figure leaves History as a change of view does: its filters and its selection's read go (review R1)", () => {
+    const p = bootHistory();
+    host.type('list-status', 'failed');
+    host.type('list-workflow', 'fake');
+    host.press('j');
+    host.advance(100);
+    p.ui.underway.selection = 'checking';
+    const read = p.store.selectionRead;
+    host.click({ action: 'open-cost-today' });
+    host.advance(100);
+    expect(p.ui.view).toBe('cost');
+    expect([p.ui.historyStatus, p.ui.historyWorkflow]).toEqual([undefined, undefined]);
+    expect(p.ui.underway.selection).toBeUndefined();
+    expect(p.store.selectionRead).toBe(read + 1);
   });
 
   test('x marks and unmarks the History run under the cursor and the head counts the marks', () => {
@@ -7120,5 +7137,71 @@ describe("the flow lens reads a call's result.json again once it may have change
     host.advance(100);
     expect(reads('implement#1')).toHaveLength(2);
     expect(host.regions.main).toContain('→ commits abcdef0');
+  });
+});
+
+describe("the top bar's cost today (ADW-682)", () => {
+  /** The index with the first run of each repository started now, the first of them with `costUsd` and a second repository's own. */
+  const withToday = (costs: [number, number]) => {
+    const message = indexMessage();
+    const startedAt = new Date(host.clock).toISOString();
+    message.repos.forEach((repo, at) => {
+      const run = repo.runs[0];
+      if (run === undefined) return;
+      run.startedAt = startedAt;
+      run.summary = {
+        ...(run.summary ?? ({} as NonNullable<typeof run.summary>)),
+        startedAt,
+        totals: { usage: { costUsd: costs[at] ?? 0 } },
+      } as NonNullable<typeof run.summary>;
+    });
+    return message;
+  };
+
+  test('a first index draws the sum and count of today’s runs, a larger cost in a later one moves it with no read', () => {
+    host.narrowed = false;
+    page = boot(host);
+    host.push(host.open('index')[0], withToday([1.5, 2]));
+    host.advance(100);
+    const { reads } = host;
+    expect(host.regions['today-cost']).toContain('<b>$3.50</b><span class="today-cost-rest"> today · 2 runs</span>');
+    expect(host.regions['today-cost']).toContain('across every repository');
+    host.push(host.open('index')[0], withToday([4, 2]));
+    host.advance(100);
+    expect(host.regions['today-cost']).toContain('<b>$6.00</b>');
+    expect(host.reads).toEqual(reads);
+  });
+
+  test('it is drawn again at local midnight with no new index, and a timer waits for the next one (review R2)', () => {
+    host.narrowed = false;
+    page = boot(host);
+    host.push(host.open('index')[0], withToday([1.5, 2]));
+    host.advance(100);
+    expect(host.regions['today-cost']).toContain('<b>$3.50</b>');
+    const midnight = Date.parse('2026-10-02T00:00:00.000Z');
+    const first = page.store.midnightTimer;
+    host.advance(midnight - host.clock - 1000);
+    expect(host.regions['today-cost']).toContain('<b>$3.50</b>');
+    host.advance(2000);
+    expect(host.regions['today-cost']).toContain('<b>$0.00</b><span class="today-cost-rest"> today · 0 runs</span>');
+    // The next midnight has a timer of its own, and a stopped page leaves it no more.
+    const next = page.store.midnightTimer;
+    expect([first === undefined, next === undefined, next === first]).toEqual([false, false, false]);
+    const waiting = host.pendingTimers;
+    page.stop();
+    expect(host.pendingTimers).toBeLessThan(waiting);
+  });
+
+  test('a click on it opens the cost report of the open run’s repository on its today window', () => {
+    host.narrowed = false;
+    page = boot(host);
+    host.push(host.open('index')[0], withToday([1, 2]));
+    host.click({ action: 'select-run', repo: 'beta', run: FAKE_3_ID });
+    host.click({ action: 'open-cost-today' });
+    host.advance(100);
+    expect(page.ui.view).toBe('cost');
+    expect(page.ui.cost).toBe('beta');
+    expect(host.urls.at(-1)).toEqual({ query: 'cost=beta&since=today&view=cost', push: true });
+    expect(host.reads.map((read) => read.path)).toContain('/api/repos/beta/cost?since=today');
   });
 });

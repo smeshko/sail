@@ -213,6 +213,7 @@ export function boot(host: PageHost): Page {
       stopReads(store);
       for (const timer of store.toastTimers.values()) host.cancel(timer);
       if (store.tickTimer !== undefined) host.cancel(store.tickTimer);
+      if (store.midnightTimer !== undefined) host.cancel(store.midnightTimer);
       if (store.copiedTimer !== undefined) host.cancel(store.copiedTimer);
     },
   };

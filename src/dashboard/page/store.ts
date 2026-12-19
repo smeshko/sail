@@ -122,6 +122,8 @@ export interface Store {
   logTimer: number | undefined;
   outputTimer: number | undefined;
   tickTimer: number | undefined;
+  /** The timer that draws the top bar's figure again when the local day turns over. */
+  midnightTimer: number | undefined;
   /** The timer that takes the `copied` label off a copy button. */
   copiedTimer: number | undefined;
   indexRetry: number | undefined;
@@ -200,6 +202,7 @@ export function createStore(host: PageHost): Store {
     logTimer: undefined,
     outputTimer: undefined,
     tickTimer: undefined,
+    midnightTimer: undefined,
     copiedTimer: undefined,
     indexRetry: undefined,
     indexConnection: undefined,

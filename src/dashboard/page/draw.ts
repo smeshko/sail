@@ -7,7 +7,7 @@ import { renderEmpty, renderViewStatus } from './empty-view';
 import { syncOpen } from './focus';
 import { REGIONS, type Region } from './host';
 import { html } from './html';
-import { listRepos, statusOf } from './index-model';
+import { listRepos, statusOf, todayCost } from './index-model';
 import { renderInspector } from './inspector-view';
 import { renderSheet } from './keys-view';
 import { filterRows, groupsOf, shownGroups, viewCounts } from './list-model';
@@ -36,7 +36,7 @@ import {
 import { renderTicket, renderTicketStatus } from './ticket-view';
 import { renderTimeline } from './timeline-view';
 import { renderToasts } from './toast-view';
-import { topButton } from './top-bar';
+import { renderTodayCost, topButton } from './top-bar';
 
 /** How often a running time is drawn again. */
 export const TICK_MS = 1000;
@@ -72,6 +72,10 @@ export function regions(store: Store): Record<Region, () => string> {
           : [];
       return renderList(ui.view, repos, ui, host.now(), store.offers, items).value;
     },
+    'today-cost': () =>
+      store.index === undefined
+        ? ''
+        : renderTodayCost(todayCost(listRepos(store.index, host.now()), { now: host.now(), tz: ui.tz })).value,
     link: () => topButton('copy-link').value,
     main: () => {
       const panel = openQueue(store);
@@ -248,6 +252,25 @@ export function anyRunning(store: Store): boolean {
       store.run.model.cards.some((card) => card.state === 'running')) ||
     (store.index ?? []).some((repo) => repo.runs.some((item) => statusOf(item) === 'running'))
   );
+}
+
+/** A day in milliseconds. */
+const DAY_MS = 86_400_000;
+
+/**
+ * Draws the top bar's figure again at each local midnight, whether or not anything runs or the index changes, so it
+ * never shows the day before's runs as today's.
+ */
+export function atMidnight(store: Store): void {
+  if (store.midnightTimer !== undefined || store.stopped) return;
+  const now = store.host.now();
+  const offset = store.ui.tz * 60_000;
+  const next = (Math.floor((now + offset) / DAY_MS) + 1) * DAY_MS - offset;
+  store.midnightTimer = store.host.later(() => {
+    store.midnightTimer = undefined;
+    store.mark('today-cost');
+    atMidnight(store);
+  }, next - now);
 }
 
 /** Draws the running times again each second, for as long as something runs. */

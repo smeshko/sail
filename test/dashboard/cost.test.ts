@@ -48,6 +48,13 @@ test('since=all counts every run, and since=7d leaves out a run that started lon
   });
 });
 
+test('since=today answers 200 and leaves out a run that started before local midnight', async () => {
+  const server = start();
+  const answer = await get(server, '/api/repos/alpha/cost?since=today');
+  expect(answer.status).toBe(200);
+  expect(JSON.parse(answer.body)).toMatchObject({ runs: 0, totalUsd: 0 });
+});
+
 test('a changed events file is read again after the cache holds the old fold', async () => {
   const server = start();
   await get(server, '/api/repos/alpha/cost');

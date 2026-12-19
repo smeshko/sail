@@ -148,7 +148,7 @@ test('a broken project.yaml is refused with exit 3, naming the issue, and a dire
 
 test('the usage lists sail models', async () => {
   const { stdout } = await runCaptured(['--help']);
-  expect(stdout).toContain('sail models [--since <7d|YYYY-MM-DD>]');
+  expect(stdout).toContain('sail models [--since <7d|YYYY-MM-DD|today>]');
 });
 
 test('after a fake run, each alias row holds the sessions and cost of the run summary, and a priced alias costs at its price', async () => {

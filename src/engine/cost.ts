@@ -101,8 +101,9 @@ export function foldRunCost(text: string): RunCost {
   return { sessions, merged };
 }
 
-/** The cutoff `value` names: `<n>h`, `<n>d` or `<n>w` before `now`, or `YYYY-MM-DD` at UTC midnight. */
+/** The cutoff `value` names: `<n>h`, `<n>d` or `<n>w` before `now`, `YYYY-MM-DD` at UTC midnight, or `today`, the machine's local midnight of `now`'s day. */
 export function parseSince(value: string, now: Date): Date | { refused: string } {
+  if (value === 'today') return new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const duration = /^([1-9][0-9]*)([hdw])$/.exec(value);
   if (duration?.[1] !== undefined && duration[2] !== undefined) {
     const hours = { h: 1, d: 24, w: 168 }[duration[2] as 'h' | 'd' | 'w'];
@@ -114,7 +115,7 @@ export function parseSince(value: string, now: Date): Date | { refused: string }
     const date = new Date(`${value}T00:00:00Z`);
     if (!Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)) return date;
   }
-  return { refused: `--since '${value}' is not a duration like 7d, 12h or 2w, or a date like 2026-09-01` };
+  return { refused: `--since '${value}' is not a duration like 7d, 12h or 2w, or a date like 2026-09-01, or today` };
 }
 
 /** The nearest-rank percentile `p` of `sorted`, ascending: `sorted[ceil(p × n / 100) − 1]`. */

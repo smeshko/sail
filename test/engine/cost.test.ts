@@ -73,6 +73,13 @@ test.each<[string, string | undefined]>([
   else expect(result).toEqual(new Date(expected));
 });
 
+test('parseSince accepts today as local midnight', () => {
+  const now = new Date(2026, 8, 30, 15, 45);
+  expect(parseSince('today', now)).toEqual(new Date(2026, 8, 30));
+  const refused = parseSince('soon', now);
+  expect(refused).toEqual({ refused: expect.stringContaining('today') });
+});
+
 test('percentile is the nearest rank', () => {
   expect(percentile([1, 2, 3, 4], 50)).toBe(2);
   expect(percentile([5], 10)).toBe(5);
