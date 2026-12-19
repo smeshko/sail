@@ -6626,7 +6626,9 @@ describe('the ticket view (ADW-623)', () => {
       ...message,
       repos: message.repos.map((repo) => ({
         ...repo,
-        runs: repo.runs.map((run) => (run.runId === FAKE_1 ? { ...run, status: { ...run.status, status: 'failed' } } : run)),
+        runs: repo.runs.map((run) =>
+          run.runId === FAKE_1 ? { ...run, status: { ...run.status, status: 'failed' } } : run,
+        ),
       })),
     });
     expect(page?.store.ticketStory?.state).toBe('loaded');
