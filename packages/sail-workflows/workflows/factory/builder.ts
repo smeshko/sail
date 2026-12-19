@@ -43,7 +43,7 @@ export function factory(args: FactoryArguments = {}) {
     'factory',
     {
       intake: ticket,
-      version: 20,
+      version: 21,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },

@@ -115,6 +115,11 @@ export interface ProjectConfig {
   conventions?: string[];
   /** A directory on the machine laid out like a `.sail/`, and the exact version its `package.json` must hold. */
   workflowPackage?: { path: string; version: string };
+  /**
+   * The keychain item each named credential variable is read from when the environment leaves it unset, over the fixed
+   * credential sources: `LINEAR_API_KEY: { keychain: linear-api-key-web }` gives this repository a Linear key of its own.
+   */
+  credentials?: Record<string, { keychain: string }>;
 }
 
 /** `project.yaml` as written, where `models` and `budgets` may be left out. */

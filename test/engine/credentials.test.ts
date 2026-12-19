@@ -176,3 +176,41 @@ test("the system security on the environment's PATH is ended by its abort", asyn
   expect((await ended).exitCode).not.toBe(0);
   expect(() => process.kill(pid, 0)).toThrow();
 });
+
+test("a repository's own keychain item for a variable is asked in place of the fixed one", async () => {
+  const { security, calls } = keychain({ 'linear-api-key': end('lin_sail\n'), 'linear-api-key-web': end('lin_web\n') });
+  const lookup = systemCredentials(ON, { security }, { LINEAR_API_KEY: { keychain: 'linear-api-key-web' } });
+  const result = await fillCredentials(['LINEAR_API_KEY'], {}, lookup);
+  expect(result.filled).toEqual({ LINEAR_API_KEY: 'lin_web' });
+  expect(calls).toEqual([['find-generic-password', '-s', 'linear-api-key-web', '-w']]);
+});
+
+test("a repository's own item missing reads as unset naming that item, and the fixed one is not asked", async () => {
+  const { security, calls } = keychain({ 'linear-api-key': end('lin_sail\n') });
+  const lookup = systemCredentials(ON, { security }, { LINEAR_API_KEY: { keychain: 'linear-api-key-web' } });
+  const result = await fillCredentials(['LINEAR_API_KEY'], {}, lookup);
+  expect(result).toEqual({
+    filled: {},
+    tried: { LINEAR_API_KEY: 'the keychain holds no linear-api-key-web item' },
+    errors: [],
+  });
+  expect(calls).toEqual([['find-generic-password', '-s', 'linear-api-key-web', '-w']]);
+});
+
+test("a repository's own item gives a variable with no fixed source one, and leaves the other variables' sources as they are", async () => {
+  const { security } = keychain({ 'web-token': end('tok\n'), 'claude-oauth-token': end('oauth\n') });
+  const lookup = systemCredentials(ON, { security }, { WEB_TOKEN: { keychain: 'web-token' } });
+  const result = await fillCredentials(['WEB_TOKEN', ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']], {}, lookup);
+  expect(result.filled).toEqual({ WEB_TOKEN: 'tok', CLAUDE_CODE_OAUTH_TOKEN: 'oauth' });
+});
+
+test("with the lookup off, a repository's own item is not asked either", async () => {
+  const { security, calls } = keychain({ 'linear-api-key-web': end('lin_web\n') });
+  const lookup = systemCredentials(
+    { SAIL_CREDENTIAL_LOOKUP: 'off' },
+    { security },
+    { LINEAR_API_KEY: { keychain: 'linear-api-key-web' } },
+  );
+  expect((await fillCredentials(['LINEAR_API_KEY'], {}, lookup)).filled).toEqual({});
+  expect(calls).toEqual([]);
+});

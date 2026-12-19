@@ -61,6 +61,11 @@ export interface BuilderArguments {
    * `lib/permissions.ts` denies. None by default.
    */
   readonly testCommands?: readonly string[];
+  /**
+   * Command patterns no agent may run, beyond what `lib/permissions.ts` denies, such as `scripts/deploy.sh *`: every
+   * call of an agent stage denies them (`deny`). A test command that matches one still takes it back out. None by default.
+   */
+  readonly deny?: readonly string[];
 }
 
 /** A path a hotfix may not change: a folder when it ends in `/`, and the sentence that says why. */
@@ -92,6 +97,7 @@ export interface BuilderSettings {
   readonly shipExcluded: readonly ExcludedPath[] | undefined;
   readonly base: string;
   readonly testCommands: readonly string[];
+  readonly deny: readonly string[];
   /** Whether the gate, the conventions file and the tracker are sail's: the prompts then speak of sail's own tooling. */
   readonly sail: boolean;
   /** `name`, with the suffix after a dash when there is one. */
@@ -111,6 +117,7 @@ export const SAIL_BUILDER_DEFAULTS = {
   tracker: 'ADW',
   base: 'staging',
   testCommands: [],
+  deny: [],
 } as const;
 
 /** `args` over sail's defaults. */
@@ -128,6 +135,7 @@ export function builderSettings(args: BuilderArguments = {}): BuilderSettings {
   const tracker = args.tracker === undefined ? SAIL_BUILDER_DEFAULTS.tracker : args.tracker;
   const base = args.base ?? SAIL_BUILDER_DEFAULTS.base;
   const testCommands = args.testCommands ?? SAIL_BUILDER_DEFAULTS.testCommands;
+  const deny = args.deny ?? SAIL_BUILDER_DEFAULTS.deny;
   const extra = Object.keys(before).length > 0 || Object.keys(after).length > 0;
   const sail =
     gate === SAIL_BUILDER_DEFAULTS.gate &&
@@ -143,11 +151,16 @@ export function builderSettings(args: BuilderArguments = {}): BuilderSettings {
     shipExcluded: args.shipExcluded,
     base,
     testCommands,
+    deny,
     sail,
     label,
   };
   const allows = testCommands.length > 0;
-  return { ...settings, defaults: !extra && !allows && sail && Object.keys(bindings(settings)).length === 0 };
+  const denies = deny.length > 0;
+  return {
+    ...settings,
+    defaults: !extra && !allows && !denies && sail && Object.keys(bindings(settings)).length === 0,
+  };
 }
 
 /**
@@ -194,8 +207,8 @@ type Call = readonly [StageDefinition, ...unknown[]];
 
 /**
  * `run`, as a builder's workflow calls it. With sail's own arguments it is `run` itself. Otherwise each call runs the
- * extra stages named for its stage before and after it, an agent stage's call names the conventions file and allows the
- * test commands, and a call of a stage that declares one of `bindings()` is bound it. The extra stages are found by
+ * extra stages named for its stage before and after it, an agent stage's call names the conventions file, allows the
+ * test commands and denies the denied ones, and a call of a stage that declares one of `bindings()` is bound it. The extra stages are found by
  * name, not imported here, so a workflow's roster holds only the stages it imports itself.
  */
 // biome-ignore lint/suspicious/noExplicitAny: a builder's run is any workflow's.
@@ -215,15 +228,18 @@ export function builderRun<R extends Run<any, any, any>>(run: R, settings: Build
     const agentic = hasAgent(definition);
     const named = agentic && settings.conventions !== SAIL_BUILDER_DEFAULTS.conventions;
     const allows = agentic && settings.testCommands.length > 0;
-    if (Object.keys(bound).length === 0 && !named && !allows) return [...rest];
+    const denies = agentic && settings.deny.length > 0;
+    const optioned = named || allows || denies;
+    if (Object.keys(bound).length === 0 && !optioned) return [...rest];
     const extended = {
       ...options,
       ...(named ? { conventions: [settings.conventions] } : {}),
       ...(allows
         ? { allow: [...((options?.allow as readonly string[] | undefined) ?? []), ...settings.testCommands] }
         : {}),
+      ...(denies ? { deny: [...((options?.deny as readonly string[] | undefined) ?? []), ...settings.deny] } : {}),
     };
-    return [{ ...given, ...bound }, ...(named || allows ? [extended] : options === undefined ? [] : [options])];
+    return [{ ...given, ...bound }, ...(optioned ? [extended] : options === undefined ? [] : [options])];
   };
   const stage = async (definition: StageDefinition, ...rest: unknown[]) => {
     await extras(settings.stages.before, definition);

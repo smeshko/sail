@@ -1,7 +1,7 @@
 // The workflow package in a repository that is not sail (ADW-699, ADW-700): test/fixtures/app-repo/ holds only factory,
 // groom and review, each a thin call of the package's builder with the repository's label suffix (`app`), gate command
-// (`sh scripts/test.sh`), conventions file (`CLAUDE.md`), base branch (`main`), test commands (`npm test`) and no
-// tracker. `sail check` passes there, each workflow runs on the fakes to `completed`, and nothing a run sent an agent or
+// (`sh scripts/test.sh`), conventions file (`CLAUDE.md`), base branch (`main`), test commands (`npm test`), denied
+// commands (its deploy script) and no tracker. `sail check` passes there, each workflow runs on the fakes to `completed`, and nothing a run sent an agent or
 // posted names sail's own gate, tracker, base branch or paths.
 import { expect, test } from 'bun:test';
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -154,7 +154,35 @@ test("the factory implements FAKE-1, validates with the repository's gate alone 
   });
 }, 120_000);
 
-test("the factory's agents may run the repository's test commands, and npm's other commands and npx stay denied", async () => {
+test("groom labels FAKE-2 from the repository's label groups, holds back a label outside them, and its decide prompt lists them", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeAppRepo(repo);
+    const tickets = join(sail, 'fake', 'tickets.json');
+    writeFileSync(
+      tickets,
+      readFileSync(tickets, 'utf8').replace('"labels": ["groom-app"]', '"labels": ["groom-app", "feature", "api"]'),
+    );
+    const harness = join(sail, 'fake', 'harness.json');
+    const answers = JSON.parse(readFileSync(harness, 'utf8'));
+    answers.decide[0].output.actions = [
+      { kind: 'labels', set: { type: 'bug', platform: 'core' } },
+      { kind: 'labels', set: { type: 'bug', platform: 'web' } },
+    ];
+    writeFileSync(harness, `${JSON.stringify(answers, null, 2)}\n`);
+    repo.git('commit', '-qam', 'FAKE-2 carries labels, and decide sets them');
+    const { dir } = await runClean(repo, ['FAKE-2', '--workflow', 'groom']);
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels.sort()).toEqual(['bug', 'factory-app', 'planned-app', 'web']);
+    const comment = fakeTicket(repo.dir, 'FAKE-2').comments.at(-1)?.body ?? '';
+    expect(comment).toContain('- applied: labels bug, web');
+    expect(comment).toContain('- reported, not marked: labels (core is not a platform label)');
+    const decide = Object.entries(prompts(dir)).find(([path]) => path.endsWith('-decide/call-1/prompt.md'))?.[1] ?? '';
+    expect(decide).toContain('exactly one type (one of: `feature` `bug`)');
+    expect(decide).toContain('exactly one platform\n(one of: `web` `api`)');
+    expect(decide).not.toContain('`dashboard`');
+  });
+}, 120_000);
+
+test("the factory's agents may run the repository's test commands, and npm's other commands, npx, the cloud CLIs and the repository's denied commands stay denied", async () => {
   await withTempRepo(async (repo) => {
     writeAppRepo(repo);
     repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -170,6 +198,10 @@ test("the factory's agents may run the repository's test commands, and npm's oth
       'npm run test-publish',
       'npx vitest run',
       'git push origin HEAD',
+      'firebase deploy --only functions',
+      'gcloud run deploy',
+      './scripts/deploy.sh --prod',
+      'git status',
     ];
     const want = {
       'npm test': 'allow',
@@ -180,6 +212,10 @@ test("the factory's agents may run the repository's test commands, and npm's oth
       'npm run test-publish': denied('npm run test-publish'),
       'npx vitest run': denied('npx vitest run'),
       'git push origin HEAD': denied('git push origin HEAD'),
+      'firebase deploy --only functions': denied('firebase deploy --only functions'),
+      'gcloud run deploy': denied('gcloud run deploy'),
+      './scripts/deploy.sh --prod': denied('./scripts/deploy.sh --prod'),
+      'git status': 'allow',
     };
     // implement runs under the builder profile, check-tasks under the read-only one: both allow the test commands.
     expect(verdicts(permissionsOf(dir, 'implement#1'), commands)).toEqual(want);

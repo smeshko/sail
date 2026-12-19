@@ -974,6 +974,7 @@ _Avoid_: startup check, validation, health check
 
 **Credential source**:
 Where sail reads a credential variable an adapter requires when the environment leaves it unset or empty: the keychain items `linear-api-key` (`LINEAR_API_KEY`), `claude-oauth-token` (`CLAUDE_CODE_OAUTH_TOKEN`) and `typesafe-api-key` (`TYPESAFE_API_KEY`), or `gh auth token` (`GITHUB_TOKEN`).
+A repository's `credentials` in `project.yaml` names a keychain item of its own for any variable, over those, so two clones on one machine can each read a key of their own, such as the Linear keys of two workspaces.
 The sources are fixed, a variable that is set is never looked up, and `SAIL_CREDENTIAL_LOOKUP=off` turns the lookup off.
 A value so filled is masked like any credential.
 _Avoid_: credential provider, secret store

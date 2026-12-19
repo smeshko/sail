@@ -339,3 +339,25 @@ test('workflowPackage with an unknown property is an issue', () => {
   );
   expect('issues' in readConfig(dir)).toBe(true);
 });
+
+test('credentials is read as written, and left out when project.yaml has none', () => {
+  const dir = sailDir(
+    `name: x\nsail: '>=0.0.0'\n${ADAPTERS}credentials:\n  LINEAR_API_KEY: { keychain: linear-api-key-web }\n`,
+  );
+  const config = readConfig(dir);
+  if ('issues' in config) throw new Error(JSON.stringify(config.issues));
+  expect(config.credentials).toEqual({ LINEAR_API_KEY: { keychain: 'linear-api-key-web' } });
+  const none = readConfig(sailDir(`name: x\nsail: '>=0.0.0'\n${ADAPTERS}`));
+  expect('issues' in none ? none.issues : none.credentials).toBeUndefined();
+});
+
+test('the schema refuses a credential with no keychain item, an empty one, another source and a lower-case name', () => {
+  const issuesOf = (credentials: string) => {
+    const config = readConfig(sailDir(`name: x\nsail: '>=0.0.0'\n${ADAPTERS}credentials:\n${credentials}\n`));
+    return 'issues' in config ? config.issues.length : 0;
+  };
+  expect(issuesOf('  LINEAR_API_KEY: {}')).toBeGreaterThan(0);
+  expect(issuesOf("  LINEAR_API_KEY: { keychain: '' }")).toBeGreaterThan(0);
+  expect(issuesOf('  LINEAR_API_KEY: { command: [gh, auth, token] }')).toBeGreaterThan(0);
+  expect(issuesOf('  linear_api_key: { keychain: linear-api-key-web }')).toBeGreaterThan(0);
+});

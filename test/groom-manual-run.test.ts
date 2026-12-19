@@ -42,6 +42,24 @@ test("groom sets the ticket's labels: one of each group, taking off the group's 
   });
 }, 120_000);
 
+test("groom holds back a labels action naming a label outside sail's groups, and reports why", async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = writeGroomRepo(repo);
+    edit(sailDir, 'fake/tickets.json', '"labels": ["groom"]', '"labels": ["groom", "bug", "core"]');
+    repo.git('commit', '-am', 'FAKE-2 carries labels');
+    reseed(sailDir, 'decide', (output) => {
+      output.actions = [{ kind: 'labels', set: { type: 'chore', platform: 'ios', source: 'dogfooding' } }];
+    });
+    const { code, stderr } = await runCaptured(GROOM_RUN, repo.dir, { env: repo.env });
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels.sort()).toEqual(['bug', 'core', 'open-questions']);
+    expect(lastComment(repo.dir)).toContain(
+      '- reported, not marked: labels (chore is not a type label; ios is not a platform label)',
+    );
+  });
+}, 120_000);
+
 test('groom rules a ticket manual: labels it manual, plans nothing, and still applies its relation', async () => {
   await withTempRepo(async (repo) => {
     const sailDir = writeGroomRepo(repo);

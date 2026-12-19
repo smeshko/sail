@@ -22,6 +22,10 @@ const OUTWARD = [
   'scp *',
   'rsync *',
   'nc *',
+  // Cloud CLIs act on a project outside the run: a deploy, a database write, a secret read.
+  'firebase *',
+  'gcloud *',
+  'gsutil *',
   'npm *',
   'npx *',
   'bun publish *',

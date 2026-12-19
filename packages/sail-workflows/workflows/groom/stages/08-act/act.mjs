@@ -42,12 +42,18 @@ if (verdict.outcome === 'planned' && (planDoc === null || verdict.plan === null)
   throw new Error('a planned verdict needs its plan.md and its plan');
 }
 
-/** Each label group AGENTS.md names: a `labels` action takes off the group's other labels before it adds its own. */
-const GROUPS = {
-  type: ['feature', 'bug', 'refactoring'],
-  platform: ['core', 'cli', 'dashboard'],
-  source: ['dogfooding', 'code-review', 'field-report', 'bug-finder'],
-};
+/**
+ * Each label group: $INPUT_LABELGROUPS when the builder names a repository's own, sail's as its AGENTS.md names them
+ * otherwise. A `labels` action takes off the group's other labels before it adds its own, and a split's slices carry
+ * the original's.
+ */
+const GROUPS = process.env.INPUT_LABELGROUPS
+  ? JSON.parse(read('INPUT_LABELGROUPS'))
+  : {
+      type: ['feature', 'bug', 'refactoring'],
+      platform: ['core', 'cli', 'dashboard'],
+      source: ['dogfooding', 'code-review', 'field-report', 'bug-finder'],
+    };
 
 /** Runs `sail port …`, failing the step when it fails: its one line of JSON. */
 function port(args) {

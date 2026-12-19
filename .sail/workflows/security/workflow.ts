@@ -38,7 +38,7 @@ export default workflow(
   'security',
   {
     intake: scheduled,
-    version: 2,
+    version: 3,
     // Weekly: a run may spend up to $20, six class checks and four confirmations at $2 each.
     schedule: { every: '168h' },
     maxConcurrentRuns: 1,

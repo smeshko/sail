@@ -5,7 +5,16 @@
 //
 // Each test has a repository of its own: a module's path is its own, because Bun caches a failed import per path.
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { BUILTINS } from '../../src/adapters/index';
@@ -1354,4 +1363,30 @@ test('missingCredential() answers undefined for a definition with no checkModels
     before: 'needs KEY_b, which is not set',
     after: undefined,
   });
+});
+
+test("a repository's credentials name the keychain item an unset variable is read from, through the security on the PATH", async () => {
+  const bin = mkdtempSync(join(tmpdir(), 'sail-own-credential-'));
+  writeFileSync(
+    join(bin, 'security'),
+    '#!/bin/sh\n[ "$3" = linear-api-key-web ] && { echo lin_web; exit 0; }\n[ "$3" = linear-api-key ] && { echo lin_sail; exit 0; }\nexit 44\n',
+  );
+  chmodSync(join(bin, 'security'), 0o755);
+  try {
+    const seen: Env[] = [];
+    const { sailDir } = repo();
+    const config = configOf({ ticketSource: { use: 'keyed' } });
+    const resolved = resolvedOrThrow(
+      await resolveAdapters({
+        sailDir,
+        config: { ...config, credentials: { LINEAR_API_KEY: { keychain: 'linear-api-key-web' } } },
+        builtins: { ...BUILTINS, ...builtin('keyed', 'ticketSource', keyed(seen)) },
+        env: { PATH: `${bin}:/usr/bin:/bin`, SAIL_CREDENTIAL_LOOKUP: 'on' },
+      }),
+    );
+    expect(seen[0]?.LINEAR_API_KEY).toBe('lin_web');
+    expect(resolved.credentials).toEqual({ LINEAR_API_KEY: 'lin_web' });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
 });
