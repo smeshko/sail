@@ -39,10 +39,10 @@ export function topButton(id: ViewActionId): SafeHtml {
   return html`<button class="btn" type="button" data-action="${id}" aria-label="${action.label}" title="${tip}">${glyph}</button>`;
 }
 
-/** Today's spend as the top bar draws it, in the `spend` region. Empty before the first index. */
-export function renderSpend(spend: { usd: number; runs: number } | undefined): SafeHtml {
-  if (spend === undefined) return html``;
-  const amount = cost(spend.usd);
-  const runs = `${spend.runs} ${spend.runs === 1 ? 'run' : 'runs'}`;
-  return html`<button class="spend" type="button" data-action="open-cost-today" title="spend today across every repository: ${amount} · ${runs}"><b>${amount}</b><span class="spend-rest"> today · ${runs}</span></button>`;
+/** Today's cost as the top bar draws it, in the `today-cost` region. Empty before the first index. */
+export function renderTodayCost(today: { usd: number; runs: number } | undefined): SafeHtml {
+  if (today === undefined) return html``;
+  const amount = cost(today.usd);
+  const runs = `${today.runs} ${today.runs === 1 ? 'run' : 'runs'}`;
+  return html`<button class="today-cost" type="button" data-action="open-cost-today" title="cost today across every repository: ${amount} · ${runs}"><b>${amount}</b><span class="today-cost-rest"> today · ${runs}</span></button>`;
 }

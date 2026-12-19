@@ -1307,6 +1307,11 @@ The centre holds the report's totals, the merged count, and its workflow, stage 
 Its URL names it as `cost=<repo>` and `since` unless `30d`, and `g c` or `5` goes to it.
 _Avoid_: spend view, billing view
 
+**Today's cost**:
+The dashboard's top-bar figure: what the runs that started since the machine's local midnight cost, summed across every registered repository, and how many they are, as `$X today · N runs`.
+It is drawn again on every index message and at each local midnight, and a click opens the Cost view on its `today` window.
+_Avoid_: today's spend, daily bill
+
 **Queues view**:
 The list of every workflow's queue: one group per repository, its header carrying the repository's watch buttons, and one row per queue under it.
 A queue's row names its watch state, what waits, runs, failed and is parked (a zero count left out), when it was last polled, a paused poll and a held dispatch, and carries poll, watch and unwatch beside its open button, which opens its queue view beside the list.

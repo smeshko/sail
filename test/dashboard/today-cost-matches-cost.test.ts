@@ -1,7 +1,7 @@
 // The top bar's figure is the sum of what `sail cost --since today` reports over the registered repositories (ADW-682).
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { index } from '../../src/dashboard/files';
-import { listRepos, todaySpend } from '../../src/dashboard/page/index-model';
+import { listRepos, todayCost } from '../../src/dashboard/page/index-model';
 import { costReport, parseSince } from '../../src/engine/cost';
 import { type Machine, machine } from '../helpers/dashboard';
 import { copyGoldenRun } from '../helpers/golden-run';
@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => m.remove());
 
-test('todaySpend over the index equals the cost reports of today, summed over the registered repositories', () => {
+test('todayCost over the index equals the cost reports of today, summed over the registered repositories', () => {
   const now = new Date();
   now.setHours(12, 0, 0, 0);
   const today = (hour: number) => new Date(new Date(now).setHours(hour)).toISOString();
@@ -27,13 +27,13 @@ test('todaySpend over the index equals the cost reports of today, summed over th
   if (!(since instanceof Date)) throw new Error('today was refused');
   const reports = [m.alpha, m.beta].map((clone) => costReport(clone.sailDir, { since }));
   const tz = -now.getTimezoneOffset();
-  const spend = todaySpend(listRepos(index(m.registryDir), now.getTime()), { now: now.getTime(), tz });
+  const total = todayCost(listRepos(index(m.registryDir), now.getTime()), { now: now.getTime(), tz });
 
   expect(reports.map((report) => report.runs)).toEqual([1, 2]);
-  expect(spend.runs).toBe(3);
-  expect(spend.usd).toBeCloseTo(
+  expect(total.runs).toBe(3);
+  expect(total.usd).toBeCloseTo(
     reports.reduce((sum, report) => sum + report.totalUsd, 0),
     9,
   );
-  expect(spend.usd).toBeCloseTo(4.05, 9);
+  expect(total.usd).toBeCloseTo(4.05, 9);
 });

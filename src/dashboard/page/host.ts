@@ -7,7 +7,7 @@
 export const REGIONS = [
   'sidebar',
   'list',
-  'spend',
+  'today-cost',
   'link',
   'main',
   'inspector',

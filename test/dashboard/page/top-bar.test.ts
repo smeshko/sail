@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { ICONS } from '../../../src/dashboard/page/icons';
 import { NAV } from '../../../src/dashboard/page/keymap';
 import { generalRows } from '../../../src/dashboard/page/menu-model';
-import { renderSpend, topButton, VIEW_ACTIONS } from '../../../src/dashboard/page/top-bar';
+import { renderTodayCost, topButton, VIEW_ACTIONS } from '../../../src/dashboard/page/top-bar';
 
 const dir = new URL('../../../src/dashboard/page/', import.meta.url);
 const html = readFileSync(new URL('index.html', dir), 'utf8');
@@ -66,17 +66,17 @@ test('no file of the page holds a glyph icon or an old wording', () => {
   expect(holding([['x.ts', "label: 'toggle inspector'"]], old)).toEqual(['x.ts']);
 });
 
-test('the spend figure draws the amount, then the words after it, with a title naming every repository', () => {
-  const drawn = renderSpend({ usd: 298.9, runs: 97 }).value;
+test("today's cost draws the amount, then the words after it, with a title naming every repository", () => {
+  const drawn = renderTodayCost({ usd: 298.9, runs: 97 }).value;
   expect(drawn).toBe(
-    '<button class="spend" type="button" data-action="open-cost-today" title="spend today across every repository: $298.90 · 97 runs"><b>$298.90</b><span class="spend-rest"> today · 97 runs</span></button>',
+    '<button class="today-cost" type="button" data-action="open-cost-today" title="cost today across every repository: $298.90 · 97 runs"><b>$298.90</b><span class="today-cost-rest"> today · 97 runs</span></button>',
   );
-  expect(renderSpend({ usd: 0.5, runs: 1 }).value).toContain('<span class="spend-rest"> today · 1 run</span>');
-  expect(renderSpend(undefined).value).toBe('');
+  expect(renderTodayCost({ usd: 0.5, runs: 1 }).value).toContain('<span class="today-cost-rest"> today · 1 run</span>');
+  expect(renderTodayCost(undefined).value).toBe('');
 });
 
-test('index.html holds the spend region inside the top bar and hides the words after the amount under 800px', () => {
+test('index.html holds the today-cost region inside the top bar and hides the words after the amount under 800px', () => {
   const header = html.slice(html.indexOf('<header class="top"'), html.indexOf('</header>'));
-  expect(header).toContain('<div id="spend"></div>');
-  expect(html).toMatch(/@media \(max-width: 799px\) \{[\s\S]*?\.spend-rest \{\s*display: none;/);
+  expect(header).toContain('<div id="today-cost"></div>');
+  expect(html).toMatch(/@media \(max-width: 799px\) \{[\s\S]*?\.today-cost-rest \{\s*display: none;/);
 });

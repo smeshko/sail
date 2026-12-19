@@ -539,15 +539,15 @@ test('boot draws the sidebar and the list from the first index and opens no run;
     'main',
     'menu',
     'sidebar',
-    'spend',
     'status',
     'toasts',
+    'today-cost',
   ]);
   plainIndex();
   expect(host.open('run=')).toEqual([]);
   host.renders = [];
   host.advance(100);
-  expect(host.renders.sort()).toEqual(['list', 'main', 'sidebar', 'spend', 'status']);
+  expect(host.renders.sort()).toEqual(['list', 'main', 'sidebar', 'status', 'today-cost']);
   expect(host.regions.status).toContain('<span>Active</span><span>1 waiting on you</span>');
   expect(host.regions.sidebar).toContain('<span class="nm">alpha</span>');
   expect(host.regions.sidebar).toContain('<span class="nm">beta</span>');
@@ -1821,7 +1821,7 @@ test("a region whose draw throws shows that it couldn't be drawn, and every othe
   host.renders = [];
   host.push(host.open('index')[0], broken);
   expect(() => host.advance(100)).not.toThrow();
-  expect(host.renders.sort()).toEqual(['list', 'sidebar', 'spend']);
+  expect(host.renders.sort()).toEqual(['list', 'sidebar', 'today-cost']);
   expect(host.regions.list).toContain('this part of the page could not be drawn');
   expect(cards(host.regions.main)).toHaveLength(8);
 });
@@ -7113,7 +7113,7 @@ describe("the flow lens reads a call's result.json again once it may have change
   });
 });
 
-describe('the top bar spend (ADW-682)', () => {
+describe("the top bar's cost today (ADW-682)", () => {
   /** The index with the first run of each repository started now, the first of them with `costUsd` and a second repository's own. */
   const withToday = (costs: [number, number]) => {
     const message = indexMessage();
@@ -7137,11 +7137,11 @@ describe('the top bar spend (ADW-682)', () => {
     host.push(host.open('index')[0], withToday([1.5, 2]));
     host.advance(100);
     const { reads } = host;
-    expect(host.regions.spend).toContain('<b>$3.50</b><span class="spend-rest"> today · 2 runs</span>');
-    expect(host.regions.spend).toContain('across every repository');
+    expect(host.regions['today-cost']).toContain('<b>$3.50</b><span class="today-cost-rest"> today · 2 runs</span>');
+    expect(host.regions['today-cost']).toContain('across every repository');
     host.push(host.open('index')[0], withToday([4, 2]));
     host.advance(100);
-    expect(host.regions.spend).toContain('<b>$6.00</b>');
+    expect(host.regions['today-cost']).toContain('<b>$6.00</b>');
     expect(host.reads).toEqual(reads);
   });
 
@@ -7150,13 +7150,13 @@ describe('the top bar spend (ADW-682)', () => {
     page = boot(host);
     host.push(host.open('index')[0], withToday([1.5, 2]));
     host.advance(100);
-    expect(host.regions.spend).toContain('<b>$3.50</b>');
+    expect(host.regions['today-cost']).toContain('<b>$3.50</b>');
     const midnight = Date.parse('2026-10-02T00:00:00.000Z');
     const first = page.store.midnightTimer;
     host.advance(midnight - host.clock - 1000);
-    expect(host.regions.spend).toContain('<b>$3.50</b>');
+    expect(host.regions['today-cost']).toContain('<b>$3.50</b>');
     host.advance(2000);
-    expect(host.regions.spend).toContain('<b>$0.00</b><span class="spend-rest"> today · 0 runs</span>');
+    expect(host.regions['today-cost']).toContain('<b>$0.00</b><span class="today-cost-rest"> today · 0 runs</span>');
     // The next midnight has a timer of its own, and a stopped page leaves it no more.
     const next = page.store.midnightTimer;
     expect([first === undefined, next === undefined, next === first]).toEqual([false, false, false]);

@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { index } from '../../../src/dashboard/files';
 import type { QueueOffers } from '../../../src/dashboard/offers';
-import { listRepos, pollKind, queuePanels, todaySpend, workflowOf } from '../../../src/dashboard/page/index-model';
+import { listRepos, pollKind, queuePanels, todayCost, workflowOf } from '../../../src/dashboard/page/index-model';
 import type { QueueWatch } from '../../../src/dashboard/watch-state';
 import {
   FAKE_2_ID,
@@ -423,7 +423,7 @@ test('listRun carries ofTicket, merged and the summary message, and a pull-reque
   ]);
 });
 
-test('todaySpend sums and counts only the runs started today across every repository, at the given offset', () => {
+test('todayCost sums and counts only the runs started today across every repository, at the given offset', () => {
   const repos = [
     {
       runs: [
@@ -434,8 +434,8 @@ test('todaySpend sums and counts only the runs started today across every reposi
     },
     { runs: [{ startedAt: '2026-10-01T00:00:00.000Z', costUsd: 2.25 }, { costUsd: 7 }] },
   ];
-  expect(todaySpend(repos, { now: NOW, tz: 0 })).toEqual({ usd: 3.75, runs: 3 });
+  expect(todayCost(repos, { now: NOW, tz: 0 })).toEqual({ usd: 3.75, runs: 3 });
   // At 120 minutes east of UTC, 23:30Z of the 30th is already the 1st, and the day is the 1st still.
-  expect(todaySpend(repos, { now: NOW, tz: 120 })).toEqual({ usd: 13.75, runs: 4 });
-  expect(todaySpend([], { now: NOW, tz: 0 })).toEqual({ usd: 0, runs: 0 });
+  expect(todayCost(repos, { now: NOW, tz: 120 })).toEqual({ usd: 13.75, runs: 4 });
+  expect(todayCost([], { now: NOW, tz: 0 })).toEqual({ usd: 0, runs: 0 });
 });

@@ -289,20 +289,20 @@ export function pollKind(events: readonly { type: string }[]): 'ticket' | 'pr' |
   return kind === 'ticket' || kind === 'pr' || kind === 'tick' ? kind : undefined;
 }
 
-/** What the machine spent on the runs that started today: their summed cost and their count. */
-export interface TodaySpend {
+/** What the runs that started today cost, summed, and their count. */
+export interface TodayCost {
   usd: number;
   runs: number;
 }
 
 /**
- * Today's spend across every repository: the sum of `costUsd` and the count of the runs whose `startedAt` falls on the
+ * Today's cost across every repository: the sum of `costUsd` and the count of the runs whose `startedAt` falls on the
  * local day of `clock.now` (ms since the epoch, `clock.tz` minutes east of UTC). A run with no cost counts as $0.
  */
-export function todaySpend(
+export function todayCost(
   repos: readonly { runs: readonly { startedAt?: string | undefined; costUsd?: number | undefined }[] }[],
   clock: { now: number; tz: number },
-): TodaySpend {
+): TodayCost {
   const today = dayOfMs(clock.now, clock.tz);
   let usd = 0;
   let runs = 0;
