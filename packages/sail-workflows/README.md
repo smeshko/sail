@@ -49,8 +49,8 @@ export default factory({
 });
 ```
 
-The other builders take the same arguments: `groom()` (`workflows/groom/builder`), `reviewWorkflow()` and
-`reviewLight()` (also `leakCheck` and `reviewers`), `chore()`, `hotfix()` and `triage()`.
+The other builders take the same arguments: `groom()` (`workflows/groom/builder`, also `labelGroups`),
+`reviewWorkflow()` and `reviewLight()` (also `leakCheck` and `reviewers`), `chore()`, `hotfix()` and `triage()`.
 
 | Argument | Default | |
 | --- | --- | --- |
@@ -64,6 +64,7 @@ The other builders take the same arguments: `groom()` (`workflows/groom/builder`
 | `testCommands` | none | command patterns agents may run though `npm` and `npx` are denied, such as `npm test *` |
 | `deny` | none | command patterns no agent may run beyond `lib/permissions.ts`'s, such as `scripts/deploy.sh *` |
 | `stages` | none | `{ before, after }`: extra stages by the step they go around |
+| `labelGroups` | sail's | groom: the labels a groomed ticket carries, `{ type, platform, source }`: one type, one platform, at most one source. A `labels` action naming any other is held back |
 | `leakCheck`, `reviewers` | none | review: a leak-check stage, and extra reviewers made with `reviewer()` |
 
 Create the labels the workflows use, each with the suffix: the roles above. A gate, conventions file or tracker other
@@ -84,6 +85,6 @@ Known limits:
 
 - The review shows no demonstration outside sail: the demonstrate agent drives sail's demo harness, so groom plans
   `Surface: none`.
-- groom's label action knows sail's types and platforms; chore's prose rule and hotfix's ship criteria read sail's
+- chore's prose rule and hotfix's ship criteria read sail's
   layout (`test/`, `src/`); propose-memory reads the repository's `.sail/lib/leak-scan.mjs`.
 - `sail stage run` runs only a stage under `.sail/`, not one of the package.

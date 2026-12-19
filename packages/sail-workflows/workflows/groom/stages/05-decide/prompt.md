@@ -70,8 +70,10 @@ from it again.
 over both, choose `merge`, not `related`. Use `related` only for work that stays separate.
 A prerequisite that has not landed is `blocked_by`, which the watcher waits on, never `related`.
 
-**Labels.** Every ticket carries exactly one type (`feature`, `bug`, `refactoring`), exactly one platform (`core`, `cli`,
-`dashboard`), and at most one source (`dogfooding`, `code-review`, `field-report`, `bug-finder`). Choose `labels` whenever the ticket
+{{#if labelGroups}}**Labels.** Every ticket carries exactly one type (one of:{{#each labelGroups.type}} `{{this}}`{{/each}}), exactly one platform
+(one of:{{#each labelGroups.platform}} `{{this}}`{{/each}}), and at most one source (one of:{{#each labelGroups.source}} `{{this}}`{{/each}}). No other
+label name is one of these groups', and a `labels` action naming one is held back. Choose `labels` whenever the ticket{{else}}**Labels.** Every ticket carries exactly one type (`feature`, `bug`, `refactoring`), exactly one platform (`core`, `cli`,
+`dashboard`), and at most one source (`dogfooding`, `code-review`, `field-report`, `bug-finder`). Choose `labels` whenever the ticket{{/if}}
 breaks that rule or carries a wrong one; leave out `source` when none fits. Set the labels of a ticket you cancel or
 absorb too: they say what the backlog let go.
 

@@ -36,9 +36,12 @@ import { readTicket } from './intake';
 import {
   type Decision,
   type Findings,
+  type LabelGroups,
+  SAIL_LABEL_GROUPS,
   Settings,
   type SettledQuestionsInput,
   type SettledWorthInput,
+  strayLabels,
   type TicketRouted,
   type Verdict,
   type Worth,
@@ -93,6 +96,8 @@ interface Context {
   readonly split: { readonly from: string | null; readonly family: readonly string[] };
   /** groom's `settings.json`, as the run header recorded it. */
   readonly settings: z.infer<typeof Settings>;
+  /** The label groups a `labels` action's labels must come from. */
+  readonly labelGroups: z.infer<typeof LabelGroups>;
 }
 
 /**
@@ -174,7 +179,8 @@ function heldCancel(context: Context): string | undefined {
  * `duplicate`, a `cancel` or a `merge` that absorbs this ticket ends it, and no other of them applies after that; a
  * ticket that survives a merge is never canceled. A `cancel` passes the worth check's numbers as the settings' `cancel` says, a `merge`
  * as its `mergeConfidence` and `duplicateConfidence` say,
- * never for a kept ticket, and one `merge` and one `labels` apply per run. An `edit` that names nothing to change is reported. A relation of any kind (`related`, `blocks`, `blocked_by`) is applied only to one of `others`,
+ * never for a kept ticket, and one `merge` and one `labels` apply per run, a `labels` only when each of its labels is its
+ * group's. An `edit` that names nothing to change is reported. A relation of any kind (`related`, `blocks`, `blocked_by`) is applied only to one of `others`,
  * never to `ticketKey` itself: the judge and the checks read the ticket's text, which can name any key. A planned ticket
  * is also blocked by the open planned ticket whose plan shares a file with its own, which the workflow adds after the
  * plan is written, under the same rule. One `split` applies per run, last, and ends the run `manual` with no plan: of two to
@@ -200,7 +206,9 @@ function limit(decision: z.infer<typeof Decision>, context: Context): z.infer<ty
       continue;
     }
     if (action.kind === 'labels') {
+      const stray = strayLabels(action.set, context.labelGroups);
       if (apply.some((each) => each.kind === 'labels')) reported.push('labels (the labels are already set)');
+      else if (stray.length > 0) reported.push(`labels (${stray.join('; ')})`);
       else apply.push(action);
       continue;
     }
@@ -324,7 +332,13 @@ function routeOf(
 }
 
 /** groom's arguments: the base every builder takes. Its labels are the ones its ticket routes and outcomes put on. */
-export type GroomArguments = BuilderArguments;
+export interface GroomArguments extends BuilderArguments {
+  /**
+   * The label groups a groomed ticket's labels come from: exactly one type, exactly one platform, at most one source.
+   * sail's own, `SAIL_LABEL_GROUPS`, by default.
+   */
+  readonly labelGroups?: z.infer<typeof LabelGroups>;
+}
 
 /** The groom workflow for a repository's arguments. */
 export function groom(args: GroomArguments = {}) {
@@ -332,8 +346,11 @@ export function groom(args: GroomArguments = {}) {
   /** The designation label: a ticket carrying it is groomed, and the run takes it off. */
   const LABEL = built.labels.groom;
   const named = customLabels(built);
-  /** What act is bound beside its label: the labels by role, when any is renamed. */
-  const labelling = named === undefined ? {} : { labels: named };
+  const labelGroups = args.labelGroups ?? SAIL_LABEL_GROUPS;
+  /** What decide is bound: the label groups, when they are not sail's. */
+  const grouping = args.labelGroups === undefined ? {} : { labelGroups };
+  /** What act is bound beside its label: the labels by role, when any is renamed, and the label groups when not sail's. */
+  const labelling = { ...(named === undefined ? {} : { labels: named }), ...grouping };
   return workflow(
     'groom',
     {
@@ -425,7 +442,7 @@ export function groom(args: GroomArguments = {}) {
         };
       }
       const routed = await run.stage(ticketRoute, { ticket: run.intake.files['ticket.json'] });
-      const decided = await run.stage(decide, { brief, others, findings, routes: routed.output });
+      const decided = await run.stage(decide, { brief, others, findings, routes: routed.output, ...grouping });
       if (decided.outcome === 'blocked') return handOff(`decide blocked: ${decided.reason}`);
       // An entry decide proposed for the memory goes to the standing memory pull request. Nothing it returns changes the run.
       const proposed = decided.files['memory-proposal.json'];
@@ -453,6 +470,7 @@ export function groom(args: GroomArguments = {}) {
         fromReview: run.input.fromReview,
         split: run.input.split,
         settings,
+        labelGroups,
       });
       if (verdict.outcome !== 'planned') {
         const acted = await run.stage(act, {

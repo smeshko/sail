@@ -154,6 +154,34 @@ test("the factory implements FAKE-1, validates with the repository's gate alone 
   });
 }, 120_000);
 
+test("groom labels FAKE-2 from the repository's label groups, holds back a label outside them, and its decide prompt lists them", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeAppRepo(repo);
+    const tickets = join(sail, 'fake', 'tickets.json');
+    writeFileSync(
+      tickets,
+      readFileSync(tickets, 'utf8').replace('"labels": ["groom-app"]', '"labels": ["groom-app", "feature", "api"]'),
+    );
+    const harness = join(sail, 'fake', 'harness.json');
+    const answers = JSON.parse(readFileSync(harness, 'utf8'));
+    answers.decide[0].output.actions = [
+      { kind: 'labels', set: { type: 'bug', platform: 'core' } },
+      { kind: 'labels', set: { type: 'bug', platform: 'web' } },
+    ];
+    writeFileSync(harness, `${JSON.stringify(answers, null, 2)}\n`);
+    repo.git('commit', '-qam', 'FAKE-2 carries labels, and decide sets them');
+    const { dir } = await runClean(repo, ['FAKE-2', '--workflow', 'groom']);
+    expect(fakeTicket(repo.dir, 'FAKE-2').labels.sort()).toEqual(['bug', 'factory-app', 'planned-app', 'web']);
+    const comment = fakeTicket(repo.dir, 'FAKE-2').comments.at(-1)?.body ?? '';
+    expect(comment).toContain('- applied: labels bug, web');
+    expect(comment).toContain('- reported, not marked: labels (core is not a platform label)');
+    const decide = Object.entries(prompts(dir)).find(([path]) => path.endsWith('-decide/call-1/prompt.md'))?.[1] ?? '';
+    expect(decide).toContain('exactly one type (one of: `feature` `bug`)');
+    expect(decide).toContain('exactly one platform\n(one of: `web` `api`)');
+    expect(decide).not.toContain('`dashboard`');
+  });
+}, 120_000);
+
 test("the factory's agents may run the repository's test commands, and npm's other commands, npx, the cloud CLIs and the repository's denied commands stay denied", async () => {
   await withTempRepo(async (repo) => {
     writeAppRepo(repo);
