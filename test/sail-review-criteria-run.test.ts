@@ -76,6 +76,7 @@ test('a judge that leaves a picked criterion unanswered fails the run, naming th
     expect(code).toBe(1);
     const ended = readEvents(dir).find((event) => event.type === 'run:end');
     expect(JSON.stringify(ended)).toContain(`judge left criterion ${ID} without a verdict`);
+    expect(JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'))).not.toHaveProperty('handOver');
   });
 }, 120_000);
 
@@ -91,13 +92,13 @@ test('a criteria file that repeats an id ends the run at criteria#1, before vali
   });
 }, 120_000);
 
-test('the run header records review at version 24', async () => {
+test('the run header records review at version 25', async () => {
   await withTempRepo(async (repo) => {
     setUp(repo);
     oneRound(repo);
     const { dir } = await review(repo);
     const header = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
-    expect(header.workflow.version).toBe(24);
+    expect(header.workflow.version).toBe(25);
   });
 }, 120_000);
 

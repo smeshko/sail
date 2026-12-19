@@ -43,7 +43,7 @@ export function factory(args: FactoryArguments = {}) {
     'factory',
     {
       intake: ticket,
-      version: 21,
+      version: 22,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },
@@ -71,7 +71,7 @@ export function factory(args: FactoryArguments = {}) {
           workflow: 'factory',
           unstart: true,
         });
-        return run.fail(full);
+        return run.handOver(full, { nextStep: `clear the cause and put \`${LABEL}\` back to run it again` });
       };
       // The plan groom wrote and attached to the ticket: the factory plans nothing itself.
       const p = await run.stage(loadPlan, { ticketKey: run.input.ticketKey });

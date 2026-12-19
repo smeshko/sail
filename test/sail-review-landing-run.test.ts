@@ -22,10 +22,14 @@ test('a pull request that changes a gate file is handed to a human before any me
     const answers = seed() as { answers: Record<string, unknown> };
     answers.answers['leak-3'] = { type: 'noul', noul: 0 };
     setUp(repo, answers, 'bunfig.toml');
-    const { code, keys } = await review(repo);
+    const { code, keys, dir } = await review(repo);
     expect(code).toBe(1);
     expect(keys.filter((key) => key.startsWith('merge#'))).toEqual([]);
     expect(keys.slice(-2)).toEqual(['gate-files#1', 'hand-over#1']);
+    const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
+    expect(summary).toMatchObject({ status: 'failed', stopReason: 'workflow_failed' });
+    expect(summary.handOver.reason).toContain('changes gate files: bunfig.toml');
+    expect(summary.handOver.nextStep).toContain('factory');
     const pr = await pullRequest(repo);
     expect(pr.labels.includes('factory')).toBe(false);
     expect(pr.labels.includes('needs-human')).toBe(true);

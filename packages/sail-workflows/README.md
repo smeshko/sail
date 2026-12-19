@@ -27,7 +27,7 @@ every builder's stages read:
 ```yaml
 conventions: [CLAUDE.md]
 # The absolute path of the snapshot, or one relative to the repository.
-workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.5.0, version: 1.5.0 }
+workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.6.0, version: 1.6.0 }
 ```
 
 - `.sail/memory/groom.yaml` and `.sail/memory/review.yaml`, each `entries: []` to start.

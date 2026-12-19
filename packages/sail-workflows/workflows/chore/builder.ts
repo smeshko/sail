@@ -28,7 +28,7 @@ export function chore(args: ChoreArguments = {}) {
     'chore',
     {
       intake: ticket,
-      version: 5,
+      version: 6,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 1,
       description: 'write a prose-only ticket with no plan, check it changed prose only, validate, pull request',
@@ -39,7 +39,9 @@ export function chore(args: ChoreArguments = {}) {
       const { ticketKey } = run.input;
       const handOff = async (reason: string) => {
         await run.stage(handOverTicket, { ticketKey, label: LABEL, reason, workflow: 'chore', unstart: true });
-        return run.fail(reason);
+        return run.handOver(reason, {
+          nextStep: `clear the cause and put \`${LABEL}\` back to run it again`,
+        });
       };
 
       let described: { title: string; body: ProducedFile } | null = null;

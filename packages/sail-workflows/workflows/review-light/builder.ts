@@ -36,7 +36,7 @@ export function reviewLight(args: ReviewArguments = {}) {
     'review-light',
     {
       intake: pr,
-      version: 8,
+      version: 9,
       settings: Settings,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 2,

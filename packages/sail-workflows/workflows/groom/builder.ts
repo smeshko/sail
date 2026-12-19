@@ -355,7 +355,7 @@ export function groom(args: GroomArguments = {}) {
     'groom',
     {
       intake: readTicket,
-      version: 14,
+      version: 15,
       settings: Settings,
       watch: { every: '15m', label: LABEL },
       // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:
@@ -375,7 +375,9 @@ export function groom(args: GroomArguments = {}) {
       const { ticketKey } = run.input;
       const handOff = async (reason: string) => {
         await run.stage(handOverTicket, { ticketKey, label: LABEL, reason, workflow: 'groom', unstart: false });
-        return run.fail(reason);
+        return run.handOver(reason, {
+          nextStep: `clear the cause and put \`${LABEL}\` back to run it again`,
+        });
       };
 
       const { settings } = run;

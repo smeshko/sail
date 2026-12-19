@@ -10,7 +10,7 @@
 // Landing has up to three merges of its own, whatever the fix rounds used: each retry merges the base in, an agent
 // resolving any conflict, and sends checks still red after a rerun to fix as findings; each is validated and pushed before
 // the next merge, and the last merge fails instead of retrying. A review that leaves findings open, one too thin to trust,
-// or a pull request that can't land in its three merges, comments why, takes the label off and fails, leaving the pull
+// or a pull request that can't land in its three merges, comments why, takes the label off and ends the run with a hand-over, leaving the pull
 // request to a human; so does one a stage blocked, which also puts needs-human on, since no run of it would get further.
 // A pull request that changes a gate file is handed to a human before any merge, and the caller's `beforeMerge` may end
 // the run first. The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
@@ -139,10 +139,12 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   const pullRequest = { number, url: run.input.url };
   const gateCommand = options.gate ?? 'bun run gate';
   const baseBranch = options.baseBranch ?? 'staging';
-  /** A stage blocked on what no run of this review can change: the pull request goes to a human, and the run fails. */
+  /** What a person does once the review has stopped: the comment the hand-over stages post says the same. */
+  const nextStep = `put \`${options.label}\` back to review it again`;
+  /** A stage blocked on what no run of this review can change: the pull request goes to a human, and the run records a hand-over. */
   const handOff = async (reason: string) => {
     await run.stage(handOver, { pr: pullRequest, label: options.label, reason });
-    return run.fail(reason);
+    return run.handOver(reason, { nextStep });
   };
 
   const req = await run.stage(requirements, { ticketKey: ticketKey ?? '' });
@@ -527,9 +529,12 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
     pr: pullRequest,
     label: options.label,
   });
-  if (!resolved) return run.fail(`review: ${open.length} still open after ${rounds.length} fix rounds`);
+  if (!resolved)
+    return run.handOver(`review: ${open.length} still open after ${rounds.length} fix rounds`, { nextStep });
   if (thin.length > 0) {
-    return run.fail(`review: ${thin.map((each) => `review-${each.lens}`).join(', ')} too thin to trust`);
+    return run.handOver(`review: ${thin.map((each) => `review-${each.lens}`).join(', ')} too thin to trust`, {
+      nextStep,
+    });
   }
 
   // Merge once the checks on the pushed head pass. Landing has LAND_PASSES merges of its own, whatever the fix rounds
