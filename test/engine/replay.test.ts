@@ -278,6 +278,40 @@ test('run.input and a journaled output are frozen, so a workflow that changes ei
   expect(changesOutput).toEqual(threw);
 });
 
+test("run.handOver() ends the replay as a workflow_failed that carries the hand-over, routing 'handOver'", async () => {
+  const { events, emit } = collect();
+  let after = false;
+  const end = await replayed(
+    async (run) => {
+      await run.stage(a);
+      try {
+        run.handOver('why', { nextStep: 'do this' });
+      } catch {
+        await run.stage(a);
+        after = true;
+      }
+    },
+    journalTo('a#1'),
+    emit,
+  );
+  await settle();
+  expect(end).toEqual({
+    kind: 'failed',
+    stopReason: 'workflow_failed',
+    message: 'why',
+    handOver: { reason: 'why', nextStep: 'do this' },
+  });
+  expect(after).toBe(false);
+  expect(events).toContainEqual({ type: 'workflow:route', at: 'a#1', value: 'passed', took: 'handOver' });
+});
+
+test('run.handOver() with no next step, or an empty one, records the reason alone', async () => {
+  const bare = await replayed(async (run) => run.handOver('why'));
+  const empty = await replayed(async (run) => run.handOver('why', { nextStep: '' }));
+  expect(bare).toEqual({ kind: 'failed', stopReason: 'workflow_failed', message: 'why', handOver: { reason: 'why' } });
+  expect(empty).toEqual(bare);
+});
+
 test('run.fail() ends the replay, even when the workflow catches it and asks for another call', async () => {
   let after = false;
   const end = await replayed(async (run) => {

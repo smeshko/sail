@@ -2,12 +2,12 @@
 // `run.stage()` returns its recorded result, and the replay ends at the first of these:
 //   - the first call the journal doesn't hold, which the runtime then runs and journals before the next replay
 //   - the first group the journal doesn't hold whole: its calls not journaled yet, which the runtime runs at once
-//   - the workflow returning, or `run.fail()`
+//   - the workflow returning, `run.fail()` or `run.handOver()`
 //   - an `error` the call didn't ask for, a replay that diverges from the journal, or a call that can't start
 //
 // Ending never relies on the workflow letting an exception through. The end is recorded first, and the first end
 // recorded wins. Then the pending `run.stage()` returns a promise that never settles, so the code after its `await`,
-// its `catch` and its `finally` never run, and a workflow's `try/catch` can't swallow the halt. `run.fail()` throws
+// its `catch` and its `finally` never run, and a workflow's `try/catch` can't swallow the halt. `run.fail()` and `run.handOver()` throw
 // only after its end is recorded, so catching it changes nothing.
 //
 // The entries are the stages' alone. A run's journaled `intake#1` is given beside them, never among them, and is where
@@ -108,6 +108,8 @@ export type ReplayEnd =
       kind: 'failed';
       stopReason: Extract<StopReason, 'workflow_failed' | 'stage_error' | 'determinism_violation'>;
       message: string;
+      /** Set when the workflow ended with `run.handOver()`: why a person is needed, and what they do next. */
+      handOver?: { reason: string; nextStep?: string };
     };
 
 export interface ReplayOptions {
@@ -246,8 +248,11 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
       }
     }
 
-    const failRun = (stopReason: 'workflow_failed' | 'stage_error' | 'determinism_violation', message: string) =>
-      record({ kind: 'failed', stopReason, message });
+    const failRun = (
+      stopReason: 'workflow_failed' | 'stage_error' | 'determinism_violation',
+      message: string,
+      handOver?: { reason: string; nextStep?: string },
+    ) => record({ kind: 'failed', stopReason, message, ...(handOver ? { handOver } : {}) });
 
     /** Where a value came from, as `consumed` records it. `WeakMap#get` gives undefined for a primitive. */
     const from = (value: unknown) => (value === input ? inputFrom : (pointers.get(value as object) ?? 'workflow'));
@@ -527,8 +532,8 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
     }
 
     /** Records a failed run, then stops the workflow where it stands. */
-    function halt(message: string): never {
-      failRun('workflow_failed', message);
+    function halt(message: string, handOver?: { reason: string; nextStep?: string }): never {
+      failRun('workflow_failed', message, handOver);
       throw new Halt();
     }
 
@@ -652,6 +657,15 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
       fail(reason: string): never {
         if (!ended && live()) move('fail');
         halt(String(reason));
+      },
+      handOver(reason: string, options?: { nextStep?: string }): never {
+        if (!ended && live()) move('handOver');
+        const text = String(reason);
+        const nextStep = options?.nextStep;
+        halt(text, {
+          reason: text,
+          ...(typeof nextStep === 'string' && nextStep !== '' ? { nextStep } : {}),
+        });
       },
     } as unknown as Run;
 

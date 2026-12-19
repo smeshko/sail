@@ -78,6 +78,16 @@
       "description": "what the run's last run:end said about how it ended, such as a run.fail() reason; absent when it said nothing",
       "type": "string"
     },
+    "handOver": {
+      "description": "set when the workflow handed the run to a person with run.handOver(): why, and what they do next",
+      "type": "object",
+      "properties": {
+        "reason": { "type": "string" },
+        "nextStep": { "type": "string" }
+      },
+      "required": ["reason"],
+      "additionalProperties": false
+    },
     "startedAt": { "$ref": "#/$defs/ts" },
     "endedAt": { "$ref": "#/$defs/ts" },
     "durationMs": { "type": "number", "minimum": 0 },

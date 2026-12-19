@@ -120,6 +120,8 @@ interface Payloads {
     /** Exactly when the run failed or was suspended. */
     stopReason?: StopReason;
     message?: string;
+    /** Set when the workflow handed the run to a person with `run.handOver()`; the status is then `failed`. */
+    handOver?: { reason: string; nextStep?: string };
     /** What the workflow returned, when it completed. */
     result?: unknown;
     /** The replays this process ran. */

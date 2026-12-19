@@ -586,6 +586,40 @@ test('a journal that loses its intake mid-run is an exception inside sail: no re
   });
 });
 
+test('a workflow that hands over ends failed with handOver on run:end and in summary.json, both schema-valid; run.fail leaves none', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeStub(repo.dir);
+    edit(
+      sail,
+      WORKFLOW,
+      STUB_SPEC_CALL,
+      `  if (run.input.ticketKey === 'FAKE-1') return run.handOver('needs a person', { nextStep: 'merge it' });\n${STUB_SPEC_CALL}`,
+    );
+    const end = await ran(repo.dir);
+    const handOver = { reason: 'needs a person', nextStep: 'merge it' };
+    expect(end).toMatchObject({ status: 'failed', stopReason: 'workflow_failed', message: 'needs a person', handOver });
+    const runEnd = events(end.dir).find((event) => event.type === 'run:end');
+    expect(runEnd).toMatchObject({ status: 'failed', stopReason: 'workflow_failed', handOver });
+    expect(validateDocument('sail.event.v1', runEnd).map(formatIssue)).toEqual([]);
+    const summary = summaryOf(end.dir);
+    expect(summary).toMatchObject({ status: 'failed', stopReason: 'workflow_failed', handOver });
+    expect(validateDocument('sail.summary.v1', summary).map(formatIssue)).toEqual([]);
+  });
+  await withTempRepo(async (repo) => {
+    const sail = writeStub(repo.dir);
+    edit(
+      sail,
+      WORKFLOW,
+      STUB_SPEC_CALL,
+      `  if (run.input.ticketKey === 'FAKE-1') return run.fail('broke');\n${STUB_SPEC_CALL}`,
+    );
+    const end = await ran(repo.dir);
+    expect(end).not.toHaveProperty('handOver');
+    expect(events(end.dir).find((event) => event.type === 'run:end')).not.toHaveProperty('handOver');
+    expect(summaryOf(end.dir)).not.toHaveProperty('handOver');
+  });
+});
+
 test('an abort does not hide a replay that ends the run', async () => {
   await withTempRepo(async (repo) => {
     const sail = writeStub(repo.dir);

@@ -79,6 +79,7 @@ export {
   type DoneResult,
   type Duration,
   type ErrorResult,
+  type HandOverOptions,
   type Iteration,
   type KnownOptions,
   type LoopOptions,
