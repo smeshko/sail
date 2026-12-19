@@ -13,6 +13,7 @@ import { actionControl } from './action-view';
 import { runCommands } from './commands';
 import { cost, duration, fromClone, percent, tokens } from './format';
 import { html, type SafeHtml, safeHref, text } from './html';
+import type { Loaded } from './inspector-view';
 import { withKey } from './keymap';
 import { renderRunFlow } from './run-flow-view';
 import { elapsedMs, type PendingCard, type RunModel, type StageCard } from './run-model';
@@ -137,9 +138,14 @@ function lensSwitch(ui: UiState): SafeHtml {
 }
 
 /** What the run view draws for the chosen lens: the cards, the run timeline or the run flow. */
-function lensBody(model: RunModel, ui: UiState, now: number): SafeHtml | SafeHtml[] {
+function lensBody(
+  model: RunModel,
+  ui: UiState,
+  now: number,
+  callOutputs?: Record<string, Loaded<unknown>>,
+): SafeHtml | SafeHtml[] {
   if (ui.lens === 'timeline') return renderRunTimeline(model, ui, now);
-  if (ui.lens === 'flow') return renderRunFlow(model, ui);
+  if (ui.lens === 'flow') return renderRunFlow(model, ui, callOutputs);
   return groups(model, ui, now);
 }
 
@@ -234,6 +240,7 @@ export function renderRun(
   offers?: RunActions,
   problem?: string,
   ofTicket?: string,
+  callOutputs?: Record<string, Loaded<unknown>>,
 ): SafeHtml {
   const runId = model.runId ?? summary?.runId ?? ui.runId ?? '';
   const status = model.end?.status ?? (model.runId === undefined ? summary?.status : 'running');
@@ -260,7 +267,7 @@ ${problem === undefined ? '' : unreadable(problem, runId, offers, ui)}
 ${model.end?.message === undefined ? '' : html`<div class="d-msg">${model.end.message}</div>`}
 <div class="run-b">
 ${totals(model, summary, now)}
-${lensBody(model, ui, now)}
+${lensBody(model, ui, now, callOutputs)}
 ${
   model.pending.length === 0 || ui.lens !== 'cards'
     ? ''

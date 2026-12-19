@@ -7,11 +7,11 @@ import type { Subject } from './action-registry';
 import { isMarkdown } from './drawer-view';
 import type { Region } from './host';
 import { listRepos, statusOf } from './index-model';
-import { logTarget } from './inspector-view';
+import { type Loaded, logTarget } from './inspector-view';
 import { selectedRows, shownGroups } from './list-model';
 import type { OpenRun, Store } from './store';
 import { outputKey, scriptId } from './timeline-view';
-import type { InspectorTab } from './ui-state';
+import type { InspectorTab, Lens } from './ui-state';
 
 export const LOG_REFRESH_MS = 1000;
 
@@ -19,6 +19,37 @@ const enc = encodeURIComponent;
 
 const callPath = (open: OpenRun, key: string) =>
   `/api/repos/${enc(open.repo)}/runs/${enc(open.runId)}/calls/${enc(key)}`;
+
+/** Reads, once, the `result.json` output of each settled call of the open run that has none yet, for the flow lens. */
+export function readCallOutputs(store: Store) {
+  const open = store.run;
+  if (open === undefined || store.ui.lens !== 'flow') return;
+  const outputs = open.callOutputs ?? {};
+  open.callOutputs = outputs;
+  for (const card of open.model.cards) {
+    if (card.state !== 'settled' || card.resultPath === undefined || outputs[card.key] !== undefined) continue;
+    const key = card.key;
+    outputs[key] = { state: 'loading' };
+    void store.host.get(`${callPath(open, key)}/result`).then((answer) => {
+      if (store.run !== open) return;
+      let read: Loaded<unknown> = { state: 'missing' };
+      if (answer.status === 200) {
+        try {
+          read = { state: 'loaded', value: (JSON.parse(answer.body) as { output?: unknown }).output };
+        } catch {}
+      }
+      outputs[key] = read;
+      store.mark('main');
+    });
+  }
+}
+
+/** Sets the run view's lens and, for the flow lens, reads the calls' outputs it draws. */
+export function setLens(store: Store, lens: Lens) {
+  store.ui.lens = lens;
+  store.mark('main');
+  readCallOutputs(store);
+}
 
 export function readResult(store: Store) {
   const { ui, host } = store;

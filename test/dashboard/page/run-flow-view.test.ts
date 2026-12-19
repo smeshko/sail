@@ -1,11 +1,13 @@
 // The run flow lens drawn (ADW-675), over the recorded PR 404 run: chips that open files, chips that don't, phase
 // headings, the stop node and the empty run.
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderRunFlow } from '../../../src/dashboard/page/run-flow-view';
 import { emptyRun, foldRun } from '../../../src/dashboard/page/run-model';
 import { initialUi } from '../../../src/dashboard/page/ui-state';
 import { readEvents } from '../../../src/events/consumers/ndjson';
-import { PR_404_RUN } from '../../helpers/dashboard';
+import { GOLDEN_RUN, PR_404_RUN } from '../../helpers/dashboard';
 
 const markup = () => renderRunFlow(foldRun(readEvents(PR_404_RUN)), initialUi(0)).value;
 /** The markup of the node with `key`, from its button to the start of the next node. */
@@ -54,4 +56,19 @@ test('a node carries the cursor and selection classes of the ui', () => {
 
 test('a run with no calls says so', () => {
   expect(renderRunFlow(emptyRun(), initialUi(0)).value).toBe('<div class="fl-none">no calls yet</div>');
+});
+
+test('a node with outputs draws its commits chip as a button opening result.json', () => {
+  const model = foldRun(readEvents(GOLDEN_RUN));
+  const output = JSON.parse(readFileSync(join(GOLDEN_RUN, '02-implement/call-1/result.json'), 'utf8')).output;
+  const outputs = {
+    'implement#1': { state: 'loaded' as const, value: output },
+    'implement#2': { state: 'loading' as const },
+  };
+  const html = renderRunFlow(model, initialUi(0), outputs).value;
+  expect(nodeOf(html, 'implement#1')).toContain(
+    '<button class="fl-chip" type="button" data-action="open-file" data-name="result.json" data-path="02-implement/call-1/result.json" title="read by no call">→ commits 8954145 17c569c</button>',
+  );
+  expect(nodeOf(html, 'implement#2')).not.toContain('→ commits');
+  expect(renderRunFlow(model, initialUi(0)).value).not.toContain('→ commits');
 });

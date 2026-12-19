@@ -20,6 +20,7 @@ import {
   readOutput,
   readPrompt,
   selectCard,
+  setLens,
 } from './reads';
 import { FILTER_KEY, LIST_KEY, THEME_KEY } from './saved';
 import { cursorToOpen, keepSelection, selectFirst } from './selection';
@@ -133,8 +134,7 @@ export const actions: Record<string, Action> = {
   lens: (store, data) => {
     const lens = LENSES.find((each) => each === data.lens);
     if (lens === undefined) return;
-    store.ui.lens = lens;
-    store.mark('main');
+    setLens(store, lens);
   },
   'close-timeline': (store) => {
     store.ui.timeline = false;

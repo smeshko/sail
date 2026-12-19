@@ -16,6 +16,7 @@ import {
   clearCall,
   closeFile,
   offerSignature,
+  readCallOutputs,
   readOffers,
   readPrompt,
   readResult,
@@ -68,6 +69,7 @@ export function onRunMessage(store: Store, open: OpenRun, text: string) {
     const event = message.event as SailEvent & { key?: unknown };
     applyEvent(open.model, event);
     store.mark('main', 'status');
+    if (event.type === 'stage:end' || event.type === 'intake:end') readCallOutputs(store);
     tick(store);
     const place = store.cursorPending ? open.model.cards.findIndex((entry) => entry.key === ui.key) : -1;
     if (place >= 0) {
