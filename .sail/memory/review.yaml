@@ -50,3 +50,9 @@ entries:
     when:
       paths: ["src/dashboard/**", "CONTEXT.md"]
       keywords: ["spend", "_Avoid_", "CONTEXT.md"]
+  - id: "done-when-screenshot-met-by-demonstration"
+    memory: "When a ticket's Done-when asks for a screenshot in the pull request and the demonstration showed that criterion at runtime with a screenshot or DOM evidence, drop a finding that only says the PR body lacks the image: the fix pass commits code and cannot attach images or external mocks."
+    source: "ADW-711"
+    when:
+      paths: ["src/dashboard/page/**"]
+      keywords: ["screenshot", "beside the mock", "Done when"]
