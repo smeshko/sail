@@ -9,8 +9,8 @@ import type { DialogView } from './dialog-view';
 import type { ViewName } from './list-model';
 import type { Toast } from './toasts';
 
-/** The Cost view's windows. */
-export const COST_WINDOWS = ['7d', '30d', 'all'] as const;
+/** The Cost view's windows, shortest first: `today` is cut at the machine's local midnight. */
+export const COST_WINDOWS = ['today', '7d', '30d', 'all'] as const;
 export type CostWindow = (typeof COST_WINDOWS)[number];
 
 export const TABS = ['overview', 'files', 'permissions', 'agent', 'log'] as const;

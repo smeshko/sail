@@ -56,6 +56,11 @@ test('a cost report is named by its repository, and a query naming one reads bac
   });
 });
 
+test('a since of today reads back and is written', () => {
+  expect(fromQuery(asked('cost=alpha&since=today&view=cost'))).toMatchObject({ cost: 'alpha', since: 'today' });
+  expect(toQuery(ui({ cost: 'alpha', view: 'cost', costSince: 'today' }))).toBe('cost=alpha&since=today&view=cost');
+});
+
 const asked = (query: string) => Object.fromEntries(new URLSearchParams(query));
 
 test('fromQuery reads each parameter, decoded', () => {
