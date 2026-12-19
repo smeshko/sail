@@ -117,6 +117,17 @@
       "required": ["path", "version"],
       "additionalProperties": false
     },
+    "credentials": {
+      "description": "the keychain item each named credential variable is read from when the environment leaves it unset, over sail's fixed credential sources",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "properties": { "keychain": { "type": "string", "minLength": 1 } },
+        "required": ["keychain"],
+        "additionalProperties": false
+      }
+    },
     "budgets": {
       "type": "object",
       "properties": {
