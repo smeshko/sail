@@ -109,6 +109,28 @@ describe("a run's line", () => {
     expect(storyLine(run)).toBe('2 tasks, aaaaaaaa');
   });
 
+  test('factory: the range runs from the first to the last task with a commit, past tasks and calls with none', () => {
+    const run = {
+      runId: 'f',
+      entries: [
+        entry(
+          'implement',
+          {
+            tasks: [
+              { id: 'T0', commit: null },
+              { id: 'T1', commit: '1111111111' },
+              { id: 'T2', commit: '2222222222' },
+              { id: 'T3', commit: null },
+            ],
+          },
+          1,
+        ),
+        entry('implement', { tasks: [] }, 2),
+      ],
+    };
+    expect(storyLine(run)).toBe('4 tasks, 11111111..22222222');
+  });
+
   test('review: the distinct findings fixed in order, then the stop reason', () => {
     const run = {
       runId: 'r',

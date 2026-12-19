@@ -83,10 +83,13 @@ function factoryLine(entries: JournalEntry[]): string {
   const planned = list(fields(fields(lastOutput(entries, 'load-plan')).plan).tasks).length;
   const done = new Set(implemented.flat().flatMap((task) => (str(task.id) === undefined ? [] : [str(task.id)])));
   const count = planned > 0 ? planned : done.size;
-  const commitOf = (task: Fields | undefined) => str(task?.commit)?.slice(0, 8);
-  const first = commitOf(implemented[0]?.[0]);
-  const lastCall = implemented.at(-1) ?? [];
-  const last = commitOf(lastCall.at(-1));
+  // A task that changed no file reports a null commit, so the range runs between the tasks that made one.
+  const commits = implemented.flat().flatMap((task) => {
+    const commit = str(task.commit)?.slice(0, 8);
+    return commit === undefined ? [] : [commit];
+  });
+  const first = commits[0];
+  const last = commits.at(-1);
   const range = first === undefined || last === undefined ? '' : first === last ? `, ${first}` : `, ${first}..${last}`;
   const number = lastOutput(entries, 'open')?.number;
   const opened = typeof number === 'number' ? `, opened PR #${number}` : '';
