@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { validateDocument } from '../../src/engine/schemas';
 import type { QueueEvent } from '../../src/events/types';
-import { errorLine, formatLines, queueLine, setLine, settledLine } from '../../src/watch/lines';
+import { errorLine, formatLines, queueLine, setLine, settledLine, stalledLine } from '../../src/watch/lines';
 
 const TS = '2026-10-15T08:09:10.000Z';
 const AT = new Date(TS);
@@ -329,4 +329,21 @@ test('a scheduled workflow prints no label: its watch line, its tick item, its d
   expect(settledLine('sweep', { ...settled, outcome: 'done' }, AT)?.text).toBe(
     `tick ${dueAt} done: run tick-sweep-1 completed`,
   );
+});
+
+test('a stalled schedule prints the workflow, its every, since when, and the item that holds it', () => {
+  const item = {
+    dedupKey: `tick:sweep@${TS}`,
+    source: { kind: 'tick' as const, workflow: 'sweep', dueAt: TS },
+    title: 't',
+    url: '',
+    state: 'dispatched' as const,
+    attempts: 1,
+    addedAt: TS,
+  };
+  const line = stalledLine('sweep', item, 60_000, TS, AT);
+  expect(utc(line)).toBe(
+    `08:09:10 sweep  schedule stalled: no tick queued for over twice its every of 1m 0s, since ${TS}; held by tick ${TS} (dispatched)\n`,
+  );
+  expect(line.alert).toBe(true);
 });

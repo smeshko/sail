@@ -1425,7 +1425,7 @@ test('addTick queues one tick item with its event and sets lastTickAt, and tickD
   expect(store.tickDue(TICK_EVERY)).toBe(true);
 });
 
-test.each(['queued', 'dispatched', 'failed', 'parked'] as const)(
+test.each(['queued', 'dispatched'] as const)(
   'a tick item that is %s keeps the schedule from queueing another, however long ago the last tick was',
   (state) => {
     const runs = runsDir();
@@ -1434,18 +1434,72 @@ test.each(['queued', 'dispatched', 'failed', 'parked'] as const)(
     store.addTick(START);
     const key = `tick:sweep@${START}`;
     if (state !== 'queued') store.dispatched(key, 'tick-sweep-01');
-    if (state === 'failed') store.failed(key, 'x');
-    if (state === 'parked') {
-      store.failed(key, 'x');
-      store.dispatched(key, 'tick-sweep-02');
-      store.failed(key, 'y');
-    }
     expect(store.snapshot().items[0]?.state).toBe(state);
     clock.advance(10 * TICK_EVERY);
     expect([store.tickDue(TICK_EVERY), store.addTick(clock().toISOString())]).toEqual([false, 0]);
     expect(store.snapshot().items).toHaveLength(1);
   },
 );
+
+test.each(['failed', 'parked'] as const)('a %s tick gives way to the next due tick', (state) => {
+  const runs = runsDir();
+  const clock = manualClock(START);
+  const store = open(runs, clock, 'sweep');
+  store.addTick(START);
+  const key = `tick:sweep@${START}`;
+  store.dispatched(key, 'tick-sweep-01');
+  store.failed(key, 'x');
+  if (state === 'parked') {
+    store.dispatched(key, 'tick-sweep-02');
+    store.failed(key, 'y');
+  }
+  expect(store.snapshot().items[0]?.state).toBe(state);
+  clock.advance(TICK_EVERY - 1);
+  expect(store.tickDue(TICK_EVERY)).toBe(false);
+  clock.advance(1);
+  expect(store.tickDue(TICK_EVERY)).toBe(true);
+  const dueAt = clock().toISOString();
+  expect(store.addTick(dueAt)).toBe(1);
+  const items = store.snapshot().items;
+  expect(items.map((item) => [item.dedupKey, item.state])).toEqual([[`tick:sweep@${dueAt}`, 'queued']]);
+  expect(store.snapshot().polling.lastTickAt).toBe(dueAt);
+  const events = queueEvents(queueDir(runs, 'sweep')).slice(-2);
+  expect(events.map((event) => [event.type, event.dedupKey, event.reason])).toEqual([
+    ['queue:dropped', key, `superseded by tick ${dueAt}`],
+    ['queue:item_added', `tick:sweep@${dueAt}`, undefined],
+  ]);
+  expect(queueEventIssues(queueDir(runs, 'sweep'))).toEqual([]);
+});
+
+test('stalledTick gives the tick holding the schedule only once lastTickAt is more than twice every ago', () => {
+  const runs = runsDir();
+  const clock = manualClock(START);
+  const store = open(runs, clock, 'sweep');
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+  store.addTick(START);
+  const key = `tick:sweep@${START}`;
+  store.dispatched(key, 'tick-sweep-01');
+  clock.advance(2 * TICK_EVERY);
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+  clock.advance(1);
+  expect(store.stalledTick(TICK_EVERY)).toMatchObject({ dedupKey: key, state: 'dispatched' });
+  store.done(key);
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+});
+
+test.each(['failed', 'parked'] as const)('stalledTick names no %s tick, which holds no schedule', (state) => {
+  const runs = runsDir();
+  const clock = manualClock(START);
+  const store = open(runs, clock, 'sweep');
+  store.addTick(START);
+  const key = `tick:sweep@${START}`;
+  store.dispatched(key, 'tick-sweep-01');
+  if (state === 'parked') store.parked(key, 'refused');
+  else store.failed(key, 'x');
+  expect(store.snapshot().items[0]?.state).toBe(state);
+  clock.advance(2 * TICK_EVERY + 1);
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+});
 
 test('several missed intervals make one tick, and a dropped tick is not due again before the interval', () => {
   const runs = runsDir();
