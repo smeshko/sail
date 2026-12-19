@@ -10,6 +10,8 @@
 // A group's `all:start` lists it in `groups`, once however often a resume reports it, and each call that starts while it
 // is open and is one of its keys carries its index, so the view can put the group's cards side by side.
 //
+// Each card keeps what it consumed, the `consumed` map of its start and its `input:materialised` events, each pair once.
+//
 // Each card keeps its timeline: its thinking, messages, steps, later tries, script commands and tool calls, in order. A
 // tool call's end and denial find their start on the same card, so calls running side by side may share an id.
 import type { RosterEntry } from '../../engine/roster';
@@ -110,6 +112,12 @@ interface Sessions {
   seen: boolean;
 }
 
+/** One input a call was bound to, and where it came from: a run file, a result pointer, `workflow` or the like. */
+export interface CardInput {
+  binding: string;
+  from: string;
+}
+
 /** One call's card. */
 export interface StageCard {
   key: string;
@@ -137,6 +145,8 @@ export interface StageCard {
   toolCalls: number;
   denials: Denial[];
   files: CardFile[];
+  /** What the call consumed, from its start's `consumed` and its `input:materialised` events, each pair once. */
+  consumed: CardInput[];
   errors?: { reason: string; message: string }[];
   steps: CardStep[];
   /** The loop iteration open when the call started, the innermost when loops nest. */
@@ -240,7 +250,6 @@ const PASSED_OVER = new Set([
   'run:adopted',
   'run:resumed',
   'journal:append',
-  'input:materialised',
   'prompt:rendered',
   'output:validated',
   'run:keep_awake',
@@ -279,6 +288,7 @@ function newCard(
     toolCalls: 0,
     denials: [],
     files: [],
+    consumed: [],
     steps: [],
     timeline: [],
     events: 0,
@@ -299,6 +309,20 @@ function newCard(
     card.iteration = { loop: open, iteration: loop.iteration, max: loop.max };
   model.cards.push(card);
   return card;
+}
+
+/** Adds the input to the card unless it holds the same binding from the same place. */
+function addConsumed(card: StageCard, binding: string, from: string): void {
+  if (!card.consumed.some((input) => input.binding === binding && input.from === from)) {
+    card.consumed.push({ binding, from });
+  }
+}
+
+/** Reads a start's `consumed` map: each binding with a string origin, `null` (an optional binding left unbound) left out. */
+function readConsumed(card: StageCard, consumed: unknown): void {
+  for (const [binding, from] of Object.entries(obj(consumed) ?? {})) {
+    if (typeof from === 'string') addConsumed(card, binding, from);
+  }
 }
 
 /** Brings the card's cost, turns and tool calls up to date with its sessions. */
@@ -446,6 +470,7 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       const intakeCard = newCard(model, { key, stage: intake, call: 1, kind: kind as CardKind, startedAt: ts });
       const intakeHarness = str(e.harness);
       if (intakeHarness !== undefined) intakeCard.harness = intakeHarness;
+      readConsumed(intakeCard, e.consumed);
       model.intakeKey = key;
       return true;
     }
@@ -469,6 +494,7 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       const stageHarness = str(e.harness) ?? (onBackup ? undefined : str(model.roster?.stages[stage]?.harness));
       if (stageHarness !== undefined) started.harness = stageHarness;
       else if (onBackup) delete started.harness;
+      readConsumed(started, e.consumed);
       if (onBackup) started.backup = true;
       else delete started.backup;
       const stageEffort = str(e.effort) ?? str(model.roster?.stages[stage]?.effort);
@@ -490,6 +516,13 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       if (errors !== undefined) {
         card.errors = errors.map((error) => ({ reason: str(error?.reason) ?? '', message: str(error?.message) ?? '' }));
       }
+      return true;
+    }
+    case 'input:materialised': {
+      const binding = str(e.binding);
+      const from = str(e.from);
+      if (card === undefined || binding === undefined || from === undefined) return false;
+      addConsumed(card, binding, from);
       return true;
     }
     case 'step:start': {
