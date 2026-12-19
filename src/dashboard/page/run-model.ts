@@ -141,6 +141,8 @@ export interface StageCard {
   /** The reasoning effort it ran at; absent when its step sets none. */
   effort?: string;
   startedAt: string;
+  /** The `ts` of the `stage:end` or `intake:end` that settled it; absent while a try runs. */
+  endedAt?: string;
   durationMs?: number;
   costUsd?: number;
   turns?: number;
@@ -209,7 +211,7 @@ export interface RunModel {
   /** The loops open now, innermost last. */
   openLoops: string[];
   /** Each group, in the order its first `all:start` came: its keys in declaration order, and whether it has ended. */
-  groups: { keys: string[]; ended: boolean }[];
+  groups: { keys: string[]; ended: boolean; startedAt?: string; endedAt?: string }[];
   end?: { status: string; stopReason?: string; message?: string };
   /** The `ts` of the `run:end` in `end`. */
   endedAt?: string;
@@ -494,6 +496,7 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       const group = model.groups.findIndex((each) => !each.ended && each.keys.includes(key));
       if (group !== -1) started.group ??= group;
       started.state = 'running';
+      delete started.endedAt;
       if (tryNumber > started.tries) started.timeline.push({ kind: 'try', ts, try: tryNumber });
       started.tries = Math.max(started.tries, tryNumber);
       const stageModel = str(e.model) ?? model.roster?.stages[stage]?.model;
@@ -513,6 +516,7 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       const outcome = str(e.outcome);
       if (card === undefined || outcome === undefined || key?.includes('/')) return false;
       card.state = 'settled';
+      card.endedAt = ts;
       card.outcome = outcome;
       const resultPath = str(e.resultPath);
       if (resultPath !== undefined) card.resultPath = resultPath;
@@ -584,7 +588,8 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
       if (type === 'all:end') {
         if (known === undefined) return false;
         known.ended = true;
-      } else if (known === undefined) model.groups.push({ keys, ended: false });
+        known.endedAt = ts;
+      } else if (known === undefined) model.groups.push({ keys, ended: false, startedAt: ts });
       return true;
     }
     case 'input:materialised': {

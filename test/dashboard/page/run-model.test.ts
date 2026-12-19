@@ -396,10 +396,12 @@ test("a group's all:start lists it once, though a resume reports it again, its a
   const started = events.find((event) => event.type === 'all:start');
   const ended = events.findIndex((event) => event.type === 'all:end');
   const open = foldRun(events.slice(0, ended));
-  expect(open.groups).toEqual([{ keys: REVIEW_KEYS, ended: false }]);
+  expect(open.groups).toEqual([{ keys: REVIEW_KEYS, ended: false, startedAt: String(started?.ts) }]);
   const again = { ...started, seq: 999, running: ['coverage#1'] };
   const model = foldRun([...events.slice(0, ended), again, ...events.slice(ended)]);
-  expect(model.groups).toEqual([{ keys: REVIEW_KEYS, ended: true }]);
+  expect(model.groups).toEqual([
+    { keys: REVIEW_KEYS, ended: true, startedAt: String(started?.ts), endedAt: String(events[ended]?.ts) },
+  ]);
   expect(model.cards.map((card) => [card.key, card.group])).toEqual([
     ['intake#1', undefined],
     ...REVIEW_KEYS.map((key) => [key, 0]),
@@ -679,4 +681,46 @@ test("a step's events leave the card's call fields alone, and are not counted as
   expect(card?.inputs).toEqual([]);
   expect(card?.validation).toBeUndefined();
   expect(card?.other).toEqual({});
+});
+
+test("a settled call records the ts of its stage:end as endedAt, and a later try's start clears it until its own end", () => {
+  const at = { runId: 'x' };
+  const start = (seq: number, ts: string, tryNumber: number) => ({
+    ...at,
+    seq,
+    ts,
+    type: 'stage:start',
+    key: 'build#1',
+    stage: 'build',
+    call: 1,
+    try: tryNumber,
+    kind: 'script',
+  });
+  const end = (seq: number, ts: string) => ({ ...at, seq, ts, type: 'stage:end', key: 'build#1', outcome: 'passed' });
+  const model = emptyRun();
+  applyEvent(model, start(1, '2026-09-25T09:00:00.000Z', 1));
+  expect(model.cards[0]?.endedAt).toBeUndefined();
+  applyEvent(model, end(2, '2026-09-25T09:00:10.000Z'));
+  expect(model.cards[0]?.endedAt).toBe('2026-09-25T09:00:10.000Z');
+  applyEvent(model, start(3, '2026-09-25T09:05:00.000Z', 2));
+  expect(model.cards[0]?.endedAt).toBeUndefined();
+  applyEvent(model, end(4, '2026-09-25T09:05:20.000Z'));
+  expect(model.cards[0]?.endedAt).toBe('2026-09-25T09:05:20.000Z');
+});
+
+test("a group records the ts of its first all:start and of its all:end, and a resume's repeated all:start keeps the first", () => {
+  const keys = ['a#1', 'b#1'];
+  const model = emptyRun();
+  const event = (seq: number, type: string, ts: string) => ({ runId: 'x', seq, ts, type, keys });
+  applyEvent(model, event(1, 'all:start', '2026-09-25T09:00:00.000Z'));
+  applyEvent(model, event(2, 'all:start', '2026-09-25T09:01:00.000Z'));
+  expect(model.groups[0]?.startedAt).toBe('2026-09-25T09:00:00.000Z');
+  expect(model.groups[0]?.endedAt).toBeUndefined();
+  applyEvent(model, event(3, 'all:end', '2026-09-25T09:02:00.000Z'));
+  expect(model.groups[0]).toEqual({
+    keys,
+    ended: true,
+    startedAt: '2026-09-25T09:00:00.000Z',
+    endedAt: '2026-09-25T09:02:00.000Z',
+  });
 });

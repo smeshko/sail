@@ -13,7 +13,8 @@
 // that leaves findings open, one too thin to trust, or a pull request that
 // can't land in its three merges, comments why, takes the label off and fails, leaving the pull request to a human; so
 // does one a stage blocked, which also puts needs-human on, since no run of it would get further.
-// A pull request that changes a gate file is handed to a human before any merge.
+// A pull request that changes a gate file is handed to a human before any merge, unless its only gate file is this
+// workflow's settings.json and its set replay ran clean, with no score dropped, on the head about to merge.
 // The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
 // Composition only: the body is review() in lib/review/review.ts, shared with review-light; every contract lives on its stage, and every check that needs no judgment is a script.
 // reviewWorkflow() builds it from a repository's arguments (lib/builder.ts, and the leak check and extra reviewers
@@ -45,7 +46,7 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
     'review',
     {
       intake: pr,
-      version: 23,
+      version: 24,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },

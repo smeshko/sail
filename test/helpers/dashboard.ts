@@ -106,6 +106,9 @@ export function machine(): Machine {
 
 /** The dashboard's recorded fixtures: what each clone's `.sail-runs/` holds. */
 export const DASHBOARD_FIXTURES = join(import.meta.dir, '..', 'fixtures', 'dashboard');
+
+/** PR 404's review run, cut down to the events the run timeline reads (ADW-674). */
+export const PR_404_RUN = join(DASHBOARD_FIXTURES, 'timeline', 'pr-404-01M9ZM6RP5TPWF5YMTYWKCMJ3J');
 export const FAKE_2_ID = 'FAKE-2-01M36VAD801GH3GKJTE239SCP8';
 export const FAKE_3_ID = 'FAKE-3-01M39H4ZW0S46MV303CFX3T4PY';
 /** The watched workflow whose queue beta holds. */

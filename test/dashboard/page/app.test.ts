@@ -6709,3 +6709,91 @@ test('a URL naming a file and what it is diffed against opens the diff, and one 
   expect(page.ui.file).toEqual({ name: 'prompt.md', path: promptPath, against: source });
   expect(host.regions.drawer).toContain('<span class="add">+And more.\n</span>');
 });
+
+describe("the run view's lens (ADW-674)", () => {
+  const lensOf = () => new URLSearchParams(host.urls.at(-1)?.query ?? '').get('lens');
+
+  test('the lens switch pushes lens=timeline into the URL, a reload of that URL opens the run in the timeline, and Back and forward move between cards and timeline', () => {
+    page = boot(host);
+    firstIndex();
+    replay(host.open('run=')[0], GOLDEN());
+    host.advance(100);
+    expect([page.ui.lens, host.regions.main?.includes('class="tl-lane')]).toEqual(['cards', false]);
+    host.click({ action: 'lens', lens: 'timeline' });
+    host.advance(100);
+    expect([page.ui.lens, lensOf(), host.urls.at(-1)?.push]).toEqual(['timeline', 'timeline', true]);
+    expect(host.regions.main).toContain('class="tl-lane');
+    expect(host.regions.main).not.toContain('class="card');
+    const query = host.urls.at(-1)?.query ?? '';
+    host.click({ action: 'lens', lens: 'cards' });
+    expect(lensOf()).toBeNull();
+    host.go(query);
+    host.advance(100);
+    expect(page.ui.lens).toBe('timeline');
+    host.go(new URLSearchParams({ repo: 'alpha', run: GOLDEN_RUN_ID }).toString());
+    host.advance(100);
+    expect(page.ui.lens).toBe('cards');
+
+    page.stop();
+    host = new FakeHost(m);
+    host.startAt = Object.fromEntries(new URLSearchParams(query));
+    page = boot(host);
+    plainIndex();
+    replay(host.open('run=')[0], GOLDEN());
+    host.advance(100);
+    expect(page.ui.lens).toBe('timeline');
+    expect(host.regions.main).toContain('class="tl-lane');
+  });
+
+  test('v cycles the lens of the open run and writes the URL, and with no run open it says it needs an open run', () => {
+    page = boot(host);
+    plainIndex();
+    host.press('v');
+    expect(page.ui.lens).toBe('cards');
+    expect(toasts().join('\n')).toContain('needs an open run');
+    host.click({ action: 'select-run', repo: 'alpha', run: GOLDEN_RUN_ID });
+    replay(host.open('run=')[0], GOLDEN());
+    host.press('v');
+    expect([page.ui.lens, lensOf()]).toEqual(['timeline', 'timeline']);
+    host.press('v');
+    expect([page.ui.lens, lensOf()]).toEqual(['cards', null]);
+  });
+
+  test("live: a running run's timeline bar grows with each event and each tick, without a reload", () => {
+    const { dir, rest } = runningCopy(m, 1);
+    const lines = rest.map((line) => JSON.parse(line));
+    const start = lines.findIndex((event) => event.type === 'stage:start' && event.key === 'tests#1');
+    host.clock = Date.parse(lines[start].ts) + 1000;
+    host.startAt = { repo: 'alpha', run: RUNNING_ID, lens: 'timeline' };
+    page = boot(host);
+    plainIndex();
+    const socket = host.open('run=')[0];
+    replay(socket, dir, false);
+    for (const event of lines.slice(0, start + 1)) host.push(socket, { kind: 'event', event });
+    host.advance(100);
+    const width = () =>
+      Number(
+        /data-key="tests#1">[\s\S]*?class="tl-bar[^"]*" style="left:[\d.]+%;width:([\d.]+)%"/.exec(
+          host.regions.main ?? '',
+        )?.[1],
+      );
+    const first = width();
+    expect(first).toBeGreaterThan(0);
+    host.advance(1000);
+    const second = width();
+    expect(second).toBeGreaterThan(first);
+    host.advance(1000);
+    expect(width()).toBeGreaterThan(second);
+  });
+
+  test("a lane's label opens its call's Timeline, as a card does", () => {
+    page = boot(host);
+    firstIndex();
+    replay(host.open('run=')[0], GOLDEN());
+    host.click({ action: 'lens', lens: 'timeline' });
+    host.click({ action: 'select-card', key: 'intake#1' });
+    host.advance(100);
+    expect([page.ui.key, page.ui.timeline]).toEqual(['intake#1', true]);
+    expect(new URLSearchParams(host.urls.at(-1)?.query).get('key')).toBe('intake#1');
+  });
+});

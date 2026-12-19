@@ -1,11 +1,21 @@
 // sail's own `review` workflow, end to end on the fakes: a pull request that changes a review prompt or a review settings
-// file has the replay set scored and the scores in its report, and the replay never changes a merge or a hand-over. The
+// file has the replay set scored and the scores in its report, and a clean replay stands in for a person only on a change whose gate files are all review settings files. The
 // other parts are the `test/sail-review-*-run.test.ts` files, which share `test/helpers/own-review.ts`.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJournal } from '../src/engine/journal';
-import { oneRound, pullRequest, review, reviewMarkdown, seedReplay, setUp } from './helpers/own-review';
+import {
+  editPullRequest,
+  landing,
+  moveBase,
+  oneRound,
+  pullRequest,
+  review,
+  reviewMarkdown,
+  seedReplay,
+  setUp,
+} from './helpers/own-review';
 import { type TempRepo, withTempRepo } from './helpers/temp-repo';
 
 const PROMPT = 'packages/sail-workflows/stages/review-bugs/prompt.md';
@@ -69,19 +79,87 @@ test('a dropped score is named in the report and changes no hand-over', async ()
   });
 }, 120_000);
 
-test('a settings change reports the replay and is still handed over as a gate-file change', async () => {
+/** A pull request whose head changes the review settings (and `gateFile`, when given), with the replay `reports` seeded. */
+function settingsChange(repo: TempRepo, reports: { exit: number; output: object }[], gateFile?: string): void {
+  const settings = JSON.parse(readFileSync(join(import.meta.dir, '..', SETTINGS), 'utf8'));
+  settings.leakYes = settings.leakYes === 0.5 ? 0.6 : 0.5;
+  setUp(repo, undefined, gateFile, { [SETTINGS]: `${JSON.stringify(settings, null, 2)}\n` });
+  oneRound(repo);
+  seedReplay(repo, reports);
+}
+
+const mergeKeys = (keys: string[]) => keys.filter((key) => key.startsWith('merge#'));
+const OVER = 'the replays spent $12.00, over the cap of $10.00';
+
+test('a settings-only change with a clean replay merges and reports the scores', async () => {
   await withTempRepo(async (repo) => {
-    const settings = JSON.parse(readFileSync(join(import.meta.dir, '..', SETTINGS), 'utf8'));
-    settings.leakYes = settings.leakYes === 0.5 ? 0.6 : 0.5;
-    setUp(repo, undefined, undefined, { [SETTINGS]: `${JSON.stringify(settings, null, 2)}\n` });
-    oneRound(repo);
-    seedReplay(repo, [{ exit: 0, output: clean([SETTINGS]) }]);
+    settingsChange(repo, [{ exit: 0, output: clean([SETTINGS]) }]);
     const { code, keys, dir } = await review(repo);
+    expect(code).toBe(0);
+    expect(keys).toContain('merge#1');
+    const report = reviewMarkdown(dir);
+    expect(report).toContain('### Replay');
+    expect(report).toContain('No score dropped.');
+  });
+}, 120_000);
+
+test('a settings-only change whose replay dropped agreement is handed over', async () => {
+  await withTempRepo(async (repo) => {
+    const changed = { agreement: 0.8, passRate: 0.8, costPerRun: 0.4 };
+    settingsChange(repo, [{ exit: 0, output: clean([SETTINGS], changed, ['agreement']) }]);
+    const { code, keys } = await review(repo);
     expect(code).toBe(1);
-    expect(keys.filter((key) => key.startsWith('merge#'))).toEqual([]);
-    expect(reviewMarkdown(dir)).toContain('### Replay');
-    const pr = await pullRequest(repo);
-    expect(pr.comments.at(-1)).toContain(`the pull request changes gate files: ${SETTINGS}; a person merges it`);
+    expect(mergeKeys(keys)).toEqual([]);
+    expect((await pullRequest(repo)).comments.at(-1)).toContain('and its replay dropped agreement; a person merges it');
+  });
+}, 120_000);
+
+test('a settings-only change whose replay is not clean is handed over with its reason', async () => {
+  await withTempRepo(async (repo) => {
+    settingsChange(repo, [{ exit: 0, output: { ...notClean(OVER), paths: [SETTINGS] } }]);
+    const { code, keys } = await review(repo);
+    expect(code).toBe(1);
+    expect(mergeKeys(keys)).toEqual([]);
+    expect((await pullRequest(repo)).comments.at(-1)).toContain(`and has no clean replay: ${OVER}`);
+  });
+}, 120_000);
+
+test('a settings-only change whose set-replay stage ends in error is handed over', async () => {
+  await withTempRepo(async (repo) => {
+    settingsChange(repo, [{ exit: 3, output: {} }]);
+    const { code, keys } = await review(repo);
+    expect(code).toBe(1);
+    expect(mergeKeys(keys)).toEqual([]);
+    expect((await pullRequest(repo)).comments.at(-1)).toContain(
+      'and has no clean replay: the set-replay stage ended in error: ',
+    );
+  });
+}, 120_000);
+
+test('a change to the settings and another gate file is handed over despite a clean replay', async () => {
+  await withTempRepo(async (repo) => {
+    settingsChange(repo, [{ exit: 0, output: clean([SETTINGS]) }], 'bunfig.toml');
+    const { code, keys } = await review(repo);
+    expect(code).toBe(1);
+    expect(mergeKeys(keys)).toEqual([]);
+    const last = (await pullRequest(repo)).comments.at(-1);
+    expect(last).toContain('the pull request changes gate files: ');
+    expect(last).toContain(SETTINGS);
+    expect(last).toContain('bunfig.toml');
+    expect(last).not.toContain('replay');
+  });
+}, 120_000);
+
+test('a clean replay does not carry to a head that moved in landing', async () => {
+  await withTempRepo(async (repo) => {
+    settingsChange(repo, [{ exit: 0, output: clean([SETTINGS]) }]);
+    moveBase(repo, 'other.txt', 'from the base\n');
+    editPullRequest(repo, { merges: ['rejected', 'merged'] });
+    const { code, keys } = await review(repo);
+    expect(code).toBe(1);
+    expect(landing(keys).slice(-2)).toEqual(['gate-files#2', 'hand-over#1']);
+    expect(keys).not.toContain('merge#2');
+    expect((await pullRequest(repo)).comments.at(-1)).toContain('and its head moved to');
   });
 }, 120_000);
 

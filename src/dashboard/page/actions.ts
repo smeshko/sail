@@ -27,7 +27,7 @@ import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
 import { ticketId, ticketView } from './ticket-model';
 import { dismissToast, endMissing, toast, undoToast } from './toast';
-import { COST_WINDOWS, FILTERS, type InspectorTab, TABS, THEMES, type TimelineFilter } from './ui-state';
+import { COST_WINDOWS, FILTERS, type InspectorTab, LENSES, TABS, THEMES, type TimelineFilter } from './ui-state';
 
 /** How long a copy button says whether its copy took. */
 export const COPIED_MS = 3000;
@@ -129,6 +129,12 @@ export const actions: Record<string, Action> = {
     selectRun(store, data.repo, data.run);
     const tab = (TABS as readonly string[]).includes(data.tab ?? '') ? (data.tab as InspectorTab) : 'overview';
     if (data.key !== undefined) selectCard(store, data.key, tab, false);
+  },
+  lens: (store, data) => {
+    const lens = LENSES.find((each) => each === data.lens);
+    if (lens === undefined) return;
+    store.ui.lens = lens;
+    store.mark('main');
   },
   'close-timeline': (store) => {
     store.ui.timeline = false;

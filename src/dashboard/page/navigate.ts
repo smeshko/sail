@@ -107,6 +107,7 @@ export function navigate(store: Store, asked: Record<string, string>, moved: boo
       delete ui.cost;
       delete ui.ticket;
       selectRun(store, repo, run);
+      ui.lens = target.lens ?? 'cards';
       if (target.key === undefined) {
         if (ui.key !== undefined) selectCard(store, undefined);
       } else if (target.key !== ui.key) selectCard(store, target.key, target.tab, target.timeline);

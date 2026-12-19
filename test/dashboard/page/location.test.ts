@@ -226,3 +226,16 @@ test('a file diffed against another keeps both in the URL, and a lone against is
   });
   expect(fromQuery(asked('repo=a&run=r&against=x')).against).toBeUndefined();
 });
+
+test("a run's lens is written as lens=timeline after run, cards is left out, and fromQuery reads only a known lens beside a run (ADW-674)", () => {
+  expect(toQuery(ui({ repo: 'a', runId: 'r', lens: 'timeline' }))).toBe('repo=a&run=r&lens=timeline');
+  expect(toQuery(ui({ repo: 'a', runId: 'r', lens: 'timeline', key: 'k#1' }))).toBe(
+    'repo=a&run=r&lens=timeline&key=k%231',
+  );
+  expect(toQuery(ui({ repo: 'a', runId: 'r', lens: 'cards' }))).toBe('repo=a&run=r');
+  expect(toQuery(ui({ queue: 'a/w', lens: 'timeline' }))).toBe('queue=a%2Fw');
+  expect(fromQuery({ repo: 'a', run: 'r', lens: 'timeline' }).lens).toBe('timeline');
+  expect(fromQuery({ repo: 'a', run: 'r', lens: 'flow' }).lens).toBeUndefined();
+  expect(fromQuery({ repo: 'a', run: 'r' }).lens).toBeUndefined();
+  expect(fromQuery({ queue: 'a/w', lens: 'timeline' }).lens).toBeUndefined();
+});
