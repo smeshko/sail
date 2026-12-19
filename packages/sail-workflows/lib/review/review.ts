@@ -12,6 +12,7 @@
 // the next merge, and the last merge fails instead of retrying. A review that leaves findings open, one too thin to trust,
 // or a pull request that can't land in its three merges, comments why, takes the label off and fails, leaving the pull
 // request to a human; so does one a stage blocked, which also puts needs-human on, since no run of it would get further.
+// With `reviewed` set, nothing lands: a review with nothing open swaps the label for it and completes, and a person merges.
 // A pull request that changes a gate file is handed to a human before any merge, and the caller's `beforeMerge` may end
 // the run first. The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
 // A pull request that changes a review prompt or review settings file has the replay set scored under the base definition and the changed one, and the report shows both. A clean replay with no score dropped lets a change whose only gate files are review settings files merge; otherwise the replay changes no merge or hand-over.
@@ -36,6 +37,7 @@ import { replayChanges } from '../../stages/replay-changes/stage';
 import { report } from '../../stages/report/stage';
 import { requirements } from '../../stages/requirements/stage';
 import { resolveConflicts } from '../../stages/resolve-conflicts/stage';
+import { reviewed } from '../../stages/reviewed/stage';
 import { setReplay } from '../../stages/set-replay/stage';
 import { syncBase } from '../../stages/sync-base/stage';
 import { updateDescription } from '../../stages/update-description/stage';
@@ -111,6 +113,12 @@ export interface ReviewOptions {
   /** Called with the head about to merge, before each gate-files check: a value it returns is the run's result. */
   readonly beforeMerge?: (headSha: string) => Promise<unknown>;
   /**
+   * The label a reviewed pull request carries, for a repository whose pull requests a person merges: a review that ends
+   * with nothing open and no review too thin swaps the designation label for it, comments, and completes, with no
+   * landing. Without it the review merges.
+   */
+  readonly reviewed?: string;
+  /**
    * The tracker's key prefix the leak findings name, `ADW` when left out; `null` for a repository that gives none, whose
    * findings state no tracker-key rule.
    */
@@ -131,6 +139,16 @@ export interface ReviewArguments extends BuilderArguments {
    * by default.
    */
   readonly reviewers?: ReviewOptions['reviewers'];
+  /**
+   * Whether the review merges the pull request. `false` leaves the merge to a person: a review with nothing open swaps
+   * its designation label for the `reviewed` label (suffixed) and completes. `true` by default.
+   */
+  readonly merge?: boolean;
+}
+
+/** The review options `args.merge` adds: the reviewed label when a person merges, none when the review does. */
+export function mergeOption(args: Pick<ReviewArguments, 'merge'>, label: (name: string) => string) {
+  return args.merge === false ? { reviewed: label('reviewed') } : {};
 }
 
 export async function review(run: ReviewRun, options: ReviewOptions) {
@@ -530,6 +548,16 @@ export async function review(run: ReviewRun, options: ReviewOptions) {
   if (!resolved) return run.fail(`review: ${open.length} still open after ${rounds.length} fix rounds`);
   if (thin.length > 0) {
     return run.fail(`review: ${thin.map((each) => `review-${each.lens}`).join(', ')} too thin to trust`);
+  }
+  // A person merges: the pushed head is the reviewed one, and nothing lands.
+  if (options.reviewed !== undefined) {
+    const left = await run.stage(reviewed, {
+      pr: pullRequest,
+      label: options.label,
+      reviewed: options.reviewed,
+      headSha: pushed.output.headSha,
+    });
+    return { merged: null, reviewed: left.output.labelled, pushed: pushed.output.pushed, tickets: tickets.length };
   }
 
   // Merge once the checks on the pushed head pass. Landing has LAND_PASSES merges of its own, whatever the fix rounds

@@ -248,3 +248,29 @@ test('review reviews and merges #7 with no demonstration, its validation the gat
     expect(readEvents(dir).some((event) => event.type === 'codehost:merged')).toBe(true);
   });
 }, 120_000);
+
+test('review with merge: false reviews #7, swaps factory-app for reviewed-app, and merges nothing', async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeAppRepo(repo);
+    const review = join(sail, 'workflows', 'review', 'workflow.ts');
+    writeFileSync(review, readFileSync(review, 'utf8').replace("base: 'main',", "base: 'main',\n  merge: false,"));
+    const base = repo.git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(repo.dir, 'notes.txt'), 'a change\n');
+    repo.git('add', 'notes.txt', review);
+    repo.git('commit', '-q', '-m', 'feat(app): total the costs (FAKE-1)');
+    const head = repo.git('rev-parse', 'HEAD').trim();
+    const prs = join(sail, 'fake', 'prs.json');
+    writeFileSync(prs, readFileSync(prs, 'utf8').replaceAll('HEAD_SHA', head).replaceAll('BASE_SHA', base));
+    repo.git('add', prs);
+    repo.git('commit', '-q', '-m', 'seed the pull request');
+    const { dir, keys } = await runClean(repo, ['#7', '--workflow', 'review']);
+    expect(keys).toContain('judge#1');
+    expect(keys).toContain('reviewed#1');
+    expect(keys.filter((key) => key.startsWith('merge') || key.startsWith('gate-files'))).toEqual([]);
+    expect(readEvents(dir).some((event) => event.type === 'codehost:merged')).toBe(false);
+    const state = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8'));
+    const pr = state.pullRequests.find((each: { number: number }) => each.number === 7);
+    expect({ state: pr.state, labels: pr.labels }).toEqual({ state: 'open', labels: ['reviewed-app'] });
+    expect(pr.comments.at(-1).body).toContain('with nothing left open. A person merges this pull request');
+  });
+}, 120_000);

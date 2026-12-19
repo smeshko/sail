@@ -7,12 +7,13 @@
 // validation, the leak check, those reviewers and the judge, fix rounds, push, the report and the landing loop are the full
 // review's own (packages/sail-workflows/lib/review/review.ts). Fix rounds run on the builder profile and may commit code, so the check
 // runs again on the head about to merge, before the gate-files check.
-// A pull request that changes a gate file is handed to a human before any merge, as the full review does.
+// A pull request that changes a gate file is handed to a human before any merge, as the full review does. With
+// `merge: false`, as in the full review, nothing lands: a person merges once the label is swapped for `reviewed`.
 // A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report; a clean one with no score dropped lets a change whose only gate files are review settings files merge.
 import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
 import { builderRun, builderSettings, workflowConventions } from '../../lib/builder';
-import { type ReviewArguments, review } from '../../lib/review/review';
+import { mergeOption, type ReviewArguments, review } from '../../lib/review/review';
 import { Settings } from '../../lib/review/schemas';
 import { reviewBugs } from '../../stages/review-bugs/stage';
 import { reviewConventions } from '../../stages/review-conventions/stage';
@@ -36,7 +37,7 @@ export function reviewLight(args: ReviewArguments = {}) {
     'review-light',
     {
       intake: pr,
-      version: 8,
+      version: 9,
       settings: Settings,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 2,
@@ -81,6 +82,7 @@ export function reviewLight(args: ReviewArguments = {}) {
         gate: settings.gate,
         baseBranch: settings.base,
         ...(args.leakCheck === undefined ? {} : { leakCheck: args.leakCheck }),
+        ...mergeOption(args, settings.label),
         // A hotfix changes code, so one reviewer looks for what it breaks.
         reviewers: [
           ...(hotfix ? [{ lens: 'bugs' as const, stage: reviewBugs }] : []),
