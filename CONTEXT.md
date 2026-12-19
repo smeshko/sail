@@ -1401,7 +1401,7 @@ _Avoid_: flow (alone), pipeline view, handoff graph
 
 **Inspector**:
 The dashboard's panel for one call, with its overview, files, permissions and log tabs, and for an agent call an agent tab between permissions and log.
-The agent tab says what the call was told: its model, effort, model alias, harness and session, its budget used against the stage's limits as a meter each for turns, dollars and minutes, its prompt's make-up from its prompt parts, the first lines of its task with buttons to open `prompt.md` and diff it against its `source`, its output schema with its validation, and the bindings it consumed.
+The agent tab says what the call was told: its model with its model alias, effort, harness and session, its budget used against the stage's limits as a meter each for turns, dollars and minutes, its prompt's make-up from its prompt parts, the first lines of its task with buttons to open `prompt.md` and diff it against its stage's source, its output schema with its validation, and the bindings it consumed.
 It explains a denial from the run's files alone: the command, the rule, and the step's permissions under it.
 It opens when a stage card is selected and closes with it; `i` pins it open.
 _Avoid_: details pane, drawer

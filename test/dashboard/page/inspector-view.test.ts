@@ -346,8 +346,8 @@ test('fix#1 of PR #404 shows CONTEXT.md 83%, AGENTS.md 9%, the task 7% and its b
 
 test('the agent tab shows the call, its permissions and denials, its output and validation, and each input with its from', () => {
   const markup = fixRun().drawn();
-  expect(markup).toContain('<dt>model</dt><dd>claude-fable-5-2</dd>');
-  expect(markup).toContain('<dt>alias</dt><dd>deep</dd>');
+  expect(markup).toContain('<dt>model</dt><dd>claude-fable-5-2 (deep)</dd>');
+  expect(markup).not.toContain('<dt>alias</dt>');
   expect(markup).toContain('<dt>harness</dt><dd>default</dd>');
   expect(markup).toContain('<dt>session</dt><dd>sess-9</dd>');
   expect(markup).toContain('read 1 · write 3 · commands 2');
@@ -393,7 +393,7 @@ test('an older run, whose prompt:rendered has no parts, shows the size of the lo
   expect(old).toContain('<div class="grp-t">prompt · 3 KB · 3 untrusted</div>');
   expect(old).toContain('this run recorded no make-up');
   expect(old).not.toContain('mkbar');
-  expect(old).not.toContain('diff against source');
+  expect(old).not.toContain('diff vs stage source');
 });
 
 test('a stage with no limits shows its usage with no meter, and a call with no prompt:rendered shows no prompt group', () => {
@@ -404,7 +404,18 @@ test('a stage with no limits shows its usage with no meter, and a call with no p
   expect(markup).toContain('17 min');
   const none = fixRun(null).drawn(undefined);
   expect(none).not.toContain('<div class="grp-t">prompt');
-  expect(none).toContain('<dt>alias</dt><dd>deep</dd>');
+  expect(none).toContain('<dt>model</dt><dd>claude-fable-5-2 (deep)</dd>');
+});
+
+test("the agent tab's model line is the model alone without an alias, and says backup after the alias", () => {
+  const { alias: _alias, ...noAlias } = ROSTER.stages.fix;
+  const bare = fixRun({}, [], { ...ROSTER, stages: { ...ROSTER.stages, fix: noAlias } }).drawn();
+  expect(bare).toContain('<dt>model</dt><dd>claude-fable-5-2</dd>');
+  expect(bare).not.toContain('<dt>alias</dt>');
+  const backup = fixRun({}, [
+    { ...AT, type: 'stage:start', key: 'fix#1', stage: 'fix', call: 1, kind: 'agent', try: 2, backup: true },
+  ]).drawn();
+  expect(backup).toContain('<dt>model</dt><dd>claude-fable-5-2 (deep) · backup</dd>');
 });
 
 test('a meter is over at its limit, and a running call measures its minutes to now', () => {
@@ -436,11 +447,11 @@ test('open prompt.md and diff against source are buttons, the diff one only when
     '<button class="btn" data-action="open-file" data-name="prompt.md" data-path="01-fix/call-1/prompt.md">open prompt.md</button>',
   );
   expect(markup).toContain(
-    '<button class="btn" data-action="open-file" data-name="prompt.md" data-path="01-fix/call-1/prompt.md" data-against="definition/.sail/stages/fix/prompt.md">diff against source</button>',
+    '<button class="btn" data-action="open-file" data-name="prompt.md" data-path="01-fix/call-1/prompt.md" data-against="definition/.sail/stages/fix/prompt.md">diff vs stage source</button>',
   );
   const noSource = fixRun({ source: undefined }).drawn();
   expect(noSource).toContain('open prompt.md');
-  expect(noSource).not.toContain('diff against source');
+  expect(noSource).not.toContain('diff vs stage source');
 });
 
 test('an agent call has an agent tab between permissions and log, and a script call has none', () => {
