@@ -20,6 +20,7 @@ import {
   readOffers,
   readPrompt,
   readResult,
+  readTicketStory,
   refreshLog,
   refreshOutput,
   selectCard,
@@ -297,6 +298,8 @@ export function onIndex(store: Store, text: string, onStart: (asked: Record<stri
   const message = parse(text);
   if (message?.kind !== 'index') return;
   const repos = message.repos;
+  const ticketRuns = () => (openTicket(store)?.runs ?? []).map((run) => `${run.runId}:${run.status}`).join(',');
+  const before = ticketRuns();
   store.index = repos;
   const still = new Set(attention(repos).map(identity));
   if ([...store.cleared].some((id) => !still.has(id))) {
@@ -304,6 +307,8 @@ export function onIndex(store: Store, text: string, onStart: (asked: Record<stri
     saveCleared(host, store.cleared);
   }
   syncQueues(store, repos);
+  // The ticket's runs or one's status changed: its story lines and questions are read again.
+  if (before !== '' && ticketRuns() !== before) readTicketStory(store, true);
   const lists = (name?: string, runId?: string) =>
     repos.some((repo) => repo.name === name && repo.runs.some((entry) => entry.runId === runId));
   const asked = store.start;

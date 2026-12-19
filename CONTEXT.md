@@ -1317,7 +1317,7 @@ The dashboard's view of one ticket in one repository, drawn in the centre where 
 It lists every run whose source is the ticket, or a pull request whose `pr` intake recorded the ticket's key, oldest first, each with its workflow, status, stop reason, duration and cost.
 Its header carries the ticket key, its title and where the ticket stands, and the body under it the total cost and time, the sums of the runs' own, above the runs.
 The ticket stands `merged` once a run holds `codehost:merged`, else the latest run's workflow, status and stop reason.
-Each run's row carries one line of what it decided or did, read from its journal when the view opens: groom's verdict and why, factory's tasks and commits, review's fixes and stop reason; a run whose journal holds none of those stages has no line.
+Each run's row carries one line of what it decided or did, read from its journal when the view opens and again whenever one of the ticket's runs starts or changes status: groom's verdict and why, factory's tasks and commits, review's fixes and stop reason; a run whose journal holds none of those stages has no line.
 Below the rows, the questions groom put to a person are listed with whether a later groom run's rulings answered them (`answered by a ruling`) or not (`open`), and the section is left out when groom asked none.
 It reads run directories alone, asking neither the ticket system nor the code host.
 The ticket key in a run's view header opens it, and its URL is `ticket=<repo>/<ticket key>`.

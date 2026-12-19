@@ -316,14 +316,17 @@ export function readCost(store: Store) {
 }
 
 /** Reads the open ticket's story, dropping an answer once another ticket is open or a newer read was asked. */
-export function readTicketStory(store: Store) {
+export function readTicketStory(store: Store, keep = false) {
   const { ui, host } = store;
   const id = ui.ticket;
   const parsed = id === undefined ? undefined : parseTicketId(id);
   if (id === undefined || parsed === undefined) return;
   const asked = ++store.ticketStoryRead;
-  store.ticketStory = { id, state: 'loading' };
-  store.mark('main');
+  // A refresh keeps the story drawn until the new one answers.
+  if (!(keep && store.ticketStory?.id === id && store.ticketStory.state === 'loaded')) {
+    store.ticketStory = { id, state: 'loading' };
+    store.mark('main');
+  }
   void host.get(`/api/repos/${enc(parsed.repo)}/tickets/${enc(parsed.ticketKey)}/story`).then((answer) => {
     if (asked !== store.ticketStoryRead || store.stopped || ui.ticket !== id) return;
     let body: { error?: string } | TicketStory | undefined;
