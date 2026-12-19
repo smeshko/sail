@@ -44,3 +44,9 @@ entries:
     when:
       paths: ["src/dashboard/page/reads.ts", "src/dashboard/page/streams.ts", "src/dashboard/page/store.ts"]
       keywords: ["result.json", "corrective try", "callOutputs"]
+  - id: "glossary-avoided-word-from-ticket-still-renamed"
+    memory: "When a ticket's own wording uses a word CONTEXT.md lists under _Avoid_ (such as 'spend' for cost), the change's identifiers, region names, user-facing text and glossary entries still use the glossary term; a finding that flags the avoided word is a fix, not taste."
+    source: "ADW-682"
+    when:
+      paths: ["src/dashboard/**", "CONTEXT.md"]
+      keywords: ["spend", "_Avoid_", "CONTEXT.md"]
