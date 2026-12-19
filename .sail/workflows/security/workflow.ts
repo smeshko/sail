@@ -7,7 +7,7 @@
 // dropped with the confirmer's reason, what was left unconfirmed by an error, and what was deferred.
 import { workflow, type z } from 'sail';
 import { scheduled } from 'sail/intakes';
-import { type FollowUp, fileFollowUps } from '../../stages/file-follow-ups/stage';
+import { type FollowUp, fileFollowUps } from 'sail-workflows/stages/file-follow-ups/stage';
 import type { Finding } from './schemas';
 import { pickAreas } from './stages/01-pick-areas/stage';
 import { checkClass } from './stages/02-check-class/stage';

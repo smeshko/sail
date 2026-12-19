@@ -3,7 +3,7 @@
 // are about load-plan, which reads the plan groom attached to the ticket, and check-tasks: Jev's clear yes ends it
 // without an agent session, anything else leaves it to the agent, with Jev's answers as its hint.
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT_FAILED, EXIT_OK, EXIT_REFUSED } from '../src/cli/exit-codes';
 import { readJournal } from '../src/engine/journal';
@@ -94,7 +94,7 @@ test('with several plans attached, load-plan leaves the one attached last as pla
     ]);
     const { code, stderr, keys, dir } = await factory(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
-    expect(keys.slice(0, 3)).toEqual(['intake#1', 'load-plan#1', 'implement#1']);
+    expect(keys.slice(0, 4)).toEqual(['intake#1', 'load-plan#1', 'sync-staging#1', 'implement#1']);
 
     const loaded = readJournal(dir).entries.find((entry) => entry.key === 'load-plan#1');
     expect(loaded?.output).toEqual({
@@ -104,9 +104,9 @@ test('with several plans attached, load-plan leaves the one attached last as pla
     expect(loaded?.output).toMatchObject({ note: expect.stringContaining('its sail:plan trailer is not JSON') });
     const plan = readFileSync(join(dir, '01-load-plan', 'call-1', 'out', 'plan.md'), 'utf8');
     expect(plan).toStartWith('# Plan: newer\n');
-    const implementIn = readFileSync(join(dir, '02-implement', 'call-1', 'in', 'commit.json'), 'utf8');
+    const implementIn = readFileSync(join(dir, '03-implement', 'call-1', 'in', 'commit.json'), 'utf8');
     expect(JSON.parse(implementIn)).toEqual({ ticketKey: 'FAKE-1', slug: 'newer-plan', scope: 'cli' });
-    const prompt = readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(dir, '03-implement', 'call-1', 'prompt.md'), 'utf8');
     expect(prompt).toContain('git log --oneline origin/staging..HEAD');
     expect(prompt).toContain('already committed');
   });
@@ -155,7 +155,7 @@ test('with Jev answering every task a clear yes, jev-tasks#1 runs, check-tasks n
       stages: Record<string, { origin: string }>;
       settings: { clearYes: number };
     };
-    expect(header.stages.open?.origin).toBe('repo:.sail/stages/open');
+    expect(header.stages.open?.origin).toBe('package:sail-workflows/stages/open');
     expect(header.settings).toEqual({ clearYes: 0.8 });
   });
 }, 120_000);
@@ -482,7 +482,7 @@ test("implement's prompt asks for the pull request's body and its sections", asy
     writeOwnSail(repo, { jev: nouls({ 'TASK-001': 0.99 }) });
     const { code, stderr, dir } = await factory(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
-    const prompt = readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(dir, '03-implement', 'call-1', 'prompt.md'), 'utf8');
     for (const part of [
       '$STAGE_OUT/pr-body.md',
       '**Summary**',
@@ -511,7 +511,7 @@ test('implement#1 is journaled with its title, its follow-ups and pr-body.md', a
     expect(output.title).toBe(seed.output.title);
     expect(output.followUps).toHaveLength(1);
     expect(Object.keys(entry?.files ?? {})).toEqual(['pr-body.md']);
-    const written = readFileSync(join(dir, '02-implement', 'call-1', 'out', 'pr-body.md'), 'utf8');
+    const written = readFileSync(join(dir, '03-implement', 'call-1', 'out', 'pr-body.md'), 'utf8');
     expect(written).toBe(seed.files['pr-body.md']);
     expect(written).toContain('## Demonstration');
   });
@@ -596,7 +596,7 @@ test("a run of several implement passes opens the pull request with the last pas
     const { code, stderr, keys, dir } = await factory(repo);
     expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
     expect(keys).toContain('implement#3');
-    expect(readFileSync(join(dir, '02-implement', 'call-1', 'out', 'pr-body.md'), 'utf8')).toStartWith(
+    expect(readFileSync(join(dir, '03-implement', 'call-1', 'out', 'pr-body.md'), 'utf8')).toStartWith(
       'FIRST PASS ONLY',
     );
 
@@ -622,11 +622,270 @@ test("a fake factory run whose validate fails once resumes implement#1's session
       ['implement#2', 'implement#1'],
       ['implement#3', 'implement#2'],
     ]);
-    const prompt = readFileSync(join(dir, '02-implement', 'call-2', 'prompt.md'), 'utf8');
+    const prompt = readFileSync(join(dir, '03-implement', 'call-2', 'prompt.md'), 'utf8');
     expect(prompt).toContain('The last pass failed validation');
     expect(prompt).not.toContain('## For each task, in order');
-    expect(readFileSync(join(dir, '02-implement', 'call-1', 'prompt.md'), 'utf8')).toContain(
+    expect(readFileSync(join(dir, '03-implement', 'call-1', 'prompt.md'), 'utf8')).toContain(
       '## For each task, in order',
     );
+  });
+}, 120_000);
+
+const TIMEOUT_TAIL = 'validate: the gate outlasted 1500 s and was stopped\n\n(fail) a slow test';
+const timedOutReport = (verdict: 'flaky' | 'change' | 'base', uncommitted: string[] = []) => ({
+  exit: 1,
+  output: {
+    ok: false,
+    uncommitted,
+    ...(verdict === 'base' ? { baseRed: true } : {}),
+    verify: {
+      ok: false,
+      exitCode: -1,
+      timedOut: true,
+      tail: TIMEOUT_TAIL,
+      failures: [{ test: 'a slow test', file: 'test/a.test.ts', verdict }],
+    },
+  },
+});
+const passingReport = {
+  exit: 0,
+  output: { ok: true, uncommitted: [], verify: { ok: true, exitCode: 0, tail: ' 1 pass\n 0 fail' } },
+};
+
+/** Replaces the validate seed, which the fake workspace plays by call number, the last one repeating. */
+function seedValidate(repo: TempRepo, reports: object[]): void {
+  writeFileSync(join(repo.dir, '.sail', 'fake', 'scripts', 'validate.json'), JSON.stringify(reports));
+  repo.git('add', '.sail/fake/scripts/validate.json');
+  repo.git('commit', '-q', '-m', 'seed validate');
+}
+
+test('a timed-out validation with no failure of the change runs validate again, not implement', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('flaky'), passingReport]);
+    const { code, stderr, keys } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keys.slice(keys.indexOf('validate#1'), keys.indexOf('validate#1') + 3)).toEqual([
+      'validate#1',
+      'validate#2',
+      'jev-tasks#1',
+    ]);
+  });
+}, 120_000);
+
+test('a factory run whose validation times out twice fails naming the timeout', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('flaky')]);
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(keys).toContain('validate#2');
+    expect(keys).not.toContain('validate#3');
+    expect(keys).not.toContain('implement#2');
+    const end = readEvents(dir).find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain(
+      'validation timed out twice: validate: the gate outlasted 1500 s and was stopped',
+    );
+  });
+}, 120_000);
+
+test('a timed-out validation with a failure judged change goes back to implement with the timeout in its feedback', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('change'), passingReport]);
+    const { code, stderr, keys, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keys[keys.indexOf('validate#1') + 1]).toBe('implement#2');
+    const feedback = JSON.parse(readFileSync(join(dir, '03-implement', 'call-2', 'in', 'feedback.json'), 'utf8'));
+    expect(feedback.validation.verify.timedOut).toBe(true);
+  });
+}, 120_000);
+
+test('a timed-out validation with uncommitted paths goes back to implement, not to validate', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('flaky', ['x']), passingReport]);
+    const { code, stderr, keys } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(keys[keys.indexOf('validate#1') + 1]).toBe('implement#2');
+  });
+}, 120_000);
+
+test('a timed-out validation whose failures are red on the base fails the run as staging red, with no second validate', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    seedValidate(repo, [timedOutReport('base')]);
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(keys).not.toContain('validate#2');
+    const end = readEvents(dir).find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain('staging is red: test/a.test.ts: a slow test');
+  });
+}, 120_000);
+
+const failingReport = {
+  exit: 1,
+  output: { ok: false, uncommitted: [], verify: { ok: false, exitCode: 1, tail: ' 1 fail', failures: [] } },
+};
+
+test('a run that fails after implement committed pushes its branch, opens no pull request and names the branch in its reason', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    seedValidate(repo, [failingReport]);
+    const { code, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    const events = readEvents(dir);
+    const pushed = events.find((event) => event.type === 'codehost:pushed') as unknown as { branch: string };
+    expect(pushed.branch).toMatch(/^sail\/FAKE-1/);
+    expect(events.some((event) => event.type === 'codehost:pr_opened')).toBe(false);
+    const end = readEvents(dir).find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain(`its commits are pushed as ${pushed.branch}`);
+  });
+}, 120_000);
+
+test('an implement that committed and then ran over its budget pushes the branch, so the next attempt continues from it', async () => {
+  await withTempRepo(async (repo) => {
+    const sailDir = writeOwnSail(repo);
+    const seeds = JSON.parse(readFileSync(join(sailDir, 'fake', 'harness.json'), 'utf8'));
+    // Four turns of $10 each: the session ends at its $10 cap after the first, as the 2026-12-17 run ended at its time.
+    seeds.implement = [{ ...seeds.implement[0], turns: 4, usage: { ...seeds.implement[0].usage, costUsd: 40 } }];
+    writeFileSync(join(sailDir, 'fake', 'harness.json'), JSON.stringify(seeds));
+    repo.git('add', '.sail/fake/harness.json');
+    repo.git('commit', '-q', '-m', 'seed an implement over its budget');
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    // The one commit implement made before its budget ran out.
+    writeFileSync(join(repo.dir, 'total.txt'), 'the total\n');
+    repo.git('add', 'total.txt');
+    repo.git('commit', '-q', '-m', 'feat(cli): print the total (FAKE-1)');
+    const committed = repo.git('rev-parse', 'HEAD').trim();
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(readJournal(dir).entries.find((entry) => entry.key === 'implement#1')?.outcome).toBe('error');
+    expect(keys.slice(keys.indexOf('implement#1'))).toEqual(['implement#1', 'keep-work#1']);
+    const events = readEvents(dir);
+    const pushed = events.find((event) => event.type === 'codehost:pushed') as unknown as { branch: string };
+    expect(pushed.branch).toMatch(/^sail\/FAKE-1/);
+    const remote = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8'));
+    expect(remote.branches[pushed.branch]).toBe(committed);
+    const end = events.find((event) => event.type === 'run:end') as unknown as { stopReason: string; message: string };
+    expect(end.stopReason).toBe('workflow_failed');
+    expect(end.message).toContain('implement ended in error');
+    expect(end.message).toContain(`its commits are pushed as ${pushed.branch}`);
+    // Its prompt keeps it to the test files it touched, with no sleeping on a test run.
+    const folder = readdirSync(dir).find((name) => name.endsWith('-implement')) ?? '';
+    const prompt = readFileSync(join(dir, folder, 'call-1', 'prompt.md'), 'utf8');
+    expect(prompt).toContain('Run only the test files you changed or named, by path');
+    expect(prompt).toContain('never sleep waiting for a test run');
+  });
+}, 120_000);
+
+test('a run that fails before any commit pushes no branch', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    attachToFake1(repo, []);
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    const { code, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(readEvents(dir).some((event) => event.type === 'codehost:pushed')).toBe(false);
+  });
+}, 120_000);
+
+/**
+ * Makes `refs/remotes/origin/staging` a side commit of `file` that `main` lacks, and, with `onMain`, commits `onMain`
+ * to the same file on `main` first, so the two conflict. The checkout goes back to `main`: the staging commit's sha.
+ */
+function moveStaging(repo: TempRepo, file: string, text: string, onMain?: string): string {
+  const base = repo.git('rev-parse', 'HEAD').trim();
+  const branch = repo.git('branch', '--show-current').trim();
+  repo.git('checkout', '-q', '-b', 'side', base);
+  writeFileSync(join(repo.dir, file), text);
+  repo.git('add', file);
+  repo.git('commit', '-q', '-m', 'staging moves');
+  const sha = repo.git('rev-parse', 'HEAD').trim();
+  repo.git('checkout', '-q', branch);
+  if (onMain !== undefined) {
+    writeFileSync(join(repo.dir, file), onMain);
+    repo.git('add', file);
+    repo.git('commit', '-q', '-m', 'the branch changes the file');
+  }
+  repo.git('update-ref', 'refs/remotes/origin/staging', sha);
+  return sha;
+}
+
+const syncOutput = (dir: string) => readJournal(dir).entries.find((entry) => entry.key === 'sync-staging#1')?.output;
+
+test('a staging that moved past the branch is merged in before implement, and the pushed branch holds its commit', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const stagingSha = moveStaging(repo, 'staged.txt', 'a fix that landed\n');
+    const { code, stderr, keys, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(syncOutput(dir)).toEqual({ moved: true, baseSha: stagingSha, conflicts: [] });
+    expect(keys.indexOf('sync-staging#1')).toBeLessThan(keys.indexOf('implement#1'));
+    const pushed = readEvents(dir).find((event) => event.type === 'codehost:pushed') as unknown as { branch: string };
+    expect(() => repo.git('merge-base', '--is-ancestor', stagingSha, `refs/heads/${pushed.branch}`)).not.toThrow();
+  });
+}, 120_000);
+
+test('a staging that conflicts with the branch hands the ticket over naming the path, with nothing pushed', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    moveStaging(repo, 'clash.txt', 'staging\n', 'branch\n');
+    const { code, keys, dir } = await factory(repo);
+    expect(code).toBe(EXIT_FAILED);
+    expect(keys.slice(keys.indexOf('sync-staging#1'))).toEqual(['sync-staging#1', 'hand-over-ticket#1']);
+    expect(keys).not.toContain('implement#1');
+    const events = readEvents(dir);
+    const end = events.find((event) => event.type === 'run:end') as unknown as { message?: string };
+    expect(JSON.stringify(end)).toContain('staging conflicts with the kept branch: clash.txt');
+    expect(events.some((event) => event.type === 'codehost:pushed')).toBe(false);
+    expect(fakeTicket(repo.dir, 'FAKE-1').labels).toContain('needs-human');
+  });
+}, 120_000);
+
+test('a staging the branch already holds is nothing to merge, and the run goes on to implement', async () => {
+  await withTempRepo(async (repo) => {
+    writeOwnSail(repo);
+    const head = repo.git('rev-parse', 'HEAD').trim();
+    repo.git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+    const { code, stderr, keys, dir } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(syncOutput(dir)).toEqual({ moved: false, baseSha: head, conflicts: [] });
+    expect(keys.indexOf('implement#1')).toBe(keys.indexOf('sync-staging#1') + 1);
+  });
+}, 120_000);
+
+test("a repository's own arguments to factory(): its label suffix labels the pull request, and its extra stage runs after open", async () => {
+  await withTempRepo(async (repo) => {
+    const sail = writeOwnSail(repo, { jev: nouls({ 'TASK-001': 0.99 }) });
+    writeFileSync(
+      join(sail, 'workflows', 'factory', 'workflow.ts'),
+      `import { factory } from 'sail-workflows/workflows/factory/builder';
+import { note } from '../../stages/note/stage';
+
+export default factory({ labelSuffix: 'web', stages: { after: { open: [note] } } });
+`,
+    );
+    mkdirSync(join(sail, 'stages', 'note'), { recursive: true });
+    writeFileSync(
+      join(sail, 'stages', 'note', 'stage.ts'),
+      `import { script, z } from 'sail';
+
+export const note = script('note', { run: './run.sh', output: z.object({ noted: z.boolean() }), exitCodes: { passed: [0], failed: [1] } });
+`,
+    );
+    writeFileSync(join(sail, 'stages', 'note', 'run.sh'), '#!/bin/sh\necho \'{"noted":true}\'\n', { mode: 0o755 });
+    // The designation label is the suffixed one, which the ticket carries.
+    const tickets = join(sail, 'fake', 'tickets.json');
+    const world = JSON.parse(readFileSync(tickets, 'utf8'));
+    world.tickets.find((each: { ticketKey: string }) => each.ticketKey === 'FAKE-1').labels.push('factory-web');
+    writeFileSync(tickets, JSON.stringify(world));
+    repo.git('add', '.sail');
+    repo.git('commit', '-q', '-m', 'arguments');
+    const { code, stderr, keys } = await factory(repo);
+    expect({ code, stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+    expect(openedBy(repo)[0]?.labels).toEqual(['factory-web']);
+    expect(keys.slice(keys.indexOf('open#1'), keys.indexOf('open#1') + 2)).toEqual(['open#1', 'note#1']);
   });
 }, 120_000);

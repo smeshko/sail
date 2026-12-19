@@ -109,6 +109,7 @@ import { findSailDir } from './sail-dir';
 import { formatIssue } from './schemas';
 import { type ResolvedSource, resolveSource } from './source';
 import { watchLabel } from './watchable';
+import { declaredConventionsProblems } from './workflow-conventions';
 import { copyWorkflowPackage, packageOption, resolveRunPackage, resolveWorkflowPackage } from './workflow-package';
 
 /** The realpaths of the `.sail/` directories a run has been opened from in this process. */
@@ -503,13 +504,19 @@ export interface Preflight {
 }
 
 /**
- * Every convention file the run's prompts may read: the config's list, or the defaults, and each agent step's own list.
- * A step's list replaces the config's, so each is a file the committed definitions must carry.
+ * Every convention file the run's prompts may read: the config's list, or the defaults, and each agent step's own list,
+ * and the workflow's declared `conventions`. A step's list replaces the config's, so each is a file the committed
+ * definitions must carry.
  */
-export function conventionPaths(config: ProjectConfig, header: Pick<RunHeader, 'intake' | 'stages'>): string[] {
+export function conventionPaths(
+  config: ProjectConfig,
+  header: Pick<RunHeader, 'intake' | 'stages'> & { workflow?: { conventions?: readonly string[] } },
+): string[] {
   const entries = [header.intake, ...Object.values(header.stages)];
   const own = entries.flatMap((entry) => [entry, ...(entry.steps ?? [])].flatMap((each) => each.conventions ?? []));
-  return [...new Set([...(config.conventions ?? DEFAULT_CONVENTIONS), ...own])];
+  return [
+    ...new Set([...(config.conventions ?? DEFAULT_CONVENTIONS), ...own, ...(header.workflow?.conventions ?? [])]),
+  ];
 }
 
 /**
@@ -586,13 +593,20 @@ export async function preflightRun(options: OpenRunOptions): Promise<Preflight |
     const roster = buildRoster(loaded, config, dirname(found.dir));
     try {
       await definitions.port.readTree(dirname(found.dir), {
-        paths: conventionPaths(config, roster),
+        paths: conventionPaths(config, {
+          ...roster,
+          ...(loaded.workflow.conventions === undefined
+            ? {}
+            : { workflow: { conventions: loaded.workflow.conventions } }),
+        }),
         base: definitions.sha,
       });
     } catch (error) {
       return { refused: `the conventions could not be read: ${portRefusal(error)}` };
     }
   }
+  const declared = declaredConventionsProblems(dirname(found.dir), loaded.workflow);
+  if (declared.length > 0) return { refused: declared.join('\n') };
   const { ticketSource, codeHost } = options.adapters.ports;
   // Both adapters read the ref (D6). One neither reads is taken as a ticket's for an intake that takes no pull request,
   // so the ticket source's own refusal names it, as before pull requests were sources.

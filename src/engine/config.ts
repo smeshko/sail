@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
 import type { Effort } from '../sdk/steps';
+import type { Grade } from './model-grades';
 import { projectIssues } from './sail-dir';
 import type { SchemaIssue } from './schemas';
 
@@ -47,8 +48,8 @@ export interface ModelSettings {
   effort?: Effort;
   /** Replaces the harness's figure for a call on the alias's first model. */
   price?: ModelPrice;
-  /** 1 is the most capable; orders `sail models`. */
-  rank?: number;
+  /** The alias's tier-list grade; orders `sail models`. */
+  rank?: Grade;
   note?: string;
 }
 

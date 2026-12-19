@@ -6,7 +6,7 @@ import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
 const LAUNCHER = join(ROOT, 'scripts/test.ts');
-const MODULE = join(ROOT, '.sail/lib/gate-lock.mjs');
+const MODULE = join(ROOT, 'packages/sail-workflows/lib/gate-lock.mjs');
 const probes = (count: number) => Array.from({ length: count }, (_, at) => `./test/lock-probe-${at}.test.ts`);
 
 function lockDir(repo: TempRepo): string {
@@ -169,6 +169,22 @@ test('one named file under RUN_ID, and a broad run without RUN_ID, print no wait
 });
 
 const sleepers = () => Bun.spawnSync(['ps', '-A', '-o', 'command=']).stdout.toString().split('\n');
+
+test("a sail step's own variables, SAIL_PACKAGE among them, never reach the tests", async () => {
+  await withTempRepo(async (repo) => {
+    lockDir(repo);
+    mkdirSync(join(repo.dir, 'test'), { recursive: true });
+    const names = ['SAIL_CONFIG', 'SAIL_EVENTS', 'SAIL_BUN', 'SAIL_PACKAGE', 'RUN_ID', 'SAIL_GATE_LOCK_HOLDER'];
+    writeFileSync(
+      join(repo.dir, 'test/env.test.ts'),
+      `import { test } from 'bun:test';\ntest('env', () => { console.log('seen: ' + ${JSON.stringify(names)}.filter((name) => process.env[name] !== undefined).join(',')); });\n`,
+    );
+    const outer = Object.fromEntries(names.map((name) => [name, `/outer/${name}`]));
+    const run = await finish(launch(repo, ['./test/env.test.ts'], outer));
+    expect(run.code).toBe(0);
+    expect(`${run.stdout}${run.stderr}`).toContain('seen: \n');
+  });
+}, 60_000);
 
 test('a run that prints nothing for SAIL_TEST_SILENCE_SECONDS is stopped with exit 1, printing its process tree', async () => {
   await withTempRepo(async (repo) => {

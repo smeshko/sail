@@ -59,18 +59,21 @@ async function act(item: object, diag: object, env: Record<string, string> = {})
     writeFileSync(files.INPUT_DIAGNOSIS, JSON.stringify(diag));
     writeFileSync(files.INPUT_TRAIL, TRAIL);
     const calls = join(repo.home, 'calls.txt');
-    const child = Bun.spawnSync([join(import.meta.dir, '../../.sail/workflows/triage/stages/03-act/run.sh')], {
-      cwd: repo.dir,
-      env: {
-        ...repo.env,
-        ...files,
-        ...env,
-        PATH: `${bin}:${repo.env.PATH}`,
-        SAIL_BUN: process.execPath,
-        STAGE_OUT: out,
-        CALLS: calls,
+    const child = Bun.spawnSync(
+      [join(import.meta.dir, '../../packages/sail-workflows/workflows/triage/stages/03-act/run.sh')],
+      {
+        cwd: repo.dir,
+        env: {
+          ...repo.env,
+          ...files,
+          ...env,
+          PATH: `${bin}:${repo.env.PATH}`,
+          SAIL_BUN: process.execPath,
+          STAGE_OUT: out,
+          CALLS: calls,
+        },
       },
-    });
+    );
     const stdout = child.stdout.toString().trim();
     return {
       code: child.exitCode,

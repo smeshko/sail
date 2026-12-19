@@ -1,6 +1,6 @@
 {
   "stage": "jev-triage",
-  "origin": ".sail/stages/jev-triage",
+  "origin": "packages/sail-workflows/stages/jev-triage",
   "workflow": "review",
   "kind": "script",
   "runId": "pr-372-01M9Y7MCX7Q5A2NNMT0DKFP1A7",

@@ -194,7 +194,7 @@ async function main(runDirs: string[]): Promise<number> {
     console.error('usage: bun scripts/jev-agreement.ts <run directory>...');
     return 2;
   }
-  const lib = (await import(join(import.meta.dir, '..', '.sail', 'lib', 'jev-check.mjs'))) as Lib;
+  const lib = (await import(join(import.meta.dir, '..', 'packages', 'sail-workflows', 'lib', 'jev-check.mjs'))) as Lib;
   const out = mkdtempSync(join(tmpdir(), 'jev-agreement-'));
   const notes: string[] = [];
   const calls = runDirs.flatMap((runDir) => collect(runDir, lib, out, notes));

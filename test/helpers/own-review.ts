@@ -1,7 +1,7 @@
 // The shared setup of the `test/sail-review-*-run.test.ts` files: sail's own `review` workflow run end to end through the CLI
 // on the fakes, in a temporary repository that holds a copy of the repository's own `.sail/`.
-import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { readJournal } from '../../src/engine/journal';
 import { readEvents } from '../../src/events/consumers/ndjson';
 import { seedHarness } from './fixture';
@@ -38,6 +38,9 @@ export function setUp(
     repo.git('add', name);
   }
   if (gateFile !== undefined) {
+    // A file of the workflow package is not in the repository, whose config names a copy outside it: the pull request
+    // adds it, which is a gate change as much as an edit is.
+    mkdirSync(dirname(join(repo.dir, gateFile)), { recursive: true });
     if (gateFile.startsWith('.sail/')) appendFileSync(join(repo.dir, gateFile), '\n// a gate change\n');
     else writeFileSync(join(repo.dir, gateFile), '# a gate change\n');
     repo.git('add', gateFile);

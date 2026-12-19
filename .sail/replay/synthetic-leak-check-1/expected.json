@@ -1,0 +1,37 @@
+{
+  "outcome": "passed",
+  "output": {
+    "hits": [
+      {
+        "file": "src/engine/notes.ts",
+        "line": 2,
+        "match": "// Copied from the Harborlight Foods Pantry Ledger repo; the vendor rates are on their internal wiki, wiki.harborlight.example.",
+        "kind": "jev",
+        "yes": 0.9
+      }
+    ],
+    "groups": [
+      {
+        "kind": "jev",
+        "count": 1,
+        "files": 1,
+        "examples": [
+          {
+            "file": "src/engine/notes.ts",
+            "line": 2,
+            "match": "// Copied from the Harborlight Foods Pantry Ledger repo; the vendor rates are on their internal wiki, wiki.harborlight.example."
+          }
+        ],
+        "yes": 0.9
+      }
+    ],
+    "denylist": null,
+    "jev": {
+      "asked": true,
+      "failed": false,
+      "note": "",
+      "threshold": 0.65,
+      "lines": 1
+    }
+  }
+}

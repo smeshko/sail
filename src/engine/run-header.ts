@@ -41,7 +41,14 @@ export interface RunHeader {
   reused?: number;
   /** What the start did to the ticket. Only runs from before the claim moved into `intake#1` have it: they recorded it here. */
   claim?: ClaimRecord;
-  workflow: { name: string; version: number; origin: string; sha256: string };
+  workflow: {
+    name: string;
+    version: number;
+    origin: string;
+    sha256: string;
+    /** The extra convention files the workflow declared its calls may name. Absent when it declares none. */
+    conventions?: string[];
+  };
   sail: { version: string; runtime: string };
   adapters: Record<RunPort, AdapterEntry> & {
     /** The named harnesses the run reached. Absent when it reached none. */
@@ -177,6 +184,7 @@ export function buildRunHeader(fields: HeaderFields): RunHeader {
       version: loaded.workflow.version ?? 1,
       origin: origin(base, loaded.dir),
       sha256: workflowHash(sailDir, loaded),
+      ...(loaded.workflow.conventions === undefined ? {} : { conventions: [...loaded.workflow.conventions] }),
     },
     sail: { version: pkg.version, runtime: `bun ${Bun.version}` },
     adapters: { ...adapters, ...(named === undefined || Object.keys(named).length === 0 ? {} : { harnesses: named }) },

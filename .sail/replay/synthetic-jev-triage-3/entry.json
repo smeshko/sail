@@ -1,0 +1,22 @@
+{
+  "stage": "jev-triage",
+  "origin": "packages/sail-workflows/stages/jev-triage",
+  "workflow": "review",
+  "kind": "script",
+  "runId": "synthetic-catch",
+  "key": "jev-triage#1",
+  "call": 1,
+  "commit": "c7a487578086b600e70edb8e99ffd6946033a8a4",
+  "recorded": {
+    "outcome": "passed",
+    "costUsd": 0
+  },
+  "why": "Keeps a finding Jev doubts but does not rule out (0.3) with the judge at triageNo 0.1; at 1 Jev would drop it.",
+  "settings": {
+    "thresholds": [
+      "triageYes",
+      "triageNo",
+      "triageChoice"
+    ]
+  }
+}

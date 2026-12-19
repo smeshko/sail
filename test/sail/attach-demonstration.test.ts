@@ -31,7 +31,7 @@ test('the stage attaches the transcript and screenshots a demonstrate call left 
     writeFileSync(join(bin, 'sail'), `#!/bin/sh\necho "$*" >> '${calls}'\necho '{"url":"fake://attachment"}'\n`);
     chmodSync(join(bin, 'sail'), 0o755);
     const child = Bun.spawnSync(
-      [join(import.meta.dir, '../../.sail/workflows/review/stages/16-attach-demonstration/run.sh')],
+      [join(import.meta.dir, '../../packages/sail-workflows/workflows/review/stages/16-attach-demonstration/run.sh')],
       {
         cwd: repo.dir,
         env: { ...repo.env, ...files, PATH: `${bin}:${repo.env.PATH}`, SAIL_BUN: process.execPath, STAGE_OUT: out },

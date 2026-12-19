@@ -43,20 +43,38 @@ function owner(dir: string, file: string): string | null {
   return top === 'workflows' && folder !== undefined && rest.length > 0 ? folder : null;
 }
 
+/**
+ * The workflow `file` is private to, read against whichever of `roots` holds it, with its path relative to that root.
+ */
+function ownerIn(roots: readonly string[], file: string): { workflow: string; path: string } | null {
+  for (const root of roots) {
+    const path = relative(root, file);
+    if (path.startsWith('..')) continue;
+    const workflow = owner(root, file);
+    return workflow === null ? null : { workflow, path };
+  }
+  return null;
+}
+
 /** Two or more items as `a and b`, or `a, b and c`. */
 const listed = (items: readonly string[]) => `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 /**
  * Every import of a private file from outside its workflow's folder, as a problem on the importing file, and every
- * workflow reaching two stages of one name, as a problem on its `workflow.ts`. Paths in messages are relative to `dir`.
+ * workflow reaching two stages of one name, as a problem on its `workflow.ts`. Paths in messages are relative to `dir`, or to the root of `roots` that holds the file.
  */
-export function layoutProblems(dir: string, definitions: Definitions, graph: ImportGraph): DefinitionProblem[] {
+export function layoutProblems(
+  dir: string,
+  definitions: Definitions,
+  graph: ImportGraph,
+  roots: readonly string[] = [dir],
+): DefinitionProblem[] {
   const problems: DefinitionProblem[] = [];
   for (const [importer, files] of graph) {
     for (const file of files) {
-      const workflow = owner(dir, file);
-      if (workflow === null || workflow === owner(dir, importer)) continue;
-      const message = `imports ${relative(dir, file)}, which is private to workflow ${workflow}`;
+      const target = ownerIn(roots, file);
+      if (target === null || target.workflow === ownerIn(roots, importer)?.workflow) continue;
+      const message = `imports ${target.path}, which is private to workflow ${target.workflow}`;
       problems.push({ file: importer, message });
     }
   }

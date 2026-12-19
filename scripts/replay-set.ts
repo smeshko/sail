@@ -6,9 +6,18 @@
 //
 // The scoring and the set's shape live in `scripts/replay/`, beside this script, which calls the engine's trial: a `.ts` under `.sail/` cannot import
 // `src/`, and a lib under `.sail/lib/` must be reached by a workflow's run test. All are gate files with the set.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { z } from 'zod';
 import { BUILTINS } from '../src/adapters/index';
 import { portVariableResolver, resolveAdapters } from '../src/engine/adapters';
@@ -168,6 +177,9 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
   const adapters = await resolveAdapters({ sailDir, config, builtins: BUILTINS, env, ports: ['harness', 'workspace'] });
   if ('issues' in adapters) return cannot(adapters.issues.map(formatIssue).join('; '));
   const workspace = adapters.ports.workspace;
+  // A trial's script finds the package's files through SAIL_PACKAGE, as a run's step does.
+  const named = resolveWorkflowPackage(config, root);
+  const workflowPackage = 'refused' in named ? undefined : named.package?.dir;
 
   const loadedSettings = new Map<string, { settings: Record<string, unknown>; file: string } | { refused: string }>();
   const workflowSettings = async (name: string) => {
@@ -308,6 +320,7 @@ export async function replaySet(options: ReplayOptions): Promise<0 | 1> {
             workspace,
             root,
             config: join(sailDir, 'project.yaml'),
+            ...(workflowPackage === undefined ? {} : { workflowPackage }),
             env: env as NodeJS.ProcessEnv,
             portVariables,
             signal: controller.signal,
@@ -376,6 +389,23 @@ const filesUnder = (dir: string): string[] =>
   (readdirSync(dir, { recursive: true }) as string[]).filter((path) => statSync(join(dir, path)).isFile()).sort();
 
 /**
+ * The repository path of a roster origin: a `repo:<path>` as it is, and a `package:<name>/<path>` under the workflow
+ * package the config of `sailDir` names, when the package is in this repository. Anything else is undefined.
+ */
+function originPath(origin: string, sailDir: string): string | undefined {
+  if (origin.startsWith('repo:')) return origin.slice('repo:'.length);
+  const config = readConfig(sailDir);
+  if (!origin.startsWith('package:') || 'issues' in config) return undefined;
+  const root = realpathSync(dirname(sailDir));
+  const resolved = resolveWorkflowPackage(config, root);
+  const pkg = 'refused' in resolved ? undefined : resolved.package;
+  const prefix = `package:${pkg?.name}/`;
+  if (pkg === undefined || !origin.startsWith(prefix)) return undefined;
+  const path = relative(root, join(pkg.dir, origin.slice(prefix.length)));
+  return path.startsWith('..') ? undefined : path.split(sep).join('/');
+}
+
+/**
  * Copies one recorded call into the set: its `in/` as recorded (the machine's home directory written as `$HOME`), its
  * recorded outcome and output as the proposed expected result, and `entry.json`. Every check comes before any write.
  * Prints each line of the copied files that the leak check's scan flags or that names a home-directory path, and ends 1
@@ -397,8 +427,8 @@ export async function addEntry(options: AddOptions): Promise<0 | 1> {
     return refuse(`the run has no stage '${stage}': its stages are ${Object.keys(header.stages).join(', ')}`);
   if ('steps' in roster && roster.steps !== undefined)
     return refuse(`${stage} is a multi-step stage: a replay entry takes a single step`);
-  if (!roster.origin.startsWith('repo:'))
-    return refuse(`${stage} comes from ${roster.origin}, not from this repository`);
+  const origin = originPath(roster.origin, found.dir);
+  if (origin === undefined) return refuse(`${stage} comes from ${roster.origin}, not from this repository`);
   const calls = readJournal(runDir)
     .entries.filter((line) => line.stage === stage && line.step === undefined)
     .sort((a, b) => a.call - b.call);
@@ -470,7 +500,7 @@ export async function addEntry(options: AddOptions): Promise<0 | 1> {
     `${JSON.stringify(
       {
         stage,
-        origin: roster.origin.slice('repo:'.length),
+        origin,
         workflow: header.workflow.name,
         kind: roster.kind ?? 'agent',
         runId: header.runId,

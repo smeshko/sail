@@ -1,4 +1,4 @@
-// `.sail/lib/jev-check.mjs`'s own helpers, in this process: cutting a diff, running git, and asking Jev through a
+// `packages/sail-workflows/lib/jev-check.mjs`'s own helpers, in this process: cutting a diff, running git, and asking Jev through a
 // `sail` found on the PATH, here a stub that answers, fails or prints no JSON.
 import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ interface Lib {
   ): Asked;
 }
 const ROOT = join(import.meta.dir, '..', '..');
-const lib = (await import(join(ROOT, '.sail', 'lib', 'jev-check.mjs'))) as Lib;
+const lib = (await import(join(ROOT, 'packages', 'sail-workflows', 'lib', 'jev-check.mjs'))) as Lib;
 
 const PATH = process.env.PATH;
 const dirs: string[] = [];

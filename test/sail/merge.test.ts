@@ -5,7 +5,7 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -59,7 +59,7 @@ function runMerge(
   repo: TempRepo,
   options: { lastTry?: boolean; landing?: string[]; blocked?: string; head?: string } = {},
 ): { code: number; stderr: string; output: Merged; out: string } {
-  const stageDir = join(repo.dir, '.sail', 'stages', 'merge');
+  const stageDir = join(OWN_PACKAGE, 'stages', 'merge');
   const out = join(repo.home, `stage-out-${Date.now()}`);
   mkdirSync(out);
   const inputs: Record<string, string> = {
@@ -83,6 +83,7 @@ function runMerge(
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       STAGE_OUT: out,
     },
   });
@@ -141,14 +142,14 @@ function coverageTable(): string[] {
     'File                                             | % Funcs | % Lines | Uncovered Line #s',
     rule,
     'All files                                        |   99.26 |   99.06 |',
-    ' .sail/lib/gate-lock.mjs                         |  100.00 |   88.89 | 56-57,71,79-82,115',
-    ' .sail/lib/jev-first.mjs                         |   93.33 |   70.33 | 74-100',
+    ' packages/sail-workflows/lib/gate-lock.mjs                         |  100.00 |   88.89 | 56-57,71,79-82,115',
+    ' packages/sail-workflows/lib/jev-first.mjs                         |   93.33 |   70.33 | 74-100',
     rule,
   ];
 }
 
 const SECTION =
-  'Files under the 80% line threshold (bunfig.toml), which fails `verify` though every test passes:\n.sail/lib/jev-first.mjs: 70.33% of lines, uncovered 74-100';
+  'Files under the 80% line threshold (bunfig.toml), which fails `verify` though every test passes:\npackages/sail-workflows/lib/jev-first.mjs: 70.33% of lines, uncovered 74-100';
 
 function writeBunfig(repo: TempRepo): void {
   writeFileSync(join(repo.dir, 'bunfig.toml'), '[test]\ncoverageThreshold = { lines = 0.8, functions = 0 }\n');

@@ -40,12 +40,12 @@ test('the committed set and its cap are readable, with at least six entries', ()
   expect(set.readCap(SET).problem).toBeUndefined();
 });
 
-test('the set holds an agent entry and an entry with a settings binding, all from review runs of pull requests', () => {
+test('the set holds an agent entry and an entry with a settings binding, all from review runs of pull requests or constructed to record a catch', () => {
   const entries = set.readSet(SET).entries ?? [];
   expect(entries.some((entry) => entry.kind === 'agent')).toBe(true);
   expect(entries.some((entry) => entry.settings !== undefined && Object.keys(entry.settings).length > 0)).toBe(true);
   for (const entry of entries) {
-    expect(entry.runId.startsWith('pr-')).toBe(true);
+    expect(entry.runId.startsWith('pr-') || entry.runId.startsWith('synthetic-')).toBe(true);
     expect(entry.workflow).toBe('review');
   }
 });

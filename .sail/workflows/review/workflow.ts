@@ -1,65 +1,7 @@
-// review: a factory-labelled pull request in, merged out. The commit log is written before the reviewers start, which read it
-// and the patch as files. Validation, the leak check (including its Jev pass), the
-// demonstration and five reviewers look at it at once (no demonstrate agent starts when the body's
-// Demonstration section says `Surface: none`: the judge and the ticket read why nothing was shown); Jev triages clear findings, then a judge
-// decides what each finding becomes (fixed here, filed as a ticket, or dropped)
-// and which reviews are too thin to trust. Up to three fix passes follow, each checked by the agent, with Jev's answers as its hint, beside fresh
-// validation; a pass that commits nothing and leaves the same findings open ends them early. A pass starts only for a
-// finding, and every finding is at medium or above: a reviewer's low finding is dropped, and its nits are listed in the report. Then
-// the fixes are pushed, the tickets filed, the demonstration attached to the ticket, the review commented, and the pull
-// request merged once its checks pass. Landing has up to three merges of its own, whatever the fix rounds used: each
-// retry merges the base in, an agent resolving any conflict, and sends checks still red after a rerun to fix as
-// findings; each is validated and pushed before the next merge, and the last merge fails instead of retrying. A review
-// that leaves findings open, one too thin to trust, or a pull request that
-// can't land in its three merges, comments why, takes the label off and fails, leaving the pull request to a human; so
-// does one a stage blocked, which also puts needs-human on, since no run of it would get further.
-// A pull request that changes a gate file is handed to a human before any merge, unless its only gate file is this
-// workflow's settings.json and its set replay ran clean, with no score dropped, on the head about to merge.
-// The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
-// Composition only: the body is review() in .sail/lib/review/review.ts, shared with review-light; every contract lives on its stage, and every check that needs no judgment is a script.
-// A pull request that changes a review prompt or review settings file also has the replay set scored under the base and the changed definition, shown in the report.
-import { workflow } from 'sail';
-import { pr } from 'sail/intakes';
-import { review } from '../../lib/review/review';
-import { Settings } from '../../lib/review/schemas';
-import { reviewBugs } from '../../stages/review-bugs/stage';
-import { reviewConventions } from '../../stages/review-conventions/stage';
-import { noSurface } from './demonstration';
-import { demonstrate } from './stages/04-demonstrate/stage';
-import { reviewRequirements } from './stages/05-review-requirements/stage';
-import { reviewArchitecture } from './stages/06-review-architecture/stage';
-import { reviewTests } from './stages/08-review-tests/stage';
-import { attachDemonstration } from './stages/16-attach-demonstration/stage';
+// review: sail's own review, the workflow package's builder (packages/sail-workflows/workflows/review/builder.ts) with
+// sail's leak check, which stays sail's own: its rule names sail's tracker and its denylist. Its settings.json is sail's,
+// beside this file.
+import { reviewWorkflow } from 'sail-workflows/workflows/review/builder';
+import { leakCheck } from '../../stages/leak-check/stage';
 
-/** The designation label: the factory's pull requests carry it, and a review that can't finish takes it off. */
-const LABEL = 'factory';
-
-export default workflow(
-  'review',
-  {
-    intake: pr,
-    version: 20,
-    settings: Settings,
-    watch: { every: '5m' },
-    // Two pull requests at a time, though each merge moves the base the other is being reviewed against.
-    maxConcurrentRuns: 2,
-    description: 'validate, leak-check, demonstrate and review five ways at once, judge, fix in rounds, merge',
-  },
-  (run) =>
-    review(run, {
-      label: LABEL,
-      // The reviewers, in the order the group calls their stages.
-      reviewers: [
-        { lens: 'requirements', stage: reviewRequirements },
-        { lens: 'architecture', stage: reviewArchitecture },
-        { lens: 'bugs', stage: reviewBugs },
-        { lens: 'tests', stage: reviewTests },
-        { lens: 'conventions', stage: reviewConventions },
-      ],
-      demonstrate,
-      // No demonstrate agent starts when the body's Demonstration section says `Surface: none`: decided here, once.
-      skipped: noSurface(run.input.body),
-      attachDemonstration: (demonstration, ticketKey, pullRequest) =>
-        run.stage(attachDemonstration, { demonstration, ticketKey, pr: pullRequest }),
-    }),
-);
+export default reviewWorkflow({ leakCheck });

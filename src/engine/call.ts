@@ -29,6 +29,7 @@ import {
 } from './call-dir';
 import { type Clock, systemClock } from './clock';
 import type { ContractError } from './contract';
+import type { HoldTarget } from './holds';
 import type { JournalEntry } from './journal';
 import type { Redactor } from './redact';
 import { buildResult, writeResult } from './result';
@@ -56,6 +57,8 @@ export interface AgentExecution {
   steps?: Readonly<Record<string, { harness: Harness; name?: string }>>;
   /** `project.yaml`'s `conventions`. Left out, the defaults are appended. */
   conventions?: readonly string[];
+  /** The call's `conventions` option, which replaces every agent step's own list and `conventions` for this call. */
+  callConventions?: readonly string[];
   /** The harness key of `harness` and `model`: what a usage limit holds. Left out with no `backups`. */
   key?: string;
   /** What the call is retried on, in order, when a try hits the usage limit. Left out when its alias has none. */
@@ -85,10 +88,13 @@ export interface AgentTarget {
 
 /** The run's view of the machine's usage-limit holds, for a call that has backups. */
 export interface UsageLimits {
-  /** Whether a hold on `key` is active now. */
-  held(key: string): boolean;
-  /** Holds `key`, which hit the usage limit, until `resetsAt` when the provider gave one. */
-  limited(key: string, resetsAt?: string): void;
+  /** Whether a hold on the target's harness key or its model key is active now. */
+  held(target: HoldTarget): boolean;
+  /**
+   * Holds the target that hit the usage limit until `resetsAt` when the provider gave one: its model key when the
+   * limit's `scope` is `model`, else its harness key.
+   */
+  limited(target: HoldTarget, resetsAt?: string, scope?: 'model' | 'account'): void;
 }
 
 /** What a try of an agent step ran on, when it isn't the step's first target. */
@@ -127,6 +133,8 @@ export interface CallRequest {
   branch: string;
   /** `project.yaml`. */
   config: string;
+  /** The run's copy of its workflow package: what `SAIL_PACKAGE` names. Left out when the run names none. */
+  workflowPackage?: string;
   supplied: Record<string, Supplied>;
   signal?: AbortSignal;
   graceMs?: number;
@@ -294,6 +302,7 @@ export async function runScriptTry(
       root: request.root,
       branch: request.branch,
       config: request.config,
+      ...(request.workflowPackage === undefined ? {} : { workflowPackage: request.workflowPackage }),
       paths,
       inputs,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
@@ -565,7 +574,7 @@ export async function runAgentTries(
    */
   const nextFree = async (): Promise<number> => {
     for (const [index, target] of targets.entries()) {
-      if (triedTargets.has(index) || limits?.held(target.key)) continue;
+      if (triedTargets.has(index) || limits?.held({ key: target.key, model: target.model })) continue;
       const reason = index === 0 ? undefined : await target.missing?.();
       if (reason === undefined) return index;
       triedTargets.add(index);
@@ -631,6 +640,7 @@ export async function runAgentTries(
         root: request.root,
         branch: request.branch,
         config: request.config,
+        ...(request.workflowPackage === undefined ? {} : { workflowPackage: request.workflowPackage }),
         paths,
         inputs,
         ...(request.signal === undefined ? {} : { signal: request.signal }),
@@ -643,6 +653,7 @@ export async function runAgentTries(
           ...(place === undefined ? {} : { backup: true as const }),
           bindings,
           ...(agent.conventions === undefined ? {} : { conventions: agent.conventions }),
+          ...(agent.callConventions === undefined ? {} : { callConventions: agent.callConventions }),
           validationTry: found === undefined ? 1 : 2,
           ...(found === undefined ? {} : { feedback: found.map((error) => error.message) }),
           ...(resumableCall && current === 0 && found === undefined ? { resumable: true as const } : {}),
@@ -728,7 +739,8 @@ export async function runAgentTries(
         ? (run.outcome === 'error' ? run.errors : []).find((error) => error.reason === 'usage_limit')
         : undefined;
     if (hit !== undefined && target !== undefined) {
-      limits?.limited(target.key, (hit as { resetsAt?: string }).resetsAt);
+      const { resetsAt, scope } = hit as { resetsAt?: string; scope?: 'model' | 'account' };
+      limits?.limited({ key: target.key, model: target.model }, resetsAt, scope);
       const next = await nextFree();
       if (next >= 0) {
         current = next;

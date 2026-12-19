@@ -681,14 +681,14 @@
       "output": {
         "candidates": [
           {
-            "title": "The play helper reads its seed without checking the seed file exists",
-            "description": "`.sail/lib/play.mjs` reads the seeded report and fails with an unhelpful error when the file is missing.",
-            "trigger": "`sail run --workflow bug-finder` in a repository whose seed file was deleted",
+            "title": "The demo harness copies its runs without checking the folder exists",
+            "description": "`.sail/lib/demo.mjs` copies a seeded runs folder and fails with an unhelpful error when the folder is missing.",
+            "trigger": "`demo.sh new <dir> --runs <folder>` with a folder that was deleted",
             "evidence": [
               {
-                "file": ".sail/lib/play.mjs",
+                "file": ".sail/lib/demo.mjs",
                 "line": 1,
-                "shows": "the seed is read with no existence check"
+                "shows": "the runs folder is copied with no existence check"
               }
             ]
           }

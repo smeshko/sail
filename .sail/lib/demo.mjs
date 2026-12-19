@@ -3,8 +3,8 @@
 // Usage: bun .sail/lib/demo.mjs <command> …, or .sail/lib/demo.sh <command> …
 //   new <dir> [--from <sail-dir>]  a git repository at <dir>/repo holding a copy of <sail-dir>, the fixture
 //                                  repository's .sail/ when left out, and the HOME its commands get, at <dir>/home
-//   new <dir> --own                the same, holding this checkout's own .sail/ with every adapter put on fake, its
-//                                  seeds the ones under .sail/fake/
+//   new <dir> --own                the same, holding this checkout's own .sail/ and workflow package, with every
+//                                  adapter put on fake, its seeds the ones under .sail/fake/
 //   new <dir> … --runs <folder>   with either form, seeds <dir>/repo/.sail-runs/ before the first commit; repeatable. A
 //                                  folder holding run.json is copied in under its runId, any other folder's entries
 //                                  as they are (a .sail-runs/ with its runs and queue/)
@@ -188,6 +188,9 @@ function create(dir, from, own, runs, clones) {
     fakeAll(join(dir, 'repo', '.sail'));
     // The config's default and the stages' own lists name these two files, so both must exist.
     for (const name of ['AGENTS.md', 'CONTEXT.md']) cpSync(join(root, name), join(dir, 'repo', name));
+    // The workflows import sail's workflow package, which the config names at this path.
+    const pkg = join('packages', 'sail-workflows');
+    cpSync(join(root, pkg), join(dir, 'repo', pkg), { recursive: true });
   }
   for (const { folder, to } of seeds) {
     const target = join(dir, 'repo', '.sail-runs', to);

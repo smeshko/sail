@@ -1,0 +1,9 @@
+diff --git a/src/engine/limit.ts b/src/engine/limit.ts
+index 1111111..2222222 100644
+--- a/src/engine/limit.ts
++++ b/src/engine/limit.ts
+@@ -10,3 +10,4 @@ export function limit(items: string[]) {
+   const kept = items.slice(0, 10);
++  if (items.length > 10) kept.push(items[10] as string);
+   return kept;
+ }

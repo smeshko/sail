@@ -16,11 +16,16 @@ import { writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
-const lib = (await import(join(ROOT, '.sail/stages/set-replay/definition.mjs'))) as {
-  layDefinition(baseDir: string, paths: string[], read: (path: string) => string | null, outDir: string): void;
+const lib = (await import(join(ROOT, 'packages/sail-workflows/stages/set-replay/definition.mjs'))) as {
+  layDefinition(
+    sources: Record<string, string>,
+    paths: string[],
+    read: (path: string) => string | null,
+    outRoot: string,
+  ): void;
 };
 const gate = (await import(join(ROOT, '.sail/lib/gate-files.mjs'))) as { isGateFile(path: string): boolean };
-const PROMPT = '.sail/stages/review-bugs/prompt.md';
+const PROMPT = 'packages/sail-workflows/stages/review-bugs/prompt.md';
 
 test('layDefinition keeps every other file, writes the named head text and removes a deleted file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lay-'));
@@ -31,25 +36,39 @@ test('layDefinition keeps every other file, writes the named head text and remov
   writeFileSync(join(base, 'keep.txt'), 'same\n');
   const out = join(dir, 'out');
   const heads: Record<string, string | null> = { '.sail/stages/a/prompt.md': 'new\n', '.sail/stages/a/gone.md': null };
-  lib.layDefinition(base, Object.keys(heads), (path) => heads[path] ?? null, out);
-  expect(readFileSync(join(out, 'stages/a/prompt.md'), 'utf8')).toBe('new\n');
-  expect(existsSync(join(out, 'stages/a/gone.md'))).toBe(false);
-  expect(readFileSync(join(out, 'keep.txt'), 'utf8')).toBe('same\n');
+  lib.layDefinition({ '.sail/': base }, Object.keys(heads), (path) => heads[path] ?? null, out);
+  expect(readFileSync(join(out, '.sail/stages/a/prompt.md'), 'utf8')).toBe('new\n');
+  expect(existsSync(join(out, '.sail/stages/a/gone.md'))).toBe(false);
+  expect(readFileSync(join(out, '.sail/keep.txt'), 'utf8')).toBe('same\n');
   expect(readFileSync(join(base, 'stages/a/prompt.md'), 'utf8')).toBe('old\n');
 });
 
-test('layDefinition refuses a path outside .sail/ and one holding ..', () => {
+test('layDefinition refuses a path outside its sources and one holding ..', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lay-'));
   mkdirSync(join(dir, 'base'));
-  for (const path of ['../x', 'src/a.ts', '.sail/../x']) {
-    expect(() => lib.layDefinition(join(dir, 'base'), [path], () => 'x', join(dir, 'out'))).toThrow(path);
+  const sources = { '.sail/': join(dir, 'base'), 'packages/sail-workflows/': join(dir, 'base') };
+  for (const path of ['../x', 'src/a.ts', '.sail/../x', 'packages/other/a.md']) {
+    expect(() => lib.layDefinition(sources, [path], () => 'x', join(dir, 'out'))).toThrow(path);
   }
+});
+
+test('layDefinition lays a path of the workflow package over its copy, beside the .sail/ one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lay-'));
+  mkdirSync(join(dir, 'sail'));
+  mkdirSync(join(dir, 'package/stages/a'), { recursive: true });
+  writeFileSync(join(dir, 'package/stages/a/prompt.md'), 'old\n');
+  const sources = { '.sail/': join(dir, 'sail'), 'packages/sail-workflows/': join(dir, 'package') };
+  const out = join(dir, 'out');
+  lib.layDefinition(sources, ['packages/sail-workflows/stages/a/prompt.md'], () => 'new\n', out);
+  expect(readFileSync(join(out, 'packages/sail-workflows/stages/a/prompt.md'), 'utf8')).toBe('new\n');
+  expect(existsSync(join(out, '.sail'))).toBe(true);
+  expect(readFileSync(join(dir, 'package/stages/a/prompt.md'), 'utf8')).toBe('old\n');
 });
 
 // A scoring command on a fake: it reports a lower agreement for a definition whose review-bugs prompt says `changed`.
 const COMMAND = `
 import { readFileSync } from 'node:fs';
-const prompt = readFileSync('.sail/stages/review-bugs/prompt.md', 'utf8');
+const prompt = readFileSync('packages/sail-workflows/stages/review-bugs/prompt.md', 'utf8');
 const cap = JSON.parse(readFileSync('.sail/replay/cap.json', 'utf8')).maxUsd;
 import { appendFileSync } from 'node:fs';
 appendFileSync(process.env.CAPS_LOG, cap + '\\n');
@@ -62,10 +81,14 @@ console.log('$ per run $0.4000 (2 runs)');
 console.log('replay: clean');
 `;
 
-/** The run's own definition: a copy of `.sail/` as it was before the pull request's head. */
+/**
+ * The run's own definition: a copy of `.sail/`, and of the workflow package, `$SAIL_PACKAGE`, as they were before the
+ * pull request's head.
+ */
 function definition(repo: TempRepo): string {
   const copy = join(repo.home, 'definition');
   cpSync(join(repo.dir, '.sail'), copy, { recursive: true });
+  cpSync(join(repo.dir, 'packages/sail-workflows'), join(repo.home, 'package'), { recursive: true });
   return join(copy, 'project.yaml');
 }
 
@@ -74,12 +97,15 @@ function stage(repo: TempRepo, config: string, paths: string[], extra: Record<st
   writeFileSync(changes, JSON.stringify({ paths }));
   const command = join(repo.home, 'score.mjs');
   writeFileSync(command, COMMAND);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/set-replay/run.sh')], {
+  const child = Bun.spawnSync([join(repo.dir, 'packages/sail-workflows/stages/set-replay/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: config,
+      SAIL_PACKAGE: existsSync(join(repo.home, 'package'))
+        ? join(repo.home, 'package')
+        : join(repo.dir, 'packages/sail-workflows'),
       CAPS_LOG: join(repo.home, 'caps.log'),
       INPUT_CHANGES: changes,
       TMPDIR: repo.home,
@@ -99,7 +125,7 @@ function head(repo: TempRepo): void {
 
 test('the stage scores the base and the changed definition and reports what dropped', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     const config = definition(repo);
     head(repo);
     const run = stage(repo, config, [PROMPT]);
@@ -120,7 +146,7 @@ test('the stage scores the base and the changed definition and reports what drop
 
 test('the base replay runs under the cap and the changed one under what is left of it', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     writeFileSync(join(repo.dir, '.sail/replay/cap.json'), JSON.stringify({ maxUsd: 100 }));
     const config = definition(repo);
     head(repo);
@@ -132,7 +158,7 @@ test('the base replay runs under the cap and the changed one under what is left 
 
 test('the scoring command is sail’s own, from the sail on the PATH, never the workspace’s', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     const config = definition(repo);
     // The pull request's head carries a scoring command of its own, which must never run.
     mkdirSync(join(repo.dir, 'scripts'), { recursive: true });
@@ -161,7 +187,7 @@ test('the scoring command is sail’s own, from the sail on the PATH, never the 
 
 test('with no sail on the PATH the replay is not clean, and the workspace’s command does not run', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     const config = definition(repo);
     mkdirSync(join(repo.dir, 'scripts'), { recursive: true });
     writeFileSync(join(repo.dir, 'scripts/replay-set.ts'), "console.log('replay: clean');\n");
@@ -174,7 +200,7 @@ test('with no sail on the PATH the replay is not clean, and the workspace’s co
 
 test('a replay set the command cannot score is not clean, with the reason and no scores', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     const config = definition(repo);
     head(repo);
     const run = stage(repo, config, [PROMPT], { SAIL_REPLAY_SET: join(repo.home, 'missing.mjs') });
@@ -188,7 +214,7 @@ test('a replay set the command cannot score is not clean, with the reason and no
 
 test('a scoring command that ends not clean gives its own message', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     const config = definition(repo);
     head(repo);
     const command = join(repo.home, 'bad.mjs');
@@ -204,9 +230,9 @@ test('a scoring command that ends not clean gives its own message', async () => 
 
 test('the replays together passing the cap are not clean', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     writeFileSync(
-      join(repo.dir, '.sail/lib/review/replay-limits.json'),
+      join(repo.dir, 'packages/sail-workflows/lib/review/replay-limits.json'),
       JSON.stringify({ costMarginPercent: 20, capUsd: 1.5 }),
     );
     const config = definition(repo);
@@ -219,7 +245,7 @@ test('the replays together passing the cap are not clean', async () => {
 
 test('a seeded fake plays its report instead of scoring', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     const seed = join(repo.dir, '.sail/fake/scripts');
     mkdirSync(seed, { recursive: true });
     writeFileSync(join(seed, 'set-replay.json'), JSON.stringify([{ exit: 0, output: { paths: ['x'], clean: false } }]));
@@ -230,12 +256,12 @@ test('a seeded fake plays its report instead of scoring', async () => {
 
 test('every file of the set-replay stage but a prompt is a gate file', () => {
   for (const file of ['replay.mjs', 'definition.mjs', 'run.sh', 'stage.ts'])
-    expect(gate.isGateFile(`.sail/stages/set-replay/${file}`)).toBe(true);
+    expect(gate.isGateFile(`packages/sail-workflows/stages/set-replay/${file}`)).toBe(true);
 });
 
 test('the real scoring command on a definition with no replay set ends not clean, with its message', async () => {
   await withTempRepo((repo) => {
-    writeOwnSail(repo);
+    writeOwnSail(repo, { workflowPackage: true });
     rmSync(join(repo.dir, '.sail/replay'), { recursive: true });
     const config = definition(repo);
     head(repo);

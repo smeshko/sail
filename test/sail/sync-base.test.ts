@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -46,7 +46,7 @@ function setUp(repo: TempRepo, base?: { file: string; text: string }): { head: s
 
 /** Runs the sync-base stage's run.sh in `repo`: its exit code, stderr, and its last stdout line parsed. */
 function runSync(repo: TempRepo): { code: number; stderr: string; output: Synced } {
-  const stageDir = join(repo.dir, '.sail', 'stages', 'sync-base');
+  const stageDir = join(OWN_PACKAGE, 'stages', 'sync-base');
   const out = join(repo.home, 'stage-out');
   mkdirSync(out);
   const files = { INPUT_PR: join(out, 'pr.json'), INPUT_TICKETKEY: join(out, 'ticketKey.txt') };
@@ -60,6 +60,7 @@ function runSync(repo: TempRepo): { code: number; stderr: string; output: Synced
       PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       STAGE_OUT: out,
     },
   });

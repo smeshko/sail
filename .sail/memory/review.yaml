@@ -14,3 +14,27 @@ entries:
     when:
       paths: ["src/engine/open-run.ts", "src/engine/seed-run.ts", "src/engine/runtime.ts"]
       keywords: ["OpenedRun", "reopenRun", "openSeededRun", "start path", "start-paths-covered"]
+  - id: "clean-replay-needs-an-entry-that-reads-the-file"
+    memory: "A clean set replay is evidence for a changed workflow settings file only if some `.sail/replay/` entry runs that workflow (`scripts/replay-set.ts` reads settings from `entry.workflow` alone). A merge rule that trusts a clean replay must hand over a settings file that no entry reads."
+    source: "ADW-654"
+    when:
+      paths: [".sail/lib/review/replay.mjs", ".sail/stages/gate-files/**", ".sail/replay/**", ".sail/workflows/*/settings.json"]
+      keywords: ["gateHandOver", "set replay", "clean replay", "settings.json"]
+  - id: "ticket-ruled-no-schema-bump-overrides-clean-break"
+    memory: "When a ticket's requirements or grooming assumptions keep a config change on the existing schema version (for example, `sail.project.v1` when `project.yaml` has no version field), a tested refusal of the older form with a clear message satisfies the clean break. A finding that demands a version bump contradicts the requirements: drop it, and pass the on-disk-clean-break criterion."
+    source: "ADW-669"
+    when:
+      paths: ["schemas/sail.project.v1.json", "src/engine/schemas.ts"]
+      keywords: ["schema version bump", "clean break", "sail.project.v1"]
+  - id: "run-header-workflow-is-run-start-payload"
+    memory: "The `run:start` event carries the run header's `workflow` object as it is (`runStartOf` in `src/engine/restore-events.ts`). A field added to `workflow` in `schemas/sail.run.v1.json` must also be added to `run:start.workflow` in `schemas/sail.event.v1.json`, which sets `additionalProperties: false`. Otherwise the event fails validation and readers drop it."
+    source: "ADW-694"
+    when:
+      paths: ["src/engine/run-header.ts", "schemas/sail.run.v1.json", "schemas/sail.event.v1.json"]
+      keywords: ["RunHeader['workflow']", "run:start"]
+  - id: "planted-leak-fixture-is-not-a-leak"
+    memory: "A synthetic leak-check replay entry under `.sail/replay/` must hold a made-up company or project name on a reserved `.example` host, so that Jev scores it as a leak. That planted line is the fixture's payload, not a public-repository violation. Replacing it with neutral wording would undo the catch."
+    source: "ADW-685"
+    when:
+      paths: [".sail/replay/synthetic-leak-check-*/**"]
+      keywords: ["synthetic-leak-check", "planted leak"]

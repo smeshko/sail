@@ -1,7 +1,16 @@
 // scripts/replay-set.ts on a repository of its own, with fake ports: a workflow `check` whose settings.json holds a cut,
 // an agent stage `judge` answered by the fake harness and a script stage `gate` that compares a recorded score to the cut.
 import { expect, test } from 'bun:test';
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { addEntry, replaySet } from '../../scripts/replay-set';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
@@ -546,5 +555,24 @@ test('a copied file with a non-allowed tracker key is reported by file and line,
     expect(out).toContain(`.sail/replay/FAKE-1-spec-1/in/brief.md:${line}: key\n`);
     // The machine's home directory is written as $HOME in the copy, so no home path is left to flag.
     expect(readFileSync(join(setFolder(world, 'FAKE-1-spec-1'), 'in', 'brief.md'), 'utf8')).toContain('$HOME/x');
+  });
+}, 120_000);
+
+test("add records a stage of the repository's workflow package by its path in the repository, and refuses another package's", async () => {
+  await inWorld(async (world) => {
+    const pkg = join(world.repo.dir, 'packages', 'shared');
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'shared-workflows', version: '1.0.0' }));
+    appendFileSync(join(world.sail, 'project.yaml'), '\nworkflowPackage: { path: packages/shared, version: 1.0.0 }\n');
+    const runDir = recordedRun(world);
+    const header = jsonOf(join(runDir, 'run.json')) as Record<string, any>;
+    header.stages.spec.origin = 'package:shared-workflows/stages/judge';
+    header.stages.tests.origin = 'package:other/stages/gate';
+    writeFileSync(join(runDir, 'run.json'), JSON.stringify(header));
+    expect((await add(world, runDir, 'spec')).code).toBe(0);
+    expect(jsonOf(join(setFolder(world, 'FAKE-1-spec-1'), 'entry.json')).origin).toBe('packages/shared/stages/judge');
+    const refused = await add(world, runDir, 'tests', { call: 1 });
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('tests comes from package:other/stages/gate, not from this repository');
   });
 }, 120_000);

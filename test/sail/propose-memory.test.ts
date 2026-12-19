@@ -4,7 +4,7 @@
 import { expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nouls, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -88,7 +88,7 @@ function propose(
     ].join('\n'),
   );
   chmodSync(join(shim, 'sail'), 0o755);
-  const child = Bun.spawnSync([join(repo.dir, '.sail', 'stages', 'propose-memory', 'run.sh')], {
+  const child = Bun.spawnSync([join(OWN_PACKAGE, 'stages', 'propose-memory', 'run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
@@ -98,6 +98,7 @@ function propose(
       PATH: `${shim}:${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       SAIL_HOME: repo.home,
       STAGE_OUT: out,
       TMPDIR: scratch,

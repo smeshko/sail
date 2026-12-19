@@ -34,6 +34,8 @@ export interface TrialRequest {
   root: string;
   /** The path of `project.yaml`. */
   config: string;
+  /** The source run's copy of its workflow package: what `SAIL_PACKAGE` names. Left out when the run names none. */
+  workflowPackage?: string;
   env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
   portVariables?: Parameters<typeof runCall>[0]['portVariables'];
   signal?: AbortSignal;
@@ -81,6 +83,7 @@ export async function runTrial(request: TrialRequest): Promise<TrialResult> {
       root: request.root,
       branch: header.branch ?? '',
       config: request.config,
+      ...(request.workflowPackage === undefined ? {} : { workflowPackage: request.workflowPackage }),
       supplied: request.supplied,
       ...(request.agent === undefined ? {} : { agent: request.agent }),
       ...(request.env === undefined ? {} : { env: request.env as NodeJS.ProcessEnv }),

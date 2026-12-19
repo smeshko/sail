@@ -105,7 +105,30 @@ export async function packagedDefinitions(
   pkg?: WorkflowPackage,
 ): Promise<{ definitions: Definitions; own: Definitions; problems: DefinitionProblem[] }> {
   const own = await loadDefinitions(sailDir);
-  const packaged = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
+  const loaded = pkg === undefined ? undefined : await loadDefinitions(pkg.dir);
+  // The package's `workflows/<name>/` holds a builder and the stages of `.sail/workflows/<name>/`, which has the
+  // workflow.ts, and is read only when `.sail/workflows/` names it: a repository may take some of the package's workflows.
+  const packaged =
+    loaded === undefined || pkg === undefined
+      ? undefined
+      : (() => {
+          const named = (file: string) => {
+            const path = relative(join(pkg.dir, 'workflows'), file);
+            if (path.startsWith('..')) return true;
+            const [folder = ''] = path.split(sep);
+            return path !== '' && existsSync(join(sailDir, 'workflows', folder));
+          };
+          return {
+            ...loaded,
+            stages: loaded.stages.filter((stage) => named(stage.file)),
+            intakes: loaded.intakes.filter((intake) => named(intake.file)),
+            problems: loaded.problems.filter(
+              (problem) =>
+                named(problem.file) &&
+                !(problem.message === 'holds no workflow.ts' && dirname(problem.file) === join(pkg.dir, 'workflows')),
+            ),
+          };
+        })();
   const definitions: Definitions =
     packaged === undefined
       ? own
@@ -115,11 +138,22 @@ export async function packagedDefinitions(
           intakes: [...own.intakes, ...packaged.intakes],
           problems: [...own.problems, ...packaged.problems],
         };
-  const problems = [
+  // A `.sail/workflows/<name>/` file and the package's `workflows/<name>/` share one owner, so both roots are read.
+  const roots = pkg === undefined ? [sailDir] : [sailDir, pkg.dir];
+  const all = [
     ...definitions.problems,
-    ...layoutProblems(sailDir, definitions, graph),
-    ...(packaged === undefined || pkg === undefined ? [] : layoutProblems(pkg.dir, packaged, graph)),
-  ].sort(byFile);
+    ...layoutProblems(sailDir, definitions, graph, roots),
+    ...(packaged === undefined || pkg === undefined ? [] : layoutProblems(pkg.dir, packaged, graph, roots)),
+  ];
+  const seen = new Set<string>();
+  const problems = all
+    .filter((problem) => {
+      const key = `${problem.file}\0${problem.message}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort(byFile);
   return { definitions, own, problems };
 }
 

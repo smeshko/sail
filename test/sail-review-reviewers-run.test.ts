@@ -1,7 +1,7 @@
 // sail's own `review` workflow, end to end through the CLI on the fakes: `sail '#7' --workflow review` in a temporary repository that holds a copy of the repository's own `.sail/`, its ports all fake and, where a case seeds one, a fake Jev. The other parts are the `test/sail-review-*-run.test.ts` files, which share `test/helpers/own-review.ts`.
 // This part covers what the reviewers are asked and run on: their findings and nits, their models, and the conventions each stage gets.
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJournal } from '../src/engine/journal';
 import { readEvents } from '../src/events/consumers/ndjson';
@@ -222,5 +222,24 @@ test("a reviewer's nits and low findings are cut to three", async () => {
       ['conventions', 'b'],
       ['conventions', 'c'],
     ]);
+  });
+}, 120_000);
+
+test("reviewWorkflow() with no arguments runs no leak check: the leak check is the repository's own, and sail passes its own", async () => {
+  await withTempRepo(async (repo) => {
+    setUp(repo);
+    writeFileSync(
+      join(repo.dir, '.sail', 'workflows', 'review', 'workflow.ts'),
+      "import { reviewWorkflow } from 'sail-workflows/workflows/review/builder';\n\nexport default reviewWorkflow();\n",
+    );
+    repo.git('commit', '-qam', 'review with no leak check');
+    const { code, stderr, dir } = await review(repo);
+    expect({ code, stderr: code === 0 ? '' : stderr }).toEqual({ code: 0, stderr: '' });
+    const keys = readJournal(dir).entries.map((entry) => entry.key);
+    expect(keys.filter((key) => key.startsWith('leak-check#'))).toEqual([]);
+    expect(keys).toContain('review-conventions#1');
+    expect(
+      callInput(dir, 'judge', 'findings').findings.filter((each: { id: string }) => each.id.startsWith('L')),
+    ).toEqual([]);
   });
 }, 120_000);

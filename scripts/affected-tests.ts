@@ -5,12 +5,14 @@
 // `join(dir, '..', 'fixtures', 'runs')` or the CLI they spawn, at the fewest steps that reach any. The tests further
 // out, which reach it only through the modules between, are left to CI.
 //
-// A change under sail's own `.sail/` takes a union instead, since the nearest unit test would hide the run tests behind
-// it: a file under `.sail/workflows/<name>/` selects the tests that run workflow `<name>`; one under `.sail/stages/` or
-// `.sail/lib/` selects those of the workflows that reach it, through imports and lib names read from `.sail/` itself;
-// each also selects the tests that import it or name it by its path from `.sail` (its unit test, which under
-// test/sail/ may name it from a constant holding `.sail`). A `.md` selects none,
-// and any other file (`project.yaml`, `fake/`, `memory/`) every test that copies `.sail/`. A test runs workflow `<name>`
+// A change under sail's own `.sail/` or its workflow package, `packages/sail-workflows/`, laid out like it, takes a union
+// instead, since the nearest unit test would hide the run tests behind it: a file under `workflows/<name>/` of either
+// selects the tests that run workflow `<name>`; one under `stages/` or `lib/` selects those of the workflows that reach
+// it, through imports and lib names read from the two folders themselves; each also selects the tests that import it or
+// name it by its path from its folder (its unit test, which under test/sail/ may name it from a constant holding the
+// folder). A `.md` selects none, and any other file (`project.yaml`,
+// `fake/`, `memory/`) its direct tests and the `sail check` test, leaving the other tests that copy `.sail/` to CI's
+// verify, which the selection records and `describe` names. A test runs workflow `<name>`
 // when its helper closure copies `.sail/` (OWN_COPY) and names `'--workflow', '<name>'`. One that copies it and names
 // `'check', '--list'` runs `sail check` on all of it, so any change but a `.md` selects it.
 //
@@ -41,6 +43,7 @@ export const EVERYTHING = [
 const UNTESTED = [
   /^docs\//,
   /^\.sail\/.*\.md$/,
+  /^packages\/sail-workflows\/.*\.md$/,
   /^\.github\//,
   /^\.githooks\//,
   /^[^/]+\.md$/,
@@ -59,9 +62,26 @@ const OWN_COPY = 'test/helpers/own-sail.ts';
 /** The tsconfig paths a repository's `.sail/` code and the type tests import sail through. */
 const ALIASES: Record<string, string> = { sail: 'src/sdk/index.ts', 'sail/intakes': 'src/sdk/intakes.ts' };
 
+/** sail's workflow package, which `.sail/` imports as `sail-workflows/<path>`. */
+const PACKAGE = 'packages/sail-workflows';
+
+/** The folders laid out like a `.sail/`: sail's own and its workflow package. */
+const SAIL_ROOTS = ['.sail', PACKAGE];
+
+/** The folder of SAIL_ROOTS `path` is under and its segments after it, or undefined when it is under neither. */
+function inRoot(path: string): { root: string; rest: string[] } | undefined {
+  const root = SAIL_ROOTS.find((each) => path.startsWith(`${each}/`));
+  return root === undefined ? undefined : { root, rest: path.slice(root.length + 1).split('/') };
+}
+
 export type Selection =
   | { readonly kind: 'all'; readonly reason: string }
-  | { readonly kind: 'some'; readonly tests: readonly string[] };
+  | {
+      readonly kind: 'some';
+      readonly tests: readonly string[];
+      /** The tests that copy `.sail/` and were left to CI's verify, and the first changed path that left them. */
+      readonly ci?: { readonly tests: number; readonly because: string };
+    };
 
 const IMPORT = /\b(?:from|import)\s*\(?\s*(['"])([^'"\n]+)\1/g;
 const LITERAL = String.raw`(?:'[^'\n]*'|"[^"\n]*"|\`[^\`\n]*\`)`;
@@ -74,8 +94,11 @@ export function importsOf(path: string, text: string, exists: (path: string) => 
   for (const [, , specifier = ''] of text.matchAll(IMPORT)) {
     const alias = ALIASES[specifier];
     if (alias) found.push(alias);
-    if (!specifier.startsWith('.')) continue;
-    const base = normalize(join(dirname(path), specifier));
+    const packaged = specifier.startsWith('sail-workflows/');
+    if (!specifier.startsWith('.') && !packaged) continue;
+    const base = packaged
+      ? `${PACKAGE}/${specifier.slice('sail-workflows/'.length)}`
+      : normalize(join(dirname(path), specifier));
     const hit = [base, `${base}.ts`, join(base, 'index.ts')].find(exists);
     found.push(hit ?? base);
   }
@@ -137,13 +160,18 @@ function readGraph(root: string): Map<string, { imports: string[]; named: string
 
 type Edges = { imports: string[]; named: string[][] };
 
-/** The files of sail's own `.sail/` at `root` but its prose and declarations, with the edges read from its code. */
+/**
+ * The files of sail's own `.sail/` and workflow package at `root` but their prose and declarations, with the edges read
+ * from their code.
+ */
 function readSail(root: string): Map<string, Edges> {
   const files = new Map<string, Edges>();
   if (!existsSync(join(root, '.sail'))) return files;
   const exists = (path: string) => existsSync(join(root, path)) && statSync(join(root, path)).isFile();
-  for (const name of new Bun.Glob('**/*').scanSync({ cwd: join(root, '.sail') })) {
-    const path = `.sail/${name}`;
+  const all = SAIL_ROOTS.filter((dir) => existsSync(join(root, dir))).flatMap((dir) =>
+    [...new Bun.Glob('**/*').scanSync({ cwd: join(root, dir) })].map((name) => ({ name, path: `${dir}/${name}` })),
+  );
+  for (const { name, path } of all) {
     if (path.endsWith('.md') || path.endsWith('.d.ts') || name.split('/').includes('node_modules')) continue;
     if (!/\.(?:ts|mjs|sh)$/.test(path)) {
       files.set(path, { imports: [], named: [] });
@@ -156,10 +184,11 @@ function readSail(root: string): Map<string, Edges> {
   return files;
 }
 
-/** The `.sail/stages/<stage>/` folder of a path, or undefined outside a shared stage. */
+/** The `stages/<stage>/` folder of a path in `.sail/` or the package, or undefined outside a shared stage. */
 function stageFolder(path: string): string | undefined {
-  const [sail, stages, stage, ...rest] = path.split('/');
-  return sail === '.sail' && stages === 'stages' && stage && rest.length > 0 ? `.sail/stages/${stage}/` : undefined;
+  const at = inRoot(path);
+  const [stages, stage, ...rest] = at?.rest ?? [];
+  return at && stages === 'stages' && stage && rest.length > 0 ? `${at.root}/stages/${stage}/` : undefined;
 }
 
 /** A path cut to its stage folder when it is inside one, as segments, so a stage's files share one name. */
@@ -168,18 +197,27 @@ function cutToStage(parts: readonly string[]): string[] {
   return at !== -1 && parts.length > at + 2 ? parts.slice(0, at + 2) : [...parts];
 }
 
-/** The tests that select for changes under sail's own `.sail/`, read from the graph of `root`. */
+/** The tests that select for changes under sail's own `.sail/` and workflow package, read from the graph of `root`. */
 function sailSelector(root: string, graph: Map<string, Edges>) {
   const sail = readSail(root);
+  /** The workflow `path` belongs to in either folder, or undefined. */
+  const workflowOf = (path: string): string | undefined => {
+    const [dir, name] = inRoot(path)?.rest ?? [];
+    return dir === 'workflows' && name ? name : undefined;
+  };
   const workflows = new Set<string>();
   for (const path of sail.keys()) {
-    const [, dir, name] = path.split('/');
-    if (dir === 'workflows' && name) workflows.add(name);
+    const name = workflowOf(path);
+    if (name) workflows.add(name);
   }
-  /** Whether `segments` name the lib at `lib`, as the tail of its path from `.sail`, as in `lib/play.sh` or `rulings.mjs`. */
+  /**
+   * Whether `segments` name the lib at `lib`, as the tail of its path from its folder, as in `lib/play.sh` or
+   * `rulings.mjs`.
+   */
   const namesLib = (segments: readonly string[], lib: string): boolean => {
-    if (!lib.startsWith('.sail/lib/')) return false;
-    const parts = lib.split('/').slice(1);
+    const at = inRoot(lib);
+    if (at?.rest[0] !== 'lib') return false;
+    const parts = at.rest;
     return segments.length <= parts.length && segments.every((s, i) => parts[parts.length - segments.length + i] === s);
   };
   type Reach = { files: Set<string>; named: string[][] };
@@ -206,7 +244,7 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
         }
       }
     };
-    for (const path of sail.keys()) if (path.startsWith(`.sail/workflows/${name}/`)) add(path);
+    for (const path of sail.keys()) if (workflowOf(path) === name) add(path);
     for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
       const edges = sail.get(file);
       for (const next of edges?.imports ?? []) add(next);
@@ -256,38 +294,40 @@ function sailSelector(root: string, graph: Map<string, Edges>) {
   );
 
   /**
-   * The tests that import `path` or name it by a path from `.sail`, a stage by its folder: a name of three or more
-   * segments from any test, and from a unit test under test/sail/, which reads sail's own `.sail/`, two or more, its
-   * leading `.sail` left out when it names the folder through a constant, as in `join(SAIL, 'lib', 'x.mjs')`.
+   * The tests that import `path` or name it by a path from its folder, a stage by its folder: a name of three or more
+   * segments from any test, and from a unit test under test/sail/, which reads sail's own `.sail/` and package, two or
+   * more, the folder left out when it names it through a constant, as in `join(SAIL, 'lib', 'x.mjs')`.
    */
   const direct = (path: string): string[] => {
     const parts = cutToStage(path.split('/'));
+    const root = inRoot(path)?.root.split('/') ?? [];
+    const rooted = (segments: readonly string[]) => root.every((segment, at) => segments[at] === segment);
     return tests.filter((test) => {
       const edges = graph.get(test);
       if (edges?.imports.includes(path)) return true;
       const unit = test.startsWith('test/sail/');
       return (edges?.named ?? []).some((segments) => {
-        const fromSail = segments[0] === '.sail' ? [...segments] : unit ? ['.sail', ...segments] : undefined;
-        if (!fromSail || segments.length < (unit ? 2 : 3)) return false;
-        const cut = cutToStage(fromSail);
+        const fromRoot = rooted(segments) ? [...segments] : unit ? [...root, ...segments] : undefined;
+        if (!fromRoot || segments.length < (unit ? 2 : 3)) return false;
+        const cut = cutToStage(fromRoot);
         return cut.length <= parts.length && cut.every((segment, at) => parts[at] === segment);
       });
     });
   };
 
-  return (path: string): string[] => {
-    if (sail.size === 0) return [];
+  /** `wide` marks a path that would select every copier, which is left to CI's verify (ADW-689). */
+  const select = (path: string): { tests: string[]; wide: boolean } => {
+    if (sail.size === 0) return { tests: [], wide: false };
     const found = new Set([...direct(path), ...checkers]);
-    const [, dir, name] = path.split('/');
-    if (dir !== 'workflows' && dir !== 'stages' && dir !== 'lib') {
-      for (const test of copiers) found.add(test);
-      return [...found];
-    }
-    const owners = new Set<string>(dir === 'workflows' && name && path.split('/').length > 3 ? [name] : []);
+    const rest = inRoot(path)?.rest ?? [];
+    const [dir, name] = rest;
+    if (dir !== 'workflows' && dir !== 'stages' && dir !== 'lib') return { tests: [...found], wide: true };
+    const owners = new Set<string>(dir === 'workflows' && name && rest.length > 2 ? [name] : []);
     for (const workflow of workflows) if (reaches(workflow, path)) owners.add(workflow);
     for (const workflow of owners) for (const test of copiers) if (runs(test, workflow)) found.add(test);
-    return [...found];
+    return { tests: [...found], wide: false };
   };
+  return { select, copiers };
 }
 
 /** The test files of the checkout at `root` that `changed` affects, or every test when a change reaches them all. */
@@ -295,8 +335,8 @@ export function selectTests(root: string, changed: readonly string[]): Selection
   const everything = changed.find((path) => EVERYTHING.includes(path));
   if (everything) return { kind: 'all', reason: `${everything} changed` };
   const placed = changed.filter((path) => !UNTESTED.some((pattern) => pattern.test(path)));
-  const ownSail = placed.filter((path) => path.startsWith('.sail/'));
-  const relevant = placed.filter((path) => !path.startsWith('.sail/'));
+  const ownSail = placed.filter((path) => inRoot(path) !== undefined);
+  const relevant = placed.filter((path) => inRoot(path) === undefined);
   const unplaced = relevant.find((path) => !TESTED.includes(path.split('/')[0] ?? ''));
   if (unplaced) return { kind: 'all', reason: `${unplaced} changed, and no rule says which tests it reaches` };
 
@@ -317,9 +357,16 @@ export function selectTests(root: string, changed: readonly string[]): Selection
     return found;
   };
   const tests = new Set<string>();
+  let because: string | undefined;
+  let wide: readonly string[] = [];
   if (ownSail.length > 0) {
-    const select = sailSelector(root, graph);
-    for (const path of ownSail) for (const test of select(path)) tests.add(test);
+    const { select, copiers } = sailSelector(root, graph);
+    for (const path of ownSail) {
+      const picked = select(path);
+      if (picked.wide) because ??= path;
+      for (const test of picked.tests) tests.add(test);
+    }
+    wide = copiers;
   }
   for (const path of relevant) {
     // Walk out from the change a step at a time, and stop at the first step that holds a test. A helper or a type-test
@@ -336,7 +383,8 @@ export function selectTests(root: string, changed: readonly string[]): Selection
       step = step.flatMap(reaching).filter((next) => !seen.has(next) && Boolean(seen.add(next)));
     }
   }
-  return { kind: 'some', tests: [...tests].sort() };
+  const left = wide.filter((test) => !tests.has(test)).length;
+  return { kind: 'some', tests: [...tests].sort(), ...(because && left > 0 ? { ci: { tests: left, because } } : {}) };
 }
 
 /** Runs git in `root`: its stdout, or undefined when it fails. */
@@ -402,8 +450,14 @@ export function describe(selection: Selection, env: Record<string, string | unde
     if (fullSuiteAllowed(env)) return why;
     return `${why}. CI's verify runs them, so the test step is skipped here (SAIL_FULL_SUITE=1 runs them)`;
   }
-  if (selection.tests.length === 0) return 'affected tests: none, so the test step is skipped';
-  return `affected tests: ${selection.tests.length} file${selection.tests.length === 1 ? '' : 's'}`;
+  const count = selection.tests.length;
+  const own =
+    count === 0
+      ? 'affected tests: none, so the test step is skipped'
+      : `affected tests: ${count} file${count === 1 ? '' : 's'}`;
+  if (!selection.ci) return own;
+  const { tests, because } = selection.ci;
+  return `${own}. The ${tests} test${tests === 1 ? ' that copies' : 's that copy'} .sail/ ${tests === 1 ? 'is' : 'are'} left to CI's verify, because ${because} changed`;
 }
 
 if (import.meta.main) {

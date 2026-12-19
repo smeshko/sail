@@ -1,0 +1,207 @@
+{
+  "worth": [
+    {
+      "outcome": "done",
+      "output": {
+        "verdict": "keep",
+        "confidence": 0.9,
+        "why": "Nothing totals the costs today.",
+        "merges": [],
+        "stale": false,
+        "staleEvidence": "app.js has no total."
+      },
+      "messages": ["Kept."],
+      "turns": 3
+    }
+  ],
+  "questions": [
+    {
+      "outcome": "done",
+      "output": {
+        "questions": []
+      },
+      "messages": ["No open question."],
+      "turns": 3
+    }
+  ],
+  "decide": [
+    {
+      "outcome": "done",
+      "output": {
+        "summary": "FAKE-2 is ready to plan.",
+        "actions": [],
+        "questions": []
+      },
+      "files": {
+        "report.md": "## Grooming report\n\nFAKE-2 is ready to plan: it asks for `total()`, which the app lacks.\n\n## Worth\n\nKept at 0.90: nothing totals the costs today.\n\n## Merges\n\nNone.\n\n## Duplicates\n\nNone ranked: no Jev is configured.\n\n## Staleness\n\nNot stale: `app.js` has no total.\n\n## Labels\n\nLeft as they are.\n\n## Assumptions\n\n- An empty list totals 0.\n"
+      },
+      "messages": ["Report written."],
+      "turns": 5
+    }
+  ],
+  "plan": [
+    {
+      "outcome": "done",
+      "output": {
+        "slug": "total-costs",
+        "scope": "app",
+        "risk": "small",
+        "tasks": [
+          {
+            "id": "TASK-001",
+            "title": "Total the costs",
+            "type": "impl",
+            "commit": "feat(app): total the costs"
+          }
+        ],
+        "questions": []
+      },
+      "files": {
+        "plan.md": "# Plan: Total of the costs\n\nRisk: small\n\n## Goal\n\n`total()` adds every cost, so the app shows what a list of costs comes to.\n\n## Scope\n\n- `total()` in `app.js`\n\n## Out of Scope\n\n- Rounding, which no criterion asks for\n\n## Research Summary\n\n`app.js` exports `total()`; `tests/total.test.js` covers it.\n\n## Decisions\n\n- Sum with `reduce` from 0, so an empty list totals 0.\n\n## Risks\n\n- None beyond the function itself.\n\n## Acceptance Criteria\n\n- [ ] `total([1, 2])` is 3\n- [ ] `total([])` is 0\n\n## Demonstration\n\nSurface: none. This repository has no demo harness for the review to run, so each task's Evidence shows the change working.\n\n## Tasks\n\n- [ ] TASK-001: Total the costs\n\n## Task details\n\n### TASK-001: Total the costs\n\nType: impl\nDepends on: none\nSuggested commit: feat(app): total the costs\n\nGoal: the total.\n\nFiles: `app.js`, `total()`; `tests/total.test.js`, its tests.\n\nAcceptance:\n\n- [ ] `total([1, 2])` is 3\n\nEvidence: `sh scripts/test.sh tests/total.test.js` passing.\n"
+      },
+      "messages": ["Plan written: one task."],
+      "turns": 8
+    }
+  ],
+  "implement": [
+    {
+      "outcome": "done",
+      "output": {
+        "tasks": [
+          {
+            "id": "TASK-001",
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "evidence": "sh scripts/test.sh tests/total.test.js: 1 pass"
+          }
+        ],
+        "notes": "As planned.",
+        "title": "feat(app): total the costs (FAKE-1)",
+        "followUps": []
+      },
+      "files": {
+        "pr-body.md": "## Summary\n\n`total()` adds every cost.\n\n## Changes\n\n- `total()` in `app.js`, with its tests.\n\n## Testing\n\n`tests/total.test.js`; `sh scripts/test.sh` passes on this head.\n\n## Demonstration\n\nSurface: none. This repository has no demo harness for the review to run, so each task's Evidence shows the change working.\n\nCloses FAKE-1\n"
+      },
+      "messages": ["TASK-001 committed."],
+      "turns": 12
+    }
+  ],
+  "check-tasks": [
+    {
+      "outcome": "done",
+      "output": {
+        "tasks": [
+          {
+            "id": "TASK-001",
+            "implemented": true,
+            "evidence": "app.js totals the costs."
+          }
+        ]
+      },
+      "turns": 3
+    }
+  ],
+  "review-requirements": [
+    {
+      "outcome": "done",
+      "output": {
+        "summary": "Both criteria are met and tested.",
+        "coverage": [
+          {
+            "what": "Both criteria are met and tested.",
+            "how": "read app.js and tests/total.test.js",
+            "status": "holds"
+          }
+        ],
+        "findings": []
+      },
+      "messages": ["Reviewed."],
+      "turns": 4
+    }
+  ],
+  "review-architecture": [
+    {
+      "outcome": "done",
+      "output": {
+        "summary": "The change stays in app.js.",
+        "coverage": [
+          {
+            "what": "The change stays in app.js.",
+            "how": "read app.js and tests/total.test.js",
+            "status": "holds"
+          }
+        ],
+        "findings": []
+      },
+      "messages": ["Reviewed."],
+      "turns": 4
+    }
+  ],
+  "review-bugs": [
+    {
+      "outcome": "done",
+      "output": {
+        "summary": "An empty list totals 0.",
+        "coverage": [
+          {
+            "what": "An empty list totals 0.",
+            "how": "read app.js and tests/total.test.js",
+            "status": "holds"
+          }
+        ],
+        "findings": []
+      },
+      "messages": ["Reviewed."],
+      "turns": 4
+    }
+  ],
+  "review-tests": [
+    {
+      "outcome": "done",
+      "output": {
+        "summary": "The test asserts both criteria.",
+        "coverage": [
+          {
+            "what": "The test asserts both criteria.",
+            "how": "read app.js and tests/total.test.js",
+            "status": "holds"
+          }
+        ],
+        "findings": []
+      },
+      "messages": ["Reviewed."],
+      "turns": 4
+    }
+  ],
+  "review-conventions": [
+    {
+      "outcome": "done",
+      "output": {
+        "summary": "The commit follows the conventions.",
+        "coverage": [
+          {
+            "what": "The commit follows the conventions.",
+            "how": "read app.js and tests/total.test.js",
+            "status": "holds"
+          }
+        ],
+        "findings": []
+      },
+      "messages": ["Reviewed."],
+      "turns": 4
+    }
+  ],
+  "judge": [
+    {
+      "outcome": "done",
+      "output": {
+        "summary": "The change holds: no finding, and every review covers it.",
+        "thin": [],
+        "decisions": [],
+        "criteria": [],
+        "raised": []
+      },
+      "messages": ["Judged."],
+      "turns": 4
+    }
+  ]
+}

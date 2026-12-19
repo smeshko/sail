@@ -119,3 +119,25 @@ test("a chore run's roster names write, prose-only, validate, open and hand-over
     expect(names).not.toContain('load-plan');
   });
 }, 120_000);
+
+test('chore() with a label suffix and its own gate: the suffixed label designates the ticket and labels the pull request, and validate is bound the gate', async () => {
+  await withTempRepo(async (repo) => {
+    choreRepo(repo, (sail) => {
+      patchTicket(sail, 'FAKE-2', { labels: ['chore-web'] });
+      writeFileSync(
+        join(sail, 'workflows', 'chore', 'workflow.ts'),
+        "import { chore } from 'sail-workflows/workflows/chore/builder';\n\nexport default chore({ labelSuffix: 'web', gate: 'make check' });\n",
+      );
+    });
+    expect(await chore(repo)).toEqual({ code: EXIT_OK, stderr: '' });
+    const dir = onlyRun(repo.dir);
+    const folder = readdirSync(dir).find((name) => name.endsWith('-validate')) as string;
+    expect(readFileSync(join(dir, folder, 'call-1', 'in', 'gate.txt'), 'utf8')).toBe('make check');
+    const { pullRequests } = JSON.parse(readFileSync(join(repo.dir, '.sail-runs', 'fake', 'prs.json'), 'utf8')) as {
+      pullRequests: { body: string; labels: string[] }[];
+    };
+    expect(pullRequests.filter((pr) => pr.body.includes('Surface: none')).map((pr) => pr.labels)).toEqual([
+      ['review-light-web'],
+    ]);
+  });
+}, 120_000);

@@ -25,6 +25,7 @@ const RecordedResult = z.discriminatedUnion('outcome', [
     message: z.string(),
     reason: HarnessFailure.optional(),
     resetsAt: z.iso.datetime().optional(),
+    scope: z.enum(['model', 'account']).optional(),
     ...session,
   }),
 ]);

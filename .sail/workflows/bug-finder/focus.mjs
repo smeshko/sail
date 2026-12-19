@@ -2,8 +2,8 @@
 // the same tree reads the same files; `Math.random` is not used.
 import { createHash } from 'node:crypto';
 
-/** Where the code is: `.sail/` is this repository's own code too. */
-export const ROOTS = ['src/', '.sail/'];
+/** Where the code is: `.sail/`, and the workflow package it runs, are this repository's own code too. */
+export const ROOTS = ['src/', '.sail/', 'packages/sail-workflows/'];
 /** The most files one focus holds. */
 export const MAX_FILES = 5;
 

@@ -277,14 +277,14 @@ test('the schema refuses an empty backups, a backup with no model and a backup w
 });
 
 const ALL_FOUR =
-  'models:\n  deep: { model: m1, effort: high, rank: 2, note: planning, price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 } }\n';
+  'models:\n  deep: { model: m1, effort: high, rank: S, note: planning, price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 } }\n';
 
 test('an alias that sets effort, price, rank and note reads them back, and settingsOf gives them', () => {
   const config = readConfig(withModels(ALL_FOUR));
   if ('issues' in config) throw new Error(JSON.stringify(config.issues));
   const expected = {
     effort: 'high' as const,
-    rank: 2,
+    rank: 'S' as const,
     note: 'planning',
     price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
   };
@@ -308,8 +308,8 @@ test('each bad alias setting is an issue under /models/<alias>', () => {
     'price missing a rate': price('input: 1, output: 1, cacheRead: 1'),
     'a negative rate': price('input: -1, output: 1, cacheRead: 1, cacheWrite: 1'),
     'an extra price key': price(`${all}, extra: 1`),
-    'rank 0': '{ model: m1, rank: 0 }',
-    'rank 1.5': '{ model: m1, rank: 1.5 }',
+    'rank 2': '{ model: m1, rank: 2 }',
+    'rank s': '{ model: m1, rank: s }',
     'an empty note': '{ model: m1, note: "" }',
     'an unknown key': '{ model: m1, speed: 3 }',
   };

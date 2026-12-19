@@ -5,8 +5,8 @@
 // | `sail watch` | starts the watcher in the foreground, watching the workflows named, or with none named every workflow that declares a watch | hands it a `watch` command, waits for it, and prints the set |
 // | `sail unwatch` | refused: nothing to unwatch | hands it an `unwatch` command, with no names for every workflow it watches, waits for it, and prints the set, or that the watcher stops |
 //
-// `sail watch --release-hold <harness key>` is a separate action: it takes no workflow, needs no watcher, and removes
-// the machine-wide usage-limit hold on that key (`watch/holds.ts`) and records the release, which every watcher finds on
+// `sail watch --release-hold <key>` is a separate action: it takes no workflow, needs no watcher, and removes
+// the machine-wide usage-limit hold on that harness key and on its model keys, or on one model key (`watch/holds.ts`) and records the release, which every watcher finds on
 // its next tick. It prints whether a hold was there and exits 0.
 //
 // A live watcher is one the registry records for this repository's `name` with a pid that is alive. One recorded for

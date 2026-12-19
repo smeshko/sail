@@ -162,10 +162,24 @@ export function streamEvent(): SDKPartialAssistantMessage {
   };
 }
 
-export function rateLimitEvent(status: 'allowed' | 'allowed_warning' | 'rejected', resetsAt?: number): SDKMessage {
+export function rateLimitEvent(
+  status: 'allowed' | 'allowed_warning' | 'rejected',
+  resetsAt?: number,
+  rateLimitType?:
+    | 'five_hour'
+    | 'seven_day'
+    | 'seven_day_opus'
+    | 'seven_day_sonnet'
+    | 'seven_day_overage_included'
+    | 'overage',
+): SDKMessage {
   return {
     type: 'rate_limit_event',
-    rate_limit_info: { status, ...(resetsAt === undefined ? {} : { resetsAt }) },
+    rate_limit_info: {
+      status,
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(rateLimitType === undefined ? {} : { rateLimitType }),
+    },
     uuid: UUID,
     session_id: SESSION_ID,
   };

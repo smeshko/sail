@@ -73,7 +73,7 @@ Usage:
   sail ab show <comparison>                                  Print a stored comparison's report again
   sail cost [--since <7d|YYYY-MM-DD>] [--workflow <name>] [--top <n>]
                                                              Add up what the runs in .sail-runs/ cost: in all, per merged pull request, and by workflow, stage and model
-  sail models [--since <7d|YYYY-MM-DD>]                      List the model aliases by rank with their effort, price, and the sessions and cost of this repository's runs
+  sail models [--since <7d|YYYY-MM-DD>]                      List the model aliases by tier and grade with their effort, price, and the sessions and cost of this repository's runs
   sail show <run> [--events|--follow|--rebuild] [-q|-v|-vv]  Show a run's calls, loops, routes and totals
   sail stage run <stage-dir> [--bind name=value]...          Run one stage in isolation
   sail dashboard [--port <n>]                                Serve every repository's runs and queues on localhost
@@ -83,7 +83,7 @@ Usage:
   sail watch --install [<workflow>...] | --install --all    Run this repository's watcher, or every registered repository's, as a login service (macOS)
   sail watch --restart [<repository>|--all]                  Restart that login service's watcher, or every one's, from any directory
   sail watch --uninstall [--all]                             Unload that login service and delete its plist
-  sail watch --release-hold <harness>                        Release the usage-limit hold on a harness key, such as claude-code or pi:openai-codex, on every watcher
+  sail watch --release-hold <harness>                        Release the usage-limit hold on a harness key, such as claude-code or pi:openai-codex, with its model keys, or on one model key, such as claude-code:claude-fable-5-2, on every watcher
   sail unwatch [<workflow>...]                               Stop watching them, or every watched one. Their runs keep running: sail stop ends one. The watcher exits when it watches none
   sail queue ls|poll <workflow>                              List a watched workflow's queue, or have its watcher poll it now
   sail queue add <workflow> <ticket> [--force]               Queue a ticket through the watcher: --force skips its checks

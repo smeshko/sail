@@ -920,3 +920,17 @@ test("a stage importing the config's workflow package runs in isolation, and a p
     expect(refused.stderr).toContain('2.0.0');
   });
 });
+
+test('a stage run in isolation of a repository naming a workflow package sees SAIL_PACKAGE naming the package', async () => {
+  await withTempRepo(async (repo) => {
+    const { sail } = copyPackageRepo(repo.dir);
+    const stageDir = join(sail, 'workflows', 'packaged', 'stages', 'local');
+    writeFileSync(
+      join(stageDir, 'run.sh'),
+      '#!/usr/bin/env bash\nset -euo pipefail\n[ -f "$SAIL_PACKAGE/package.json" ]\necho \'{"ok":true}\'\n',
+      { mode: 0o755 },
+    );
+    const ran = await runCaptured(['stage', 'run', stageDir], repo.dir);
+    expect({ code: ran.code, stderr: ran.stderr }).toEqual({ code: EXIT_OK, stderr: '' });
+  });
+});

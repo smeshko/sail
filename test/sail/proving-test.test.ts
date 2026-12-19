@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
-const SCRIPT = join(ROOT, '.sail', 'lib', 'proving-test.mjs');
+const SCRIPT = join(ROOT, 'packages', 'sail-workflows', 'lib', 'proving-test.mjs');
 
 function write(repo: TempRepo, path: string, text: string) {
   mkdirSync(join(repo.dir, path, '..'), { recursive: true });

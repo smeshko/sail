@@ -27,6 +27,8 @@ export interface AgentTry {
   bindings: PreparedBindings;
   /** `project.yaml`'s `conventions`. Left out, the defaults are appended. */
   conventions?: readonly string[];
+  /** The call's `conventions` option: it replaces the step's own list and `conventions` for this call. */
+  callConventions?: readonly string[];
   /** 1, or 2 for the try that corrects a completed validation failure. Interruptions don't advance it. */
   validationTry: 1 | 2;
   /** The messages of the validation failure this try corrects, appended to its prompt as they are. */
@@ -71,6 +73,8 @@ export interface StepContext {
   branch: string;
   /** `project.yaml`. */
   config: string;
+  /** The run's copy of its workflow package, `$SAIL_PACKAGE`; left out when the run names none. */
+  workflowPackage?: string;
   paths: CallPaths;
   /** The `INPUT_<NAME>` variables, pointing into `$STAGE_IN`. */
   inputs: Record<string, string>;

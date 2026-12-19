@@ -1,7 +1,7 @@
 // select-bug: judges the kept candidates against the rubric and selects at most one. It reads the cited files and
 // judges; it has no shell. The workflow enforces the rubric (`chosen`), whatever it selects.
 import { agent, file, value } from 'sail';
-import { reader } from '../../../../lib/permissions';
+import { reader } from 'sail-workflows/lib/permissions';
 import { Checked, Selection } from '../../schemas';
 
 export const selectBug = agent('select-bug', {

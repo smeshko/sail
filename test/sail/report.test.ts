@@ -115,13 +115,14 @@ async function report(value: Record, inRun?: { events: object[]; deeper?: boolea
     const calls = join(repo.home, 'calls.txt');
     writeFileSync(join(bin, 'sail'), `#!/bin/sh\necho "$*" >> '${calls}'\n`);
     chmodSync(join(bin, 'sail'), 0o755);
-    const child = Bun.spawnSync([join(import.meta.dir, '../../.sail/stages/report/run.sh')], {
+    const child = Bun.spawnSync([join(import.meta.dir, '../../packages/sail-workflows/stages/report/run.sh')], {
       cwd: repo.dir,
       env: {
         ...repo.env,
         ...files,
         PATH: `${bin}:${repo.env.PATH}`,
         SAIL_BUN: process.execPath,
+        SAIL_PACKAGE: join(import.meta.dir, '../../packages/sail-workflows'),
         STAGE_OUT: out,
         RUN_ID: 'ADW-9-RUN',
       },
@@ -407,7 +408,7 @@ test('a record too long for a comment posts a Criteria section of one line namin
 });
 
 const replayed = (changed: { agreement: number; passRate: number; costPerRun: number }, dropped: string[]) => ({
-  paths: ['.sail/stages/review-bugs/prompt.md'],
+  paths: ['packages/sail-workflows/stages/review-bugs/prompt.md'],
   clean: true,
   reason: null,
   base: { agreement: 0.9, passRate: 0.8, costPerRun: 0.4 },
@@ -424,7 +425,7 @@ test('a record with a clean replay lists the three scores for the base and the c
   const result = await report(value);
   for (const text of [result.full, result.comment]) {
     expect(text).toContain('### Replay');
-    expect(text).toContain('Started by `.sail/stages/review-bugs/prompt.md`.');
+    expect(text).toContain('Started by `packages/sail-workflows/stages/review-bugs/prompt.md`.');
     expect(text).toContain('| agreement | 0.90 | 0.90 | held |');
     expect(text).toContain('| pass rate | 0.80 | 0.80 | held |');
     expect(text).toContain('| $ per run | $0.40 | $0.44 | held |');

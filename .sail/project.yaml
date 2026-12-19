@@ -32,20 +32,24 @@ adapters:
 # `effort` is the default of an agent step on the alias, and the step's own wins. Medium is what a claude-code session
 # of each of these models ran at when none was sent (measured through the agent SDK on 2026-12-15), so no session's
 # effort changes. Raise or lower one only with a `sail ab` comparison behind it.
-# No alias sets a `price`, so each stage's dollar budget counts the harness's own figure. `rank` orders `sail models`:
-# 1 is the most capable.
+# No alias sets a `price`, so each stage's dollar budget counts the harness's own figure. `rank` is the alias's tier-list grade and orders
+# `sail models`: S+ and S are sota, A and B workhorse, C and D lightweight. No alias is lightweight: sail has no harness
+# for the local models that tier holds.
 models:
-  default: { model: claude-sonnet-5-5, effort: medium, rank: 3, note: everyday work such as the stages that write and check code }
-  deep: { model: claude-opus-5-5, effort: medium, rank: 2, note: planning and review judgment that needs more reasoning }
+  default: { model: claude-sonnet-5-5, effort: medium, rank: S, note: everyday work such as the stages that write and check code }
+  deep: { model: claude-opus-5-5, effort: medium, rank: S+, note: planning and review judgment that needs more reasoning }
   # Judgment that everything downstream leans on: groom's decide and plan, review's architecture and bugs reviewers and
   # its judge. Twice deep's price.
   # On Opus until Fable's weekly limit resets on 2026-12-22 at 09:00 UTC: the limit held every Claude step, though only
   # Fable's was reached. Put claude-fable-5-2 back then.
-  frontier: { model: claude-opus-5-5, effort: medium, rank: 1, note: judgment everything downstream leans on }
-  fast: { model: claude-haiku-5-5, effort: medium, rank: 4, note: quick and cheap checks }
+  frontier: { model: claude-opus-5-5, effort: medium, rank: S+, note: judgment everything downstream leans on }
+  fast: { model: claude-haiku-5-5, effort: medium, rank: A, note: quick and cheap checks }
 # No dollar cap on the run: each agent stage carries its own, with its turns. Minutes are wall time, which a machine
 # busy with two runs and a gate stretches: each stage's maxMinutes, and the run's, only stop a session that hung.
 budgets: { run: { maxMinutes: 360 } }
 # AGENTS.md goes to every agent stage. A stage that writes identifiers, docs or commit text names CONTEXT.md, the
 # vocabulary, beside it in its own conventions.
 conventions: [AGENTS.md]
+# The shared workflow package (ADR-0022): the workflows, shared stages and lib this `.sail/` imports. Each change to it
+# raises the version.
+workflowPackage: { path: packages/sail-workflows, version: 1.4.0 }

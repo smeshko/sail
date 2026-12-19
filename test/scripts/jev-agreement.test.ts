@@ -7,7 +7,7 @@ import { validateDocument, validateRunDir } from '../../src/engine/schemas';
 import type { NewEvent } from '../../src/events/types';
 import { end, journal, ndjson, RUN_ID, runStart, stamp, start } from '../helpers/events';
 import { GOLDEN_RUN } from '../helpers/golden-run';
-import { nouls, OWN_SAIL, writeOwnSail } from '../helpers/own-sail';
+import { nouls, OWN_PACKAGE, OWN_SAIL, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -162,7 +162,7 @@ const CHECKED: CallSpec = {
 };
 
 async function recordGit(runDir: string, repo: TempRepo, notes: string[] = []) {
-  const lib = (await import(join(ROOT, '.sail/lib/jev-check.mjs'))) as Parameters<typeof collect>[1];
+  const lib = (await import(join(ROOT, 'packages/sail-workflows/lib/jev-check.mjs'))) as Parameters<typeof collect>[1];
   const args: string[][] = [];
   const calls = collect(
     runDir,
@@ -192,6 +192,7 @@ test('jev-agreement prints agreement 1/2 and one false yes at 0.95 when Jev says
         ...repo.env,
         PATH: `${join(ROOT, 'bin')}:${repo.env.PATH ?? ''}`,
         SAIL_CONFIG: join(repo.dir, '.sail', 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
       },
     });
     expect(child.stderr.toString()).toBe('');
@@ -301,7 +302,9 @@ test('check-fix rebuilds recorded findings, fix commits and diff from the earlie
         },
       },
     ]);
-    const lib = (await import(join(ROOT, '.sail/lib/jev-check.mjs'))) as Parameters<typeof collect>[1];
+    const lib = (await import(join(ROOT, 'packages/sail-workflows/lib/jev-check.mjs'))) as Parameters<
+      typeof collect
+    >[1];
     const notes: string[] = [];
     const calls = collect(
       runDir,
@@ -376,7 +379,7 @@ type Lib = Parameters<typeof collect>[1];
 
 /** collect over `runDir` with git answering `diff` for every diff, and askTasks answering yes at 0.99 for each task it gets. */
 async function collectTasks(runDir: string, repo: TempRepo, diff = 'evidence') {
-  const lib = (await import(join(ROOT, '.sail/lib/jev-check.mjs'))) as Lib;
+  const lib = (await import(join(ROOT, 'packages/sail-workflows/lib/jev-check.mjs'))) as Lib;
   const asked: string[][] = [];
   const notes: string[] = [];
   const git: Lib['git'] = (args) => (args[0] === 'diff' && args[1] !== '--name-only' ? diff : '');
@@ -467,7 +470,9 @@ test('collect asks check-tasks through askTasks, with its 76,000-byte limit, and
         },
       },
     ]);
-    const lib = (await import(join(ROOT, '.sail/lib/jev-check.mjs'))) as Lib & { TASKS_MAX_REQUEST_BYTES: number };
+    const lib = (await import(join(ROOT, 'packages/sail-workflows/lib/jev-check.mjs'))) as Lib & {
+      TASKS_MAX_REQUEST_BYTES: number;
+    };
     expect(lib.TASKS_MAX_REQUEST_BYTES).toBe(76_000);
     const asks: { via: string; args: number }[] = [];
     const notes: string[] = [];

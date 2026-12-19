@@ -1,7 +1,20 @@
 // Run-level type cases: what run.stage(), run.all(), run.loop() and workflow() refuse, and what must compile.
 // test/types/expect-error.test.ts proves that each directive's line fails with the code it names. Cases import only
 // from `sail` and `sail/intakes`, because the harness checks a copy of this file in a temp directory.
-import { agent, file, fromStep, gitDiff, script, stage, type Untrusted, untrusted, value, workflow, z } from 'sail';
+import {
+  agent,
+  type CallOptions,
+  file,
+  fromStep,
+  gitDiff,
+  script,
+  stage,
+  type Untrusted,
+  untrusted,
+  value,
+  workflow,
+  z,
+} from 'sail';
 import { pr, scheduled, TicketInput, ticket } from 'sail/intakes';
 
 /** Marks a value as read, so a case can be one expression. */
@@ -249,9 +262,26 @@ export const refuses = workflow('refuses', { intake: ticket }, async (run) => {
     read(either.output);
   }
 
-  // @ts-expect-error TS2322: onError takes only 'return'
+  // A call's conventions alone keep the narrow result: an error is never handed back, so reading it is refused.
+  const kept = await run.stage(tests, {}, { conventions: ['AGENTS.md'] });
+  // @ts-expect-error TS2367: conventions alone doesn't hand an error back
+  read(kept.outcome === 'error');
+  const both = await run.stage(tests, {}, { onError: 'return', conventions: ['AGENTS.md'] });
+  // @ts-expect-error TS2339: with onError and conventions, the output can't be read until error is ruled out
+  read(both.output);
+  // Options typed as CallOptions may hold onError: 'return', so the call and a group's call keep the error.
+  const chosen: CallOptions = run.input.ticketKey === 'X-1' ? { onError: 'return' } : {};
+  const wide = await run.stage(tests, {}, chosen);
+  // @ts-expect-error TS2339: options typed CallOptions may hand back an error, so the output can't be read yet
+  read(wide.output);
+  const [wideAll] = await run.all([[tests, {}, chosen]]);
+  // @ts-expect-error TS2339: a group's call with options typed CallOptions may hand back an error too
+  read(wideAll.output);
+  // @ts-expect-error TS2769: conventions is a list of paths, not one path
+  await run.stage(tests, {}, { conventions: 'AGENTS.md' });
+  // @ts-expect-error TS2769: onError takes only 'return'
   await run.stage(tests, {}, { onError: 'ignore' });
-  // @ts-expect-error TS2741: the required binding `brief` is left out, with the options
+  // @ts-expect-error TS2769: the required binding `brief` is left out, with the options
   await run.stage(spec, {}, { onError: 'return' });
   const e = await run.stage(tests, {}, { onError: 'return' });
   // @ts-expect-error TS2339: the output can't be read until error is ruled out

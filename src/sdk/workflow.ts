@@ -125,7 +125,20 @@ export interface ErrorResult {
 /** How one call is made. */
 export interface CallOptions {
   /** Hands an `error` outcome back to the workflow instead of failing the run with `stage_error`. */
-  readonly onError: 'return';
+  readonly onError?: 'return';
+  /**
+   * The conventions the call's agent steps are given, replacing their own lists and the config's for this call only.
+   * Each is a path inside the repository that the run was given at its start: one of the config's list, a step's own, or
+   * the workflow's `conventions`. A call naming any other path fails the run before its session.
+   * A stage with no agent step refuses it.
+   */
+  readonly conventions?: readonly string[];
+  /**
+   * Command patterns the call's agent steps may run though their own `deny` names them, such as `npm test *`: each is
+   * added to every agent step's `deny` as a `!` pattern for this call only. It widens no step's `commands`, so a step
+   * with no shell stays without one, and the deny set still refuses what it names. A stage with no agent step refuses it.
+   */
+  readonly allow?: readonly string[];
 }
 
 /**
@@ -142,11 +155,13 @@ export type CheckedCalls<T extends readonly unknown[]> = {
 };
 
 /**
- * One call's result: `{ onError: 'return' }` lets it be an `error` too. It distributes over a union of calls, as a
+ * One call's result: options that may hold `onError: 'return'` let it be an `error` too. It distributes over a union of calls, as a
  * `.map()` choosing the options per call gives, so a call that may pass them keeps the `error`.
  */
-type AllResult<C> = C extends readonly [infer S extends StageDefinition, unknown, CallOptions]
-  ? Result<S> | ErrorResult
+type AllResult<C> = C extends readonly [infer S extends StageDefinition, unknown, infer O]
+  ? O extends { readonly onError?: undefined }
+    ? Result<S>
+    : Result<S> | ErrorResult
   : C extends readonly [infer S extends StageDefinition, ...unknown[]]
     ? Result<S>
     : never;
@@ -187,7 +202,13 @@ export interface Run<I extends z.ZodType = z.ZodType, P extends Produces = Produ
   readonly intake: { readonly files: ProducedFiles<keyof P> };
   /** Calls a stage with its bindings, and resolves to its result. */
   stage<S extends StageDefinition>(definition: S, ...bindings: BindingsArgument<S['consumes']>): Promise<Result<S>>;
-  /** Calls a stage with its bindings and options. `{ onError: 'return' }` resolves to an `error` too. */
+  /** Calls a stage with its bindings and options that never hold `onError`. */
+  stage<S extends StageDefinition>(
+    definition: S,
+    bindings: BindingsOf<S['consumes']>,
+    options: CallOptions & { readonly onError?: undefined },
+  ): Promise<Result<S>>;
+  /** Calls a stage with its bindings and options that may hold `onError: 'return'`, so it resolves to an `error` too. */
   stage<S extends StageDefinition>(
     definition: S,
     bindings: BindingsOf<S['consumes']>,
@@ -255,6 +276,12 @@ export interface WorkflowOptions<In extends Intake = Intake> {
    * recorded in the run header. A workflow that declares it needs the file, and one that doesn't can't have it.
    */
   readonly settings?: z.ZodType;
+  /**
+   * Extra convention files, inside the repository, that the workflow's calls may name in their `conventions` option. The
+   * run copies them at its start, and a start or `sail check` refuses one that is missing. Declaring a file gives it to no
+   * step by itself.
+   */
+  readonly conventions?: readonly string[];
 }
 
 /**

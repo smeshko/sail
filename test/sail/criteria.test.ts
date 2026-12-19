@@ -3,11 +3,11 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { matchesGlob } from '../../src/sdk/globs';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { type TempRepo, withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
-const lib = (await import(join(ROOT, '.sail/stages/criteria/criteria.mjs'))) as {
+const lib = (await import(join(ROOT, 'packages/sail-workflows/stages/criteria/criteria.mjs'))) as {
   matches(path: string, globs: string[]): boolean;
   parseCriteriaFile(text: string, file: string): { file: string; paths: string[]; criteria: Record<string, unknown>[] };
   pickCriteria(
@@ -85,12 +85,13 @@ function commit(repo: TempRepo, ...paths: string[]): string {
 function stage(repo: TempRepo, base: string) {
   const input = join(repo.home, 'base');
   writeFileSync(input, base);
-  const child = Bun.spawnSync([join(repo.dir, '.sail/stages/criteria/run.sh')], {
+  const child = Bun.spawnSync([join(OWN_PACKAGE, 'stages/criteria/run.sh')], {
     cwd: repo.dir,
     env: {
       ...repo.env,
       SAIL_BUN: process.execPath,
       SAIL_CONFIG: join(repo.dir, '.sail/project.yaml'),
+      SAIL_PACKAGE: OWN_PACKAGE,
       INPUT_BASE: input,
     },
   });
@@ -185,9 +186,15 @@ test('a .sail with no expertise folder picks nothing and exits 0', async () => {
     commit(repo, 'schemas/x.json');
     const input = join(repo.home, 'base');
     writeFileSync(input, start);
-    const child = Bun.spawnSync([join(copy, 'stages/criteria/run.sh')], {
+    const child = Bun.spawnSync([join(OWN_PACKAGE, 'stages/criteria/run.sh')], {
       cwd: repo.dir,
-      env: { ...repo.env, SAIL_BUN: process.execPath, SAIL_CONFIG: join(copy, 'project.yaml'), INPUT_BASE: input },
+      env: {
+        ...repo.env,
+        SAIL_BUN: process.execPath,
+        SAIL_CONFIG: join(copy, 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
+        INPUT_BASE: input,
+      },
     });
     expect(child.exitCode).toBe(0);
     expect(JSON.parse(child.stdout.toString())).toEqual({ changed: 1, files: [], criteria: [] });

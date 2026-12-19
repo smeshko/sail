@@ -1,0 +1,37 @@
+{
+  "tickets": [
+    {
+      "ticketKey": "FAKE-1",
+      "title": "Total the costs",
+      "description": "`total()` should add every cost.\n\n## Acceptance criteria\n\n- `total([1, 2])` is 3\n- `total([])` is 0",
+      "state": {
+        "type": "unstarted",
+        "name": "Todo"
+      },
+      "labels": ["planned-app", "factory-app"],
+      "comments": [],
+      "links": [],
+      "attachments": [
+        {
+          "name": "plan.md (sail run FAKE-1-groom)",
+          "url": "fake://tickets/FAKE-1/attachments/1",
+          "mimeType": "text/markdown",
+          "content": "# Plan: Total of the costs\n\nRisk: small\n\n## Goal\n\n`total()` adds every cost, so the app shows what a list of costs comes to.\n\n## Scope\n\n- `total()` in `app.js`\n\n## Out of Scope\n\n- Rounding, which no criterion asks for\n\n## Research Summary\n\n`app.js` exports `total()`; `tests/total.test.js` covers it.\n\n## Decisions\n\n- Sum with `reduce` from 0, so an empty list totals 0.\n\n## Risks\n\n- None beyond the function itself.\n\n## Acceptance Criteria\n\n- [ ] `total([1, 2])` is 3\n- [ ] `total([])` is 0\n\n## Demonstration\n\nSurface: none. This repository has no demo harness for the review to run, so each task's Evidence shows the change working.\n\n## Tasks\n\n- [ ] TASK-001: Total the costs\n\n## Task details\n\n### TASK-001: Total the costs\n\nType: impl\nDepends on: none\nSuggested commit: feat(app): total the costs\n\nGoal: the total.\n\nFiles: `app.js`, `total()`; `tests/total.test.js`, its tests.\n\nAcceptance:\n\n- [ ] `total([1, 2])` is 3\n\nEvidence: `sh scripts/test.sh tests/total.test.js` passing.\n\n<!-- sail:plan {\"version\":1,\"slug\":\"total-costs\",\"scope\":\"app\",\"risk\":\"small\",\"tasks\":[{\"id\":\"TASK-001\",\"title\":\"Total the costs\",\"type\":\"impl\",\"commit\":\"feat(app): total the costs\"}],\"run\":\"FAKE-1-groom\",\"base\":\"0000000000000000000000000000000000000000\",\"attachedAt\":\"2026-12-01T09:00:00.000Z\"} -->\n"
+        }
+      ]
+    },
+    {
+      "ticketKey": "FAKE-2",
+      "title": "Show the total of the costs",
+      "description": "The app should say what a list of costs comes to: add `total()`.",
+      "state": {
+        "type": "unstarted",
+        "name": "Backlog"
+      },
+      "labels": ["groom-app"],
+      "comments": [],
+      "links": [],
+      "attachments": []
+    }
+  ]
+}

@@ -96,3 +96,36 @@ test('a shell reference into a subfolder, up a folder or to a directory resolves
     [join(dir, 'a/x.sh'), join(dir, 'a/helpers/near.sh'), join(dir, 'up.sh'), join(dir, 'lib/sub/one.sh')].sort(),
   );
 });
+
+test('with a workflow package, its imports and its SAIL_PACKAGE lib forms resolve under it, and a missing one is a problem', () => {
+  const dir = sailDir({
+    'a/x.ts': "import { s } from 'pkg/stages/s/stage';\nimport 'pkg/gone';\nimport 'other/y';\n",
+    'a/x.mjs': "join(process.env.SAIL_PACKAGE, 'lib', 'one.mjs');\njoin(process.env.SAIL_PACKAGE, 'lib/two.mjs');\n",
+    'a/x.sh': '. "${SAIL_PACKAGE:?}/lib/three.sh"\n"$SAIL_PACKAGE/lib/four.mjs"\n',
+  });
+  const pkg = join(dirname(dir), 'pkg');
+  for (const path of ['stages/s/stage.ts', 'lib/one.mjs', 'lib/two.mjs', 'lib/three.sh', 'lib/four.mjs']) {
+    mkdirSync(dirname(join(pkg, path)), { recursive: true });
+    writeFileSync(join(pkg, path), '');
+  }
+  const named = { name: 'pkg', dir: pkg };
+  const ts = references(join(dir, 'a/x.ts'), dir, named);
+  expect(ts.files).toEqual([join(pkg, 'stages/s/stage.ts')]);
+  expect(ts.problems).toEqual([
+    { file: join(dir, 'a/x.ts'), message: 'references pkg/gone, which resolves to no file' },
+  ]);
+  expect(references(join(dir, 'a/x.mjs'), dir, named).files.sort()).toEqual([
+    join(pkg, 'lib/one.mjs'),
+    join(pkg, 'lib/two.mjs'),
+  ]);
+  expect(references(join(dir, 'a/x.sh'), dir, named).files.sort()).toEqual([
+    join(pkg, 'lib/four.mjs'),
+    join(pkg, 'lib/three.sh'),
+  ]);
+  // Without the package the same files reference nothing of it.
+  expect(references(join(dir, 'a/x.mjs'), dir)).toEqual({ files: [], problems: [] });
+  expect(reachFiles([join(dir, 'a/x.ts')], dir, () => false, named).files.sort()).toEqual([
+    join(dir, 'a/x.ts'),
+    join(pkg, 'stages/s/stage.ts'),
+  ]);
+});

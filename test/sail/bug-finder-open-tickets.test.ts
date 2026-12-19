@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { OWN_PACKAGE } from '../helpers/own-sail';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -40,6 +41,7 @@ console.log(JSON.stringify(state === 'unstarted' ? ${JSON.stringify(unstarted)} 
         ...repo.env,
         PATH: `${bin}:${repo.env.PATH}`,
         SAIL_CONFIG: join(ROOT, '.sail', 'project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
         STAGE_OUT: out,
       },
     });

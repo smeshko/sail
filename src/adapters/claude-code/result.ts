@@ -1,13 +1,13 @@
 // How a Claude Code session ended, as one HarnessResult. A submission is `done` or `blocked`; everything else is
 // `error`, with the provider's text kept: an error subtype, an API error, no submission, no usage, no result, a throw or
 // an abort. A session that met the usage limit (a rejected rate limit event, a `rate_limit` error, or the limit's own
-// text) is `usage_limit`, with `resetsAt` when the SDK or the text gave one. A session that reports no tokens never counts as a success, whatever it submitted (ADR-0008).
+// text) is `usage_limit`, with `resetsAt` when the SDK or the text gave one, and `scope` when the limit names the model or the account. A session that reports no tokens never counts as a success, whatever it submitted (ADR-0008).
 import type { SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Budget, HarnessFailure, HarnessResult } from '../../ports/types';
 import type { ReaderState } from './messages';
 import { resultTokens } from './messages';
 import { readSubmission } from './submission';
-import { limitText, resetsFromText } from './usage-limit';
+import { limitScope, limitText, resetsFromText } from './usage-limit';
 
 export interface ResultInput {
   /** The session's result message, when one came. */
@@ -49,8 +49,16 @@ export function toHarnessResult(input: ResultInput): Ended {
     endReason: string,
     reason: HarnessFailure = 'harness',
     resetsAt?: string,
+    scope?: 'model' | 'account',
   ): Ended => ({
-    result: { outcome: 'error', message, reason, ...(resetsAt === undefined ? {} : { resetsAt }), ...session },
+    result: {
+      outcome: 'error',
+      message,
+      reason,
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(scope === undefined ? {} : { scope }),
+      ...session,
+    },
     endReason,
     costEstimate,
   });
@@ -58,7 +66,7 @@ export function toHarnessResult(input: ResultInput): Ended {
   const failure = (message: string, text: string): Ended => {
     if (reader.limited === undefined && !limitText(text)) return failed(message, 'failed');
     const resetsAt = reader.limited?.resetsAt ?? resetsFromText(text, input.now ?? new Date());
-    return failed(message, 'usage_limit', 'usage_limit', resetsAt);
+    return failed(message, 'usage_limit', 'usage_limit', resetsAt, limitScope(text, reader.limited?.rateLimitType));
   };
 
   if (input.overMinutes === true) {

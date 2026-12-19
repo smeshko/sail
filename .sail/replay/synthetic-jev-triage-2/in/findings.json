@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "src/engine/clamp.ts:12",
+      "about": "change",
+      "id": "R1",
+      "source": "bugs",
+      "title": "The limit helper now cuts the list to five",
+      "detail": "`src/engine/clamp.ts:12` truncates the kept items to five, though the slice above it keeps ten. Whether this should be fixed here or filed apart depends on who relies on ten."
+    }
+  ]
+}

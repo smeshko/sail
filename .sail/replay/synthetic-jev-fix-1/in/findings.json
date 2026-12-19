@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "src/engine/notes.ts",
+      "title": "The notes counter is never reset between runs",
+      "detail": "`src/engine/notes.ts:1` exports a module-level counter that a second run in the same process keeps counting from, so its first note is numbered after the previous run's last.",
+      "about": "change",
+      "id": "R1",
+      "source": "bugs"
+    }
+  ]
+}

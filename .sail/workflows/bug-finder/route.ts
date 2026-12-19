@@ -1,7 +1,7 @@
 // What the bug-finder workflow routes with, kept free of runtime imports so a test can load it: the follow-up a
 // candidate becomes, and the candidate a selection chooses.
 import type { z } from 'sail';
-import type { FollowUp } from '../../stages/file-follow-ups/stage';
+import type { FollowUp } from 'sail-workflows/stages/file-follow-ups/stage';
 import type { Candidate, Selection } from './schemas';
 
 /** The one follow-up the run files: a bug, its description ending with the evidence, one `file:line` per bullet. */

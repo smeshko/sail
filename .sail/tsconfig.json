@@ -11,7 +11,11 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "paths": { "sail": ["./sail.d.ts"], "sail/intakes": ["./sail-intakes.d.ts"] }
+    "paths": {
+      "sail": ["./sail.d.ts"],
+      "sail/intakes": ["./sail-intakes.d.ts"],
+      "sail-workflows/*": ["../packages/sail-workflows/*"]
+    }
   },
   "include": ["**/*.ts"]
 }

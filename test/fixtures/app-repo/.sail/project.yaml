@@ -1,0 +1,18 @@
+# A repository that is not sail: the workflow package's factory, groom and review, every port on its fake adapter.
+name: app
+sail: ">=0.0.0 <1"
+label: factory-app
+defaultWorkflow: factory
+adapters:
+  ticketSource: { use: fake, seed: ./fake/tickets.json }
+  codeHost: { use: fake, seed: ./fake/prs.json }
+  harness: { use: fake }
+  workspace: { use: fake }
+models:
+  default: { model: claude-sonnet-5-5 }
+  deep: { model: claude-opus-5-5 }
+  frontier: { model: claude-opus-5-5 }
+  fast: { model: claude-haiku-5-5 }
+conventions: [CLAUDE.md]
+# The test names the package's copy by its absolute path in place of this one.
+workflowPackage: { path: ../../../packages/sail-workflows, version: 1.4.0 }

@@ -8,10 +8,12 @@ import {
   activeHolds,
   harnessKey,
   holdsDir,
+  modelKey,
   readHold,
   releasedAt,
   releasedLine,
   releaseHold,
+  targetHold,
   USAGE_LIMIT_BACKOFF_MS,
   writeHold,
 } from '../../src/engine/holds';
@@ -116,4 +118,37 @@ test('harnessKey is the adapter, with the provider of a pi model and the account
 
 test('the usage-limit back-off is fifteen minutes', () => {
   expect(USAGE_LIMIT_BACKOFF_MS).toBe(15 * 60_000);
+});
+
+test('a hold on a model key records its model and reads it back', () => {
+  const home = tempHome();
+  writeHold(home, modelKey('fake', 'm'), { ...hold, model: 'm' }, NOW);
+  expect(modelKey('fake', 'm')).toBe('fake:m');
+  expect(readHold(home, 'fake:m')).toEqual({ ...hold, model: 'm', at: NOW.toISOString() });
+});
+
+test('targetHold finds a hold on the harness key, on the model key, or the later of both, and none for another model', () => {
+  const home = tempHome();
+  writeHold(home, 'fake:m', { ...hold, model: 'm' }, NOW);
+  expect(targetHold(home, { key: 'fake', model: 'm' }, NOW)?.key).toBe('fake:m');
+  expect(targetHold(home, { key: 'fake', model: 'other' }, NOW)).toBeUndefined();
+  writeHold(home, 'fake', { ...hold, until: '2026-11-05T13:00:00.000Z' }, NOW);
+  expect(targetHold(home, { key: 'fake', model: 'other' }, NOW)?.key).toBe('fake');
+  expect(targetHold(home, { key: 'fake', model: 'm' }, NOW)).toMatchObject({
+    key: 'fake',
+    hold: { until: '2026-11-05T13:00:00.000Z' },
+  });
+  expect(targetHold(home, { key: 'fake', model: 'm' }, new Date('2026-11-06T00:00:00.000Z'))).toBeUndefined();
+});
+
+test('releasing a harness key releases its model keys too, and leaves another account whose key looks like one', () => {
+  const home = tempHome();
+  writeHold(home, 'fake:m', { ...hold, model: 'm' }, NOW);
+  writeHold(home, 'fake:second', hold, NOW);
+  expect(releaseHold(home, 'fake', NOW)).toBe(true);
+  expect(readHold(home, 'fake:m')).toBeUndefined();
+  expect(readHold(home, 'fake:second')).toBeDefined();
+  expect(releasedAt(home, 'fake:m')).toBe(NOW.getTime());
+  expect(releasedAt(home, 'fake')).toBe(NOW.getTime());
+  expect(releasedAt(home, 'fake:second')).toBeUndefined();
 });

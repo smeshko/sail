@@ -119,7 +119,7 @@ function problems(step: AgentStep): string[] {
 }
 
 /** What `project.yaml`'s schema holds of its own list: distinct, non-empty paths, here also relative ones. */
-function conventionProblems(conventions: readonly string[] | undefined): string[] {
+export function conventionProblems(conventions: readonly string[] | undefined): string[] {
   if (conventions === undefined) return [];
   if (!Array.isArray(conventions)) return [`conventions must be a list of paths: ${String(conventions)}`];
   const found: string[] = [];
@@ -324,8 +324,8 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
       record,
     });
 
-    // The step's own conventions replace the project's.
-    const conventions = step.conventions ?? agent.conventions;
+    // The call's conventions replace the step's own, which replace the project's.
+    const conventions = agent.callConventions ?? step.conventions ?? agent.conventions;
     const promptOptions = (file: string, withMemory: boolean, withRules = false) => ({
       sailDir: dirname(context.config),
       file: resolve(context.stageDir, file),
@@ -487,7 +487,13 @@ async function run(step: AgentStep, context: StepContext): Promise<StepRun> {
     if (failure !== undefined) {
       const reason = result?.outcome === 'error' ? (result.reason ?? 'harness') : 'harness';
       const resetsAt = result?.outcome === 'error' ? result.resetsAt : undefined;
-      const error = resetsAt === undefined ? { reason, message: failure } : { reason, message: failure, resetsAt };
+      const scope = result?.outcome === 'error' && reason === 'usage_limit' ? result.scope : undefined;
+      const error = {
+        reason,
+        message: failure,
+        ...(resetsAt === undefined ? {} : { resetsAt }),
+        ...(scope === undefined ? {} : { scope }),
+      };
       return ended([error], { ...record, validationFailed: false });
     }
     if (reasonless) {

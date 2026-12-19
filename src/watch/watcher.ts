@@ -65,6 +65,7 @@ import {
   queueLine,
   setLine,
   settledLine,
+  stalledLine,
   sweptLine,
   type WatchLine,
 } from './lines';
@@ -419,6 +420,8 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
 
   /** Why each workflow keeps its watch config, as its last re-read said, so a reason is said once. */
   const keeping = new Map<string, string>();
+  /** The tick item each stalled scheduled workflow's line was printed for, so a stall is said once. */
+  const stalled = new Map<string, string>();
   /**
    * Re-reads `target`'s watch declaration and applies what changed to its poller, dispatcher and queue. A re-read that
    * refuses, a changed kind or a label that clashes keeps the last declaration, and says why once.
@@ -548,6 +551,7 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
    * this workflow's queue store is let go, and a later `watch` of it, or the next watcher, opens the queue afresh.
    */
   const remove = (workflow: string) => {
+    stalled.delete(workflow);
     const watched = set.get(workflow);
     if (watched === undefined) return;
     set.delete(workflow);
@@ -695,6 +699,16 @@ export async function startWatcher(options: WatcherOptions): Promise<Watcher | {
         for (const [workflow, watched] of [...set]) {
           if (stopped) break;
           try {
+            const { target } = watched;
+            if (target.kind === 'tick') {
+              const holding = target.store.stalledTick(target.everyMs);
+              if (holding === undefined) stalled.delete(workflow);
+              else if (stalled.get(workflow) !== holding.dedupKey) {
+                stalled.set(workflow, holding.dedupKey);
+                const since = target.store.snapshot().polling.lastTickAt ?? '';
+                print(stalledLine(workflow, holding, target.everyMs, since, now()));
+              }
+            }
             await watched.dispatcher.tick();
           } catch (error) {
             print(errorLine(workflow, error, now()));

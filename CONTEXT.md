@@ -67,6 +67,13 @@ A chore's pull request is labelled `review-light`, which the light review takes;
 Always said in full, since a bare "route" is a workflow's move after a call.
 _Avoid_: route (alone), lane, track, path
 
+**Held plan**:
+The plan groom withholds from a ticket on the plan-driven ticket route while a prerequisite of it is open.
+Groom still judges the ticket, then ends it `groomed` with no plan attached, and its comment names the open prerequisites under `## Waits on` and ends with the hidden `<!-- sail:groom-waits KEY… -->` line.
+The scheduled `triage` workflow's `regroom` stage reads that line from the latest groom comment, and once every prerequisite is done puts `groom` back and takes `groomed` off, so groom plans the ticket against the code its prerequisites changed.
+A `groomed` ticket whose latest groom comment has no such line was ended by an action, and regroom leaves it alone.
+_Avoid_: blocked plan, deferred plan
+
 **Split**:
 The groom action that divides a ticket too large for one pull request into two to five slices, which groom's judge proposes and the workflow files.
 Groom's act stage files each slice, relates it to the original, blocks it by the slice before it, and blocks the original by the last; the original then ends `manual`, with no plan, and a person closes it once the chain is done.
@@ -82,6 +89,7 @@ _Avoid_: child ticket, sub-ticket, part
 A ticket the ticket system says blocks another, reported by TicketSource's `get` with the state it is in now.
 It is *open* while that state is not completed or canceled, and also when the source can't read it.
 A ticket with an open prerequisite waits: it is not dispatched and its start is refused, unless the workflow declares `ignorePrerequisites`, as one that only judges its ticket does.
+Groom judges a ticket with an open prerequisite but holds its plan (see Held plan).
 _Avoid_: blocker, dependency, blocked (an outcome)
 
 **Designated pull request**:
@@ -368,6 +376,8 @@ The engine gives each one as it is to the step's harness, which puts them in the
 The config lists them, and an empty list adds none.
 With no list, they are `AGENTS.md` and `CLAUDE.md`, where those exist.
 An agent step may name its own list, which replaces the config's for that step.
+A call's `conventions` option replaces its agent steps' lists, and so the config's, for that one call, and a stage with no agent step refuses it.
+A workflow may declare extra files its calls may name as its `conventions` option, which the run copies at its start and which a start or `sail check` refuses when one is missing, and a call naming any file the run wasn't given fails before its session.
 _Avoid_: rules, guidelines, context files, memory
 
 **Submit**:
@@ -414,9 +424,21 @@ _Avoid_: default (that means "used when none is named"), bundled, stock, core
 A directory on the machine laid out like a `.sail/` (`stages/`, `workflows/`, `intakes/`, helper files), named by the config's `workflowPackage: { path, version }`, whose `package.json` must hold that exact version.
 Its `name` is the first part of the specifier a `.sail/` file imports it by, as `<name>/stages/<stage>/stage.ts`.
 A run copies it into `definition/.sail-package/` and resumes from the copy, never rereading the path.
+A step of a run that names one gets `SAIL_PACKAGE`, the absolute path of the run's copy, and a run that names none sets no such variable.
+A `.sail/workflows/<name>/` file may import the package's `workflows/<name>/` folder, the one of the same name, and no other workflow's.
+sail's own is `packages/sail-workflows/`, which its `.sail/project.yaml` names, and `scripts/install-workflow-package.ts` copies a versioned snapshot of it into the machine directory.
+It holds the builders of sail's factory, groom, review, review-light, chore, hotfix and triage, the shared stages and the lib they use; sail's `.sail/` keeps each workflow's `workflow.ts`, which calls its builder, its `settings.json`, and its own data: the leak check, the guard lists, the memories, the replay set and the expertise.
+A script of the package finds the package's files through `SAIL_PACKAGE` and the repository's data through the directory of `SAIL_CONFIG`.
 A watcher reads a changed one only after a restart.
 It checks every minute whether the package its clone's config names is still the one it started on (its path, its version, its module files), and then says a restart is needed, or stops as a login service does.
 _Avoid_: shared library, plugin, dependency
+
+**Builder**:
+A function in a workflow package that returns a workflow or a stage, so several repositories run one definition.
+It takes the builder arguments, `BuilderArguments` in the package's `lib/builder.ts`: a label suffix (`web` makes `factory` `factory-web`), the labels by role (`factory`, `groom`, `chore`, `hotfix`, `review-light`, `planned`, `manual`, `open-questions`, `groomed`), the conventions file its agent calls are given, the gate command validate runs, and extra stages before or after a named step.
+The review builders also take the repository's leak check and extra reviewers.
+Each defaults to sail's own value, which `builderSettings()` fills in, so a repository passes only what differs from sail's.
+_Avoid_: factory (a ticket route's label), template (a document's skeleton), generator
 
 **Shadowing**:
 How a repository customises sail. A definition with the same name as a built-in replaces it wholesale, and a new name adds one. There is no layering.
@@ -440,7 +462,7 @@ A name in the config's `models` that an agent step picks with its `model` (`defa
 It is a model id on the default harness, or `{ harness, model }`: a model id on the named harness it names.
 A `models` entry that names a harness `adapters.harnesses` doesn't define is refused wherever the config is read.
 An alias may also be `{ model, harness?, backups }`, listing backups in order, each a model id on the default harness or `{ harness, model }`.
-A call that hits the usage limit starts over, as a later try, on the first backup whose harness key has no hold.
+A call that hits the usage limit starts over, as a later try, on the first backup with no hold on its model key or its harness key, so a backup on the same harness runs when only the limited model's model key is held.
 While a key is held, every call whose alias reaches it starts on its backup.
 A backup names no backups of its own, and `sail check` and `sail watch` ask its harness about it as about a first model.
 A backup that can never run, such as an unknown model, refuses as a first model does; one that only lacks a login or a credential variable is a warning in `sail check`, at the watcher's start and on its re-read of `project.yaml`, and stops nothing.
@@ -448,8 +470,9 @@ A call that reaches such a backup skips it, and a run's preflight requires no va
 The object form also takes `effort`, `price`, `rank` and `note`, all optional.
 Its `effort` is the default effort of an agent step on the alias.
 Its `price` is dollars per million tokens (`input`, `output`, `cacheRead`, `cacheWrite`) and applies to a call on the alias's first model.
-Its `rank` is an integer, 1 the most capable, and orders the listing; its `note` is free text saying what the alias is for.
-`sail models` lists the aliases by rank with their sessions and cost from the clone's runs.
+Its `rank` is a tier-list grade, `S+`, `S`, `A`, `B`, `C` or `D`, whose tier follows from it: S+ and S sota, A and B workhorse, C and D lightweight; an integer is refused, naming the grades.
+Its `note` is free text saying what the alias is for.
+`sail models` lists the aliases by tier and grade, those with no grade last, with their sessions and cost from the clone's runs.
 `sail check`, and `sail watch` before it starts and whenever `project.yaml` changes, ask each alias's harness whether it can run the alias's model, and refuse, or pause the dispatch, on a first model it can't run and on a backup that can never run.
 _Avoid_: model name, model preset, model profile
 
@@ -654,6 +677,7 @@ _Avoid_: golden set, benchmark, fixture set
 
 **Replay entry**:
 One recorded call in the replay set: its recorded stage inputs (`in/`), the commit it saw, where its stage lives, and its expected result.
+An entry may also be built by hand to record a catch a threshold must keep, with a `runId` starting `synthetic-` and a one-line `why` saying what it catches.
 _Avoid_: test case, sample, recording (a Recording is a harness's)
 
 **Expected result**:
@@ -758,6 +782,7 @@ _Avoid_: consumption, spend, billing, metering
 A file `bun run verify` reads: the toolchain configs, the test launcher and preload, the coverage census, the lint config and `.github/`.
 So is the config, `.sail/project.yaml`, whose adapters and workspace setup load code into a run, and the setup's script, `scripts/workspace-docs.ts`.
 So is each code file of the review workflow's own guard and merge path, and each module or script they reach: every file in the review's folder, in the light review's (`review-light`) and in `.sail/lib/review/`, the prose rule `.sail/lib/prose.mjs`, the shared stages it calls (`validate`, `file-follow-ups`, `report`, `fix`, `replay-changes`, `set-replay` and the rest) but a `.md` prompt or template, `.sail/lib/review/replay-limits.json`, which holds the replay's margin on $ per run and its dollar cap, every file of the merge, hand-over and gate-files stages, and the `.sail/lib/` files they load, `gate-files.mjs` and `ship-criteria.mjs` among them.
+So is every file of `packages/sail-workflows/`, since a package's code and prompts steer every repository that names it.
 So is every file of `.sail/memory/`, since an entry steers the agent step that loads it, and the product vision, `.sail/product-vision.md`, since its rules are the owner's.
 So are the replay set and its cap, `.sail/replay/`, and the code that scores them, `scripts/replay/`, `scripts/replay-set.ts` and the leak check's scan, `.sail/lib/leak-scan.mjs`, since a change to them could loosen what later judges a change to the review.
 A pull request could change one to loosen its own `verify` check, or to merge without the guard; sail's review workflow hands a pull request that changes one to a human rather than merging it.
@@ -809,6 +834,7 @@ Tools and MCP servers are listed by name (`WebFetch`, `server:tool`, or `server:
 Reads and writes are confined to the run's workspace, the step's `$STAGE_OUT` and its scratch folder.
 The dry run prints each agent step's tools as its permissions derive them: read always, write and edit with a write glob, execute with a command, then the listed tools.
 A path glob starting with `!` excludes the paths it matches, after the globs without one, in `read` and `write` alike, as in `['**', '!secret/**']`.
+A `deny` pattern starting with `!` takes the commands it matches back out of the others, as in `['npm *', '!npm test *']`; a call's `allow` adds such patterns to its agent steps for that call only.
 _Avoid_: policy, allowlist, sandbox, scope
 
 **Deny set**:
@@ -853,17 +879,24 @@ _Avoid_: limit, quota, cap, allowance
 The provider refusing more sessions until a reset time.
 A harness reports it as the error reason `usage_limit`, with `resetsAt` when the provider says when.
 It is a limit on the account, not a budget of the run.
+A limit the provider gives for one model holds that model's model key, and an account's, or one the harness cannot place, holds the harness key.
 A try that hits it on an alias with backups holds its key machine-wide in `holds/`, as the watcher does, and the call goes on at once on the next backup with no hold and with its login or credential.
 With no backup left the run suspends and waits for the earliest reset among its alias's keys, which `run:suspended` names with that key.
-A watcher that finds one holds every watched workflow on the machine that reaches the same harness key, in `holds/` in the machine directory, not only the workflow whose run hit it, unless each alias that reaches the key has a backup on a key with no hold.
+A watcher that finds one holds every watched workflow on the machine that reaches the held key, in `holds/` in the machine directory, not only the workflow whose run hit it: a harness key's hold the workflows whose aliases reach that harness, a model key's only those whose aliases reach that model, unless each such alias has a backup with no hold.
 _Avoid_: rate limit, quota, session limit
 
 **Harness key**:
 The account a usage limit counts against, named by the adapter a call's harness ran on, and for pi by its provider too: `claude-code`, `pi:openai-codex`, `pi:github-copilot`.
 A suspended call's key comes from its run header and roster, and a workflow reaches the keys of its agent steps' model aliases.
 A call the roster can't place has the default harness's key.
+A limit that names one model holds its model key instead.
 The fake harness's key is `fake`, or `fake:<account>` when its `account` option is set, so two fake harnesses can stand for two accounts.
 _Avoid_: harness name, account id
+
+**Model key**:
+`<harness key>:<model>`, the key a usage limit that names one model holds, such as `claude-code:claude-fable-5-2`.
+The harness reports the limit's scope; a target is held while its model key or its harness key is held, and releasing a harness key releases its model keys.
+_Avoid_: model hold, model lock
 
 ### Ports
 
@@ -1004,6 +1037,8 @@ _Avoid_: loop, line, daemon, pipeline
 A workflow that declares `schedule: { every }` and `maxConcurrentRuns`, with an intake that accepts a tick, such as the built-in `scheduled`; it declares no `watch`.
 It is named to a watcher like a watched workflow, with its own queue and cap.
 Its poll is a clock check that queues one tick when `every` has passed since the last, at most one tick queued or running, and due times missed while no watcher ran collapse into one item.
+A parked or failed tick does not hold it back: when the next tick falls due it is dropped, with the reason that names the new tick.
+A schedule with a tick still pending more than twice its `every` after the last is said once in the watch log, naming the item.
 Its tick item's dedup key is `tick:<workflow>@<dueAt>`.
 A seeded run cannot start from a tick run.
 _Avoid_: cron workflow, periodic job
@@ -1148,11 +1183,11 @@ The key a queue item is known by, minted from its source: `ticket:<ticket key>`,
 _Avoid_: item id, queue key
 
 **Held dispatch**:
-A watched workflow's dispatch stopped until a time, because one of its runs, or a run of any watched workflow on the machine that reaches the same harness key, hit the usage limit, or because two or more of its items are held on an unavailable port at the same time, which is an outage of the provider.
+A watched workflow's dispatch stopped until a time, because one of its runs, or a run of any watched workflow on the machine that reaches the same model key or harness key, hit the usage limit, or because two or more of its items are held on an unavailable port at the same time, which is an outage of the provider.
 It is kept in `queue.json`, and the queue is not changed: nothing starts or resumes until the reset, or a back-off when the provider gave none, or, for an outage, the later of the items' holds, and no item's attempt is counted.
 A start refused because the `.sail/` committed at the default branch needs a newer sail holds it too, with no time: until the running sail's SDK changes, which the watcher's next tick finds.
-A hold holds the dispatch only while every key of one of the workflow's model aliases is held, each alias's first model and its backups counted, until the first of those holds ends.
-A usage-limit hold ends at its reset, at `sail watch --release-hold <harness key>` or at the dashboard's Release on the queue's banner; after a release every watcher resumes its held runs on its next tick, and the hold is not put back unless the limit is hit again.
+A hold holds the dispatch only while every target of one of the workflow's model aliases is held, by its model key or its harness key, each alias's first model and its backups counted, until the first of those holds ends.
+A usage-limit hold ends at its reset, at `sail watch --release-hold <key>`, a model key or a harness key, whose release also releases its model keys, or at the dashboard's Release on the queue's banner; after a release every watcher resumes its held runs on its next tick, and the hold is not put back unless the limit is hit again.
 _Avoid_: paused (the poll's word), throttled, frozen
 
 **Held item**:

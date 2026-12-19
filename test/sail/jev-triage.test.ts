@@ -2,11 +2,11 @@
 import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeOwnSail } from '../helpers/own-sail';
+import { OWN_PACKAGE, writeOwnSail } from '../helpers/own-sail';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '../..');
-const lib = await import(join(ROOT, '.sail/lib/jev-check.mjs'));
+const lib = await import(join(ROOT, 'packages/sail-workflows/lib/jev-check.mjs'));
 const H1 = '@@ -1 +1 @@\n-old\n+new\n';
 const H2 = '@@ -9,2 +9,2 @@\n same\n+next\n';
 const DIFF = `diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n${H1}${H2}`;
@@ -135,13 +135,14 @@ async function stageCase(
     writeFileSync(diff, diffText);
     const thresholdsFile = join(repo.home, 'thresholds.json');
     writeFileSync(thresholdsFile, JSON.stringify(thresholds));
-    const child = Bun.spawnSync(['bash', join(repo.dir, '.sail/stages/jev-triage/run.sh')], {
+    const child = Bun.spawnSync(['bash', join(OWN_PACKAGE, 'stages/jev-triage/run.sh')], {
       cwd: repo.dir,
       env: {
         ...repo.env,
         PATH: `${join(ROOT, 'bin')}:${repo.env.PATH}`,
         SAIL_BUN: process.execPath,
         SAIL_CONFIG: join(repo.dir, '.sail/project.yaml'),
+        SAIL_PACKAGE: OWN_PACKAGE,
         INPUT_FINDINGS: input,
         INPUT_DIFF: diff,
         INPUT_THRESHOLDS: thresholdsFile,

@@ -7,13 +7,19 @@ import { readMemory } from '../../src/engine/memory';
 import { withTempRepo } from '../helpers/temp-repo';
 
 const ROOT = join(import.meta.dir, '..', '..');
-const lib = (await import(join(ROOT, '.sail/lib/memory-proposal.mjs'))) as {
+const lib = (await import(join(ROOT, 'packages/sail-workflows/lib/memory-proposal.mjs'))) as {
   SAME_ENTRY: number;
   applyEntry(text: string, entry: Entry): string;
   entryLines(entry: Entry, file: string): { file: string; line: number; text: string }[];
-  leakHits(lines: { file: string; line: number; text: string }[], denied?: never[]): { group: string }[];
+  leakHits(
+    lines: { file: string; line: number; text: string }[],
+    denied: never[],
+    scanLine: unknown,
+  ): { group: string }[];
   sameQuestions(entry: Entry, others: Entry[]): { state: any; questions: Record<string, any>; ids: string[] };
 };
+// sail's own leak scan, which the stage hands in.
+const { scanLine } = (await import(join(ROOT, '.sail/lib/leak-scan.mjs'))) as { scanLine: unknown };
 
 interface Entry {
   id: string;
@@ -88,8 +94,8 @@ test('entryLines lists every string of the entry as a numbered line of the file'
 
 test('a line holding JIRA-123 is a leak hit, and one holding ADW-628 is not', () => {
   const at = (text: string) => ({ file: '.sail/memory/review.yaml', line: 1, text });
-  expect(lib.leakHits([at('See JIRA-123 for it.')], []).map((hit) => hit.group)).toEqual(['key:JIRA']);
-  expect(lib.leakHits([at('See ADW-628 for it.')], [])).toEqual([]);
+  expect(lib.leakHits([at('See JIRA-123 for it.')], [], scanLine).map((hit) => hit.group)).toEqual(['key:JIRA']);
+  expect(lib.leakHits([at('See ADW-628 for it.')], [], scanLine)).toEqual([]);
 });
 
 test('sameQuestions asks one noul per other entry, named same-<n>, with both texts in the state', () => {

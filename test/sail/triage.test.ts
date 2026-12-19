@@ -10,6 +10,7 @@ const {
   CAUSES,
   commentBody,
   decide,
+  designationLabels,
   LABELS,
   marker,
   markers,
@@ -21,11 +22,12 @@ const {
   runsOf,
   sourceNames,
   untriaged,
-} = (await import(join(import.meta.dir, '../../.sail/workflows/triage/triage.mjs'))) as {
+} = (await import(join(import.meta.dir, '../../packages/sail-workflows/workflows/triage/triage.mjs'))) as {
   CAUSES: string[];
   LABELS: Record<string, string | null>;
   commentBody: Fn;
   decide: Fn;
+  designationLabels: Fn;
   marker: Fn;
   markers: Fn;
   oldestFirst: Fn;
@@ -183,6 +185,22 @@ test('commentBody() names the cause, each quote, the next step, and ends with th
   const text = commentBody({ item: item(), diagnosis: diagnosis('transient'), decision: requeued });
   expect(text).toContain('a second stop will be commented instead');
   expect(text.trimEnd().endsWith('requeued=true -->')).toBe(true);
+});
+
+test("a builder's labels rename the designation labels a requeue puts back and the needs-human label the comments name", () => {
+  expect(designationLabels()).toEqual(LABELS);
+  const renamed = designationLabels({ factory: 'factory-app', groom: 'groom-app' });
+  expect(renamed).toMatchObject({ factory: 'factory-app', review: 'factory-app', groom: 'groom-app', chore: 'chore' });
+  expect(renamed.security).toBeNull();
+  const requeued = decide({ item: item(), diagnosis: diagnosis('transient'), trail: TRAIL });
+  const text = commentBody({
+    item: item(),
+    diagnosis: diagnosis('transient'),
+    decision: requeued,
+    needsHuman: 'needs-human-app',
+  });
+  expect(text).toContain('`needs-human-app` is off');
+  expect(text).not.toContain('`needs-human`');
 });
 
 test('CAUSES lists the five causes, and LABELS names every workflow folder but triage', () => {

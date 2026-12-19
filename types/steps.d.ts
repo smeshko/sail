@@ -19,7 +19,9 @@ export interface Permissions {
     readonly commands: readonly string[];
     /**
      * Command patterns the step may never run, though `commands` matches them: `commands: ['*']` with
-     * `deny: ['git push *']` runs anything but a push. Matched like `commands`, on every command a call would run.
+     * `deny: ['git push *']` runs anything but a push. Matched like `commands`, on every command a call would run. A
+     * pattern starting with `!` takes the commands it matches back out of the others: `deny: ['npm *', '!npm test *']`
+     * denies every `npm` command but `npm test`.
      */
     readonly deny?: readonly string[];
     /** The hosts the step may reach, or `'none'`. */
