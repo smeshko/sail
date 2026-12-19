@@ -1355,7 +1355,7 @@ _Avoid_: tab, mode, view (the list's)
 **Run timeline**:
 The `timeline` lens: one lane per call on the run's time axis, from its `stage:start` to its `stage:end`.
 A group's lanes sit under `run.all · <n> in parallel · <duration>` and an iteration's under `<loop> loop · iteration <i> of <max>`.
-Each bar carries its duration and cost, and under the lanes is the critical path: its three longest calls with their share of the run.
+Each bar carries its duration and cost, and under the lanes is the critical path: its three longest calls, a `run.all` group counting as its longest member, with their share of the run.
 _Avoid_: timeline (alone; that is one call's), Gantt
 
 **Inspector**:
