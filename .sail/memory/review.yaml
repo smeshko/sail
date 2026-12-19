@@ -38,3 +38,9 @@ entries:
     when:
       paths: [".sail/replay/synthetic-leak-check-*/**"]
       keywords: ["synthetic-leak-check", "planted leak"]
+  - id: "dashboard-result-cache-rereads-each-try"
+    memory: "In the dashboard page, any cache of a call's result.json must be re-read when that call ends again, because a corrective try reuses the card key and writes its own result.json. It must also be cleared wherever `open.model` is reset (the reconnect, followAgain), as `readResult` already does. A read-once-per-key cache is a real bug, fixed in the same pull request."
+    source: "ADW-709"
+    when:
+      paths: ["src/dashboard/page/reads.ts", "src/dashboard/page/streams.ts", "src/dashboard/page/store.ts"]
+      keywords: ["result.json", "corrective try", "callOutputs"]
