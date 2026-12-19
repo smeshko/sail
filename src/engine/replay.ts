@@ -42,26 +42,36 @@ import type { JournalEntry } from './journal';
 import type { ReachedStage } from './load-workflow';
 import type { StopReason } from './run-dir';
 
-/**
- * `definition` with each agent step's `deny` ending in `allowed` as `!` patterns, so those commands are no longer among
- * the step's denied ones: what a call's `allow` option runs. Its other fields, and its script steps, are the same objects.
- */
-export function allowing(definition: StageDefinition, allowed: readonly string[]): StageDefinition {
+/** `definition` with each agent step's `deny` ending in `patterns`. Its other fields, and its script steps, are the same objects. */
+function extendingDeny(definition: StageDefinition, patterns: readonly string[]): StageDefinition {
   const step = <S extends Step>(each: S): S =>
     each.kind === 'agent'
-      ? {
-          ...each,
-          permissions: {
-            ...each.permissions,
-            deny: [...(each.permissions.deny ?? []), ...allowed.map((pattern) => `!${pattern}`)],
-          },
-        }
+      ? { ...each, permissions: { ...each.permissions, deny: [...(each.permissions.deny ?? []), ...patterns] } }
       : each;
   if (definition.kind === 'stage') {
     const [first, ...rest] = definition.steps;
     return { ...definition, steps: [step(first), ...rest.map(step)] };
   }
   return step(definition);
+}
+
+/**
+ * `definition` with each agent step's `deny` ending in `allowed` as `!` patterns, so those commands are no longer among
+ * the step's denied ones: what a call's `allow` option runs. Its other fields, and its script steps, are the same objects.
+ */
+export function allowing(definition: StageDefinition, allowed: readonly string[]): StageDefinition {
+  return extendingDeny(
+    definition,
+    allowed.map((pattern) => `!${pattern}`),
+  );
+}
+
+/**
+ * `definition` with each agent step's `deny` ending in `denied`, so those commands are among the step's denied ones:
+ * what a call's `deny` option runs. Its other fields, and its script steps, are the same objects.
+ */
+export function denying(definition: StageDefinition, denied: readonly string[]): StageDefinition {
+  return extendingDeny(definition, denied);
 }
 
 /** The first call the journal doesn't hold, ready to run. */
@@ -356,10 +366,22 @@ export function replay(options: ReplayOptions): Promise<ReplayEnd> {
         failRun('workflow_failed', `${key} can't run: allow applies only to a stage with an agent step`);
         return undefined;
       }
+      const denied = callOptions?.deny;
+      if (denied !== undefined && !agentic) {
+        failRun('workflow_failed', `${key} can't run: deny applies only to a stage with an agent step`);
+        return undefined;
+      }
+      const negated = denied?.find((pattern) => pattern.startsWith('!'));
+      if (negated !== undefined) {
+        failRun('workflow_failed', `${key} can't run: deny names ${negated}, a ! pattern: allow takes a command out`);
+        return undefined;
+      }
+      // A call's `deny` adds its commands to each agent step's deny list, and its `allow` then takes its own back out,
+      // both for this call only.
+      const narrowed = denied === undefined ? definition : denying(definition, denied);
       return {
         ...keyed,
-        // A call's `allow` runs its stage with those commands taken out of each agent step's deny list, for this call.
-        definition: allowed === undefined ? definition : allowing(definition, allowed),
+        definition: allowed === undefined ? narrowed : allowing(narrowed, allowed),
         stageFile: join(reached.dir, 'stage.ts'),
         ...resolved,
         ...(callOptions?.onError === 'return' ? { onError: 'return' as const } : {}),

@@ -22,7 +22,7 @@ export function triage(args: TriageArguments = {}) {
     'triage',
     {
       intake: scheduled,
-      version: 3,
+      version: 4,
       schedule: { every: '1h' },
       maxConcurrentRuns: 1,
       description:

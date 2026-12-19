@@ -20,7 +20,7 @@ export default workflow(
   'dependency-watch',
   {
     intake: scheduled,
-    version: 4,
+    version: 5,
     settings: Settings,
     schedule: { every: '24h' },
     maxConcurrentRuns: 1,

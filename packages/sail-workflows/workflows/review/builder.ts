@@ -45,7 +45,7 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
     'review',
     {
       intake: pr,
-      version: 23,
+      version: 24,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },
