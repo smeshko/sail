@@ -494,6 +494,18 @@ export async function renderDashboardViews(outDir: string): Promise<string[]> {
           ofTicket,
         );
       }
+      // The golden run's flow lens: its hand-offs as chips under each call.
+      if (name === 'golden') {
+        views['run-golden-flow.html'] = renderRun(
+          model,
+          summaryOf(repo, runId),
+          ui({ repo, runId, lens: 'flow' }),
+          VIEWS_NOW,
+          offers,
+          undefined,
+          ofTicket,
+        );
+      }
       // What a run offers shows in the list, under its row, once its ⋯ is opened.
       if (offers !== undefined && runControls(offers, ui()) !== undefined) {
         const open = ui({ repo, runId, runMenu: { runId, at: 'row' } });
