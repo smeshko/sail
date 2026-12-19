@@ -254,6 +254,25 @@ export function anyRunning(store: Store): boolean {
   );
 }
 
+/** A day in milliseconds. */
+const DAY_MS = 86_400_000;
+
+/**
+ * Draws the top bar's figure again at each local midnight, whether or not anything runs or the index changes, so it
+ * never shows the day before's runs as today's.
+ */
+export function atMidnight(store: Store): void {
+  if (store.midnightTimer !== undefined || store.stopped) return;
+  const now = store.host.now();
+  const offset = store.ui.tz * 60_000;
+  const next = (Math.floor((now + offset) / DAY_MS) + 1) * DAY_MS - offset;
+  store.midnightTimer = store.host.later(() => {
+    store.midnightTimer = undefined;
+    store.mark('spend');
+    atMidnight(store);
+  }, next - now);
+}
+
 /** Draws the running times again each second, for as long as something runs. */
 export function tick(store: Store): void {
   if (store.tickTimer !== undefined || store.stopped || !anyRunning(store)) return;

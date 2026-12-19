@@ -7145,6 +7145,26 @@ describe('the top bar spend (ADW-682)', () => {
     expect(host.reads).toEqual(reads);
   });
 
+  test('it is drawn again at local midnight with no new index, and a timer waits for the next one (review R2)', () => {
+    host.narrowed = false;
+    page = boot(host);
+    host.push(host.open('index')[0], withToday([1.5, 2]));
+    host.advance(100);
+    expect(host.regions.spend).toContain('<b>$3.50</b>');
+    const midnight = Date.parse('2026-10-02T00:00:00.000Z');
+    const first = page.store.midnightTimer;
+    host.advance(midnight - host.clock - 1000);
+    expect(host.regions.spend).toContain('<b>$3.50</b>');
+    host.advance(2000);
+    expect(host.regions.spend).toContain('<b>$0.00</b><span class="spend-rest"> today · 0 runs</span>');
+    // The next midnight has a timer of its own, and a stopped page leaves it no more.
+    const next = page.store.midnightTimer;
+    expect([first === undefined, next === undefined, next === first]).toEqual([false, false, false]);
+    const waiting = host.pendingTimers;
+    page.stop();
+    expect(host.pendingTimers).toBeLessThan(waiting);
+  });
+
   test('a click on it opens the cost report of the open run’s repository on its today window', () => {
     host.narrowed = false;
     page = boot(host);

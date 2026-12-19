@@ -8,7 +8,7 @@ import type { QueueEvent, SailEvent } from '../../events/types';
 import type { IndexRepo } from '../files';
 import type { Message } from '../streams';
 import { attention, identity } from './attention';
-import { tick } from './draw';
+import { atMidnight, tick } from './draw';
 import { statusOf } from './index-model';
 import { syncUrl } from './location';
 import { queueId } from './queue-view';
@@ -328,6 +328,7 @@ export function onIndex(store: Store, text: string, onStart: (asked: Record<stri
   // The command menu draws its rows from the index's offers too.
   if (ui.menu !== undefined) store.mark('menu');
   tick(store);
+  atMidnight(store);
 }
 
 export function openIndex(store: Store, onStart: (asked: Record<string, string>) => void) {
