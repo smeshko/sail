@@ -301,8 +301,10 @@ class FakeHost implements PageHost {
   }
   /** The regions whose selected row was revealed, apart from `revealed`'s cursor ones. */
   revealedOpen: Region[] = [];
-  reveal(region: Region, what: 'cur' | 'sel' = 'cur') {
-    (what === 'sel' ? this.revealedOpen : this.revealed).push(region);
+  /** The regions whose turn entry was revealed. */
+  revealedTurn: Region[] = [];
+  reveal(region: Region, what: 'cur' | 'sel' | 'turn' = 'cur') {
+    (what === 'sel' ? this.revealedOpen : what === 'turn' ? this.revealedTurn : this.revealed).push(region);
   }
   /** Types `value` into the field `name`. */
   type(name: string, value: string) {
@@ -1428,6 +1430,38 @@ test("a running multi-step call's next step drops the last step's log and reads 
   expect(host.regions.inspector).not.toContain('DESCRIBE_LOG');
   const logReads = host.reads.map((read) => read.path).filter((path) => path.includes('/log?'));
   expect(logReads.at(-1)).toBe(`${base}/publish%231%2Fopen/log?stream=stdout`);
+});
+
+test('select-turn selects the bar, turns follow off and reveals the turn', () => {
+  page = boot(host);
+  firstIndex();
+  replay(host.open('run=')[0], GOLDEN(), false);
+  host.click({ action: 'select-card', key: 'publish#1' });
+  host.advance(100);
+  host.click({ action: 'toggle-follow' });
+  host.click({ action: 'select-turn', turn: 'x' });
+  host.click({ action: 'select-turn', turn: '-1' });
+  host.advance(100);
+  expect([page?.ui.turn, host.revealedTurn]).toEqual([undefined, []]);
+  host.click({ action: 'select-turn', turn: '2' });
+  host.advance(100);
+  expect([page?.ui.turn, page?.ui.follow, host.revealedTurn]).toEqual([2, false, ['main']]);
+  expect(host.regions.main).toContain('data-turn="2"');
+  expect(host.regions.main).toMatch(/class="tb[^"]* on" data-action="select-turn" data-turn="2"/);
+  expect(host.regions.main).toContain('turn-at');
+  host.advance(100);
+  expect(host.revealedTurn).toEqual(['main']);
+});
+
+test('another card clears the selected turn', () => {
+  page = boot(host);
+  firstIndex();
+  replay(host.open('run=')[0], GOLDEN(), false);
+  host.click({ action: 'select-card', key: 'publish#1' });
+  host.click({ action: 'select-turn', turn: '1' });
+  expect(page?.ui.turn).toBe(1);
+  host.click({ action: 'step-card', by: '-1' });
+  expect(page?.ui.turn).toBeUndefined();
 });
 
 test('the timeline filter loads what was saved, toggles a kind in the order of the chips, saves it, holds across calls, and all clears it', () => {

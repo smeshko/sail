@@ -133,6 +133,8 @@ export interface UiState {
   pane: Pane;
   /** Whether the log and the timeline follow their tail. */
   follow: boolean;
+  /** The selected bar of the open timeline's cost strip, by its place among the bars; absent when none is. */
+  turn?: number;
   /** The clock's offset east of UTC, in minutes: times are shown at it. */
   tz: number;
   /** The parameters typed for each action. */

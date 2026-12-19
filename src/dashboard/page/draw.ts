@@ -220,6 +220,11 @@ export function flush(store: Store): void {
       store.revealOpen = false;
       host.reveal('list', 'sel');
     }
+    // A selected turn's first entry is scrolled into sight once the timeline is drawn; follow went off with the selection.
+    if (region === 'main' && store.revealTurn) {
+      store.revealTurn = false;
+      host.reveal('main', 'turn');
+    }
     // A running call's timeline, followed, shows its newest entry: not while the queue holds the centre.
     if (region === 'main' && ui.follow && openQueue(store) === undefined && opened(store)?.state === 'running')
       host.scrollToEnd(region);

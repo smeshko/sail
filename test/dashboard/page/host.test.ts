@@ -55,7 +55,7 @@ function scrollRegion(): ReturnType<typeof element> & { boxes: Map<string, Eleme
       boxes = new Map(
         [...next.matchAll(/data-scroll="([^"]*)"/g)].map(([, key]) => [
           key as string,
-          element({ dataset: { scroll: key }, scrollTop: 0 }),
+          element({ dataset: { scroll: key }, scrollTop: 0, scrollLeft: 0 }),
         ]),
       );
     },
@@ -806,6 +806,24 @@ test("render keeps an opened tool call's result box, and an opened script's stdo
   expect(main.boxes.get('stderr:script:0')?.scrollTop).toBe(0);
 });
 
+test("render keeps a call's cost-per-turn strip scrolled sideways across a redraw (review R4)", () => {
+  const fake = fakeWindow();
+  const main = scrollRegion();
+  fake.elements.main = main as never;
+  const host = browserHost(fake.win);
+  const golden = foldRun(readEvents(GOLDEN_RUN)).cards.find((card) => card.key === 'publish#1') as StageCard;
+  const drawn = () => renderTimeline(golden, { ...initialUi(0), timeline: true }, NOW, {}).value;
+  host.render('main', drawn());
+  const strip = main.boxes.get('turns');
+  if (strip === undefined) throw new Error('no strip box');
+  strip.scrollLeft = 320;
+  host.render('main', drawn());
+  const again = main.boxes.get('turns');
+  expect(again).not.toBe(strip);
+  expect(again?.scrollLeft).toBe(320);
+  expect(again?.scrollTop).toBe(0);
+});
+
 test('render passes on no offset to a box that is gone, and renders a region without querySelectorAll', () => {
   const fake = fakeWindow();
   const main = scrollRegion();
@@ -895,7 +913,7 @@ describe('Enter and Space on a focused control', () => {
       fake.fire('keydown', { key, target, preventDefault: () => prevented++ });
       return prevented;
     };
-    return { actions, keys, press };
+    return { actions, keys, press, fake };
   };
   const card = () => element({ tagName: 'DIV', dataset: { action: 'select-card', key: 'spec#1' } });
 
@@ -930,6 +948,15 @@ describe('Enter and Space on a focused control', () => {
       ['Enter', true],
     ]);
     expect(actions).toEqual([]);
+  });
+
+  test('Enter on a focused turn bar is left to the browser, whose click selects it', () => {
+    const { actions, keys, press, fake } = setup();
+    const bar = element({ tagName: 'BUTTON', dataset: { action: 'select-turn', turn: '2' } });
+    expect(press('Enter', bar)).toBe(0);
+    expect([actions, keys]).toEqual([[], []]);
+    fake.fire('click', { target: bar });
+    expect(actions).toEqual([['select-turn', { action: 'select-turn', turn: '2' }]]);
   });
 
   const addForm = (found: boolean, tick = false) => {
@@ -1458,6 +1485,18 @@ describe('the list host members (ADW-522)', () => {
     host.reveal('status');
     host.reveal('main');
     expect(scrolled).toEqual([{ block: 'nearest' }]);
+  });
+
+  test("reveal('main', 'turn') scrolls the .turn-at entry to the middle, clear of the sticky header (review R2)", () => {
+    const fake = fakeWindow();
+    const scrolled: string[] = [];
+    const turn = element({ scrollIntoView: (options) => void scrolled.push(`turn ${JSON.stringify(options)}`) });
+    const cur = element({ scrollIntoView: () => void scrolled.push('cur') });
+    fake.elements.main = element({
+      querySelector: (selectors: string) => (selectors === '.turn-at' ? turn : selectors === '.cur' ? cur : null),
+    });
+    browserHost(fake.win).reveal('main', 'turn');
+    expect(scrolled).toEqual(['turn {"block":"center"}']);
   });
 
   test("reveal('list', 'sel') scrolls the selected row, not the cursor's", () => {

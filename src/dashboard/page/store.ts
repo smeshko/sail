@@ -79,6 +79,8 @@ export interface Store {
   deselected: boolean;
   /** Whether the open row has changed since the list was drawn, so the next draw scrolls it into sight. */
   revealOpen: boolean;
+  /** Whether a turn's bar was selected since `main` was drawn, so the next draw scrolls the timeline to the turn. */
+  revealTurn: boolean;
   /** Whether the host was last told a run or queue is open beside the list. */
   detail: boolean | undefined;
   /** What the host was last told of the keyed pane: `none` while only one pane shows. */
@@ -167,6 +169,7 @@ export function createStore(host: PageHost): Store {
     revealList: false,
     deselected: false,
     revealOpen: false,
+    revealTurn: false,
     detail: undefined,
     keyed: undefined,
     inspector: undefined,

@@ -4,11 +4,14 @@
 // command is a row with its exit; opened, it shows the end of its step's stdout and stderr, which the shell reads. Everything
 // else comes from the card, so a running call's timeline grows with its events. An opened box carries a data-scroll key,
 // by which the host keeps its scroll across a redraw.
+// Under the header, a call that reported usage has a strip of one bar per turn: its cost, coloured when a turn wrote a lot
+// of cache or is mostly output, with a legend and the line saying how the context grew. Each bar is a native button.
 // Above the entries, a chip for each kind the call has, with its count, shows or hides that kind; separators always stay.
-import { clock, cost, duration } from './format';
-import { html, type SafeHtml, text } from './html';
+import { clock, cost, duration, tokens } from './format';
+import { html, raw, type SafeHtml, text } from './html';
 import type { Loaded } from './inspector-view';
 import { elapsedMs, type StageCard, type TimelineEntry, type TimelineScript, type TimelineTool } from './run-model';
+import { contextLine, type TurnBar, turnBars } from './turns';
 import { FILTERS, pillOf, type TimelineFilter, type UiState } from './ui-state';
 
 /** A call or step's stdout and stderr, as the shell read them for its timeline. */
@@ -85,6 +88,23 @@ export function filterOf(entry: TimelineEntry): TimelineFilter | undefined {
     default:
       return undefined;
   }
+}
+
+const tipOf = (bar: TurnBar): string =>
+  `turn ${bar.turn} · ${cost(bar.costUsd)} · in ${tokens(bar.input)} · cache read ${tokens(bar.cacheRead)} · cache write ${tokens(bar.cacheWrite)} · out ${tokens(bar.output)}`;
+
+/** The cost-per-turn strip of a call that reported usage, with its legend and context line. */
+function strip(card: StageCard, ui: UiState): SafeHtml {
+  if (card.turnUsage.length === 0) return html``;
+  const bars = turnBars(card.turnUsage);
+  return html`<div class="tb-strip" data-scroll="turns" role="group" aria-label="Cost per turn">${bars.map((bar, i) => {
+    const tip = tipOf(bar);
+    const on = ui.turn === i;
+    const mark = bar.mark === 'cache-write' ? ' tb-cw' : bar.mark === 'output' ? ' tb-out' : '';
+    return html`<button class="tb${mark}${bar.capped ? ' capped' : ''}${on ? ' on' : ''}" data-action="select-turn" data-turn="${i}" aria-label="${tip}" aria-pressed="${on ? 'true' : 'false'}"><span class="tb-bar" style="height:${Math.round(bar.height * 100)}%"></span>${
+      bar.capped ? html`<span class="tb-cap">${cost(bar.costUsd)}</span>` : ''
+    }<span class="tb-tip">${tip}</span></button>`;
+  })}</div><div class="tb-legend"><span class="k-cw">cache write over 3k</span><span class="k-out">mostly output</span><span>cache write wins when both</span></div><div class="tb-line">${contextLine(card.turnUsage)}</div>`;
 }
 
 /** A chip for each kind of entry in `entries`, with its count, and `all` while one of them is hidden. */
@@ -188,6 +208,15 @@ export function renderTimeline(
   });
   const hidesAll =
     entries.some((entry) => filterOf(entry) !== undefined) && shown.every((entry) => filterOf(entry) === undefined);
+  // The first entry shown at or after where the selected bar's turn starts takes `turn-at`, else the closing row.
+  const start = ui.turn === undefined ? undefined : turnBars(card.turnUsage)[ui.turn]?.start;
+  const visible = new Set(hidesAll ? [] : shown);
+  const anchor = start === undefined ? undefined : entries.findIndex((entry, i) => i >= start && visible.has(entry));
+  const closing = start !== undefined && anchor === -1 ? 'turn-at ' : '';
+  const marked = (entry: TimelineEntry, drawn: SafeHtml) =>
+    anchor !== undefined && anchor !== -1 && entries[anchor] === entry
+      ? raw(drawn.value.replace('<div class="', '<div class="turn-at '))
+      : drawn;
   return html`<div class="tl-top"><div class="d-h tl-h"><button class="btn" data-action="close-timeline" title="back to the cards (Esc)">‹ cards</button><span class="d-title">${card.key}</span><span class="pill ${pillOf(state)}">${state}</span><span class="c-agent">${card.kind}${
     card.model === undefined
       ? ''
@@ -195,17 +224,20 @@ export function renderTimeline(
   }</span><span class="d-agent">${facts}</span><button class="btn" data-action="step-card" data-by="-1" aria-label="previous call" title="previous call ([)">‹</button><button class="btn" data-action="step-card" data-by="1" aria-label="next call" title="next call (])">›</button>${
     running ? html`<button class="tog${ui.follow ? ' on' : ''}" data-action="toggle-follow">follow</button>` : ''
   }</div>
-${filters(entries, ui)}</div><div class="tl">${
+${strip(card, ui)}${filters(entries, ui)}</div><div class="tl">${
     entries.length === 0
       ? html`<div class="qempty">${running ? 'nothing yet: the timeline fills as the call works' : 'this call recorded no timeline'}</div>`
       : hidesAll
         ? html`<div class="qempty">the filter hides every entry</div>`
         : shown.map((entry) =>
-            entryOf(entry, ui, scripts, entry.kind === 'script' ? outputs?.[outputKey(card, entry)] : undefined),
+            marked(
+              entry,
+              entryOf(entry, ui, scripts, entry.kind === 'script' ? outputs?.[outputKey(card, entry)] : undefined),
+            ),
           )
   }${
     running
-      ? html`<div class="streaming"><i></i>${card.key} is working…</div>`
-      : html`<div class="logend"><span class="pill ${pillOf(state)}">${state}</span><span>${facts}</span></div>`
+      ? html`<div class="${closing}streaming"><i></i>${card.key} is working…</div>`
+      : html`<div class="${closing}logend"><span class="pill ${pillOf(state)}">${state}</span><span>${facts}</span></div>`
   }</div>`;
 }

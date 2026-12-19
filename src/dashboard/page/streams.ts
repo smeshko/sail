@@ -215,6 +215,7 @@ export function selectRun(store: Store, repo: string, runId: string) {
   delete ui.key;
   ui.timeline = false;
   ui.opened = [];
+  delete ui.turn;
   ui.cursor = 0;
   store.run = { repo, runId, model: emptyRun(), ended: false };
   store.offers = undefined;

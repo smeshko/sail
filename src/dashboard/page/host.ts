@@ -19,7 +19,7 @@ export interface ConnectHandlers {
 
 export interface PageHost {
   /**
-   * Draws `html` into `region`, keeping the scroll of each `data-scroll` box that is still there, the focus, by the
+   * Draws `html` into `region`, keeping the scroll, down and across, of each `data-scroll` box that is still there, the focus, by the
    * focus key of the focused element (its name, else its `data-action` and data, else its href), the value or tick of
    * each named field and the focused field's caret. `fresh` drops the values and the caret: the fields take the
    * markup's, and the focus is still kept. A focus the write takes away moves on: in a list's row (`data-row`), to the
@@ -61,8 +61,8 @@ export interface PageHost {
   focusMenu(): void;
   /** Takes the focus off the focused element. */
   blur(): void;
-  /** Scrolls the `.cur` element of `region`, or with `sel` its selected row (`[data-row].sel`), into view, as little as it takes. */
-  reveal(region: Region, what?: 'cur' | 'sel'): void;
+  /** Scrolls the `.cur` element of `region`, or with `sel` its selected row (`[data-row].sel`), into view, as little as it takes; with `turn`, the `.turn-at` entry to the middle. */
+  reveal(region: Region, what?: 'cur' | 'sel' | 'turn'): void;
   /**
    * Opens the confirmation dialog with `html`, modal, and remembers what had the focus. A close the browser makes
    * itself reaches the action handler as `dialog-cancel`, and a `change` of a field inside it as `dialog-change`.
@@ -127,6 +127,7 @@ export interface ElementLike {
   checked?: boolean;
   type?: string;
   scrollTop?: number;
+  scrollLeft?: number;
   scrollHeight?: number;
   dataset: Record<string, string | undefined>;
   parentElement: ElementLike | null;
@@ -516,16 +517,21 @@ export function browserHost(win: BrowserWindow): PageHost {
           direction: active.selectionDirection ?? null,
         };
     }
-    const scrolled = new Map<string, number>();
+    // Each box's offsets, down and across: a strip that scrolls sideways keeps its place too.
+    const scrolled = new Map<string, { top: number; left: number }>();
     for (const box of Array.from(element.querySelectorAll?.('[data-scroll]') ?? [])) {
       const key = box.dataset.scroll;
-      if (key !== undefined && (box.scrollTop ?? 0) > 0) scrolled.set(key, box.scrollTop ?? 0);
+      const top = box.scrollTop ?? 0;
+      const left = box.scrollLeft ?? 0;
+      if (key !== undefined && (top > 0 || left > 0)) scrolled.set(key, { top, left });
     }
     element.innerHTML = markup;
     if (scrolled.size > 0) {
       for (const box of Array.from(element.querySelectorAll?.('[data-scroll]') ?? [])) {
         const offset = scrolled.get(box.dataset.scroll ?? '');
-        if (offset !== undefined) box.scrollTop = offset;
+        if (offset === undefined) continue;
+        if (offset.top > 0) box.scrollTop = offset.top;
+        if (offset.left > 0) box.scrollLeft = offset.left;
       }
     }
     if (held.length > 0) {
@@ -672,10 +678,11 @@ export function browserHost(win: BrowserWindow): PageHost {
       doc.activeElement?.blur?.();
     },
     reveal(region, what = 'cur') {
+      // A turn's entry goes to the middle: 'nearest' would line an entry above the view up under the sticky .tl-top.
       doc
         .getElementById(region)
-        ?.querySelector?.(what === 'sel' ? '[data-row].sel' : '.cur')
-        ?.scrollIntoView?.({ block: 'nearest' });
+        ?.querySelector?.(what === 'sel' ? '[data-row].sel' : what === 'turn' ? '.turn-at' : '.cur')
+        ?.scrollIntoView?.({ block: what === 'turn' ? 'center' : 'nearest' });
     },
     onKey(handler) {
       doc.addEventListener('keydown', (event) => {

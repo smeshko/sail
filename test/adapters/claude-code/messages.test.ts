@@ -544,3 +544,17 @@ test("a turn is priced by the model its own message names, and the reader's spen
     spent: 0.5,
   });
 });
+
+test("a subagent's message after a turn closed carries the open turn's number, so its tokens count in that turn", () => {
+  const { reader: r } = reader();
+  const events = readAll(r, [
+    assistantText('m1', 'First.', { usage: { input: 10, output: 10 } }),
+    assistantText('m2', 'Delegating.', { usage: { input: 20, output: 20 } }),
+    assistantText('s1', 'Sub.', { usage: { input: 1000, output: 1000 }, parent: 'task-1' }),
+  ]);
+  const settled = r.settle(undefined);
+  expect(updates([...events, ...settled]).map((event) => (event.type === 'usage:update' ? event.turn : -1))).toEqual([
+    1, 2, 2,
+  ]);
+  expect(r.state().turns).toBe(2);
+});

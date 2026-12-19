@@ -170,6 +170,7 @@ export function selectCard(store: Store, key: string | undefined, tab?: Inspecto
   delete ui.stream;
   delete ui.step;
   ui.opened = [];
+  delete ui.turn;
   if (tab !== undefined) ui.tab = tab;
   if (timeline !== undefined) ui.timeline = timeline;
   if (key === undefined) ui.timeline = false;
