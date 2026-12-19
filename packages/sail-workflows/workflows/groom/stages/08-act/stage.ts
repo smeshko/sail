@@ -9,7 +9,7 @@
 // AttachedPlan trailer, the factory's way back to the plan. A verdict with `waitsOn` is a held plan: no plan is attached,
 // the comment names the open prerequisites under `## Waits on` and ends with the groom-waits marker, and the ticket ends `groomed`.
 import { file, script, value, z } from 'sail';
-import { Acted, Verdict } from '../../schemas';
+import { Acted, LabelGroups, Verdict } from '../../schemas';
 
 export const act = script('act', {
   run: './run.sh',
@@ -21,6 +21,8 @@ export const act = script('act', {
     label: value(z.string()),
     /** The outcome and route labels by role, when the builder names any other than the role's own name. */
     labels: value(z.record(z.string(), z.string())).optional(),
+    /** The label groups, when the builder names a repository's own: a `labels` action takes off a group's others. */
+    labelGroups: value(LabelGroups).optional(),
     plan: file('plan.md').optional(),
   },
   output: Acted,

@@ -42,6 +42,16 @@ export interface AgentPromptOptions {
   feedback?: readonly string[];
 }
 
+/** One piece of the record `prompt.md` keeps: its kind, its name, its size in UTF-8 bytes as written and its untrusted values. */
+export type PromptPart = {
+  kind: 'convention' | 'system' | 'task' | 'fragment' | 'memory' | 'memory-rules' | 'feedback';
+  name: string;
+  bytes: number;
+  untrusted: number;
+};
+
+const bytesOf = (text: string) => Buffer.byteLength(text);
+
 export type AgentPrompt =
   | {
       ok: true;
@@ -54,6 +64,10 @@ export type AgentPrompt =
       /** The untrusted values the prompt prints. */
       untrusted: number;
       fragments: { name: FragmentName; origin: string }[];
+      /** The size of `text` in UTF-8 bytes. */
+      bytes: number;
+      /** The pieces of `text` in record order, each with its bytes and the untrusted values it prints. */
+      parts: PromptPart[];
       /** The convention files the prompt starts with, each relative to the workspace, in order. */
       conventions: string[];
       /** The step's system file, read: its path relative to the workspace, its mode and its text. */
@@ -222,7 +236,11 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   const values = bindingValues(bindings, inputs);
   const sections = conventions.files.map(({ path, text }) => `## Repository conventions: ${path}\n\n${text.trimEnd()}`);
   const parts = [rendered.text.trimEnd()];
-  if (memory?.section !== undefined) parts.push(memory.section);
+  const memoryParts: PromptPart[] = [];
+  if (memory?.section !== undefined) {
+    parts.push(memory.section);
+    memoryParts.push({ kind: 'memory', name: 'memory', bytes: bytesOf(memory.section), untrusted: 0 });
+  }
   if (memory !== undefined && options.memoryRules !== undefined) {
     try {
       const template = readFileSync(options.memoryRules, 'utf8');
@@ -230,7 +248,14 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
       const ids = memory.entries.map(({ id }) => id);
       const held =
         ids.length === 0 ? 'The memory holds no entries yet.' : `The memory already holds: ${ids.join(', ')}.`;
-      parts.push(`## Memory proposal\n\n${done.text.trimEnd()}\n\n${held}`);
+      const section = `## Memory proposal\n\n${done.text.trimEnd()}\n\n${held}`;
+      parts.push(section);
+      memoryParts.push({
+        kind: 'memory-rules',
+        name: 'memory proposal',
+        bytes: bytesOf(section),
+        untrusted: done.untrusted,
+      });
       untrusted += done.untrusted;
       rules = { ok: true };
     } catch (error) {
@@ -240,13 +265,47 @@ export function prepareAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   if (feedback.length > 0) {
     const intro = 'Your last output was rejected. Fix each problem below, then submit again.';
     const problems = wrapUntrusted(feedback.map((message) => message.trimEnd()).join('\n\n'), FEEDBACK_SOURCE);
-    parts.push(`## Fix your last output\n\n${intro}\n\n${problems}`);
+    const section = `## Fix your last output\n\n${intro}\n\n${problems}`;
+    parts.push(section);
+    memoryParts.push({ kind: 'feedback', name: 'feedback', bytes: bytesOf(section), untrusted: 1 });
   }
   const message = `${parts.join('\n\n')}\n`;
   const conventionsText = sections.length > 0 ? sections.join('\n\n') : undefined;
+  const text = promptRecord(conventionsText, message, system);
+  const systemPart: PromptPart[] =
+    system === undefined
+      ? []
+      : [
+          {
+            kind: 'system',
+            name: system.path,
+            bytes: bytesOf(`## System file (${system.mode})\n\n${system.text.trimEnd()}`),
+            untrusted: 0,
+          },
+        ];
+  const conventionParts: PromptPart[] = sections.map((section, at) => ({
+    kind: 'convention',
+    name: conventions.files[at]?.path ?? '',
+    bytes: bytesOf(section),
+    untrusted: 0,
+  }));
+  const pieces: PromptPart[] = [
+    ...(system?.mode === 'replace' ? systemPart : []),
+    ...conventionParts,
+    ...(system?.mode === 'append' ? systemPart : []),
+    ...rendered.parts.map(({ kind, name, text: piece, untrusted: count }) => ({
+      kind,
+      name,
+      bytes: bytesOf(piece),
+      untrusted: count,
+    })),
+    ...memoryParts,
+  ];
   return {
     ok: true,
-    text: promptRecord(conventionsText, message, system),
+    text,
+    bytes: bytesOf(text),
+    parts: pieces,
     message,
     ...(conventionsText === undefined ? {} : { conventionsText }),
     untrusted: untrusted + (feedback.length > 0 ? 1 : 0),

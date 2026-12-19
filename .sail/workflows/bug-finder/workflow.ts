@@ -21,7 +21,7 @@ export default workflow(
   'bug-finder',
   {
     intake: scheduled,
-    version: 1,
+    version: 2,
     schedule: { every: '24h' },
     maxConcurrentRuns: 1,
     description: 'read a random part of the code daily and file at most one bug ticket with evidence',

@@ -1473,6 +1473,83 @@
         font-size: 11px;
         color: var(--fg-2);
       }
+      .fl {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        align-items: flex-start;
+        padding-bottom: 8px;
+      }
+      .fl-col {
+        flex: none;
+        width: 220px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .fl-node {
+        display: block;
+        width: 100%;
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+        background: var(--inset);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 4px 6px;
+        cursor: pointer;
+      }
+      .fl-node.cursor {
+        box-shadow: 0 0 0 1px var(--run);
+      }
+      :root[data-keys="list"] .fl-node.cursor {
+        box-shadow: none;
+      }
+      .fl-node.sel {
+        background: var(--hover);
+      }
+      .fl-node.fl-err {
+        border-color: var(--err);
+        color: var(--err);
+      }
+      .fl-node.fl-warn {
+        border-color: var(--warn);
+        color: var(--warn);
+      }
+      .fl-stop {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-3);
+        padding: 2px 6px 0;
+      }
+      .fl-chips {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 0 0 6px;
+      }
+      .fl-chip {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+        background: none;
+        border: 0;
+        padding: 0;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      button.fl-chip {
+        cursor: pointer;
+      }
+      .fl-chip .d {
+        color: var(--fg-3);
+      }
+      .fl-none {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+      }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -1616,6 +1693,78 @@
       }
       .code.bad {
         color: var(--del);
+      }
+      .code.diff {
+        white-space: pre;
+        max-height: none;
+      }
+      .diff .add {
+        color: var(--add);
+      }
+      .diff .del {
+        color: var(--del);
+      }
+      .diff .ctx {
+        color: var(--fg-3);
+      }
+      .meter-row {
+        margin-bottom: 8px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg-2);
+      }
+      .meter {
+        height: 6px;
+        margin-top: 3px;
+        border-radius: 3px;
+        background: var(--inset);
+        border: 1px solid var(--line);
+        overflow: hidden;
+      }
+      .meter .fill {
+        display: block;
+        height: 100%;
+        background: var(--run);
+      }
+      .meter.over .fill {
+        background: var(--err);
+      }
+      .mkbar {
+        display: flex;
+        height: 12px;
+        margin-bottom: 8px;
+        border-radius: 3px;
+        overflow: hidden;
+        background: var(--inset);
+        border: 1px solid var(--line);
+      }
+      .mkbar .seg {
+        display: block;
+        height: 100%;
+        min-width: 1px;
+        border-right: 1px solid var(--bg);
+      }
+      .seg-convention {
+        background: var(--run);
+      }
+      .seg-system {
+        background: var(--focus);
+      }
+      .seg-task {
+        background: var(--ok);
+      }
+      .seg-fragment {
+        background: var(--warn);
+      }
+      .seg-memory,
+      .seg-memory-rules {
+        background: var(--add);
+      }
+      .seg-feedback {
+        background: var(--err);
+      }
+      .seg-other {
+        background: var(--idle);
       }
       .busy {
         font-family: var(--mono);

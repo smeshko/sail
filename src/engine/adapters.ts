@@ -371,7 +371,7 @@ export async function resolveAdapters<P extends Port = RunPort>(
   }
   if (issues.length > 0) return { issues };
 
-  const lookup = options.credentials ?? systemCredentials(options.env);
+  const lookup = options.credentials ?? systemCredentials(options.env, {}, options.config.credentials);
   const credentials: Record<string, string> = {};
   const required = {} as Record<Port, ReturnType<typeof requiredNames>>;
   const tried = {} as Record<Port, Record<string, string>>;
@@ -492,7 +492,7 @@ async function resolveHarnesses(
   }
   if (issues.length > 0) return { issues };
 
-  const lookup = options.credentials ?? systemCredentials(options.env);
+  const lookup = options.credentials ?? systemCredentials(options.env, {}, options.config.credentials);
   const filled: Record<string, string> = {};
   const required: Record<string, ReturnType<typeof requiredNames>> = {};
   const tried: Record<string, Record<string, string>> = {};

@@ -358,6 +358,7 @@ A step's system file goes there too, after them or in place of the harness's own
 A resumed session is sent the resume prompt in its place.
 A step's memory prompt ends it.
 `prompt.md` records the conventions and the prompt together.
+Its `prompt:rendered` event gives the record's size and its prompt parts, and, when the stage's unrendered prompt (its resume prompt for a resumed try) is inside the run directory, that file's run-relative path as its `source`.
 A harness ends the prompt it sends a session with the call's own values, under "Where you work".
 _Avoid_: instructions file; "system prompt" for the prompt (it names the harness's own session text, where the conventions go)
 
@@ -365,6 +366,12 @@ _Avoid_: instructions file; "system prompt" for the prompt (it names the harness
 The file an agent step's `resumePrompt` names, relative to its stage directory, rendered with the call's bindings and sent to a resumed session in place of the prompt.
 Only a step that names one is resumed.
 _Avoid_: follow-up prompt, feedback prompt
+
+**Prompt part**:
+One piece of a try's `prompt.md`, in the order the record holds them, as its `prompt:rendered` event lists them: its kind (`convention`, `system`, `task`, `fragment`, `memory`, `memory-rules` or `feedback`), its name, its size in bytes and how many untrusted inputs it holds.
+The parts' sizes and the separators between them add up to the record's size.
+The dashboard's agent tab draws them as the prompt's make-up.
+_Avoid_: section, chunk, segment
 
 **Fragment**:
 A piece of prompt text sail appends to every agent step's prompt: one about untrusted input, one about submitting. Each is a built-in that a repository may shadow.
@@ -980,6 +987,7 @@ _Avoid_: startup check, validation, health check
 
 **Credential source**:
 Where sail reads a credential variable an adapter requires when the environment leaves it unset or empty: the keychain items `linear-api-key` (`LINEAR_API_KEY`), `claude-oauth-token` (`CLAUDE_CODE_OAUTH_TOKEN`) and `typesafe-api-key` (`TYPESAFE_API_KEY`), or `gh auth token` (`GITHUB_TOKEN`).
+A repository's `credentials` in `project.yaml` names a keychain item of its own for any variable, over those, so two clones on one machine can each read a key of their own, such as the Linear keys of two workspaces.
 The sources are fixed, a variable that is set is never looked up, and `SAIL_CREDENTIAL_LOOKUP=off` turns the lookup off.
 A value so filled is masked like any credential.
 _Avoid_: credential provider, secret store
@@ -1365,7 +1373,7 @@ Each bar is a button: selecting one (`select-turn`, kept as `ui.turn`) scrolls t
 _Avoid_: cost chart, turn graph, sparkline
 
 **Lens**:
-One way the run view draws its run, under the same view header: `cards` (the default) or `timeline`.
+One way the run view draws its run, under the same view header: `cards` (the default), `timeline` or `flow`.
 A switch in the view header or `v` chooses it, and the URL names it as `lens` when it is not `cards`.
 _Avoid_: tab, mode, view (the list's)
 
@@ -1375,8 +1383,18 @@ A group's lanes sit under `run.all · <n> in parallel · <duration>` and an iter
 Each bar carries its duration and cost, and under the lanes is the critical path: its three longest calls, a `run.all` group counting as its longest member, with their share of the run.
 _Avoid_: timeline (alone; that is one call's), Gantt
 
+**Run flow**:
+The `flow` lens: one column per phase (a call, a `run.all` group or a loop iteration), each call a node with its outcome.
+Under a node are chips for what it consumed (`← <name> · <producer or workflow>`) and what it produced (`→ <name>`), from its start's `consumed`, its `input:materialised` and its `file:produced` events.
+A chip with a run file behind it opens that file in the drawer.
+A stopped run's stop node is red on a failure and amber on a suspension, with its stop reason under it.
+_Avoid_: flow (alone), pipeline view, handoff graph
+
 **Inspector**:
-The dashboard's panel for one call, with its overview, files, permissions and log tabs. It explains a denial from the run's files alone: the command, the rule, and the step's permissions under it. It opens when a stage card is selected and closes with it; `i` pins it open.
+The dashboard's panel for one call, with its overview, files, permissions and log tabs, and for an agent call an agent tab between permissions and log.
+The agent tab says what the call was told: its model, effort, model alias, harness and session, its budget used against the stage's limits as a meter each for turns, dollars and minutes, its prompt's make-up from its prompt parts, the first lines of its task with buttons to open `prompt.md` and diff it against its `source`, its output schema with its validation, and the bindings it consumed.
+It explains a denial from the run's files alone: the command, the rule, and the step's permissions under it.
+It opens when a stage card is selected and closes with it; `i` pins it open.
 _Avoid_: details pane, drawer
 
 **Needs attention**:

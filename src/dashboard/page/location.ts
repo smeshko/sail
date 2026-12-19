@@ -1,5 +1,5 @@
 // The page's URL, kept in step with what it shows. `toQuery()` is the query string of a `UiState`: a cost report open in the
-// centre is `cost=<repo>`, a queue `queue=<repo>/<workflow>`, a ticket view `ticket=<repo>/<ticket key>`, else a run is `repo`, `run`, `lens=timeline` while the run view draws its run timeline, then, with a call selected, `key`, `tab` unless it
+// centre is `cost=<repo>`, a queue `queue=<repo>/<workflow>`, a ticket view `ticket=<repo>/<ticket key>`, else a run is `repo`, `run`, `lens=<lens>` unless it is `cards`, while the run view draws another lens, then, with a call selected, `key`, `tab` unless it
 // is `overview`, `timeline=1` while the centre shows the call's timeline, and `file` while the drawer holds a file.
 // Then `view`, the list's view, unless it is `active`, and the list's filters: `in`, the sidebar's repository, `q`, the
 // text typed in the filter field, and in History alone `status` and `workflow`; an empty filter writes no parameter,
@@ -27,7 +27,10 @@ export function toQuery(ui: UiState): string {
       if (ui.tab !== 'overview') query.set('tab', ui.tab);
       if (ui.timeline) query.set('timeline', '1');
     }
-    if (ui.file !== undefined) query.set('file', ui.file.path);
+    if (ui.file !== undefined) {
+      query.set('file', ui.file.path);
+      if (ui.file.against !== undefined) query.set('against', ui.file.against);
+    }
   }
   if (ui.view !== 'active') query.set('view', ui.view);
   if (ui.repoFilter !== undefined) query.set('in', ui.repoFilter);
@@ -66,6 +69,8 @@ export interface Target {
   tab: InspectorTab;
   timeline: boolean;
   file?: string;
+  /** The run file `file` is diffed against, when the query names one. */
+  against?: string;
   /** The list's view, when the query names a known one. */
   view?: ViewName;
   /** The list's filters, each present only when the query names it. */
@@ -105,6 +110,7 @@ export function fromQuery(asked: Record<string, string>): Target {
     tab,
     timeline: asked.timeline === '1',
     ...(asked.file === undefined ? {} : { file: asked.file }),
+    ...(asked.file === undefined || asked.against === undefined ? {} : { against: asked.against }),
     ...view,
   };
 }

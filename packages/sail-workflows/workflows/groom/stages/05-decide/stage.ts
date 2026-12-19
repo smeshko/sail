@@ -5,7 +5,7 @@
 import { agent, doc, file, hasSections, noPlaceholders, value } from 'sail';
 import { Repository } from '../../../../lib/builder';
 import { readonly } from '../../../../lib/permissions';
-import { Decision, Findings, TicketRouted } from '../../schemas';
+import { Decision, Findings, LabelGroups, TicketRouted } from '../../schemas';
 
 export const decide = agent('decide', {
   prompt: './prompt.md',
@@ -16,6 +16,8 @@ export const decide = agent('decide', {
     routes: value(TicketRouted),
     /** A repository that is not sail: its gate, conventions file and tracker, which the prompt names. */
     repository: value(Repository).optional(),
+    /** A repository's own label groups, which the prompt lists in place of sail's. */
+    labelGroups: value(LabelGroups).optional(),
   },
   produces: {
     'report.md': doc('./templates/report.md', [

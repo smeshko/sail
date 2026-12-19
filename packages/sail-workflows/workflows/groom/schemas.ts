@@ -119,12 +119,41 @@ export const Worth = z.object({
 
 export const Findings = z.object({ duplicates: Duplicates, questions: Questions, worth: Worth });
 
-/** The labels a groomed ticket carries, one of each group as AGENTS.md lists them. */
-export const LabelSet = z.object({
-  type: z.enum(['feature', 'bug', 'refactoring']),
-  platform: z.enum(['core', 'cli', 'dashboard']),
-  source: z.enum(['dogfooding', 'code-review', 'field-report', 'bug-finder']).optional(),
+/**
+ * The label groups a groomed ticket's labels come from: it carries exactly one type, exactly one platform and at most
+ * one source. A builder's `labelGroups` names a repository's own; sail's are `SAIL_LABEL_GROUPS`.
+ */
+export const LabelGroups = z.object({
+  type: z.array(z.string().min(1)).min(1),
+  platform: z.array(z.string().min(1)).min(1),
+  source: z.array(z.string().min(1)),
 });
+
+/** sail's own label groups, as its AGENTS.md lists them. */
+export const SAIL_LABEL_GROUPS: z.infer<typeof LabelGroups> = {
+  type: ['feature', 'bug', 'refactoring'],
+  platform: ['core', 'cli', 'dashboard'],
+  source: ['dogfooding', 'code-review', 'field-report', 'bug-finder'],
+};
+
+/** The labels a groomed ticket carries, one of each group: the workflow applies them only when each is its group's. */
+export const LabelSet = z.object({
+  type: z.string().min(1),
+  platform: z.string().min(1),
+  source: z.string().min(1).optional(),
+});
+
+/** Each label of `set` its group in `groups` doesn't hold, as `<label> is not a <group> label`. Empty when all are. */
+export function strayLabels(set: z.infer<typeof LabelSet>, groups: z.infer<typeof LabelGroups>): string[] {
+  const named = [
+    ['type', set.type],
+    ['platform', set.platform],
+    ['source', set.source],
+  ] as const;
+  return named.flatMap(([group, label]) =>
+    label === undefined || groups[group].includes(label) ? [] : [`${label} is not a ${group} label`],
+  );
+}
 
 /** One ticket of a split: its own scope and the criteria that say it is done. */
 export const Slice = z.object({

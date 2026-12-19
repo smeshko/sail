@@ -18,6 +18,7 @@ import {
   readCost,
   readLog,
   readOutput,
+  readPrompt,
   selectCard,
 } from './reads';
 import { FILTER_KEY, LIST_KEY, THEME_KEY } from './saved';
@@ -140,7 +141,8 @@ export const actions: Record<string, Action> = {
     store.mark('main');
   },
   'open-file': (store, data) => {
-    if (data.name !== undefined && data.path !== undefined) openFile(store, data.name, data.path);
+    if (data.name !== undefined && data.path !== undefined)
+      openFile(store, data.name, data.path, undefined, data.against);
   },
   'close-file': (store) => closeFile(store),
   'step-card': (store, data) => step(store, Number(data.by) < 0 ? -1 : 1),
@@ -179,6 +181,7 @@ export const actions: Record<string, Action> = {
     if (!(TABS as readonly string[]).includes(data.tab ?? '')) return;
     store.ui.tab = data.tab as InspectorTab;
     if (store.ui.tab === 'log') readLog(store);
+    if (store.ui.tab === 'agent') readPrompt(store);
     store.mark('inspector');
   },
   stream: (store, data) => {

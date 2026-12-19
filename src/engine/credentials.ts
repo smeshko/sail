@@ -1,5 +1,6 @@
 // Credential sources: where sail reads a credential variable an adapter requires when the environment leaves it unset.
-// The table is fixed; `SAIL_CREDENTIAL_LOOKUP=off` turns every lookup off.
+// The table is fixed, and a repository's `credentials` in `project.yaml` names a keychain item of its own for any
+// variable, over the table's; `SAIL_CREDENTIAL_LOOKUP=off` turns every lookup off.
 
 import type { Env } from '../ports/adapter';
 import { NOT_FOUND, type Security, systemSecurity } from './keychain';
@@ -61,8 +62,15 @@ const isMissingProgram = (error: unknown): boolean => (error as NodeJS.ErrnoExce
 
 const TIMED_OUT = Symbol('timed out');
 
-/** The lookup over the fixed sources, reading `env`'s PATH. Each name is asked once. */
-export function systemCredentials(env: Env, deps: LookupDeps = {}): CredentialLookup {
+/**
+ * The lookup over the fixed sources, with `own` (the repository's `credentials`) over them, reading `env`'s PATH. Each
+ * name is asked once.
+ */
+export function systemCredentials(
+  env: Env,
+  deps: LookupDeps = {},
+  own: Readonly<Record<string, CredentialSource>> = {},
+): CredentialLookup {
   const off = (env.SAIL_CREDENTIAL_LOOKUP ?? process.env.SAIL_CREDENTIAL_LOOKUP) === 'off';
   const timeoutMs = deps.timeoutMs ?? LOOKUP_TIMEOUT_MS;
   const seconds = `${timeoutMs / 1000} s`;
@@ -119,7 +127,7 @@ export function systemCredentials(env: Env, deps: LookupDeps = {}): CredentialLo
   }
 
   return (name) => {
-    const source = CREDENTIAL_SOURCES[name];
+    const source = Object.hasOwn(own, name) ? own[name] : CREDENTIAL_SOURCES[name];
     if (off || source === undefined) return Promise.resolve({ unset: '' });
     let answer = answers.get(name);
     if (answer === undefined) {

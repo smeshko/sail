@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { applyEvent, elapsedMs, emptyRun, foldRun } from '../../../src/dashboard/page/run-model';
 import { readEvents } from '../../../src/events/consumers/ndjson';
 import type { Summary } from '../../../src/events/summary';
-import { DASHBOARD_FIXTURES, FAKE_2_ID, FAKE_3_ID, GOLDEN_RUN } from '../../helpers/dashboard';
+import { DASHBOARD_FIXTURES, FAKE_2_ID, FAKE_3_ID, GOLDEN_RUN, PR_404_RUN } from '../../helpers/dashboard';
 import { FAKE_4_ID, REVIEW_KEYS } from '../../helpers/review-fixture';
 
 const golden = () => readEvents(GOLDEN_RUN);
@@ -579,6 +579,110 @@ test('a card carries backup from its latest stage:start, drops the roster harnes
   expect(foldRun([events[0], start, backup, plain]).cards[0]?.backup).toBeUndefined();
 });
 
+/** The events of an agent call `implement#1` with the ones the agent tab folds, each given as `extra` says. */
+function agentCall(extra: unknown[]): unknown[] {
+  const at = { seq: 900, ts: '2026-09-25T09:00:30.000Z', runId: 'x' };
+  return [
+    { ...at, type: 'stage:start', key: 'implement#1', stage: 'implement', call: 1, kind: 'agent', try: 1 },
+    ...extra.map((event) => ({ ...at, key: 'implement#1', ...(event as object) })),
+  ];
+}
+
+const PARTS = [
+  { kind: 'convention', name: 'AGENTS.md', bytes: 100, untrusted: 0 },
+  { kind: 'task', name: '.sail/stages/implement/prompt.md', bytes: 50, untrusted: 2 },
+];
+const RENDERED = {
+  type: 'prompt:rendered',
+  try: 1,
+  path: '01-implement/call-1/prompt.md',
+  untrusted: 2,
+  fragments: [],
+  conventions: ['AGENTS.md'],
+  system: { path: '.sail/stages/implement/system.md', mode: 'append' },
+  bytes: 150,
+  parts: PARTS,
+  source: 'definition/.sail/stages/implement/prompt.md',
+};
+
+test("an agent call's card holds its prompt make-up, its session, its inputs by binding and its output's validation", () => {
+  const card = foldRun(
+    agentCall([
+      { type: 'input:materialised', binding: 'spec', from: 'spec#1/out/spec.md' },
+      { type: 'input:materialised', binding: 'brief', from: 'ticket' },
+      RENDERED,
+      { type: 'harness:session_start', adapter: 'claude-code', sessionId: 'sess-1', model: 'm' },
+      { type: 'output:validated' },
+    ]),
+  ).cards[0];
+  expect(card?.prompt).toEqual({
+    path: '01-implement/call-1/prompt.md',
+    untrusted: 2,
+    conventions: ['AGENTS.md'],
+    system: true,
+    bytes: 150,
+    parts: PARTS,
+    source: 'definition/.sail/stages/implement/prompt.md',
+  });
+  expect(card?.session).toEqual({ id: 'sess-1', adapter: 'claude-code' });
+  expect(card?.inputs).toEqual([
+    { binding: 'spec', from: 'spec#1/out/spec.md' },
+    { binding: 'brief', from: 'ticket' },
+  ]);
+  expect(card?.validation).toEqual({ ok: true, messages: [] });
+  expect(card?.other).toEqual({});
+});
+
+test("a later try's prompt, session, inputs and validation replace the earlier try's, and output:invalid says why", () => {
+  const card = foldRun(
+    agentCall([
+      { type: 'input:materialised', binding: 'spec', from: 'old' },
+      RENDERED,
+      { type: 'harness:session_start', adapter: 'a', sessionId: 's1', model: 'm' },
+      { type: 'output:invalid', message: 'no summary' },
+      { type: 'input:materialised', binding: 'spec', from: 'new' },
+      { ...RENDERED, try: 2, bytes: 999, parts: undefined },
+      { type: 'harness:session_start', adapter: 'a', sessionId: 's2', model: 'm' },
+      { type: 'output:invalid', message: 'still no summary' },
+    ]),
+  ).cards[0];
+  expect(card?.prompt?.bytes).toBe(999);
+  expect(card?.session?.id).toBe('s2');
+  expect(card?.inputs).toEqual([{ binding: 'spec', from: 'new' }]);
+  expect(card?.validation).toEqual({ ok: false, messages: ['still no summary'] });
+});
+
+test('a malformed parts list is dropped whole, and an old prompt:rendered without parts still sets its path and untrusted', () => {
+  const bad = foldRun(
+    agentCall([{ ...RENDERED, parts: [PARTS[0], { kind: 'task', name: 'x', bytes: 'big', untrusted: 0 }] }]),
+  );
+  expect(bad.cards[0]?.prompt).toMatchObject({ path: '01-implement/call-1/prompt.md', untrusted: 2, bytes: 150 });
+  expect(bad.cards[0]?.prompt).not.toHaveProperty('parts');
+  expect(bad.unreadable).toBe(0);
+  const old = foldRun(
+    agentCall([{ type: 'prompt:rendered', try: 1, path: 'p.md', untrusted: 1, fragments: [], conventions: [] }]),
+  );
+  expect(old.cards[0]?.prompt).toEqual({ path: 'p.md', untrusted: 1, conventions: [] });
+  const unreadable = foldRun(agentCall([{ type: 'prompt:rendered', try: 1 }, { type: 'harness:session_start' }]));
+  expect(unreadable.unreadable).toBe(1);
+  expect(unreadable.cards[0]?.session).toBeUndefined();
+  expect(unreadable.cards[0]?.prompt).toBeUndefined();
+});
+
+test("a step's events leave the card's call fields alone, and are not counted as unknown types", () => {
+  const card = foldRun(
+    agentCall([
+      { type: 'input:materialised', key: 'implement#1/one', binding: 'x', from: 'y' },
+      { ...RENDERED, key: 'implement#1/one' },
+      { type: 'output:validated', key: 'implement#1/one' },
+    ]),
+  ).cards[0];
+  expect(card?.prompt).toBeUndefined();
+  expect(card?.inputs).toEqual([]);
+  expect(card?.validation).toBeUndefined();
+  expect(card?.other).toEqual({});
+});
+
 test("a settled call records the ts of its stage:end as endedAt, and a later try's start clears it until its own end", () => {
   const at = { runId: 'x' };
   const start = (seq: number, ts: string, tryNumber: number) => ({
@@ -722,4 +826,46 @@ test("a turn's record ends at its last update, so a subagent's update mid-turn m
     [2, 0.6, 3],
     [3, 0.7, 4],
   ]);
+});
+
+test('a call of the recorded PR 404 run keeps what its start consumed, with the producer path of each binding', () => {
+  const model = foldRun(readEvents(PR_404_RUN));
+  const fix = model.cards.find((card) => card.key === 'fix#1');
+  expect(fix?.consumed).toContainEqual({ binding: 'requirements', from: '01-requirements/call-1/out/requirements.md' });
+  expect(fix?.consumed).toContainEqual({ binding: 'findings', from: 'workflow' });
+});
+
+test('a binding the start and an input:materialised both name is kept once, and a step input lands on its call', () => {
+  const model = foldRun(golden());
+  const implement = model.cards.find((card) => card.key === 'implement#2');
+  expect(implement?.consumed).toEqual([
+    { binding: 'spec', from: '01-spec/call-1/out/spec.md' },
+    { binding: 'feedback', from: '03-tests/call-1/result.json#/output' },
+  ]);
+  const publish = model.cards.find((card) => card.key === 'publish#1');
+  expect(publish?.consumed).toContainEqual({ binding: 'ticketKey', from: 'workflow' });
+  expect(publish?.consumed).toContainEqual({
+    binding: 'title',
+    from: '05-publish/call-1/steps/1-describe/result.json#/output/title',
+  });
+});
+
+test('a null consumed binding is left out, and an input:materialised with no binding counts as unreadable', () => {
+  const model = emptyRun();
+  applyEvent(model, {
+    runId: 'x',
+    seq: 1,
+    ts: '2026-09-25T09:00:00.000Z',
+    type: 'stage:start',
+    key: 'a#1',
+    stage: 'a',
+    call: 1,
+    try: 1,
+    kind: 'script',
+    consumed: { optional: null, given: 'workflow' },
+  });
+  expect(model.cards[0]?.consumed).toEqual([{ binding: 'given', from: 'workflow' }]);
+  expect(model.unreadable).toBe(0);
+  applyEvent(model, { runId: 'x', seq: 2, ts: '', type: 'input:materialised', key: 'a#1', from: 'workflow' });
+  expect(model.unreadable).toBe(1);
 });

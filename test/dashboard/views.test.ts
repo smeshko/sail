@@ -51,6 +51,7 @@ test('the committed dashboard views are what the fixtures render now', async () 
     'queue-watched.html',
     'menu-item.html',
     'run-golden.html',
+    'run-golden-flow.html',
     'list-menu-golden.html',
     'run-fake-2.html',
     'list-menu-fake-2.html',

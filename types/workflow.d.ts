@@ -107,6 +107,13 @@ export interface CallOptions {
      * with no shell stays without one, and the deny set still refuses what it names. A stage with no agent step refuses it.
      */
     readonly allow?: readonly string[];
+    /**
+     * Command patterns the call's agent steps may not run beyond their own `deny`, such as `scripts/deploy.sh *`: each is
+     * added to every agent step's `deny` for this call only. A `!` pattern is refused, since `allow` is what takes a
+     * command back out, and an `allow` pattern that matches a command still takes it out of these too. A stage with no
+     * agent step refuses it.
+     */
+    readonly deny?: readonly string[];
 }
 /**
  * One call of a group: the stage, then its bindings, which may be left out when every binding is optional, or its

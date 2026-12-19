@@ -1,5 +1,5 @@
 // factory: the workflow package's builder with this repository's labels, gate, conventions file, base branch (`main`)
-// and test commands, and no tracker rule.
+// test commands and denied deploy script, and no tracker rule.
 import { factory } from 'sail-workflows/workflows/factory/builder';
 
 export default factory({
@@ -9,4 +9,5 @@ export default factory({
   tracker: null,
   base: 'main',
   testCommands: ['npm test *', 'npm run test *'],
+  deny: ['*deploy.sh *'],
 });

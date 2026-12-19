@@ -679,6 +679,7 @@
             "additionalProperties": false
           }
         },
+        "alias": { "type": "string", "minLength": 1 },
         "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
         "price": { "$ref": "#/$defs/price" },
         "system": { "$ref": "#/$defs/system" },
@@ -714,6 +715,7 @@
                   "additionalProperties": false
                 }
               },
+              "alias": { "type": "string", "minLength": 1 },
               "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
               "price": { "$ref": "#/$defs/price" },
               "system": { "$ref": "#/$defs/system" },
@@ -1744,6 +1746,29 @@
           },
           "required": ["name", "path", "loaded"],
           "additionalProperties": false
+        },
+        "bytes": { "description": "the size of prompt.md in UTF-8 bytes", "$ref": "#/$defs/count" },
+        "parts": {
+          "description": "the pieces of prompt.md in record order, each with its UTF-8 bytes and the untrusted values it prints",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": ["convention", "system", "task", "fragment", "memory", "memory-rules", "feedback"]
+              },
+              "name": { "type": "string", "minLength": 1 },
+              "bytes": { "$ref": "#/$defs/count" },
+              "untrusted": { "$ref": "#/$defs/count" }
+            },
+            "required": ["kind", "name", "bytes", "untrusted"],
+            "additionalProperties": false
+          }
+        },
+        "source": {
+          "description": "the stage's unrendered prompt file this try rendered, relative to the run directory",
+          "type": "string",
+          "minLength": 1
         },
         "resumes": {
           "description": "the key of the call whose session this try resumes",

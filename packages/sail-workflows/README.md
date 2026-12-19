@@ -9,7 +9,7 @@ sail's shared workflow package: the workflows and stages that more than one repo
   and its `settings.json` stays beside that file. `stages/` holds the shared stages and `lib/` what they share.
 - Every builder takes `BuilderArguments` (`lib/builder.ts`): a label suffix and the labels by role, the conventions
   file, the gate command validate runs, the tracker's key prefix, the paths a hotfix may not change, the base branch,
-  the test commands agents may run, and extra stages before or after a named step. The review builders also take the repository's leak check and extra reviewers. Each
+  the test commands agents may run, the commands they may not, and extra stages before or after a named step. The review builders also take the repository's leak check and extra reviewers. Each
   defaults to sail's own value.
 - A script finds the package's files through `SAIL_PACKAGE` and the repository's data (its guard lists, leak scan,
   expertise and fake seeds) under the directory of `SAIL_CONFIG`.
@@ -27,7 +27,7 @@ every builder's stages read:
 ```yaml
 conventions: [CLAUDE.md]
 # The absolute path of the snapshot, or one relative to the repository.
-workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.4.0, version: 1.4.0 }
+workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.5.0, version: 1.5.0 }
 ```
 
 - `.sail/memory/groom.yaml` and `.sail/memory/review.yaml`, each `entries: []` to start.
@@ -49,8 +49,8 @@ export default factory({
 });
 ```
 
-The other builders take the same arguments: `groom()` (`workflows/groom/builder`), `reviewWorkflow()` and
-`reviewLight()` (also `leakCheck` and `reviewers`), `chore()`, `hotfix()` and `triage()`.
+The other builders take the same arguments: `groom()` (`workflows/groom/builder`, also `labelGroups`),
+`reviewWorkflow()` and `reviewLight()` (also `leakCheck` and `reviewers`), `chore()`, `hotfix()` and `triage()`.
 
 | Argument | Default | |
 | --- | --- | --- |
@@ -62,7 +62,9 @@ The other builders take the same arguments: `groom()` (`workflows/groom/builder`
 | `shipExcluded` | sail's list | hotfix: the paths it may not change, each `{ path, why }` |
 | `base` | `staging` | the branch pull requests go into: opened into, synced from, validated and kept against, named in prompts |
 | `testCommands` | none | command patterns agents may run though `npm` and `npx` are denied, such as `npm test *` |
+| `deny` | none | command patterns no agent may run beyond `lib/permissions.ts`'s, such as `scripts/deploy.sh *` |
 | `stages` | none | `{ before, after }`: extra stages by the step they go around |
+| `labelGroups` | sail's | groom: the labels a groomed ticket carries, `{ type, platform, source }`: one type, one platform, at most one source. A `labels` action naming any other is held back |
 | `leakCheck`, `reviewers` | none | review: a leak-check stage, and extra reviewers made with `reviewer()` |
 
 Create the labels the workflows use, each with the suffix: the roles above. A gate, conventions file or tracker other
@@ -73,10 +75,16 @@ fly. `testCommands` takes exactly the patterns it names back out of that list, t
 `['npm test *', 'npm run test *']` lets an agent run `npm test -- tests/a.test.js` while `npm install`, `npm publish`
 and `npx` stay denied. A pattern matches a command's words, and a trailing ` *` also matches none.
 
+`deny` adds the patterns it names to every agent call's deny list, through the call's `deny`, for the commands only the
+repository knows reach outside the run, such as a deploy script: `['*deploy.sh *']` refuses `./scripts/deploy.sh` and
+`bash scripts/deploy.sh` alike. A test command that matches one takes it back out. The cloud CLIs (`firebase`,
+`gcloud`, `gsutil`) are denied in every repository. A pattern matches what the agent types, not what a script it runs
+calls in turn, so the account a run works under should hold no credential a denied command would need.
+
 Known limits:
 
 - The review shows no demonstration outside sail: the demonstrate agent drives sail's demo harness, so groom plans
   `Surface: none`.
-- groom's label action knows sail's types and platforms; chore's prose rule and hotfix's ship criteria read sail's
+- chore's prose rule and hotfix's ship criteria read sail's
   layout (`test/`, `src/`); propose-memory reads the repository's `.sail/lib/leak-scan.mjs`.
 - `sail stage run` runs only a stage under `.sail/`, not one of the package.

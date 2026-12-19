@@ -16,7 +16,7 @@
   },
   "sail": {
     "version": "0.0.0",
-    "runtime": "bun 1.4.2"
+    "runtime": "bun 1.4.5"
   },
   "adapters": {
     "ticketSource": {
@@ -49,6 +49,7 @@
     "implement": {
       "kind": "agent",
       "origin": "repo:.sail/stages/implement",
+      "alias": "default",
       "model": "claude-sonnet-5",
       "output": "ChangeSet",
       "produces": [
@@ -83,6 +84,7 @@
         {
           "step": "describe",
           "kind": "agent",
+          "alias": "default",
           "model": "claude-sonnet-5",
           "output": "PrDescription",
           "produces": [
@@ -116,6 +118,7 @@
     "self-review": {
       "kind": "agent",
       "origin": "repo:.sail/workflows/ticket-to-pr/stages/self-review",
+      "alias": "deep",
       "model": "claude-opus-5-5",
       "output": "ReviewOutput",
       "produces": [
@@ -142,6 +145,7 @@
     "spec": {
       "kind": "agent",
       "origin": "repo:.sail/workflows/ticket-to-pr/stages/spec",
+      "alias": "deep",
       "model": "claude-opus-5-5",
       "output": "SpecOutput",
       "produces": [

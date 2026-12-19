@@ -111,7 +111,18 @@ test('a prompt prints a value as its schema parsed it, wrapped where the schema 
     ].join('\n');
 
     const prompt = s.prepare(template, { conventions: [] }, consumes, supplied);
-    const { text: _text, message: _message, ...facts } = prompt.ok ? prompt : { text: '', ...prompt, message: '' };
+    const {
+      text: _text,
+      message: _message,
+      parts,
+      bytes: _bytes,
+      ...facts
+    } = prompt.ok ? prompt : { text: '', ...prompt, message: '', parts: [], bytes: 0 };
+    expect(parts.map(({ kind, name, untrusted }) => [kind, name, untrusted])).toEqual([
+      ['task', '.sail/stages/spec/prompt.md', 2],
+      ['fragment', 'untrusted-input', 0],
+      ['fragment', 'finish', 0],
+    ]);
     expect(facts).toEqual({
       ok: true,
       untrusted: 2,
@@ -669,5 +680,50 @@ test('memoryRules are rendered with the call bindings, and a missing rules file 
     expect(missing.memoryRules && !missing.memoryRules.ok && missing.memoryRules.message).toContain('nope.md');
     const plain = s.prepare('Work.\n', { memory: 'review' });
     expect(plain.ok && missing.message === plain.message).toBe(true);
+  });
+});
+
+test('the parts of a prompt are in record order, and their bytes with the separators and the task heading make up bytes', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    write(join(repo.dir, 'AGENTS.md'), 'Indent with tabs.\n');
+    write(join(repo.dir, 'CLAUDE.md'), 'Be terse, ünïcode.\n');
+    const prompt = s.prepare('Write the spec.\n', {
+      system: systemFile(s, 'Be brief.', 'append'),
+      feedback: ['no summary'],
+    });
+    if (!prompt.ok) throw new Error(prompt.message);
+    expect(prompt.parts.map(({ kind, name }) => `${kind}:${name}`)).toEqual([
+      'convention:AGENTS.md',
+      'convention:CLAUDE.md',
+      'system:.sail/stages/spec/system.md',
+      'task:.sail/stages/spec/prompt.md',
+      'fragment:untrusted-input',
+      'fragment:finish',
+      'feedback:feedback',
+    ]);
+    expect(prompt.parts.map(({ untrusted }) => untrusted)).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    expect(prompt.bytes).toBe(Buffer.byteLength(prompt.text));
+    const sum = prompt.parts.reduce((total, part) => total + part.bytes, 0);
+    // Five blank-line joins, the task heading with its blank lines, and the final newline: what no part covers.
+    const other = Buffer.byteLength(`\n\n${TASK_HEADING}\n\n`) + 2 * 5 + 1;
+    expect(prompt.bytes - sum).toBe(other);
+    expect(prompt.parts[1]?.bytes).toBe(
+      Buffer.byteLength('## Repository conventions: CLAUDE.md\n\nBe terse, ünïcode.'),
+    );
+  });
+});
+
+test('the memory section and its rules are parts after the fragments', async () => {
+  await withTempRepo((repo) => {
+    const s = scratch(repo);
+    write(join(s.sailDir, 'memory', 'spec.yaml'), 'entries: []\n');
+    const rules = write(join(s.sailDir, 'stages', 'spec', 'rules.md'), 'Propose.\n');
+    const prompt = s.prepare('Write the spec.\n', { memory: 'spec', memoryRules: rules, conventions: [] }, {}, {});
+    if (!prompt.ok) throw new Error(prompt.message);
+    const kinds = prompt.parts.map(({ kind }) => kind);
+    expect(kinds.slice(-1)).toEqual(['memory-rules']);
+    expect(prompt.parts.at(-1)?.name).toBe('memory proposal');
+    expect(prompt.memoryRules).toEqual({ ok: true });
   });
 });

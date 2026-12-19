@@ -13,15 +13,15 @@ import type { Toast } from './toasts';
 export const COST_WINDOWS = ['7d', '30d', 'all'] as const;
 export type CostWindow = (typeof COST_WINDOWS)[number];
 
-export const TABS = ['overview', 'files', 'permissions', 'log'] as const;
+export const TABS = ['overview', 'files', 'permissions', 'agent', 'log'] as const;
 export type InspectorTab = (typeof TABS)[number];
 
 /** The kinds of entry a timeline can hide. Every thinking, message, tool call and script command is of exactly one. */
 export const FILTERS = ['thinking', 'messages', 'tools', 'scripts', 'errors'] as const;
 export type TimelineFilter = (typeof FILTERS)[number];
 
-/** The ways the run view draws a run: its cards, or its run timeline. */
-export const LENSES = ['cards', 'timeline'] as const;
+/** The ways the run view draws a run: its cards, its run timeline, or its run flow. */
+export const LENSES = ['cards', 'timeline', 'flow'] as const;
 export type Lens = (typeof LENSES)[number];
 
 export const THEMES = ['dark', 'light', 'system'] as const;
@@ -97,8 +97,8 @@ export interface UiState {
   /** The kinds of entry every timeline hides. */
   hidden: TimelineFilter[];
   tab: InspectorTab;
-  /** The run file open in the drawer: its name and its path in the run directory. */
-  file?: { name: string; path: string };
+  /** The run file open in the drawer: its name and its path in the run directory, and the run file it is diffed against. */
+  file?: { name: string; path: string; against?: string };
   /** The log stream the log tab shows, when one is chosen. */
   stream?: string;
   /** The step the log tab shows for a multi-step call, when one is chosen. */

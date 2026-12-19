@@ -32,7 +32,7 @@ export function hotfix(args: HotfixArguments = {}) {
     'hotfix',
     {
       intake: ticket,
-      version: 4,
+      version: 5,
       watch: { every: '5m', label: LABEL },
       maxConcurrentRuns: 1,
       description:

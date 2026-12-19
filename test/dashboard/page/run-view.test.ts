@@ -537,15 +537,26 @@ describe('the ticket key in the view header opens the ticket view (ADW-623)', ()
   });
 });
 
-test("the view header's second row holds the cards · timeline switch with the chosen lens pressed (ADW-674)", () => {
+test("the view header's second row holds the cards · timeline · flow switch with the chosen lens pressed (ADW-674)", () => {
   const model = foldRun(readEvents(FAKE_4));
   const cardsMarkup = renderRun(model, summaryOf(FAKE_4), initialUi(0), NOW).value;
   expect(cardsMarkup).toContain(
-    '<span class="lens"><button class="btn" data-action="lens" data-lens="cards" aria-pressed="true" title="switch the lens (V)">cards</button><button class="btn" data-action="lens" data-lens="timeline" aria-pressed="false" title="switch the lens (V)">timeline</button></span>',
+    '<span class="lens"><button class="btn" data-action="lens" data-lens="cards" aria-pressed="true" title="switch the lens (V)">cards</button><button class="btn" data-action="lens" data-lens="timeline" aria-pressed="false" title="switch the lens (V)">timeline</button><button class="btn" data-action="lens" data-lens="flow" aria-pressed="false" title="switch the lens (V)">flow</button></span>',
   );
   const timelineMarkup = renderRun(model, summaryOf(FAKE_4), { ...initialUi(0), lens: 'timeline' }, NOW).value;
   expect(timelineMarkup).toContain('data-lens="cards" aria-pressed="false"');
   expect(timelineMarkup).toContain('data-lens="timeline" aria-pressed="true"');
+});
+
+test('the flow lens draws nodes in place of the cards and the not called yet group, with the flow button pressed (ADW-675)', () => {
+  const model = foldRun(readEvents(FAKE_3));
+  const ui = { ...initialUi(0), lens: 'flow' as const };
+  const markup = renderRun(model, summaryOf(FAKE_3), ui, NOW).value;
+  expect(markup).toContain('class="fl-node');
+  expect(markup).toContain('data-lens="flow" aria-pressed="true"');
+  expect(markup).not.toContain('class="card');
+  expect(markup).not.toContain('not called yet');
+  expect(markup).toContain('class="stats totals"');
 });
 
 test('the timeline lens draws lanes in place of the cards and the not called yet group, keeping the totals and commands (ADW-674)', () => {

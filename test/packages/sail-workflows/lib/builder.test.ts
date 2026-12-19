@@ -61,8 +61,9 @@ test("the gate is `bun run gate` by default, and only sail's own arguments are t
   expect(builderSettings({ stages: { before: { open: [] } } }).defaults).toBe(false);
   expect(builderSettings({ base: 'main' }).defaults).toBe(false);
   expect(builderSettings({ testCommands: ['npm test *'] }).defaults).toBe(false);
+  expect(builderSettings({ deny: ['scripts/deploy.sh *'] }).defaults).toBe(false);
   // sail's own values given are still the defaults.
-  expect(builderSettings({ base: 'staging', testCommands: [] }).defaults).toBe(true);
+  expect(builderSettings({ base: 'staging', testCommands: [], deny: [] }).defaults).toBe(true);
 });
 
 test('the base branch is staging and the test commands none by default, each replaced when given', () => {
@@ -131,6 +132,7 @@ test("bindings() names each value only when it is not sail's: the gate, the repo
   // A base other than staging is bound as `baseBranch`, apart from the pull request's `base` some stages take.
   expect(bindings(builderSettings({ base: 'main' }))).toEqual({ baseBranch: 'main' });
   expect(bindings(builderSettings({ testCommands: ['npm test *'] }))).toEqual({});
+  expect(bindings(builderSettings({ deny: ['scripts/deploy.sh *'] }))).toEqual({});
 });
 
 test('builderRun binds baseBranch where a stage declares it, and leaves a stage whose `base` is its own alone', async () => {
@@ -162,6 +164,23 @@ test('builderRun allows the test commands on every agent call, after any the cal
     [scriptStage],
     ['all', [[agentStage, { plan: 'q' }, { allow: allowed }]]],
   ]);
+});
+
+test('builderRun denies the denied commands on every agent call, after any the call denies itself, and on no script call', async () => {
+  const { run, calls } = recordingRun();
+  const wrapped = builderRun(run, builderSettings({ deny: ['*deploy.sh *'], testCommands: ['npm test *'] }));
+  await wrapped.stage(agentStage as never, { plan: 'p' } as never);
+  await wrapped.stage(agentStage as never, { plan: 'p' } as never, { onError: 'return', deny: ['make deploy *'] });
+  await wrapped.stage(scriptStage as never);
+  await wrapped.all([[agentStage, { plan: 'q' }]] as never);
+  const options = { allow: ['npm test *'], deny: ['*deploy.sh *'] };
+  expect(calls).toEqual([
+    [agentStage, { plan: 'p' }, options],
+    [agentStage, { plan: 'p' }, { onError: 'return', allow: ['npm test *'], deny: ['make deploy *', '*deploy.sh *'] }],
+    [scriptStage],
+    ['all', [[agentStage, { plan: 'q' }, options]]],
+  ]);
+  expect(builderSettings().deny).toEqual([]);
 });
 
 test('builderRun binds a value only to a stage that declares it, and never over a binding the call gives', async () => {
