@@ -6611,6 +6611,31 @@ describe('the ticket view (ADW-623)', () => {
     expect(page?.store.ticketStory?.state).toBe('loaded');
   });
 
+  test('a run of the open ticket changing status reads the story again and keeps the drawn one meanwhile (ADW-712)', async () => {
+    open();
+    host.bodies.set(STORY, story('before'));
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    await settle();
+    expect(storyReads()).toBe(1);
+    plainIndex();
+    await settle();
+    expect(storyReads()).toBe(1);
+    host.bodies.set(STORY, story('after'));
+    const message = indexMessage();
+    host.push(host.open('index')[0], {
+      ...message,
+      repos: message.repos.map((repo) => ({
+        ...repo,
+        runs: repo.runs.map((run) => (run.runId === FAKE_1 ? { ...run, status: { ...run.status, status: 'failed' } } : run)),
+      })),
+    });
+    expect(page?.store.ticketStory?.state).toBe('loaded');
+    await settle();
+    host.advance(100);
+    expect(storyReads()).toBe(2);
+    expect(host.regions.main).toContain('title="after"');
+  });
+
   test('a ticket= URL reads the story once too, and an answer for a ticket no longer open is dropped', async () => {
     host.narrowed = false;
     host.startAt = { ticket: 'alpha/FAKE-1' };
