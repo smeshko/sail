@@ -763,6 +763,19 @@ test('a card keeps one usage record per turn, a repeated turn updating it', () =
   ]);
 });
 
+test('an update marked providerTotal keeps no turn record, one total for its session, and still moves the meter', () => {
+  const { head, session, usage } = turnEvents();
+  const total = { ...usage(904, 2, 0, 0.5), providerTotal: true };
+  const card = foldRun([...head, session(901), usage(902, 1, 0, 0.1), usage(903, 2, 0, 0.2), total]).cards[0];
+  expect(card?.turnUsage.map((record) => [record.turn, record.costUsdSoFar])).toEqual([
+    [1, 0.1],
+    [2, 0.2],
+  ]);
+  expect(card?.usageTotals.map((record) => [record.session, record.turn, record.costUsdSoFar])).toEqual([[0, 2, 0.5]]);
+  expect(card?.costUsd).toBe(0.5);
+  expect(card?.turns).toBe(2);
+});
+
 test("a running call's turn records grow with each update", () => {
   const { head, session, usage } = turnEvents();
   const model = foldRun([...head, session(901)]);

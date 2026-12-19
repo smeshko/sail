@@ -327,7 +327,13 @@ export function createSessionReader(options: SessionReaderOptions): SessionReade
         turns = Math.max(turns, result.num_turns);
         const own = ownTotals(resultTokens(result), result.total_cost_usd, options.resumedFrom);
         spent = usageOf(own.tokens, own.costUsd);
-        found.push({ type: 'usage:update', turn: Math.max(1, turns), tokens: own.tokens, costUsdSoFar: own.costUsd });
+        found.push({
+          type: 'usage:update',
+          turn: Math.max(1, turns),
+          tokens: own.tokens,
+          costUsdSoFar: own.costUsd,
+          providerTotal: true,
+        });
       }
       return out(found);
     },

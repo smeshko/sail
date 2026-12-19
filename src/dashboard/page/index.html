@@ -2547,7 +2547,8 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .tb-line {
+      .tb-line,
+      .tb-total {
         padding: 0 14px 4px;
         font-size: 11px;
         color: var(--fg-3);
@@ -2556,6 +2557,9 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      .tb-line:has(+ .tb-total) {
+        border-bottom: 0;
       }
       .tl-f {
         display: flex;

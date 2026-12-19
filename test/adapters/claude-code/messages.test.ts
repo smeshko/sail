@@ -228,6 +228,7 @@ test("settling on a result closes the open turn, then gives the result's totals 
       turn: 5,
       tokens: { input: 110, cacheRead: 3030, cacheWrite: 440, output: 220 },
       costUsdSoFar: 0.3,
+      providerTotal: true,
     },
   ]);
   const last = settled.at(-1);
@@ -236,6 +237,15 @@ test("settling on a result closes the open turn, then gives the result's totals 
     spent: { inputTokens: 110, cacheReadTokens: 3030, cacheWriteTokens: 440, outputTokens: 220, costUsd: 0.3 },
     turns: 5,
   });
+});
+
+test('settling with no result emits no update marked as the provider total', () => {
+  const { reader: r } = reader();
+  const events = readAll(r, [assistantText('m1', 'a'), assistantText('m2', 'b')]);
+  const settled = r.settle(undefined);
+  expect([...events, ...settled].filter((event) => event.type === 'usage:update' && 'providerTotal' in event)).toEqual(
+    [],
+  );
 });
 
 test("the result's update takes the turns counted when they are more than the result's num_turns", () => {
@@ -316,6 +326,7 @@ test("settling on a result after subagent messages ends with the result's own to
     turn: 1,
     tokens: { input: 7, cacheRead: 0, cacheWrite: 0, output: 9 },
     costUsdSoFar: 0.5,
+    providerTotal: true,
   });
   expect(r.state().spent.costUsd).toBe(0.5);
 });

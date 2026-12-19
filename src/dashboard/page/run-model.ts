@@ -196,6 +196,8 @@ export interface StageCard {
   message?: string;
   /** One record per turn of its sessions, in order. */
   turnUsage: TurnUsage[];
+  /** One record per session that reported the provider's own total, which is no turn. */
+  usageTotals: TurnUsage[];
   /** What the call did, in order: its thinking, messages, steps, tries, tool calls and script commands. */
   timeline: TimelineEntry[];
   /** How many events carried its key. */
@@ -347,6 +349,7 @@ function newCard(
     steps: [],
     timeline: [],
     turnUsage: [],
+    usageTotals: [],
     events: 0,
     other: dict(),
     sessions: {
@@ -384,6 +387,24 @@ function recordTurn(card: StageCard, turn: unknown, tokens: Fields | undefined, 
   };
   if (before !== undefined && before.turn === fields.turn) Object.assign(before, fields);
   else card.turnUsage.push({ session, ...fields });
+}
+
+/** Keeps the update as its session's provider total, a later one in the same session replacing it. */
+function recordTotal(card: StageCard, turn: unknown, tokens: Fields | undefined, spent: number): void {
+  const session = card.sessions.session;
+  const record: TurnUsage = {
+    session,
+    turn: num(turn) ?? 1,
+    input: num(tokens?.input) ?? 0,
+    cacheRead: num(tokens?.cacheRead) ?? 0,
+    cacheWrite: num(tokens?.cacheWrite) ?? 0,
+    output: num(tokens?.output) ?? 0,
+    costUsdSoFar: spent,
+    at: card.timeline.length,
+  };
+  const at = card.usageTotals.findIndex((total) => total.session === session);
+  if (at >= 0) card.usageTotals[at] = record;
+  else card.usageTotals.push(record);
 }
 
 /** Adds the input to the card unless it holds the same binding from the same place. */
@@ -730,7 +751,8 @@ function fold(model: RunModel, e: Fields, type: string, ts: string, key?: string
         live.output = num(tokens.output) ?? live.output;
         live.cacheRead = num(tokens.cacheRead) ?? live.cacheRead;
       }
-      recordTurn(card, e.turn, tokens, spent);
+      if (e.providerTotal === true) recordTotal(card, e.turn, tokens, spent);
+      else recordTurn(card, e.turn, tokens, spent);
       meter(card);
       return true;
     }

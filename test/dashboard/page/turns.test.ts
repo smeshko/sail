@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cost } from '../../../src/dashboard/page/format';
 import { foldRun, type TurnUsage } from '../../../src/dashboard/page/run-model';
-import { contextLine, lastTurnLine, turnBars } from '../../../src/dashboard/page/turns';
+import { contextLine, lastTurnLine, totalLine, turnBars } from '../../../src/dashboard/page/turns';
 import { DASHBOARD_FIXTURES } from '../../helpers/dashboard';
 
 const at = { ts: '2026-09-25T09:00:30.000Z', runId: 'x', key: 'fix#1' };
-const fixture = (): TurnUsage[] => {
+const folded = () => {
   const lines = readFileSync(join(DASHBOARD_FIXTURES, 'turns', 'fix-1.ndjson'), 'utf8')
     .trim()
     .split('\n');
@@ -18,8 +18,9 @@ const fixture = (): TurnUsage[] => {
     { ...at, seq: 2, type: 'harness:session_start', adapter: 'fake', sessionId: 's', model: 'm' },
     ...lines.map((line, i) => ({ ...at, ...JSON.parse(line), seq: 3 + i })),
   ];
-  return foldRun(events).cards[0]?.turnUsage ?? [];
+  return foldRun(events).cards[0];
 };
+const fixture = (): TurnUsage[] => folded()?.turnUsage ?? [];
 const record = (
   session: number,
   turn: number,
@@ -37,19 +38,38 @@ const record = (
   at: 0,
 });
 
-test('fix#1 gives 29 bars, the last at $0.23 capped and mostly output, five cache-write turns', () => {
+test('fix#1 gives 28 bars, the last turn 28 and none mostly output, five cache-write turns', () => {
   const bars = turnBars(fixture());
-  expect(bars.length).toBe(29);
-  const last = bars.at(-1);
-  expect(last?.turn).toBe(31);
-  expect(cost(last?.costUsd)).toBe('$0.23');
-  expect(last?.capped).toBe(true);
-  expect(last?.mark).toBe('output');
+  expect(bars.length).toBe(28);
+  expect(bars.at(-1)?.turn).toBe(28);
+  expect(bars.filter((bar) => bar.mark === 'output')).toEqual([]);
   expect(bars.filter((bar) => bar.mark === 'cache-write').map((bar) => bar.turn)).toEqual([1, 3, 7, 8, 17]);
-  expect(bars.filter((bar) => bar.capped).map((bar) => bar.turn)).toEqual([31]);
-  expect(bars.filter((bar) => bar.mark !== undefined).length).toBe(6);
-  expect(last?.height).toBe(1);
+  expect(bars.filter((bar) => bar.capped).map((bar) => bar.turn)).toEqual([]);
   expect(bars[0]?.start).toBe(0);
+});
+
+test("fix#1's provider total beyond its last turn", () => {
+  const card = folded();
+  expect(totalLine(card?.turnUsage ?? [], card?.usageTotals ?? [])).toBe(
+    'provider total adds $0.23 · out 11.6k beyond the turns',
+  );
+});
+
+test('no provider totals give no total line', () => {
+  expect(totalLine([record(0, 1, 0, 5, 0.1)], [])).toBeUndefined();
+});
+
+test("two sessions' totals sum, each measured from its own last record", () => {
+  const records = [record(0, 3, 0, 100, 0.5), record(1, 2, 0, 200, 0.25)];
+  const totals = [record(0, 4, 0, 1100, 1.5), record(1, 3, 0, 2200, 0.75)];
+  expect(totalLine(records, totals)).toBe('provider total adds $1.50 · out 3.0k beyond the turns');
+});
+
+test('a session with no turn record has its whole total counted, and a total below its last record counts 0', () => {
+  expect(totalLine([], [record(0, 1, 0, 1000, 0.4)])).toBe('provider total adds $0.40 · out 1.0k beyond the turns');
+  expect(totalLine([record(0, 3, 0, 900, 0.9)], [record(0, 3, 0, 100, 0.1)])).toBe(
+    'provider total adds $0.00 · out 0 beyond the turns',
+  );
 });
 
 test("fix#1's context line", () => {
@@ -89,7 +109,7 @@ test('a first turn that read nothing from cache still starts the context line at
 });
 
 test("fix#1's last turn line", () => {
-  expect(lastTurnLine(turnBars(fixture()))).toBe('last turn $0.23 · 22% of the call (11.6k output) · 31');
+  expect(lastTurnLine(turnBars(fixture()))).toBe('last turn $0.02 · 3% of the call (4 output) · 28');
 });
 
 test('no bars give no last turn line, and a zero-cost call gives 0%', () => {

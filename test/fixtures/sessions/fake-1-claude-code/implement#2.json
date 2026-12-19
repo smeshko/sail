@@ -1401,7 +1401,8 @@
             "cacheWrite": 34722,
             "output": 20829
           },
-          "costUsdSoFar": 0.5175838
+          "costUsdSoFar": 0.5175838,
+          "providerTotal": true
         },
         {
           "type": "harness:session_end",

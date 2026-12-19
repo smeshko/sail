@@ -338,17 +338,16 @@ function fix(count = FIX_LINES.length): StageCard {
 }
 const buttons = (markup: string) => markup.match(/<button class="tb[^"]*"[^>]*>/g) ?? [];
 
-test("fix#1's timeline opens with 29 cost bars, the last capped at $0.23, five cache-write turns and one mostly output", () => {
+test("fix#1's timeline opens with 28 cost bars, the last turn 28, five cache-write turns and none mostly output", () => {
   const markup = renderTimeline(fix(), ui(), NOW).value;
   const bars = buttons(markup);
-  expect(bars.length).toBe(29);
-  expect(bars.at(-1)).toContain('aria-label="turn 31 · $0.23');
-  expect(bars.at(-1)).toContain('capped');
-  expect(markup).toContain('<span class="tb-cap">$0.23</span>');
+  expect(bars.length).toBe(28);
+  expect(bars.at(-1)).toContain('aria-label="turn 28 · ');
+  expect(markup).not.toContain('aria-label="turn 31');
   const cw = bars.filter((bar) => bar.includes('tb-cw')).map((bar) => bar.match(/data-turn="(\d+)"/)?.[1]);
   expect(cw).toEqual(['0', '2', '6', '7', '16']);
-  expect(bars.filter((bar) => bar.includes('tb-out')).length).toBe(1);
-  expect(bars.at(-1)).toContain('tb-out');
+  expect(bars.filter((bar) => bar.includes('tb-out'))).toEqual([]);
+  expect(markup).toContain('<div class="tb-total">provider total adds $0.23 · out 11.6k beyond the turns</div>');
 });
 
 test("the strip's heading, legend, first and last turn and context line sit in the pinned top above the filters", () => {
@@ -357,7 +356,9 @@ test("the strip's heading, legend, first and last turn and context line sit in t
   const line = markup.indexOf('context 57.6k → 95.7k cached tokens a turn · 98% of input cached');
   expect(top).toBeGreaterThan(-1);
   expect(line).toBeGreaterThan(top);
-  expect(line).toBeLessThan(markup.indexOf('<div class="tl">'));
+  const total = markup.indexOf('class="tb-total"');
+  expect(total).toBeGreaterThan(line);
+  expect(total).toBeLessThan(markup.indexOf('<div class="tl">'));
   const head = markup.indexOf('class="tb-head"');
   const strip = markup.indexOf('class="tb-strip"');
   const foot = markup.indexOf('class="tb-foot"');
@@ -372,7 +373,7 @@ test("the strip's heading, legend, first and last turn and context line sit in t
   expect(headText.indexOf('output-heavy')).toBeGreaterThan(headText.indexOf('cache write &gt; 3k'));
   const footText = markup.slice(foot, line);
   expect(footText).toContain('<span>turn 1</span>');
-  expect(footText).toContain('last turn $0.23 · 22% of the call (11.6k output) · 31');
+  expect(footText).toContain('last turn $0.02 · 3% of the call (4 output) · 28');
   expect(markup).not.toContain('mostly output');
   expect(markup).not.toContain('cache write over 3k');
   expect(strip).toBeGreaterThan(markup.indexOf('class="d-h tl-h"'));
@@ -389,6 +390,10 @@ test('a call with no usage draws no strip', () => {
   if (card === undefined) throw new Error('no card');
   expect(card.turnUsage).toEqual([]);
   expect(renderTimeline(card, ui(), NOW).value).not.toContain('tb-');
+});
+
+test('a running call with no provider total draws no total line', () => {
+  expect(renderTimeline(fix(3), ui(), NOW).value).not.toContain('tb-total');
 });
 
 /** Three turns, each ending in a usage update, with a message in each: m0, usage 1, m1, m2, usage 2, m3, usage 3. */

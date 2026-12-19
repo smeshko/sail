@@ -1,5 +1,5 @@
 // A call's turns as the cost-per-turn strip draws them: one bar per turn with its cost and token deltas, the marks that
-// make a cache bust or a runaway answer stand out, and the line that sums up the context. Pure: the view holds no
+// make a cache bust or a runaway answer stand out, and the line that sums up the context and the one that adds the provider's total. Pure: the view holds no
 // arithmetic. The thresholds are page constants.
 import { cost, tokens } from './format';
 import type { TurnUsage } from './run-model';
@@ -117,4 +117,17 @@ export function lastTurnLine(bars: readonly TurnBar[]): string | undefined {
   const sum = bars.reduce((n, bar) => n + bar.costUsd, 0);
   const share = sum > 0 ? Math.round((last.costUsd / sum) * 100) : 0;
   return `last turn ${cost(last.costUsd)} · ${share}% of the call (${tokens(last.output)} output) · ${last.turn}`;
+}
+
+/** What the provider's total holds beyond the turns: each session's total less its last turn record, summed. */
+export function totalLine(records: readonly TurnUsage[], totals: readonly TurnUsage[]): string | undefined {
+  if (totals.length === 0) return undefined;
+  let costUsd = 0;
+  let output = 0;
+  for (const total of totals) {
+    const last = records.filter((record) => record.session === total.session).at(-1);
+    costUsd += Math.max(0, total.costUsdSoFar - (last?.costUsdSoFar ?? 0));
+    output += Math.max(0, total.output - (last?.output ?? 0));
+  }
+  return `provider total adds ${cost(costUsd)} · out ${tokens(output)} beyond the turns`;
 }

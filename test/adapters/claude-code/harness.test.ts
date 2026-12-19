@@ -520,6 +520,7 @@ test('a done session runs its prompt with those options, reports its usage at th
     turn: 2,
     tokens: { input: 120, cacheRead: 5000, cacheWrite: 800, output: 340 },
     costUsdSoFar: COST,
+    providerTotal: true,
   });
   expect(capture.events.at(-1)).toEqual({
     type: 'harness:session_end',
