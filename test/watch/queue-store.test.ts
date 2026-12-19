@@ -1487,6 +1487,20 @@ test('stalledTick gives the tick holding the schedule only once lastTickAt is mo
   expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
 });
 
+test.each(['failed', 'parked'] as const)('stalledTick names no %s tick, which holds no schedule', (state) => {
+  const runs = runsDir();
+  const clock = manualClock(START);
+  const store = open(runs, clock, 'sweep');
+  store.addTick(START);
+  const key = `tick:sweep@${START}`;
+  store.dispatched(key, 'tick-sweep-01');
+  if (state === 'parked') store.parked(key, 'refused');
+  else store.failed(key, 'x');
+  expect(store.snapshot().items[0]?.state).toBe(state);
+  clock.advance(2 * TICK_EVERY + 1);
+  expect(store.stalledTick(TICK_EVERY)).toBeUndefined();
+});
+
 test('several missed intervals make one tick, and a dropped tick is not due again before the interval', () => {
   const runs = runsDir();
   const clock = manualClock(START);

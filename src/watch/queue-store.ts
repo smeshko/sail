@@ -229,7 +229,7 @@ export interface QueueStore {
   addTick(dueAt: string): number;
   /**
    * The tick item holding the schedule when `polling.lastTickAt` is more than twice `everyMs` ago: the first tick item
-   * not done. Without a `lastTickAt`, inside twice `everyMs`, or with no such item, it gives `undefined`.
+   * queued or dispatched, since a parked or failed one holds nothing. Without a `lastTickAt`, inside twice `everyMs`, or with no such item, it gives `undefined`.
    */
   stalledTick(everyMs: number): QueueItem | undefined;
   /** Whether a tick is due: no tick item is queued or dispatched, and `lastTickAt` is absent or `everyMs` or more ago. */
@@ -574,7 +574,7 @@ export function openQueue(options: OpenQueueOptions): QueueStore | { refused: st
     stalledTick(everyMs) {
       const last = queue.polling.lastTickAt;
       if (last === undefined || now().getTime() - Date.parse(last) <= 2 * everyMs) return undefined;
-      const item = queue.items.find((each) => each.source.kind === 'tick' && each.state !== 'done');
+      const item = queue.items.find(holdsSchedule);
       return item === undefined ? undefined : structuredClone(item);
     },
     tickDue(everyMs) {
