@@ -6572,6 +6572,45 @@ describe('the ticket view (ADW-623)', () => {
     expect(host.regions.main).toContain('Questions groom asked');
   });
 
+  test("a story answered 500 is failed in the route's words, and bad JSON is failed with its status (review R5)", async () => {
+    open();
+    host.bodies.set(STORY, { status: 500, body: '{"error":"the journal could not be read"}' });
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    await settle();
+    expect(page?.store.ticketStory).toEqual({
+      id: 'alpha/FAKE-1',
+      state: 'failed',
+      message: 'the journal could not be read',
+    });
+    host.bodies.set(STORY, { status: 200, body: 'not json' });
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    await settle();
+    expect(page?.store.ticketStory).toEqual({
+      id: 'alpha/FAKE-1',
+      state: 'failed',
+      message: 'the story could not be read (200)',
+    });
+  });
+
+  test('opening the same ticket again keeps a loaded story, a new index reads none, and a failed one is read again (review R5)', async () => {
+    open();
+    host.bodies.set(STORY, { status: 503, body: '{}' });
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    await settle();
+    expect(page?.store.ticketStory?.state).toBe('failed');
+    host.bodies.set(STORY, story('second read'));
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    await settle();
+    expect(storyReads()).toBe(2);
+    expect(page?.store.ticketStory?.state).toBe('loaded');
+    host.click({ action: 'select-ticket', repo: 'alpha', ticket: 'FAKE-1' });
+    plainIndex();
+    await settle();
+    host.advance(100);
+    expect(storyReads()).toBe(2);
+    expect(page?.store.ticketStory?.state).toBe('loaded');
+  });
+
   test('a ticket= URL reads the story once too, and an answer for a ticket no longer open is dropped', async () => {
     host.narrowed = false;
     host.startAt = { ticket: 'alpha/FAKE-1' };
