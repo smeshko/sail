@@ -15,6 +15,7 @@ import {
   openCostReport,
   openedOutputKeys,
   openFile,
+  openTicketView,
   readCost,
   readLog,
   readOutput,
@@ -100,9 +101,7 @@ export const actions: Record<string, Action> = {
     if (ticketView(listRepos(store.index ?? [], store.host.now()), ticketId(data.repo, data.ticket)) === undefined)
       return;
     endMissing(store);
-    delete store.ui.queue;
-    delete store.ui.cost;
-    store.ui.ticket = ticketId(data.repo, data.ticket);
+    openTicketView(store, ticketId(data.repo, data.ticket));
     store.deselected = false;
     store.revealOpen = true;
     store.mark('list', 'main', 'inspector', 'status');

@@ -3,6 +3,7 @@
 // the same kind has been asked for, and a running call's log and output are read again at most once a second.
 import type { CostReport } from '../../engine/cost';
 import type { RunActions } from '../actions';
+import type { TicketStory } from '../ticket-story';
 import type { Subject } from './action-registry';
 import { isMarkdown } from './drawer-view';
 import type { Region } from './host';
@@ -10,6 +11,7 @@ import { listRepos, statusOf } from './index-model';
 import { logTarget } from './inspector-view';
 import { selectedRows, shownGroups } from './list-model';
 import type { OpenRun, Store } from './store';
+import { parseTicketId } from './ticket-model';
 import { outputKey, scriptId } from './timeline-view';
 import type { InspectorTab } from './ui-state';
 
@@ -275,6 +277,49 @@ export function readCost(store: Store) {
     }
     store.mark('main', 'status');
   });
+}
+
+/** Reads the open ticket's story, dropping an answer once another ticket is open or a newer read was asked. */
+export function readTicketStory(store: Store) {
+  const { ui, host } = store;
+  const id = ui.ticket;
+  const parsed = id === undefined ? undefined : parseTicketId(id);
+  if (id === undefined || parsed === undefined) return;
+  const asked = ++store.ticketStoryRead;
+  store.ticketStory = { id, state: 'loading' };
+  store.mark('main');
+  void host.get(`/api/repos/${enc(parsed.repo)}/tickets/${enc(parsed.ticketKey)}/story`).then((answer) => {
+    if (asked !== store.ticketStoryRead || store.stopped || ui.ticket !== id) return;
+    let body: { error?: string } | TicketStory | undefined;
+    try {
+      body = JSON.parse(answer.body) as { error?: string } | TicketStory;
+    } catch {
+      body = undefined;
+    }
+    if (answer.status === 200 && body !== undefined && 'lines' in body && 'questions' in body)
+      store.ticketStory = { id, state: 'loaded', story: body };
+    else {
+      const message = body !== undefined && 'error' in body ? body.error : undefined;
+      store.ticketStory = {
+        id,
+        state: 'failed',
+        message: message ?? `the story could not be read (${answer.status})`,
+      };
+    }
+    store.mark('main');
+  });
+}
+
+/** Opens the ticket view of `id` in the centre in place of a queue or cost report, reading its story unless that view was open already. */
+export function openTicketView(store: Store, id: string) {
+  const { ui } = store;
+  const was = ui.ticket;
+  delete ui.queue;
+  delete ui.cost;
+  ui.ticket = id;
+  // A view already open keeps its story; opening it again reads it again.
+  if (was === id && store.ticketStory?.id === id && store.ticketStory.state !== 'failed') return;
+  readTicketStory(store);
 }
 
 /** Opens `repo`'s cost report in the centre in place of a queue, reading it unless it is open and read already. */

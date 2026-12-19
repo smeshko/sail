@@ -97,7 +97,10 @@ export function regions(store: Store): Record<Region, () => string> {
         return renderQueue(panel, store.queues.get(ui.queue ?? '')?.stream, ui, host.now()).value;
       }
       const ticket = openTicket(store);
-      if (ticket !== undefined) return renderTicket(ticket, ui, host.now()).value;
+      if (ticket !== undefined) {
+        const read = store.ticketStory?.id === ui.ticket ? store.ticketStory : undefined;
+        return renderTicket(ticket, ui, host.now(), read).value;
+      }
       const costRepo = openCost(store);
       if (costRepo !== undefined)
         return renderCost(costRepo, store.cost?.repo === costRepo ? store.cost : undefined, ui).value;

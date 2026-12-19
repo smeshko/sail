@@ -12,7 +12,7 @@ import { listRepos, queuePanels } from './index-model';
 import { historyWorkflows } from './list-model';
 import { fromQuery, syncUrl } from './location';
 import { queueId } from './queue-view';
-import { closeFile, openCostReport, openFile, readLog, readPrompt, selectCard } from './reads';
+import { closeFile, openCostReport, openFile, openTicketView, readLog, readPrompt, selectCard } from './reads';
 import { selectFirst } from './selection';
 import type { Store } from './store';
 import { closeDetail, reopenQueue, selectRun } from './streams';
@@ -90,9 +90,7 @@ export function navigate(store: Store, asked: Record<string, string>, moved: boo
     const id = target.ticket;
     const view = ticketView(listRepos(repos, store.host.now()), id);
     if (view !== undefined) {
-      delete ui.queue;
-      delete ui.cost;
-      ui.ticket = id;
+      openTicketView(store, id);
       store.deselected = false;
       store.revealOpen = true;
     } else
