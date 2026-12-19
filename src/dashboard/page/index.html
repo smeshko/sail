@@ -2290,6 +2290,42 @@
       .tk-run .tk-d {
         text-align: right;
       }
+      .tk-run .tk-line {
+        grid-column: 1 / -1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--fg-3);
+        font-size: 11px;
+      }
+      .tk-qs {
+        margin-top: 14px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--panel);
+      }
+      .tk-qh {
+        padding: 9px 14px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .tk-q {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 14px;
+        border-top: 1px solid var(--line);
+        font-size: 12px;
+      }
+      .tk-ask {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .tk-story-err {
+        margin-top: 14px;
+        color: var(--fg-3);
+        font-size: 12px;
+      }
       .run-link {
         flex: 0 0 auto;
         max-width: 220px;

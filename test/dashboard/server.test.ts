@@ -39,6 +39,7 @@ import {
   QUEUE_WORKFLOW,
   queueDirOf,
   SECRET,
+  seedAdw653,
   seedFixtures,
   treeHash,
 } from '../helpers/dashboard';
@@ -1512,4 +1513,28 @@ test('the 405 for another method names a rebuild among what a POST may do', asyn
   expect(((await response.json()) as { error: string }).error).toContain(
     'a clean, a rebuild, a clean of every failed run, a watch',
   );
+});
+
+test("GET /api/repos/<repo>/tickets/<ticket key>/story answers a ticket's lines and questions, and 404 for an unknown repository (ADW-702)", async () => {
+  const adw = seedAdw653();
+  try {
+    const started = startDashboard({ registryDir: adw.registryDir, port: 0 });
+    if ('refused' in started) throw new Error(started.refused);
+    servers.push(started);
+    const story = await get(started, '/api/repos/sail/tickets/ADW-653/story');
+    expect([story.status, story.type]).toEqual([200, expect.stringContaining('application/json')]);
+    const body = JSON.parse(story.body);
+    expect(body.ticketKey).toBe('ADW-653');
+    expect(body.questions).toEqual([]);
+    expect(Object.entries(body.lines).map(([id, line]) => [id, String(line).slice(0, 30)])).toEqual([
+      ['ADW-653-01M9Z0AC11KSH194VR53H063WR', 'keep: ADW-653 is kept and read'],
+      ['ADW-653-01M9ZJ79JC1KGNRTEP3R19XW60', '5 tasks, 9ed836aa..34260645, o'],
+      ['pr-404-01M9ZM6RP5TPWF5YMTYWKCMJ3J', '2 findings fixed (R1, R4); wor'],
+    ]);
+    expect((await get(started, '/api/repos/nowhere/tickets/ADW-653/story')).status).toBe(404);
+    const none = JSON.parse((await get(started, '/api/repos/sail/tickets/ADW-1/story')).body);
+    expect(none).toEqual({ ticketKey: 'ADW-1', lines: {}, questions: [] });
+  } finally {
+    adw.remove();
+  }
 });

@@ -1,0 +1,17 @@
+{
+  "number": 404,
+  "url": "fake://prs/404",
+  "title": "The review replays a changed review prompt or workflow settings file and reports the scores",
+  "body": "The review replays a changed review prompt and reports the scores.",
+  "author": "sail",
+  "base": "staging",
+  "head": "sail/ADW-653-review-replay-scores",
+  "headSha": "34260645972c5af3caa1a0a2c44424233a603ba1",
+  "baseSha": "4203211311dad98c507528d05a25fff53b821b31",
+  "draft": false,
+  "labels": [
+    "sail"
+  ],
+  "comments": [],
+  "ticketKey": "ADW-653"
+}

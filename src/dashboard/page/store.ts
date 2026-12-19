@@ -4,6 +4,7 @@
 // for a draw: it adds regions to the dirty set and schedules the flush, at most one per `FLUSH_MS`.
 import type { RunActions } from '../actions';
 import type { IndexRepo } from '../files';
+import type { TicketStory } from '../ticket-story';
 import { type Actor, inertActor } from './act';
 import type { OfferSource, Subject } from './action-registry';
 import { attention, identity } from './attention';
@@ -108,6 +109,9 @@ export interface Store {
   /** The open repository's cost report, as read, and the count of reads asked for it. */
   cost?: CostState;
   costRead: number;
+  /** The story of the open ticket view, as read for the ticket it names, and the count of reads asked. */
+  ticketStory?: TicketStoryState;
+  ticketStoryRead: number;
   /** The latest read of the offers of a selection's runs: a read that is not the latest, or that a change of the selection outran, is dropped. */
   selectionRead: number;
   lastLogRead: number;
@@ -187,6 +191,7 @@ export function createStore(host: PageHost): Store {
     promptFor: undefined,
     offersRead: 0,
     costRead: 0,
+    ticketStoryRead: 0,
     selectionRead: 0,
     lastLogRead: Number.NEGATIVE_INFINITY,
     lastOutputRead: Number.NEGATIVE_INFINITY,
@@ -236,6 +241,14 @@ export const openQueue = (store: Store) =>
 /** The repository whose cost report the centre shows, while the index lists it. */
 export const openCost = (store: Store) =>
   store.ui.cost === undefined ? undefined : store.index?.find((repo) => repo.name === store.ui.cost)?.name;
+
+/** What the page holds of a ticket's story: the ticket it was read for and how the read went. */
+export interface TicketStoryState {
+  id: string;
+  state: 'loading' | 'loaded' | 'failed';
+  story?: TicketStory;
+  message?: string;
+}
 
 /** The ticket view the centre shows, while no queue is open and the index lists the ticket. */
 export const openTicket = (store: Store): TicketView | undefined =>

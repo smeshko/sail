@@ -152,5 +152,5 @@ or a pull request body.
 - `types/`: generated from `src/sdk` by `bun run types`. `sail check` type-checks a repository against it.
 - `test/fixtures/`: `repo/` is the fixture repository, `runs/` the golden run directory, `terminal/` the golden
   terminal views, `render/` templates and their renders, and `dashboard/` recorded runs and queues, a folder per clone.
-  `bun run golden` generates `runs/`, `terminal/`, `dashboard/dense/`, `dashboard/ticket/` and `dashboard/views/`; the
+  `bun run golden` generates `runs/`, `terminal/`, `dashboard/dense/`, `dashboard/ticket/`, `dashboard/adw-653/` and `dashboard/views/`; the
   rest is data, edited by hand when a schema or line format changes.

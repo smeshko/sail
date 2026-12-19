@@ -48,6 +48,7 @@ import { renderTicket } from '../src/dashboard/page/ticket-view';
 import { renderTimeline } from '../src/dashboard/page/timeline-view';
 import { renderToasts } from '../src/dashboard/page/toast-view';
 import { type InspectorTab, initialUi, type MenuState, type UiState } from '../src/dashboard/page/ui-state';
+import { ticketStory } from '../src/dashboard/ticket-story';
 import { resolveAdapters } from '../src/engine/adapters';
 import { type AdapterConfig, readConfig } from '../src/engine/config';
 import { costReport } from '../src/engine/cost';
@@ -58,18 +59,21 @@ import { readEvents } from '../src/events/consumers/ndjson';
 import { terminalConsumer, type Verbosity } from '../src/events/consumers/terminal';
 import type { QueueEvent, SailEvent } from '../src/events/types';
 import {
+  ADW_653_KEY,
   FAKE_2_ID,
   FAKE_3_ID,
   fake2Dir,
   fakeClonePorts,
   QUEUE_WORKFLOW,
   queueDirOf,
+  seedAdw653,
   seedDense,
   seedFixtures,
   seedTicket,
   TICKET_KEY,
 } from '../test/helpers/dashboard';
 import { FAKE_4_ID } from '../test/helpers/review-fixture';
+import { writeAdw653Fixture } from './adw-653-fixture';
 import { writeDenseFixture } from './dense-fixture';
 import { writeTicketFixture } from './ticket-fixture';
 
@@ -80,6 +84,7 @@ const VIEWS = join(root, 'test', 'fixtures', 'terminal');
 const DASHBOARD_VIEWS = join(root, 'test', 'fixtures', 'dashboard', 'views');
 const DENSE_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'dense');
 const TICKET_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'ticket');
+const ADW_653_FIXTURE = join(root, 'test', 'fixtures', 'dashboard', 'adw-653');
 /** Recordings: the scripted run's, and each real set's. A set carries the `.sail/` it was recorded on, when it has one. */
 export const SESSIONS = join(root, 'test', 'fixtures', 'sessions');
 /** The golden run directory a recorded set plays back to, one folder per set. */
@@ -299,8 +304,38 @@ function renderTicketViews(): Record<string, SafeHtml> {
   try {
     const repos = listRepos(index(machine.registryDir), VIEWS_NOW);
     const view = ticketView(repos, ticketId('ticket', TICKET_KEY));
-    if (view === undefined) throw new Error('the ticket fixture lists no ticket view');
-    return { 'ticket.html': renderTicket(view, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW) };
+    const entry = findRepo(machine.registryDir, 'ticket');
+    if (view === undefined || entry === undefined) throw new Error('the ticket fixture lists no ticket view');
+    const story = ticketStory(entry, TICKET_KEY);
+    return {
+      'ticket.html': renderTicket(view, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW, {
+        id: ticketId('ticket', TICKET_KEY),
+        state: 'loaded',
+        story,
+      }),
+      ...renderAdw653View(),
+    };
+  } finally {
+    machine.remove();
+  }
+}
+
+/** The ADW-653 fixture's ticket view: its three runs, each with its story line, and no questions. */
+function renderAdw653View(): Record<string, SafeHtml> {
+  const machine = seedAdw653();
+  try {
+    const repos = listRepos(index(machine.registryDir), VIEWS_NOW);
+    const view = ticketView(repos, ticketId('sail', ADW_653_KEY));
+    const entry = findRepo(machine.registryDir, 'sail');
+    if (view === undefined || entry === undefined) throw new Error('the ADW-653 fixture lists no ticket view');
+    const story = ticketStory(entry, ADW_653_KEY);
+    return {
+      'ticket-adw-653.html': renderTicket(view, { ...initialUi(VIEWS_TZ) }, VIEWS_NOW, {
+        id: ticketId('sail', ADW_653_KEY),
+        state: 'loaded',
+        story,
+      }),
+    };
   } finally {
     machine.remove();
   }
@@ -681,6 +716,8 @@ if (import.meta.main) {
   for (const file of writeDenseFixture(DENSE_FIXTURE)) console.log(relative(root, join(DENSE_FIXTURE, file)));
   rmSync(TICKET_FIXTURE, { recursive: true, force: true });
   for (const file of writeTicketFixture(TICKET_FIXTURE)) console.log(relative(root, join(TICKET_FIXTURE, file)));
+  rmSync(ADW_653_FIXTURE, { recursive: true, force: true });
+  for (const file of writeAdw653Fixture(ADW_653_FIXTURE)) console.log(relative(root, join(ADW_653_FIXTURE, file)));
   rmSync(DASHBOARD_VIEWS, { recursive: true, force: true });
   for (const file of await renderDashboardViews(DASHBOARD_VIEWS))
     console.log(relative(root, join(DASHBOARD_VIEWS, file)));
