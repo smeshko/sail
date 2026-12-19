@@ -539,6 +539,7 @@ test('boot draws the sidebar and the list from the first index and opens no run;
     'main',
     'menu',
     'sidebar',
+    'spend',
     'status',
     'toasts',
   ]);
@@ -546,7 +547,7 @@ test('boot draws the sidebar and the list from the first index and opens no run;
   expect(host.open('run=')).toEqual([]);
   host.renders = [];
   host.advance(100);
-  expect(host.renders.sort()).toEqual(['list', 'main', 'sidebar', 'status']);
+  expect(host.renders.sort()).toEqual(['list', 'main', 'sidebar', 'spend', 'status']);
   expect(host.regions.status).toContain('<span>Active</span><span>1 waiting on you</span>');
   expect(host.regions.sidebar).toContain('<span class="nm">alpha</span>');
   expect(host.regions.sidebar).toContain('<span class="nm">beta</span>');
@@ -1820,7 +1821,7 @@ test("a region whose draw throws shows that it couldn't be drawn, and every othe
   host.renders = [];
   host.push(host.open('index')[0], broken);
   expect(() => host.advance(100)).not.toThrow();
-  expect(host.renders.sort()).toEqual(['list', 'sidebar']);
+  expect(host.renders.sort()).toEqual(['list', 'sidebar', 'spend']);
   expect(host.regions.list).toContain('this part of the page could not be drawn');
   expect(cards(host.regions.main)).toHaveLength(8);
 });
@@ -7093,5 +7094,51 @@ describe("the flow lens reads a call's result.json again once it may have change
     host.advance(100);
     expect(reads('implement#1')).toHaveLength(2);
     expect(host.regions.main).toContain('→ commits abcdef0');
+  });
+});
+
+describe('the top bar spend (ADW-682)', () => {
+  /** The index with the first run of each repository started now, the first of them with `costUsd` and a second repository's own. */
+  const withToday = (costs: [number, number]) => {
+    const message = indexMessage();
+    const startedAt = new Date(host.clock).toISOString();
+    message.repos.forEach((repo, at) => {
+      const run = repo.runs[0];
+      if (run === undefined) return;
+      run.startedAt = startedAt;
+      run.summary = {
+        ...(run.summary ?? ({} as NonNullable<typeof run.summary>)),
+        startedAt,
+        totals: { usage: { costUsd: costs[at] ?? 0 } },
+      } as NonNullable<typeof run.summary>;
+    });
+    return message;
+  };
+
+  test('a first index draws the sum and count of today’s runs, a larger cost in a later one moves it with no read', () => {
+    host.narrowed = false;
+    page = boot(host);
+    host.push(host.open('index')[0], withToday([1.5, 2]));
+    host.advance(100);
+    const { reads } = host;
+    expect(host.regions.spend).toContain('<b>$3.50</b><span class="spend-rest"> today · 2 runs</span>');
+    expect(host.regions.spend).toContain('across every repository');
+    host.push(host.open('index')[0], withToday([4, 2]));
+    host.advance(100);
+    expect(host.regions.spend).toContain('<b>$6.00</b>');
+    expect(host.reads).toEqual(reads);
+  });
+
+  test('a click on it opens the cost report of the open run’s repository on its today window', () => {
+    host.narrowed = false;
+    page = boot(host);
+    host.push(host.open('index')[0], withToday([1, 2]));
+    host.click({ action: 'select-run', repo: 'beta', run: FAKE_3_ID });
+    host.click({ action: 'open-cost-today' });
+    host.advance(100);
+    expect(page.ui.view).toBe('cost');
+    expect(page.ui.cost).toBe('beta');
+    expect(host.urls.at(-1)).toEqual({ query: 'cost=beta&since=today&view=cost', push: true });
+    expect(host.reads.map((read) => read.path)).toContain('/api/repos/beta/cost?since=today');
   });
 });

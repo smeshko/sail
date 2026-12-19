@@ -7,7 +7,7 @@ import { renderEmpty, renderViewStatus } from './empty-view';
 import { syncOpen } from './focus';
 import { REGIONS, type Region } from './host';
 import { html } from './html';
-import { listRepos, statusOf } from './index-model';
+import { listRepos, statusOf, todaySpend } from './index-model';
 import { renderInspector } from './inspector-view';
 import { renderSheet } from './keys-view';
 import { filterRows, groupsOf, shownGroups, viewCounts } from './list-model';
@@ -36,7 +36,7 @@ import {
 import { renderTicket, renderTicketStatus } from './ticket-view';
 import { renderTimeline } from './timeline-view';
 import { renderToasts } from './toast-view';
-import { topButton } from './top-bar';
+import { renderSpend, topButton } from './top-bar';
 
 /** How often a running time is drawn again. */
 export const TICK_MS = 1000;
@@ -72,6 +72,10 @@ export function regions(store: Store): Record<Region, () => string> {
           : [];
       return renderList(ui.view, repos, ui, host.now(), store.offers, items).value;
     },
+    spend: () =>
+      store.index === undefined
+        ? ''
+        : renderSpend(todaySpend(listRepos(store.index, host.now()), { now: host.now(), tz: ui.tz })).value,
     link: () => topButton('copy-link').value,
     main: () => {
       const panel = openQueue(store);

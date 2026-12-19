@@ -324,7 +324,7 @@ export function onIndex(store: Store, text: string, onStart: (asked: Record<stri
   if (ui.cost !== undefined && openCost(store) === undefined) delete ui.cost;
   if (ui.ticket !== undefined && openTicket(store) === undefined) delete ui.ticket;
   syncUrl(store, false);
-  store.mark('sidebar', 'list', 'main', 'inspector', 'status');
+  store.mark('sidebar', 'spend', 'list', 'main', 'inspector', 'status');
   // The command menu draws its rows from the index's offers too.
   if (ui.menu !== undefined) store.mark('menu');
   tick(store);

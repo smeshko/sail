@@ -1,5 +1,7 @@
 // The top bar's buttons and the view actions' words, declared once: the bar and the command menu read them, and the
 // inspector's label and key are the shortcut sheet's own `NAV` entry, so each action has one name and one icon. Pure.
+
+import { cost } from './format';
 import { html, type SafeHtml } from './html';
 import { type IconName, icon } from './icons';
 import { NAV, withKey } from './keymap';
@@ -35,4 +37,12 @@ export function topButton(id: ViewActionId): SafeHtml {
     return html`<button id="pin-inspector" class="btn" type="button" data-action="${id}" aria-label="${action.label}" aria-pressed="false" title="${tip}">${glyph}</button>`;
   }
   return html`<button class="btn" type="button" data-action="${id}" aria-label="${action.label}" title="${tip}">${glyph}</button>`;
+}
+
+/** Today's spend as the top bar draws it, in the `spend` region. Empty before the first index. */
+export function renderSpend(spend: { usd: number; runs: number } | undefined): SafeHtml {
+  if (spend === undefined) return html``;
+  const amount = cost(spend.usd);
+  const runs = `${spend.runs} ${spend.runs === 1 ? 'run' : 'runs'}`;
+  return html`<button class="spend" type="button" data-action="open-cost-today" title="spend today across every repository: ${amount} · ${runs}"><b>${amount}</b><span class="spend-rest"> today · ${runs}</span></button>`;
 }

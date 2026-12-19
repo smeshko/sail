@@ -43,7 +43,7 @@ function dropSelectionRead(store: Store) {
 export type Action = (store: Store, data: Record<string, string>) => void;
 
 /** The clicks that open a run or queue in the centre, and so give it the keys: a list row's, or a link to a run. */
-const OPENS = new Set(['select-run', 'select-queue', 'select-ticket', 'select-cost', 'open']);
+const OPENS = new Set(['select-run', 'select-queue', 'select-ticket', 'select-cost', 'open-cost-today', 'open']);
 
 /**
  * Applies a change to what the list shows, selecting the first row left when it dropped the open row. It writes no URL:
@@ -114,6 +114,27 @@ export const actions: Record<string, Action> = {
     store.deselected = false;
     store.revealOpen = true;
     store.mark('list', 'main', 'inspector', 'status');
+  },
+  'open-cost-today': (store) => {
+    const { ui } = store;
+    const repos = listRepos(store.index ?? [], store.host.now()).map((repo) => repo.name);
+    // The repository open now: its cost report, run, queue or ticket, else the one the list filters on, else the first.
+    const open = [ui.cost, store.run?.repo, ui.queue?.split('/')[0], ui.ticket?.split('/')[0], ui.repoFilter].find(
+      (name) => name !== undefined && repos.includes(name),
+    );
+    const repo = open ?? repos[0];
+    ui.view = 'cost';
+    ui.costSince = 'today';
+    ui.listFilter = '';
+    store.ui.listSelected = [];
+    store.fresh.add('list');
+    if (repo !== undefined) {
+      endMissing(store);
+      openCostReport(store, repo);
+    }
+    store.deselected = false;
+    store.revealOpen = true;
+    store.mark('sidebar', 'list', 'main', 'inspector', 'status');
   },
   'cost-since': (store, data) => {
     const window = COST_WINDOWS.find((each) => each === data.since);

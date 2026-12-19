@@ -229,6 +229,24 @@
       .spacer {
         flex: 1;
       }
+      .spend {
+        font-family: var(--mono);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        padding: 3px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--fg-3);
+        cursor: pointer;
+      }
+      .spend b {
+        color: var(--fg);
+        font-weight: 650;
+      }
+      .spend:hover {
+        background: var(--hover);
+      }
       .btn {
         font-family: var(--mono);
         font-size: 12px;
@@ -3089,6 +3107,9 @@
         .brand-t {
           display: none;
         }
+        .spend-rest {
+          display: none;
+        }
         :root[data-detail="open"] .main:has(.tl-top) > .back {
           display: none;
         }
@@ -3125,6 +3146,7 @@
       <header class="top">
         <button class="btn sidebar-btn" type="button" data-action="toggle-sidebar" aria-label="sidebar" title="sidebar"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM6 3v10"/></svg></button>
         <div class="brand"><i></i><span class="brand-t">sail dashboard</span></div>
+        <div id="spend"></div>
         <div class="spacer"></div>
         <div id="link"></div>
         <button class="btn" type="button" data-action="toggle-theme" aria-label="switch theme" title="switch theme"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
