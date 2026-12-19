@@ -364,6 +364,8 @@ interface Payloads {
     turn: number;
     tokens: { input: number; cacheRead: number; cacheWrite: number; output: number };
     costUsdSoFar: number;
+    /** The provider's own total for the session, which replaces the turn estimates. It is no turn of its own. */
+    providerTotal?: true;
   };
   /** A step's budget carries its call's key, and the run's carries none. */
   'budget:warning': { key?: string; budget: 'turns' | 'usd' | 'minutes'; limit: number; used: number };

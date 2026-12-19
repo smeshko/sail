@@ -405,6 +405,7 @@ _Avoid_: continued session, warm session, thread
 One model reply of a session and the tool calls it asks for, numbered from 1 within its session; the harness reports usage per turn in a `usage:update`, with its tokens and cost so far, a subagent's included in the turn whose tool call runs it.
 The dashboard keeps one turn record per turn of each session of a call: the latest update's cumulative tokens (`cacheWrite` included) and cost, and where in the call's timeline the turn ends.
 A repeated turn number within one session replaces its record's numbers and its end, and a new session's turns start new records, measured from zero.
+An update marked `providerTotal` keeps no turn record.
 _Avoid_: round, step (a stage's body), message
 
 **Transcript**:
@@ -784,6 +785,7 @@ _Avoid_: bill, invoice, spend report
 The tokens and cost an agent step consumed, reported per turn by the harness.
 A harness that prices turns itself reports that estimate as the running cost, until the provider's own total replaces it.
 The claude-code harness also reports a subagent's tokens as they come, in an update that opens no turn.
+It marks the update that carries the provider's own total as `providerTotal`, which is no turn.
 A harness that cannot report usage does not qualify.
 A call on the first model of an alias that sets a `price` is recorded at that price: its tokens at the alias's rates replace the harness's figure in its events, result and summary, and a try on a backup keeps the harness's own.
 A Jev call reports its tokens too, on its `jev:asked`, when its adapter has them.

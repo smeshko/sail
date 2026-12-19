@@ -1851,7 +1851,7 @@
       "unevaluatedProperties": false
     },
     "usageUpdate": {
-      "description": "cumulative within its session: the last one before the session's end is what it spent",
+      "description": "cumulative within its session: the last one before the session's end is what it spent; one marked providerTotal carries the provider's own total and is no turn",
       "type": "object",
       "$ref": "#/$defs/callEnvelope",
       "properties": {
@@ -1867,7 +1867,8 @@
           "required": ["input", "cacheRead", "cacheWrite", "output"],
           "additionalProperties": false
         },
-        "costUsdSoFar": { "type": "number", "minimum": 0 }
+        "costUsdSoFar": { "type": "number", "minimum": 0 },
+        "providerTotal": { "const": true }
       },
       "required": ["turn", "tokens", "costUsdSoFar"],
       "unevaluatedProperties": false

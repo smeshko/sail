@@ -1,6 +1,7 @@
 // The event unions and `sail.event.v1` name the same types, in the same order: a run's, then a queue's.
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { validateDocument } from '../../src/engine/schemas';
 import { EVENT_TYPES, type ProviderEvent, QUEUE_EVENT_TYPES } from '../../src/events/types';
 
 // An adapter emits a provider event without a key, and its caller stamps one: a workspace event never has one. Checked
@@ -60,4 +61,20 @@ test("sail.event.v1's type enum is EVENT_TYPES, then the 16 QUEUE_EVENT_TYPES fr
   ]);
   expect(types.indexOf('watch:added')).toBe(types.indexOf('error:port') + 1);
   expect(types.indexOf('queue:dropped')).toBe(types.indexOf('queue:skipped_leased') + 1);
+});
+
+test('a usage:update validates with providerTotal: true and is refused with providerTotal: false', () => {
+  const update = {
+    seq: 1,
+    ts: '2026-09-28T09:00:00.000Z',
+    type: 'usage:update',
+    runId: 'FAKE-1-01M3BWNZM08Q4T6V2XRJ5KWD3N',
+    key: 'implement#1',
+    turn: 2,
+    tokens: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 },
+    costUsdSoFar: 0.5,
+  };
+  expect(validateDocument('sail.event.v1', { ...update, providerTotal: true })).toEqual([]);
+  expect(validateDocument('sail.event.v1', update)).toEqual([]);
+  expect(validateDocument('sail.event.v1', { ...update, providerTotal: false }).length).toBeGreaterThan(0);
 });
