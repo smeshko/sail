@@ -178,6 +178,12 @@ describe("a run's line", () => {
     expect(storyLine({ runId: 'r', entries: [entry('judge', {})] })).toBe('no findings fixed');
   });
 
+  test('a run whose implement output has no tasks, with no plan, has no line rather than "0 tasks"', () => {
+    const run: StoryRun = { runId: 'FAKE-1-x', entries: [entry('implement', { summary: 'implemented' })] };
+    expect(storyLine(run)).toBeUndefined();
+    expect(foldStory('FAKE-1', [run]).lines).toEqual({});
+  });
+
   test('a run whose journal holds none of the stages has no line', () => {
     expect(storyLine({ runId: 'x', entries: [entry('spec', { summary: 'a' })] })).toBeUndefined();
     expect(storyLine({ runId: 'x', entries: [] })).toBeUndefined();

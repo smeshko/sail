@@ -75,12 +75,14 @@ function groomLine(entries: JournalEntry[]): string | undefined {
   return verdict === undefined ? sentence : `${verdict}: ${sentence}`;
 }
 
-function factoryLine(entries: JournalEntry[]): string {
-  const implemented = entries
+function factoryLine(entries: JournalEntry[]): string | undefined {
+  const calls = entries
     .filter((entry) => entry.stage === 'implement' && entry.step === undefined)
-    .sort((a, b) => a.call - b.call)
-    .map((entry) => list(fields(entry.output).tasks).map(fields));
+    .sort((a, b) => a.call - b.call);
   const planned = list(fields(fields(lastOutput(entries, 'load-plan')).plan).tasks).length;
+  // An implement that reports no tasks, with no plan to count, says nothing a line could: the run shows its outcome alone.
+  if (planned === 0 && !calls.some((entry) => Array.isArray(fields(entry.output).tasks))) return undefined;
+  const implemented = calls.map((entry) => list(fields(entry.output).tasks).map(fields));
   const done = new Set(implemented.flat().flatMap((task) => (str(task.id) === undefined ? [] : [str(task.id)])));
   const count = planned > 0 ? planned : done.size;
   // A task that changed no file reports a null commit, so the range runs between the tasks that made one.
