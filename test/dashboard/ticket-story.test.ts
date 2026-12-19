@@ -29,12 +29,32 @@ const entry = (stage: string, output: unknown, call = 1): JournalEntry => ({
 });
 
 const question = (ask: string) => ({ ask, options: [], recommend: '', why: '', cites: [] });
+/** Act's comment as groom's act stage writes it, its `## Open questions` section listing `asks`. */
+const comment = (runId: string, asks: string[]): string =>
+  [
+    '## Worth',
+    '',
+    'Kept.',
+    '',
+    '## Open questions',
+    '',
+    ...(asks.length === 0
+      ? ['- none']
+      : asks.flatMap((ask, at) => [`${at + 1}. ${ask}`, '   - a: one', '', '   Why: because (`x`)', ''])),
+    '',
+    '## Actions',
+    '',
+    '- none',
+    '',
+    `sail run ${runId} groomed this ticket.`,
+  ].join('\n');
 const groom = (runId: string, startedAt: string, extra: JournalEntry[] = []): StoryRun => ({
   runId,
   startedAt,
   entries: [
     entry('worth', { verdict: 'keep' }),
     entry('decide', { summary: 'It is kept. And more.', questions: [question('Which one?'), question('Where?')] }),
+    entry('act', { comment: comment(runId, ['Which one?', 'Where?']) }),
     ...extra,
   ],
 });
@@ -154,13 +174,43 @@ describe('the questions groom asked', () => {
     expect(story.questions.map((each) => each.settled)).toEqual(['open', 'open']);
   });
 
-  test("a groom run with none from decide lists the planner's", () => {
+  test("a groom run with none from decide lists the planner's, as its comment posted them", () => {
     const run: StoryRun = {
       runId: 'g1',
       startedAt: '2026-12-16T08:00:00.000Z',
-      entries: [entry('decide', { summary: 's', questions: [] }), entry('plan', { questions: [question('Plan?')] })],
+      entries: [
+        entry('decide', { summary: 's', questions: [] }),
+        entry('plan', { questions: [question('Plan?')] }),
+        entry('act', { comment: comment('g1', ['Plan?']) }),
+      ],
     };
     expect(foldStory('T', [run]).questions).toEqual([{ ask: 'Plan?', runId: 'g1', settled: 'open' }]);
+  });
+
+  test('questions the judge confirmed but an action kept off the comment are not listed', () => {
+    const run: StoryRun = {
+      runId: 'g1',
+      startedAt: '2026-12-16T08:00:00.000Z',
+      entries: [
+        entry('decide', { summary: 's', questions: [question('Which one?')] }),
+        entry('act', { comment: comment('g1', []) }),
+      ],
+    };
+    expect(foldStory('T', [run]).questions).toEqual([]);
+  });
+
+  test('a groom run with no act call, or whose comment is a URL, lists none', () => {
+    const runs: StoryRun[] = [
+      { runId: 'g1', entries: [entry('decide', { summary: 's', questions: [question('Which one?')] })] },
+      {
+        runId: 'g2',
+        entries: [
+          entry('decide', { summary: 's', questions: [question('Which one?')] }),
+          entry('act', { comment: 'https://linear.app/x/issue/T-1' }),
+        ],
+      },
+    ];
+    expect(foldStory('T', runs).questions).toEqual([]);
   });
 
   test('the later run is the next by start time whatever order the runs come in', () => {

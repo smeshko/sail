@@ -122,15 +122,21 @@ export function storyLine(run: StoryRun): string | undefined {
 
 const byStart = (a: StoryRun, b: StoryRun): number => (a.startedAt ?? '').localeCompare(b.startedAt ?? '');
 
-/** The questions each groom run asked a person: the judge's when it confirmed any, else the planner's. */
+/**
+ * The questions a groom run put to a person: the numbered items of the `## Open questions` section its act stage's
+ * comment posted, each item's first line, as the next run's rulings number them `Q1..Qn` (lib/rulings.mjs
+ * `earlierQuestions`). None when the run commented none, or its comment is the ticket's URL a later try gives.
+ */
 function askedOf(run: StoryRun): string[] {
-  const asks = (output: Fields | undefined) =>
-    list(output?.questions).flatMap((each) => {
-      const ask = str(fields(each).ask);
-      return ask === undefined ? [] : [ask];
-    });
-  const decided = asks(lastOutput(run.entries, 'decide'));
-  return decided.length > 0 ? decided : asks(lastOutput(run.entries, 'plan'));
+  const lines = (str(lastOutput(run.entries, 'act')?.comment) ?? '').split('\n');
+  const heading = lines.findIndex((line) => /^## Open questions\s*$/.test(line));
+  if (heading < 0) return [];
+  const rest = lines.slice(heading + 1);
+  const end = rest.findIndex((line) => /^## /.test(line));
+  return (end < 0 ? rest : rest.slice(0, end)).flatMap((line) => {
+    const item = /^\d+\. (.*)$/.exec(line)?.[1]?.trim();
+    return item === undefined || item === '' ? [] : [item];
+  });
 }
 
 /** The questions groom asked across `runs`, each `ruled` when the next groom run's rulings answered it at its threshold. */
