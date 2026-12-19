@@ -13,7 +13,7 @@ import { clock, cost, duration, tokens } from './format';
 import { html, raw, type SafeHtml, text } from './html';
 import type { Loaded } from './inspector-view';
 import { elapsedMs, type StageCard, type TimelineEntry, type TimelineScript, type TimelineTool } from './run-model';
-import { contextLine, lastTurnLine, type TurnBar, turnBars } from './turns';
+import { contextLine, lastTurnLine, type TurnBar, totalLine, turnBars } from './turns';
 import { FILTERS, pillOf, type TimelineFilter, type UiState } from './ui-state';
 
 /** A call or step's stdout and stderr, as the shell read them for its timeline. */
@@ -99,6 +99,7 @@ const tipOf = (bar: TurnBar): string =>
 function strip(card: StageCard, ui: UiState): SafeHtml {
   if (card.turnUsage.length === 0) return html``;
   const bars = turnBars(card.turnUsage);
+  const totalText = totalLine(card.turnUsage, card.usageTotals);
   return html`<div class="tb-head"><span class="tb-title">cost per turn</span><span class="tb-legend"><span class="k k-cr"><i class="sw"></i>cache read</span><span class="k k-cw" title="cache write wins when both"><i class="sw"></i>cache write &gt; 3k</span><span class="k k-out"><i class="sw"></i>output-heavy</span></span></div><div class="tb-strip" data-scroll="turns" role="group" aria-label="Cost per turn">${bars.map(
     (bar, i) => {
       const tip = tipOf(bar);
@@ -108,7 +109,7 @@ function strip(card: StageCard, ui: UiState): SafeHtml {
         bar.capped ? html`<span class="tb-cap">${cost(bar.costUsd)}</span>` : ''
       }<span class="tb-tip">${tip}</span></button>`;
     },
-  )}</div><div class="tb-foot"><span>turn ${bars[0]?.turn}</span><span class="tb-last">${lastTurnLine(bars)}</span></div><div class="tb-line">${contextLine(card.turnUsage)}</div>`;
+  )}</div><div class="tb-foot"><span>turn ${bars[0]?.turn}</span><span class="tb-last">${lastTurnLine(bars)}</span></div><div class="tb-line">${contextLine(card.turnUsage)}</div>${totalText === undefined ? '' : html`<div class="tb-total">${totalText}</div>`}`;
 }
 
 /** A chip for each kind of entry in `entries`, with its count, and `all` while one of them is hidden. */

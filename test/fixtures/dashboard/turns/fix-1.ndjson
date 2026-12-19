@@ -28,4 +28,4 @@
 {"type":"usage:update","key":"fix#1","turn":26,"tokens":{"input":52,"cacheRead":2030959,"cacheWrite":43880,"output":369},"costUsdSoFar":0.7648198}
 {"type":"usage:update","key":"fix#1","turn":27,"tokens":{"input":54,"cacheRead":2125920,"cacheWrite":44643,"output":385},"costUsdSoFar":0.790244}
 {"type":"usage:update","key":"fix#1","turn":28,"tokens":{"input":56,"cacheRead":2221644,"cacheWrite":45001,"output":389},"costUsdSoFar":0.8123408}
-{"type":"usage:update","key":"fix#1","turn":31,"tokens":{"input":6108,"cacheRead":2221644,"cacheWrite":45001,"output":12001},"costUsdSoFar":1.0447960000000003}
+{"type":"usage:update","key":"fix#1","turn":31,"tokens":{"input":6108,"cacheRead":2221644,"cacheWrite":45001,"output":12001},"costUsdSoFar":1.0447960000000003,"providerTotal":true}
