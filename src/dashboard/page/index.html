@@ -2452,8 +2452,7 @@
         background: var(--bg);
       }
       .tb {
-        flex: 1 0 8px;
-        max-width: 24px;
+        flex: 1 1 4px;
         height: 40px;
         min-height: 24px;
         display: flex;
@@ -2506,19 +2505,47 @@
       .tb:focus-visible .tb-tip {
         display: block;
       }
-      .tb-legend {
+      .tb-head,
+      .tb-foot {
         display: flex;
+        justify-content: space-between;
         gap: 12px;
         padding: 2px 14px;
         font-size: 11px;
         color: var(--fg-4);
         background: var(--bg);
       }
-      .tb-legend .k-cw {
-        color: var(--warn);
+      .tb-title {
+        color: var(--fg-3);
       }
-      .tb-legend .k-out {
-        color: var(--run);
+      .tb-legend {
+        display: flex;
+        gap: 12px;
+      }
+      .tb-legend .k {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .sw {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+      }
+      .k-cr .sw {
+        background: var(--fg-4);
+      }
+      .k-cw .sw {
+        background: var(--warn);
+      }
+      .k-out .sw {
+        background: var(--run);
+      }
+      .tb-last {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .tb-line {
         padding: 0 14px 4px;

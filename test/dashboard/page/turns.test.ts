@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cost } from '../../../src/dashboard/page/format';
 import { foldRun, type TurnUsage } from '../../../src/dashboard/page/run-model';
-import { contextLine, turnBars } from '../../../src/dashboard/page/turns';
+import { contextLine, lastTurnLine, turnBars } from '../../../src/dashboard/page/turns';
 import { DASHBOARD_FIXTURES } from '../../helpers/dashboard';
 
 const at = { ts: '2026-09-25T09:00:30.000Z', runId: 'x', key: 'fix#1' };
@@ -53,7 +53,7 @@ test('fix#1 gives 29 bars, the last at $0.23 capped and mostly output, five cach
 });
 
 test("fix#1's context line", () => {
-  expect(contextLine(fixture())).toBe('context 51.1k → 95.7k cached tokens a turn · 98% of input cached');
+  expect(contextLine(fixture())).toBe('context 57.6k → 95.7k cached tokens a turn · 98% of input cached');
 });
 
 test("each session's first turn is measured from zero", () => {
@@ -80,4 +80,19 @@ test('a source that restarts its count never draws a negative bar', () => {
 test('no usage gives no bars', () => {
   expect(turnBars([])).toEqual([]);
   expect(contextLine([])).toBe('no cached tokens read');
+});
+
+test('a first turn that read nothing from cache still starts the context line at its whole context', () => {
+  const first: TurnUsage = { ...record(0, 1, 0, 0, 0.1), input: 8000, cacheWrite: 2000 };
+  const second: TurnUsage = { ...record(0, 2, 0, 0, 0.2), input: 8100, cacheRead: 10000, cacheWrite: 2000 };
+  expect(contextLine([first, second])).toBe('context 10.0k → 10.0k cached tokens a turn · 50% of input cached');
+});
+
+test("fix#1's last turn line", () => {
+  expect(lastTurnLine(turnBars(fixture()))).toBe('last turn $0.23 · 22% of the call (11.6k output) · 31');
+});
+
+test('no bars give no last turn line, and a zero-cost call gives 0%', () => {
+  expect(lastTurnLine([])).toBeUndefined();
+  expect(lastTurnLine(turnBars([record(0, 1, 0, 0, 0)]))).toBe('last turn $0.00 · 0% of the call (0 output) · 1');
 });

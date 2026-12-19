@@ -242,6 +242,14 @@ test('a filter that hides every entry says so, and a call with no entries has no
   expect(renderTimeline(spec([]), ui(), NOW).value).not.toContain('class="tl-f"');
 });
 
+test('a call with entries but no failure still shows an errors 0 chip, last', () => {
+  const card = spec([{ ...at, seq: 901, type: 'agent:thinking', text: 'pondering' }]);
+  const markup = renderTimeline(card, ui(), NOW).value;
+  expect(markup).toContain(
+    '<div class="tl-f"><button class="tog f-thinking on" data-action="toggle-filter" data-filter="thinking">thinking <span class="n">1</span></button><button class="tog f-errors on" data-action="toggle-filter" data-filter="errors">errors <span class="n">0</span></button></div>',
+  );
+});
+
 test('a step script ignores output keyed only by its call', () => {
   const card = foldRun(readEvents(GOLDEN_RUN)).cards.find((card) => card.key === 'publish#1') as StageCard;
   expect(
@@ -343,16 +351,31 @@ test("fix#1's timeline opens with 29 cost bars, the last capped at $0.23, five c
   expect(bars.at(-1)).toContain('tb-out');
 });
 
-test("the strip's legend and context line sit in the pinned top above the filters", () => {
+test("the strip's heading, legend, first and last turn and context line sit in the pinned top above the filters", () => {
   const markup = renderTimeline(fix(), ui(), NOW).value;
   const top = markup.indexOf('class="tl-top"');
-  const line = markup.indexOf('context 51.1k → 95.7k cached tokens a turn · 98% of input cached');
+  const line = markup.indexOf('context 57.6k → 95.7k cached tokens a turn · 98% of input cached');
   expect(top).toBeGreaterThan(-1);
   expect(line).toBeGreaterThan(top);
   expect(line).toBeLessThan(markup.indexOf('<div class="tl">'));
-  expect(markup).toContain('cache write over 3k');
-  expect(markup).toContain('mostly output');
-  expect(markup.indexOf('class="tb-strip"')).toBeGreaterThan(markup.indexOf('class="d-h tl-h"'));
+  const head = markup.indexOf('class="tb-head"');
+  const strip = markup.indexOf('class="tb-strip"');
+  const foot = markup.indexOf('class="tb-foot"');
+  expect(head).toBeGreaterThan(top);
+  expect(strip).toBeGreaterThan(head);
+  expect(foot).toBeGreaterThan(strip);
+  expect(line).toBeGreaterThan(foot);
+  const headText = markup.slice(head, strip);
+  expect(headText).toContain('cost per turn');
+  expect(headText.indexOf('cache read')).toBeGreaterThan(headText.indexOf('cost per turn'));
+  expect(headText.indexOf('cache write &gt; 3k')).toBeGreaterThan(headText.indexOf('cache read'));
+  expect(headText.indexOf('output-heavy')).toBeGreaterThan(headText.indexOf('cache write &gt; 3k'));
+  const footText = markup.slice(foot, line);
+  expect(footText).toContain('<span>turn 1</span>');
+  expect(footText).toContain('last turn $0.23 · 22% of the call (11.6k output) · 31');
+  expect(markup).not.toContain('mostly output');
+  expect(markup).not.toContain('cache write over 3k');
+  expect(strip).toBeGreaterThan(markup.indexOf('class="d-h tl-h"'));
 });
 
 test("a running call's strip gains a bar with each turn", () => {

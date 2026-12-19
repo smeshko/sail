@@ -1,7 +1,7 @@
 // A call's turns as the cost-per-turn strip draws them: one bar per turn with its cost and token deltas, the marks that
 // make a cache bust or a runaway answer stand out, and the line that sums up the context. Pure: the view holds no
 // arithmetic. The thresholds are page constants.
-import { tokens } from './format';
+import { cost, tokens } from './format';
 import type { TurnUsage } from './run-model';
 
 export interface TurnBar {
@@ -100,7 +100,7 @@ export function turnBars(records: readonly TurnUsage[]): TurnBar[] {
 /** How the context grew and how much of the input was cached, in one line. */
 export function contextLine(records: readonly TurnUsage[]): string {
   const all = deltas(records);
-  const first = all[0]?.cacheRead ?? 0;
+  const first = (all[0]?.input ?? 0) + (all[0]?.cacheRead ?? 0) + (all[0]?.cacheWrite ?? 0);
   const last = [...all].reverse().find((d) => d.cacheRead > 0)?.cacheRead;
   if (last === undefined) return 'no cached tokens read';
   const ends = records.filter((record, i) => records[i + 1]?.session !== record.session);
@@ -108,4 +108,13 @@ export function contextLine(records: readonly TurnUsage[]): string {
   const total = sum('input') + sum('cacheRead') + sum('cacheWrite');
   const share = total > 0 ? Math.round((sum('cacheRead') / total) * 100) : 0;
   return `context ${tokens(first)} → ${tokens(last)} cached tokens a turn · ${share}% of input cached`;
+}
+
+/** The last turn's cost, its share of the call, its output and its number, in one line. */
+export function lastTurnLine(bars: readonly TurnBar[]): string | undefined {
+  if (bars.length === 0) return undefined;
+  const last = bars[bars.length - 1] as TurnBar;
+  const sum = bars.reduce((n, bar) => n + bar.costUsd, 0);
+  const share = sum > 0 ? Math.round((last.costUsd / sum) * 100) : 0;
+  return `last turn ${cost(last.costUsd)} · ${share}% of the call (${tokens(last.output)} output) · ${last.turn}`;
 }

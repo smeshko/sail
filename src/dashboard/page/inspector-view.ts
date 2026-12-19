@@ -228,12 +228,13 @@ function agent(
         }<div class="logbar"><button class="btn" data-action="open-file" data-name="prompt.md" data-path="${made.path}">open prompt.md</button>${
           made.source === undefined
             ? ''
-            : html`<button class="btn" data-action="open-file" data-name="prompt.md" data-path="${made.path}" data-against="${made.source}">diff against source</button>`
+            : html`<button class="btn" data-action="open-file" data-name="prompt.md" data-path="${made.path}" data-against="${made.source}">diff vs stage source</button>`
         }</div></div>`;
+  const model = card.model ?? '—';
+  const named = entry?.alias === undefined ? model : `${model} (${entry.alias})`;
   return html`<div class="grp"><div class="grp-t">call</div>${kv([
-    ['model', card.backup === true ? `${card.model ?? '—'} · backup` : (card.model ?? '—')],
+    ['model', card.backup === true ? `${named} · backup` : named],
     ['effort', card.effort ?? '—'],
-    ['alias', entry?.alias ?? '—'],
     ['harness', card.harness ?? 'default'],
     ['session', card.session?.id ?? '—'],
   ])}</div>

@@ -1375,7 +1375,8 @@ _Avoid_: feed, activity, live log, stream (the event stream's word)
 **Cost-per-turn strip**:
 The bars above a timeline, one per turn record of the call, each its turn's cost and tokens less the turn's before it in the same session.
 A turn that wrote over 3,000 cache tokens is marked as a cache write, else one whose output outweighs the rest at Anthropic's price ratios as mostly output, and the scale tops out at three times the median turn's cost, a bar over it drawn capped.
-A line under it sums up how the cached context grew and how much of the input was cached.
+It spans the timeline's width under a `cost per turn` heading with a swatch legend (cache read, cache write over 3,000, output-heavy), names its first turn at the left and sums up its last turn at the right: its cost, its share of the call, its output and its number.
+A line under it sums up how the cached context grew, from the first turn's whole context, and how much of the input was cached.
 Each bar is a button: selecting one (`select-turn`, kept as `ui.turn`) scrolls the timeline to the turn's first entry, and a change of call or run lets it go.
 _Avoid_: cost chart, turn graph, sparkline
 
@@ -1400,7 +1401,7 @@ _Avoid_: flow (alone), pipeline view, handoff graph
 
 **Inspector**:
 The dashboard's panel for one call, with its overview, files, permissions and log tabs, and for an agent call an agent tab between permissions and log.
-The agent tab says what the call was told: its model, effort, model alias, harness and session, its budget used against the stage's limits as a meter each for turns, dollars and minutes, its prompt's make-up from its prompt parts, the first lines of its task with buttons to open `prompt.md` and diff it against its `source`, its output schema with its validation, and the bindings it consumed.
+The agent tab says what the call was told: its model with its model alias, effort, harness and session, its budget used against the stage's limits as a meter each for turns, dollars and minutes, its prompt's make-up from its prompt parts, the first lines of its task with buttons to open `prompt.md` and diff it against its stage's source, its output schema with its validation, and the bindings it consumed.
 It explains a denial from the run's files alone: the command, the rule, and the step's permissions under it.
 It opens when a stage card is selected and closes with it; `i` pins it open.
 _Avoid_: details pane, drawer
