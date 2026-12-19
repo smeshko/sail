@@ -27,7 +27,7 @@ every builder's stages read:
 ```yaml
 conventions: [CLAUDE.md]
 # The absolute path of the snapshot, or one relative to the repository.
-workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.5.0, version: 1.5.0 }
+workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.6.0, version: 1.6.0 }
 ```
 
 - `.sail/memory/groom.yaml` and `.sail/memory/review.yaml`, each `entries: []` to start.
@@ -50,7 +50,7 @@ export default factory({
 ```
 
 The other builders take the same arguments: `groom()` (`workflows/groom/builder`, also `labelGroups`),
-`reviewWorkflow()` and `reviewLight()` (also `leakCheck` and `reviewers`), `chore()`, `hotfix()` and `triage()`.
+`reviewWorkflow()` and `reviewLight()` (also `leakCheck`, `reviewers` and `merge`), `chore()`, `hotfix()` and `triage()`.
 
 | Argument | Default | |
 | --- | --- | --- |
@@ -66,8 +66,9 @@ The other builders take the same arguments: `groom()` (`workflows/groom/builder`
 | `stages` | none | `{ before, after }`: extra stages by the step they go around |
 | `labelGroups` | sail's | groom: the labels a groomed ticket carries, `{ type, platform, source }`: one type, one platform, at most one source. A `labels` action naming any other is held back |
 | `leakCheck`, `reviewers` | none | review: a leak-check stage, and extra reviewers made with `reviewer()` |
+| `merge` | `true` | review: `false` leaves the merge to a person. A review with nothing open comments, swaps its label for `reviewed` and completes |
 
-Create the labels the workflows use, each with the suffix: the roles above. A gate, conventions file or tracker other
+Create the labels the workflows use, each with the suffix: the roles above, and `reviewed` with `merge: false`. A gate, conventions file or tracker other
 than sail's gives the prompts a generic wording that names them, in place of sail's tooling.
 
 Agents run under `lib/permissions.ts`, which denies `npm *` and `npx *`: installs, publishes and packages fetched on the

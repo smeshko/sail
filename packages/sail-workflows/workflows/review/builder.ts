@@ -15,6 +15,8 @@
 // does one a stage blocked, which also puts needs-human on, since no run of it would get further.
 // A pull request that changes a gate file is handed to a human before any merge, unless its only gate file is this
 // workflow's settings.json and its set replay ran clean, with no score dropped, on the head about to merge.
+// With `merge: false` nothing lands: a review with nothing open swaps the label for `reviewed` (stages/reviewed) and
+// completes, and a person merges.
 // The leak check's findings are grouped: one per tracker-key prefix, denylist term or Jev line, with its count.
 // Composition only: the body is review() in lib/review/review.ts, shared with review-light; every contract lives on its stage, and every check that needs no judgment is a script.
 // reviewWorkflow() builds it from a repository's arguments (lib/builder.ts, and the leak check and extra reviewers
@@ -24,7 +26,7 @@
 import { workflow } from 'sail';
 import { pr } from 'sail/intakes';
 import { builderRun, builderSettings, workflowConventions } from '../../lib/builder';
-import { type ReviewArguments, review } from '../../lib/review/review';
+import { mergeOption, type ReviewArguments, review } from '../../lib/review/review';
 import { Settings } from '../../lib/review/schemas';
 import { reviewBugs } from '../../stages/review-bugs/stage';
 import { reviewConventions } from '../../stages/review-conventions/stage';
@@ -46,7 +48,7 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
     'review',
     {
       intake: pr,
-      version: 24,
+      version: 25,
       settings: Settings,
       // The watch polls project.yaml's `label` unless the factory's own label is another.
       watch: { every: '5m', ...(LABEL === 'factory' ? {} : { label: LABEL }) },
@@ -63,6 +65,7 @@ export function reviewWorkflow(args: ReviewArguments = {}) {
         gate: settings.gate,
         baseBranch: settings.base,
         ...(args.leakCheck === undefined ? {} : { leakCheck: args.leakCheck }),
+        ...mergeOption(args, settings.label),
         // The reviewers, in the order the group calls their stages.
         reviewers: [
           { lens: 'requirements', stage: reviewRequirements },
