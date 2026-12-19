@@ -50,6 +50,7 @@ export function readPrompt(store: Store) {
   if (open === undefined || path === undefined) return;
   const asked = ++store.promptRead;
   const forSelection = store.selection;
+  store.promptFor = path;
   store.prompt = { state: 'loading' };
   void host.get(`/api/repos/${enc(open.repo)}/runs/${enc(open.runId)}/file?path=${enc(path)}`).then((answer) => {
     if (asked !== store.promptRead || forSelection !== store.selection) return;
@@ -151,6 +152,7 @@ export function clearCall(store: Store) {
   store.result = undefined;
   store.log = undefined;
   store.prompt = undefined;
+  store.promptFor = undefined;
   store.promptRead++;
   store.outputs = undefined;
   if (store.logTimer !== undefined) host.cancel(store.logTimer);

@@ -6651,3 +6651,30 @@ test("the agent tab reads the call's prompt.md raw, once on switching to it, and
   host.click({ action: 'close-file' });
   expect(page.ui.file).toBeUndefined();
 });
+
+test("a URL naming a call's agent tab reads its prompt.md once its prompt:rendered arrives, and again when a later try moves it (review R1)", async () => {
+  const file = (path: string) => `/api/repos/alpha/runs/${GOLDEN_RUN_ID}/file?path=${encodeURIComponent(path)}`;
+  const promptPath = '02-implement/call-1/prompt.md';
+  const laterPath = '02-implement/call-1/try-2/prompt.md';
+  host.bodies.set(file(promptPath), { status: 200, body: 'First try.\n' });
+  host.bodies.set(file(laterPath), { status: 200, body: 'Second try.\n' });
+  host.startAt = { repo: 'alpha', run: GOLDEN_RUN_ID, key: 'implement#1', tab: 'agent' };
+  page = boot(host);
+  plainIndex();
+  const reads = () => host.reads.map((read) => read.path).filter((path) => path.includes('/file?'));
+  expect(reads()).toEqual([]);
+  const socket = host.open('run=')[0];
+  replay(socket, GOLDEN(), false);
+  expect(reads()).toEqual([file(promptPath)]);
+  await settle();
+  host.advance(100);
+  expect(host.regions.inspector).toContain('<pre class="code">First try.</pre>');
+  const rendered = readEvents(GOLDEN()).find(
+    (event) => event.type === 'prompt:rendered' && event.key === 'implement#1',
+  );
+  host.push(socket, { kind: 'event', event: { ...rendered, seq: 10_000, try: 2, path: laterPath } });
+  expect(reads()).toEqual([file(promptPath), file(laterPath)]);
+  await settle();
+  host.advance(100);
+  expect(host.regions.inspector).toContain('<pre class="code">Second try.</pre>');
+});

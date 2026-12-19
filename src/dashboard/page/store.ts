@@ -98,6 +98,8 @@ export interface Store {
   outputRead: number;
   docRead: number;
   promptRead: number;
+  /** The `prompt.md` path `prompt` was last read from, so a prompt that arrives or moves later is read again. */
+  promptFor: string | undefined;
   offersRead: number;
   /** The open repository's cost report, as read, and the count of reads asked for it. */
   cost?: CostState;
@@ -177,6 +179,7 @@ export function createStore(host: PageHost): Store {
     outputRead: 0,
     docRead: 0,
     promptRead: 0,
+    promptFor: undefined,
     offersRead: 0,
     costRead: 0,
     selectionRead: 0,
