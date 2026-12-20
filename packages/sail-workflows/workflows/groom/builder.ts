@@ -338,6 +338,12 @@ export interface GroomArguments extends BuilderArguments {
    * sail's own, `SAIL_LABEL_GROUPS`, by default.
    */
   readonly labelGroups?: z.infer<typeof LabelGroups>;
+  /**
+   * Whether act moves a ticket it leaves ready for work (`routed` or `planned`) from an unstarted state, a backlog one
+   * included, to the team's unstarted state, such as Todo: `sail port ticket-source update --state unstarted`. A held,
+   * manual, open-questions or canceled ticket, and one already started, stays where it is. Off by default.
+   */
+  readonly moveReady?: boolean;
 }
 
 /** The groom workflow for a repository's arguments. */
@@ -350,12 +356,16 @@ export function groom(args: GroomArguments = {}) {
   /** What decide is bound: the label groups, when they are not sail's. */
   const grouping = args.labelGroups === undefined ? {} : { labelGroups };
   /** What act is bound beside its label: the labels by role, when any is renamed, and the label groups when not sail's. */
-  const labelling = { ...(named === undefined ? {} : { labels: named }), ...grouping };
+  const labelling = {
+    ...(named === undefined ? {} : { labels: named }),
+    ...grouping,
+    ...(args.moveReady === true ? { moveReady: true } : {}),
+  };
   return workflow(
     'groom',
     {
       intake: readTicket,
-      version: 14,
+      version: 15,
       settings: Settings,
       watch: { every: '15m', label: LABEL },
       // Three at a time (ADW-625). Two runs judging the same pair of tickets can race, so each could merge into the other:

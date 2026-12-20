@@ -49,7 +49,7 @@ export default factory({
 });
 ```
 
-The other builders take the same arguments: `groom()` (`workflows/groom/builder`, also `labelGroups`),
+The other builders take the same arguments: `groom()` (`workflows/groom/builder`, also `labelGroups` and `moveReady`),
 `reviewWorkflow()` and `reviewLight()` (also `leakCheck`, `reviewers` and `merge`), `respond()` (also `people`, and a
 `settings.json` holding `clearYes`), `chore()`, `hotfix()` and `triage()`.
 
@@ -66,6 +66,7 @@ The other builders take the same arguments: `groom()` (`workflows/groom/builder`
 | `deny` | none | command patterns no agent may run beyond `lib/permissions.ts`'s, such as `scripts/deploy.sh *` |
 | `stages` | none | `{ before, after }`: extra stages by the step they go around |
 | `labelGroups` | sail's | groom: the labels a groomed ticket carries, `{ type, platform, source }`: one type, one platform, at most one source. A `labels` action naming any other is held back |
+| `moveReady` | off | groom: a ticket left ready for work (`routed` or `planned`) moves from an unstarted state, a backlog one included, to the team's unstarted state, such as Todo. A held, manual, open-questions, canceled or started ticket stays where it is |
 | `leakCheck`, `reviewers` | none | review: a leak-check stage, and extra reviewers made with `reviewer()` |
 | `people` | everyone | respond: the logins whose pull request comments are asks. Give it on a repository anyone may comment on |
 | `merge` | `true` | review: `false` leaves the merge to a person. A review with nothing open comments, swaps its label for `reviewed` and completes |

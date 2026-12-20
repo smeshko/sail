@@ -20,6 +20,8 @@
 // earlier run split, whose slices are still open, stops the step.
 // A `groomed` verdict with `waitsOn` is a held plan: the comment gets a `## Waits on` section before `## Actions` and
 // ends with the `<!-- sail:groom-waits KEY… -->` marker (packages/sail-workflows/lib/prerequisites.mjs) just before the run's line.
+// With $INPUT_MOVEREADY on, a `routed` or `planned` ticket in an unstarted state moves to the team's unstarted one, such
+// as Todo, listed under `## Actions`.
 // Prints the Acted.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -226,6 +228,22 @@ for (const action of verdict.apply) {
     applied.push(apply(action));
   } catch (error) {
     failed.push(`${named(action)} (${(error.reason ?? error.message).split('\n')[0]})`);
+  }
+}
+
+// A ticket left ready for work moves to the team's unstarted state (such as Todo from Backlog) when $INPUT_MOVEREADY is
+// on. sail folds triage and backlog into `unstarted`, so a started, completed or canceled ticket is left alone, and a
+// ticket already there is not listed. A move the port refuses is listed as failed and stops nothing.
+const moveReady = process.env.INPUT_MOVEREADY ? JSON.parse(read('INPUT_MOVEREADY')) === true : false;
+if (moveReady && (verdict.outcome === 'routed' || verdict.outcome === 'planned')) {
+  try {
+    const before = port(['ticket-source', 'get', ticketKey]).state;
+    if (before.type === 'unstarted') {
+      const after = port(['ticket-source', 'update', ticketKey, '--state', 'unstarted']).state;
+      if (after.name !== before.name) applied.push(`move ${before.name} to ${after.name}`);
+    }
+  } catch (error) {
+    failed.push(`move to unstarted (${(error.reason ?? error.message).split('\n')[0]})`);
   }
 }
 
