@@ -5,7 +5,7 @@ sail's shared workflow package: the workflows and stages that more than one repo
 `.sail/` file imports it as `sail-workflows/<path>`.
 
 - `workflows/<name>/builder.ts` builds each workflow: `factory()`, `groom()`, `reviewWorkflow()`, `reviewLight()`,
-  `chore()`, `hotfix()` and `triage()`. A repository's `.sail/workflows/<name>/workflow.ts` default-exports its call,
+  `respond()`, `chore()`, `hotfix()` and `triage()`. A repository's `.sail/workflows/<name>/workflow.ts` default-exports its call,
   and its `settings.json` stays beside that file. `stages/` holds the shared stages and `lib/` what they share.
 - Every builder takes `BuilderArguments` (`lib/builder.ts`): a label suffix and the labels by role, the conventions
   file, the gate command validate runs, the tracker's key prefix, the paths a hotfix may not change, the base branch,
@@ -27,7 +27,7 @@ every builder's stages read:
 ```yaml
 conventions: [CLAUDE.md]
 # The absolute path of the snapshot, or one relative to the repository.
-workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.6.0, version: 1.6.0 }
+workflowPackage: { path: <home>/.sail/packages/sail-workflows@1.7.0, version: 1.7.0 }
 ```
 
 - `.sail/memory/groom.yaml` and `.sail/memory/review.yaml`, each `entries: []` to start.
@@ -50,12 +50,13 @@ export default factory({
 ```
 
 The other builders take the same arguments: `groom()` (`workflows/groom/builder`, also `labelGroups`),
-`reviewWorkflow()` and `reviewLight()` (also `leakCheck`, `reviewers` and `merge`), `chore()`, `hotfix()` and `triage()`.
+`reviewWorkflow()` and `reviewLight()` (also `leakCheck`, `reviewers` and `merge`), `respond()` (also `people`, and a
+`settings.json` holding `clearYes`), `chore()`, `hotfix()` and `triage()`.
 
 | Argument | Default | |
 | --- | --- | --- |
 | `labelSuffix` | none | joined to every label with a dash |
-| `labels` | each role's name | `factory`, `groom`, `chore`, `hotfix`, `review-light`, `planned`, `manual`, `open-questions`, `groomed`, `needs-human` |
+| `labels` | each role's name | `factory`, `groom`, `chore`, `hotfix`, `review-light`, `planned`, `manual`, `open-questions`, `groomed`, `needs-human`, `respond` |
 | `gate` | `bun run gate` | validate's command, run alone by `sh -c`: no selection, lock or rerun |
 | `conventions` | `AGENTS.md` | the one conventions file every agent call is given |
 | `tracker` | `ADW` | the `<prefix>-<n>` keys committed text may name; `null` drops the rule |
@@ -66,6 +67,7 @@ The other builders take the same arguments: `groom()` (`workflows/groom/builder`
 | `stages` | none | `{ before, after }`: extra stages by the step they go around |
 | `labelGroups` | sail's | groom: the labels a groomed ticket carries, `{ type, platform, source }`: one type, one platform, at most one source. A `labels` action naming any other is held back |
 | `leakCheck`, `reviewers` | none | review: a leak-check stage, and extra reviewers made with `reviewer()` |
+| `people` | everyone | respond: the logins whose pull request comments are asks. Give it on a repository anyone may comment on |
 | `merge` | `true` | review: `false` leaves the merge to a person. A review with nothing open comments, swaps its label for `reviewed` and completes |
 
 Create the labels the workflows use, each with the suffix: the roles above, and `reviewed` with `merge: false`. A gate, conventions file or tracker other

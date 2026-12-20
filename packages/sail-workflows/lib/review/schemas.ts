@@ -23,18 +23,20 @@ export const LENSES = ['requirements', 'architecture', 'bugs', 'tests', 'convent
 export const Lens = z.string().regex(/^[a-z][a-z0-9-]*$/);
 
 /** What found a finding other than a reviewer. */
-export const SOURCES = ['validate', 'leak-check', 'demonstrate', 'criteria', 'check-fix', 'checks'] as const;
+export const SOURCES = ['validate', 'leak-check', 'demonstrate', 'criteria', 'check-fix', 'checks', 'person'] as const;
 
 /**
  * What found it: validation, the leak check, a criterion the judge raised from the demonstration (`D<n>`), one reviewer
- * by its lens, check-fix reviewing the fixes, or the checks, failing at merge.
+ * by its lens, check-fix reviewing the fixes, the checks, failing at merge, or a person's comment on the pull request,
+ * which the respond workflow answers.
  */
 export const Source = z.union([z.enum(SOURCES), Lens]);
 
 /**
  * A finding the workflow numbered: `V1` from validation, `L<n>` from the leak check (one per tracker-key prefix, denylist term or Jev line it found),
  * `D<n>` a criterion the demonstration didn't show, raised by the judge, `K<n>` a criterion of a criteria file the judge failed,
- * `R<n>` from a reviewer, `F<round>-<n>` from check-fix, and `C<pass>-<n>` from a check that failed at merge.
+ * `R<n>` from a reviewer, `F<round>-<n>` from check-fix, `C<pass>-<n>` from a check that failed at merge, and `P<n>`
+ * from a person's comment.
  */
 export const NumberedFinding = Finding.extend({ id: z.string(), source: Source });
 

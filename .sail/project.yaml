@@ -52,4 +52,4 @@ budgets: { run: { maxMinutes: 360 } }
 conventions: [AGENTS.md]
 # The shared workflow package (ADR-0022): the workflows, shared stages and lib this `.sail/` imports. Each change to it
 # raises the version.
-workflowPackage: { path: packages/sail-workflows, version: 1.6.0 }
+workflowPackage: { path: packages/sail-workflows, version: 1.7.0 }

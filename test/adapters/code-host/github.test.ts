@@ -1784,6 +1784,8 @@ test("getPullRequest reads the pull request, then its conversation comments 100 
       'GET /repos/o/r/pulls/7',
       'GET /repos/o/r/issues/7/comments?per_page=100&page=1',
       'GET /repos/o/r/issues/7/comments?per_page=100&page=2',
+      'GET /repos/o/r/pulls/7/comments?per_page=100&page=1',
+      'GET /repos/o/r/pulls/7/reviews?per_page=100&page=1',
     ],
     body: '',
     author: 'ada',
@@ -1794,6 +1796,45 @@ test("getPullRequest reads the pull request, then its conversation comments 100 
       'Comment 101.',
     ],
     missing: [{ port: 'codeHost', op: 'getPullRequest', code: 'not_found' }, ['GET /repos/o/r/pulls/99']],
+  });
+});
+
+test("getPullRequest reads the review comments with their file and head line, none for an outdated one, and the reviews in the port's states, an unknown one a comment and a null body ''", async () => {
+  const on = world({
+    pullRequests: [
+      {
+        number: 7,
+        head: 'sail/designated',
+        labels: ['sail'],
+        reviewComments: [
+          { user: 'ada', body: 'Name this for what it holds.', path: 'src/a.ts', line: 12 },
+          { user: 'ada', body: 'This moved.', path: 'src/b.ts', line: null },
+        ],
+        reviews: [
+          { user: 'ada', body: 'Two things.', state: 'CHANGES_REQUESTED' },
+          { user: 'bob', body: null, state: 'APPROVED' },
+          { user: 'cy', body: 'Hm.', state: 'SOMETHING_NEW' },
+        ],
+      },
+    ],
+  });
+  const pr = await host(on).getPullRequest(7);
+  expect({ reviewComments: pr.reviewComments, reviews: pr.reviews }).toEqual({
+    reviewComments: [
+      {
+        author: 'ada',
+        body: 'Name this for what it holds.',
+        path: 'src/a.ts',
+        line: 12,
+        createdAt: '2026-10-02T00:00:00.000Z',
+      },
+      { author: 'ada', body: 'This moved.', path: 'src/b.ts', createdAt: '2026-10-02T00:01:00.000Z' },
+    ],
+    reviews: [
+      { author: 'ada', state: 'changes_requested', body: 'Two things.', submittedAt: '2026-10-03T00:00:00.000Z' },
+      { author: 'bob', state: 'approved', body: '', submittedAt: '2026-10-03T00:01:00.000Z' },
+      { author: 'cy', state: 'commented', body: 'Hm.', submittedAt: '2026-10-03T00:02:00.000Z' },
+    ],
   });
 });
 

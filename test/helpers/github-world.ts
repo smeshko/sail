@@ -28,10 +28,29 @@ export interface WorldPull {
   mergeable: boolean;
   labels: string[];
   comments: { id: number; body: string; user: string; createdAt: string }[];
+  /** Its review comments, on lines of the change: `line` null once outdated. */
+  readonly reviewComments: readonly WorldReviewComment[];
+  /** Its reviews, with GitHub's state, such as `CHANGES_REQUESTED`. */
+  readonly reviews: readonly WorldReview[];
   /** Its author's login. */
   readonly user: string;
   /** Whether its head is another repository's, or a deleted fork's, which GitHub gives no repository. */
   readonly fork: boolean | 'deleted';
+}
+
+/** A review comment as a seed gives it. */
+export interface WorldReviewComment {
+  readonly user: string;
+  readonly body: string;
+  readonly path: string;
+  readonly line?: number | null;
+}
+
+/** A review as a seed gives it. */
+export interface WorldReview {
+  readonly user: string;
+  readonly body?: string | null;
+  readonly state: string;
 }
 
 /** A check run on a head sha, as GitHub's check-runs endpoint lists it. */
@@ -86,6 +105,10 @@ export interface WorldSeedPull {
   readonly fork?: boolean | 'deleted';
   /** Its conversation comments, oldest first. */
   readonly comments?: readonly { readonly user: string; readonly body: string }[];
+  /** Its review comments on lines of the change, oldest first. */
+  readonly reviewComments?: readonly WorldReviewComment[];
+  /** Its reviews, oldest first. */
+  readonly reviews?: readonly WorldReview[];
   /** Its head sha, when its head is no branch of the bare repository. */
   readonly headSha?: string;
 }
@@ -246,6 +269,8 @@ export function createGitHubWorld(seed: GitHubWorldSeed): GitHubWorld {
       const createdAt = commentedAt();
       return { id: nextComment++, body, user, createdAt };
     }),
+    reviewComments: [...(pr.reviewComments ?? [])],
+    reviews: [...(pr.reviews ?? [])],
     user: pr.user ?? 'sail-bot',
     fork: pr.fork ?? false,
   }));
@@ -388,6 +413,8 @@ export function createGitHubWorld(seed: GitHubWorldSeed): GitHubWorld {
         mergeable: true,
         labels: [],
         comments: [],
+        reviewComments: [],
+        reviews: [],
         user: 'sail-bot',
         fork: false,
         nullBody: false,
@@ -395,6 +422,29 @@ export function createGitHubWorld(seed: GitHubWorldSeed): GitHubWorld {
       pullRequests.push(pr);
       if (seed.followHeads === true) followed.add(pr.number);
       return json(201, node(pr));
+    }
+    const inline = /^\/pulls\/(\d+)\/(comments|reviews)$/.exec(path);
+    if (method === 'GET' && inline !== null) {
+      const pr = find(Number(inline[1]));
+      if (pr === undefined) return notFound();
+      const listed: readonly unknown[] =
+        inline[2] === 'comments'
+          ? pr.reviewComments.map((comment, at) => ({
+              id: 2000 + at,
+              user: { login: comment.user },
+              body: comment.body,
+              path: comment.path,
+              line: comment.line ?? null,
+              created_at: new Date(Date.UTC(2026, 9, 2) + at * 60_000).toISOString(),
+            }))
+          : pr.reviews.map((review, at) => ({
+              id: 3000 + at,
+              user: { login: review.user },
+              body: review.body ?? null,
+              state: review.state,
+              submitted_at: new Date(Date.UTC(2026, 9, 3) + at * 60_000).toISOString(),
+            }));
+      return json(200, paged(listed, query));
     }
     const pull = /^\/pulls\/(\d+)$/.exec(path);
     if (method === 'GET' && pull !== null) {

@@ -176,3 +176,9 @@ export function reviewMarkdown(dir: string): string {
   const folder = readdirSync(dir).find((entry) => entry.endsWith('-report')) ?? '';
   return readFileSync(join(dir, folder, 'call-1', 'out', 'REVIEW.md'), 'utf8');
 }
+
+/** The output of the first call of `stage` in run `dir`, as its result.json holds it. */
+export function callOutput(dir: string, stage: string) {
+  const folder = readdirSync(dir).find((entry) => entry.endsWith(`-${stage}`));
+  return JSON.parse(readFileSync(join(dir, folder ?? '', 'call-1', 'result.json'), 'utf8')).output;
+}

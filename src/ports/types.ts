@@ -25,6 +25,22 @@ export type TicketMove = z.infer<typeof TicketMove>;
 export const Comment = z.object({ author: z.string(), body: z.string(), createdAt: z.string().optional() });
 export type Comment = z.infer<typeof Comment>;
 
+/**
+ * A review comment on a line of a pull request's change: its file, and the line of the head it sits on, absent when
+ * the host no longer maps it to the head (an outdated comment).
+ */
+export const ReviewComment = Comment.extend({ path: z.string(), line: z.number().int().optional() });
+export type ReviewComment = z.infer<typeof ReviewComment>;
+
+/** A review's verdict on a pull request, with its summary (`''` when it has none). */
+export const Review = z.object({
+  author: z.string(),
+  state: z.enum(['approved', 'changes_requested', 'commented', 'dismissed', 'pending']),
+  body: z.string(),
+  submittedAt: z.string().optional(),
+});
+export type Review = z.infer<typeof Review>;
+
 export const Link = z.object({ url: z.string(), title: z.string().optional() });
 export type Link = z.infer<typeof Link>;
 
@@ -128,8 +144,8 @@ export type PullRequest = z.infer<typeof PullRequest>;
 
 /**
  * A pull request as `getPullRequest` reads it: `PullRequest` with its body (`''` when the host has none), its author's
- * login, the base commit the host records for it, whether its head branch lives outside the repository, and its
- * conversation comments, oldest first.
+ * login, the base commit the host records for it, whether its head branch lives outside the repository, its
+ * conversation comments, its review comments on lines of the change, and its reviews, each oldest first.
  */
 export const PullRequestDetails = PullRequest.extend({
   body: z.string(),
@@ -137,6 +153,8 @@ export const PullRequestDetails = PullRequest.extend({
   baseSha: z.string(),
   fork: z.boolean(),
   comments: z.array(Comment),
+  reviewComments: z.array(ReviewComment),
+  reviews: z.array(Review),
 });
 export type PullRequestDetails = z.infer<typeof PullRequestDetails>;
 

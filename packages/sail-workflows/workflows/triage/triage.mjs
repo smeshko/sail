@@ -18,6 +18,7 @@ export const LABELS = {
   groom: 'groom',
   review: 'factory',
   'review-light': 'review-light',
+  respond: 'respond',
   'bug-finder': null,
   'dependency-watch': null,
   security: null,

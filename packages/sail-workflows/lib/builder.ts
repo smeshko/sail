@@ -19,6 +19,7 @@ export const LABEL_ROLES = [
   'open-questions',
   'groomed',
   'needs-human',
+  'respond',
 ] as const;
 export type LabelRole = (typeof LABEL_ROLES)[number];
 
