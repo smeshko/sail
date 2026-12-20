@@ -1,7 +1,7 @@
 // GitHub's pull request in the port's words, and the hidden marker that keeps a pull request's ticket key in its body
 // (DECISIONS D9): GitHub has no field for it, and a later read must give it back.
 import { PortError } from '../../ports/errors';
-import type { PullRequest, PullRequestDetails } from '../../ports/types';
+import type { PullRequest, PullRequestDetails, Review } from '../../ports/types';
 
 /** The fields of GitHub's pull request the adapter reads. */
 export interface GitHubPull {
@@ -27,6 +27,30 @@ export interface GitHubComment {
   readonly user?: { readonly login: string } | null;
   readonly created_at?: string;
 }
+
+/** The fields of a review comment, on a line of the change, the adapter reads. `line` is null once it is outdated. */
+export interface GitHubReviewComment extends GitHubComment {
+  readonly path: string;
+  readonly line?: number | null;
+}
+
+/** The fields of a review the adapter reads. */
+export interface GitHubReview {
+  readonly id: number;
+  readonly body?: string | null;
+  readonly user?: { readonly login: string } | null;
+  readonly state: string;
+  readonly submitted_at?: string | null;
+}
+
+/** GitHub's review states in the port's words: an unknown one reads as a comment, the state that asks nothing. */
+const REVIEW_STATES: Readonly<Record<string, Review['state']>> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes_requested',
+  COMMENTED: 'commented',
+  DISMISSED: 'dismissed',
+  PENDING: 'pending',
+};
 
 /** Whether the pull request's head lives outside `repository` (`owner/name`): a deleted fork's head has no repository. */
 export function isFork(node: GitHubPull, repository: string): boolean {
@@ -76,11 +100,16 @@ export function toPullRequest(node: GitHubPull): PullRequest {
   };
 }
 
-/** The pull request with its details: its body, author, base sha, whether it is a fork, and its comments in order. */
+/**
+ * The pull request with its details: its body, author, base sha, whether it is a fork, its conversation comments, its
+ * review comments and its reviews, each in the order GitHub lists them, oldest first.
+ */
 export function toPullRequestDetails(
   node: GitHubPull,
   comments: readonly GitHubComment[],
   repository: string,
+  reviewComments: readonly GitHubReviewComment[],
+  reviews: readonly GitHubReview[],
 ): PullRequestDetails {
   return {
     ...toPullRequest(node),
@@ -93,6 +122,19 @@ export function toPullRequestDetails(
       body: comment.body ?? '',
       ...(comment.created_at === undefined ? {} : { createdAt: comment.created_at }),
     })),
-    raw: { pull: node, comments },
+    reviewComments: reviewComments.map((comment) => ({
+      author: comment.user?.login ?? '',
+      body: comment.body ?? '',
+      path: comment.path,
+      ...(typeof comment.line === 'number' ? { line: comment.line } : {}),
+      ...(comment.created_at === undefined ? {} : { createdAt: comment.created_at }),
+    })),
+    reviews: reviews.map((review) => ({
+      author: review.user?.login ?? '',
+      state: REVIEW_STATES[review.state] ?? 'commented',
+      body: review.body ?? '',
+      ...(typeof review.submitted_at === 'string' ? { submittedAt: review.submitted_at } : {}),
+    })),
+    raw: { pull: node, comments, reviewComments, reviews },
   };
 }

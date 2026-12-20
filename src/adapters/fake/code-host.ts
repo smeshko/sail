@@ -18,6 +18,8 @@ import {
   mergeRequestIssue,
   type PullRequest,
   type PullRequestDetails,
+  Review,
+  ReviewComment,
 } from '../../ports/types';
 import { gitSync } from '../workspace/git';
 import { createStore } from './store';
@@ -58,6 +60,8 @@ const StoredPullRequest = z.object({
     .object({ checks: z.number().int(), merges: z.number().int(), reruns: z.number().int().default(0) })
     .default({ checks: 0, merges: 0, reruns: 0 }),
   comments: z.array(Comment).default([]),
+  reviewComments: z.array(ReviewComment).default([]),
+  reviews: z.array(Review).default([]),
   /** Who opened it: `sail` unless the seed says otherwise. Left out of `raw` when the seed leaves it out. */
   author: z.string().optional(),
   /** Whether its head branch lives outside the repository: false unless the seed says otherwise. */
@@ -127,6 +131,8 @@ export function createFakeCodeHost(options: FakeCodeHostOptions): CodeHost {
       baseSha,
       fork: pr.fork ?? false,
       comments: pr.comments.map((comment) => ({ ...comment })),
+      reviewComments: pr.reviewComments.map((comment) => ({ ...comment })),
+      reviews: pr.reviews.map((review) => ({ ...review })),
     };
   };
   const find = (world: World, op: string, number: number): StoredPullRequest => {

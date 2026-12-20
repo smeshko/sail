@@ -110,7 +110,7 @@ test('github resolves with GITHUB_TOKEN alone or SAIL_GITHUB_TOKEN alone, and wi
           matched: world.requests.map((request) => request.tokenMatched),
         };
       });
-    const answered = { name: 'github', number: 7, matched: [true, true] };
+    const answered = { name: 'github', number: 7, matched: [true, true, true, true] };
     expect([
       await read(GITHUB_TOKEN, { GITHUB_TOKEN }),
       await read(SAIL_TOKEN, { SAIL_GITHUB_TOKEN: SAIL_TOKEN }),
@@ -171,7 +171,12 @@ test("without the repository option, a github.com origin names the repository, a
           '/adapters/codeHost github could not be created: github codeHost: lab is not a github.com remote (https://gitlab.com/o/r.git): set the repository option, such as repository: owner/name',
         ],
       },
-      hub: ['GET /repos/o/r/pulls/7', 'GET /repos/o/r/issues/7/comments?per_page=100&page=1'],
+      hub: [
+        'GET /repos/o/r/pulls/7',
+        'GET /repos/o/r/issues/7/comments?per_page=100&page=1',
+        'GET /repos/o/r/pulls/7/comments?per_page=100&page=1',
+        'GET /repos/o/r/pulls/7/reviews?per_page=100&page=1',
+      ],
     });
   });
 });

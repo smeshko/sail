@@ -42,6 +42,7 @@ test('labels are each role by its own name by default, renamed by `labels`, and 
     'open-questions': 'open-questions',
     groomed: 'groomed',
     'needs-human': 'needs-human',
+    respond: 'respond',
   });
   const renamed = builderSettings({ labelSuffix: 'web', labels: { factory: 'build' } }).labels;
   expect(renamed.factory).toBe('build-web');

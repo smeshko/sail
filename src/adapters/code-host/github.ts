@@ -3,7 +3,8 @@
 // the default branch is never pushed (D3), and the ticket key rides in the body as a hidden marker (D9). It reads checks,
 // swaps labels and merges at the head a workflow expects, recording a merge only once GitHub reports it (ADW-127's D2).
 // `listDesignated` pages through the open pull requests and keeps the designated ones of this repository, and
-// `getPullRequest` reads the details with the comments, paged (14.2's D11). Everything that leaves the adapter, its
+// `getPullRequest` reads the details with the conversation comments, the review comments and the reviews, each paged
+// (14.2's D11). Everything that leaves the adapter, its
 // errors, `raw` values and events, is redacted of the token (D11).
 import { z } from 'zod';
 import { redactor } from '../../engine/redact';
@@ -27,6 +28,8 @@ import { createGitHubClient, type Fetch, GITHUB_API_URL } from './github-client'
 import {
   type GitHubComment,
   type GitHubPull,
+  type GitHubReview,
+  type GitHubReviewComment,
   isFork,
   keepTicketMarker,
   toPullRequest,
@@ -257,7 +260,10 @@ export function createGitHubCodeHost(options: GitHubCodeHostOptions): CodeHost {
         const node = await client.request<GitHubPull>('getPullRequest', 'GET', client.repoPath('pulls', number));
         const path = client.repoPath('issues', number, 'comments');
         const comments = await paged<GitHubComment>('getPullRequest', path, {});
-        return toPullRequestDetails(node, comments, `${owner}/${repo}`);
+        const inline = client.repoPath('pulls', number, 'comments');
+        const reviewComments = await paged<GitHubReviewComment>('getPullRequest', inline, {});
+        const reviews = await paged<GitHubReview>('getPullRequest', client.repoPath('pulls', number, 'reviews'), {});
+        return toPullRequestDetails(node, comments, `${owner}/${repo}`, reviewComments, reviews);
       }),
     checks: (number) =>
       guarded(async () => {
