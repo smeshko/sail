@@ -28,6 +28,12 @@ export interface AdapterContext extends ProviderOptions {
   readonly sailDir: string;
   readonly runsDir: string;
   readonly env: Env;
+  /**
+   * Reads the credential variable `name` again from its source, uncached: its new value, or undefined when the source
+   * holds none or the environment set it rather than a source. For a token that expires while the adapter lives on, as
+   * `gh auth token`'s do under a watcher.
+   */
+  readonly refreshCredential?: (name: string) => Promise<string | undefined>;
 }
 
 /** A model a harness can't run, and why. */

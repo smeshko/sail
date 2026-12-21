@@ -2,6 +2,8 @@
 // that keeps GitHub's own message: an HTTP status, a network failure, a body that breaks off or a timeout. The token
 // goes in the request header alone, and every message and `raw` is redacted before it is thrown (D11), so an answer
 // that echoes the token can't carry it on.
+// A 401 is sent once more when `refreshToken` brings a new token: `gh auth token` hands out tokens that expire within
+// hours, and a watcher outlives them.
 import { redactor } from '../../engine/redact';
 import { PortError, type PortErrorCode } from '../../ports/errors';
 
@@ -23,6 +25,13 @@ export interface GitHubClientOptions {
   readonly timeoutMs?: number;
   /** The pause before a GET's first retry; the second and third wait twice and four times as long. 1 s unless given. */
   readonly retryDelayMs?: number;
+  /**
+   * Reads the token again from its source, such as `gh auth token`, whose tokens expire: a request GitHub answers 401
+   * is sent once more with the new token. Left out, or answering no new token, a 401 fails as it is.
+   */
+  readonly refreshToken?: () => Promise<string | undefined>;
+  /** Told each token a refresh brings, before any request carries it: the code host masks and pushes with it too. */
+  readonly onToken?: (token: string) => void;
 }
 
 export interface GitHubClient {
@@ -104,7 +113,32 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
   const apiUrl = options.apiUrl.replace(/\/+$/, '');
   const host = new URL(apiUrl).host;
   const timeoutMs = options.timeoutMs ?? 30_000;
-  const redact = redactor([options.token]);
+  let token = options.token;
+  const seen = [options.token];
+  // Every token the client has held stays masked: an answer may still echo an expired one.
+  let redact = redactor(seen);
+  let refreshing: Promise<boolean> | undefined;
+  /**
+   * Whether a request sent with `sentWith` may go again with a newer token: one a concurrent refresh already brought,
+   * or one this refresh reads. Concurrent 401s share one read, and a read that fails or brings the same token says no.
+   */
+  const refreshed = (sentWith: string): Promise<boolean> => {
+    if (token !== sentWith) return Promise.resolve(true);
+    const read = options.refreshToken;
+    if (read === undefined) return Promise.resolve(false);
+    refreshing ??= (async () => {
+      const next = await read().catch(() => undefined);
+      if (next === undefined || next === '' || next === token) return false;
+      seen.push(next);
+      redact = redactor(seen);
+      token = next;
+      options.onToken?.(next);
+      return true;
+    })().finally(() => {
+      refreshing = undefined;
+    });
+    return refreshing;
+  };
   /** A failure of the transport, before the answer or while its body is read, as a PortError `unavailable`. */
   const transport = (op: string, error: unknown, failed: string): PortError => {
     const timedOut = error instanceof Error && error.name === 'TimeoutError';
@@ -152,7 +186,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       response = await send(`${apiUrl}${path}`, {
         method,
         headers: {
-          Authorization: `Bearer ${options.token}`,
+          Authorization: `Bearer ${token}`,
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': 'sail',
@@ -171,11 +205,21 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       throw transport(op, error, `the answer from GitHub at ${host} broke off`);
     }
   };
+  /**
+   * `exchange`, sent once more after a 401 when a refresh brings a new token. GitHub acts on no request it answers 401,
+   * so a write goes again too.
+   */
+  const authorized = async (op: string, method: string, path: string, body?: unknown) => {
+    const sentWith = token;
+    const answer = await exchange(op, method, path, body);
+    if (answer.response.status !== 401 || !(await refreshed(sentWith))) return answer;
+    return exchange(op, method, path, body);
+  };
   return {
     repoPath: (...segments) => ['', 'repos', options.owner, options.repo, ...segments].map(encode).join('/'),
     async request<T>(op: string, method: string, path: string, body?: unknown) {
       try {
-        const { response, text } = await exchange(op, method, path, body);
+        const { response, text } = await authorized(op, method, path, body);
         // An empty 2xx body, such as the 201 of a rerun, answers undefined.
         if (response.ok && text === '') return undefined as T;
         const parsed = parse(text);
@@ -187,7 +231,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     },
     async requestText(op: string, path: string) {
       try {
-        const { response, text } = await exchange(op, 'GET', path);
+        const { response, text } = await authorized(op, 'GET', path);
         if (response.ok) return text;
         throw failure(op, response, parse(text));
       } catch (error) {

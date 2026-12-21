@@ -297,6 +297,7 @@ async function build(
   options: AdapterOptions,
   resolved: ResolveOptions<Port>,
   emit: ProviderEmit,
+  refreshCredential?: (name: string) => Promise<string | undefined>,
 ): Promise<{ adapter: unknown } | { issue: string }> {
   const fail = (text: string) => ({ issue: text });
   let adapter: unknown;
@@ -309,6 +310,7 @@ async function build(
       env: resolved.env,
       emit,
       ...(resolved.now === undefined ? {} : { now: resolved.now }),
+      ...(refreshCredential === undefined ? {} : { refreshCredential }),
     });
   } catch (error) {
     return fail(`${use} could not be created: ${message(error)}`);
@@ -392,6 +394,14 @@ export async function resolveAdapters<P extends Port = RunPort>(
 
   const env = Object.keys(credentials).length === 0 ? options.env : { ...options.env, ...credentials };
   const resolved: ResolveOptions<Port> = { ...options, env, credentials: lookup };
+  // A credential a source filled is read again from a fresh lookup, since `lookup` asks each name once; one the
+  // environment set is the operator's, and stays.
+  const refreshCredential = async (name: string): Promise<string | undefined> => {
+    if (!Object.hasOwn(credentials, name)) return undefined;
+    const fresh = options.credentials ?? systemCredentials(options.env, {}, options.config.credentials);
+    const answer = await fresh(name);
+    return 'value' in answer ? answer.value : undefined;
+  };
   for (const port of wanted) {
     for (const text of preflight(required[port], env, tried[port])) issue(port, text);
   }
@@ -407,7 +417,7 @@ export async function resolveAdapters<P extends Port = RunPort>(
       continue;
     }
     const { versions } = read;
-    const built = await build(port, use, found[port], optionsOf(configs[port]), resolved, emit);
+    const built = await build(port, use, found[port], optionsOf(configs[port]), resolved, emit, refreshCredential);
     if ('issue' in built) {
       issue(port, built.issue);
       continue;
