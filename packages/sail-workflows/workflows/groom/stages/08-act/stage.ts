@@ -8,6 +8,8 @@
 // ticket of its own, relates it to this one, blocks each by the one before it and this one by the last. The attached plan.md ends with its
 // AttachedPlan trailer, the factory's way back to the plan. A verdict with `waitsOn` is a held plan: no plan is attached,
 // the comment names the open prerequisites under `## Waits on` and ends with the groom-waits marker, and the ticket ends `groomed`.
+// With `moveReady` bound, a ticket left ready for work (`routed` or `planned`) moves from an unstarted state, a backlog
+// one included, to the team's unstarted state, such as Todo.
 import { file, script, value, z } from 'sail';
 import { Acted, LabelGroups, Verdict } from '../../schemas';
 
@@ -23,6 +25,8 @@ export const act = script('act', {
     labels: value(z.record(z.string(), z.string())).optional(),
     /** The label groups, when the builder names a repository's own: a `labels` action takes off a group's others. */
     labelGroups: value(LabelGroups).optional(),
+    /** Whether a ticket left ready for work (`routed` or `planned`) moves from an unstarted state to the team's unstarted one. */
+    moveReady: value(z.boolean()).optional(),
     plan: file('plan.md').optional(),
   },
   output: Acted,
