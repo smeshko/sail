@@ -217,3 +217,49 @@ test("reading the repository from the remote traces nothing of the token, whatev
     }).toEqual({ resolved: true, traced: false });
   });
 });
+
+test('a GITHUB_TOKEN its source filled is read again when GitHub answers 401, and one the environment set is not', async () => {
+  await withTempRepo(async (repo) => {
+    const STALE = 'ghp_MARKER_stale_from_gh_3a7c';
+    const FRESH = 'ghp_MARKER_fresh_from_gh_e41b';
+    const read = async (env: Record<string, string>) =>
+      withWorld(repo, FRESH, async (world, url) => {
+        const asked: string[] = [];
+        const sailDir = join(repo.dir, '.sail');
+        mkdirSync(sailDir, { recursive: true });
+        const resolved = await resolveAdapters({
+          sailDir,
+          config: configOf({ use: 'github', repository: 'o/r' }),
+          builtins: BUILTINS,
+          env: { HOME: repo.home, PATH: process.env.PATH ?? '', SAIL_GITHUB_API_URL: url, ...env },
+          ports: ['codeHost'],
+          // `gh auth token` as a watcher meets it: the token it gave at start has expired, and it gives a fresh one now.
+          // SAIL_GITHUB_TOKEN has no source, as among sail's fixed ones.
+          credentials: async (name) => {
+            asked.push(name);
+            if (name !== 'GITHUB_TOKEN') return { unset: '' };
+            return { value: asked.filter((each) => each === 'GITHUB_TOKEN').length === 1 ? STALE : FRESH };
+          },
+        });
+        if ('issues' in resolved) throw new Error(JSON.stringify(resolved.issues));
+        const host = resolved.ports.codeHost as CodeHost;
+        const outcome = await host.getPullRequest(7).then(
+          (pr) => pr.number,
+          (error: { code?: string }) => error.code,
+        );
+        return { outcome, asked, first: world.requests[0]?.tokenMatched, last: world.requests.at(-1)?.tokenMatched };
+      });
+    expect(await read({})).toEqual({
+      outcome: 7,
+      asked: ['SAIL_GITHUB_TOKEN', 'GITHUB_TOKEN', 'GITHUB_TOKEN'],
+      first: false,
+      last: true,
+    });
+    expect(await read({ GITHUB_TOKEN: STALE })).toEqual({
+      outcome: 'unauthorized',
+      asked: [],
+      first: false,
+      last: false,
+    });
+  });
+});

@@ -251,7 +251,14 @@ test("a module harness gets its entry's options and a context, and its entry nam
   const seen = (globalThis as unknown as { __seenByEcho: { options: unknown; context: Record<string, unknown> } })
     .__seenByEcho;
   expect(seen.options).toEqual({ greeting: 'hi' });
-  expect(seen.context).toEqual({ root, sailDir, runsDir: runsDir(sailDir), env, emit: expect.any(Function) });
+  expect(seen.context).toEqual({
+    root,
+    sailDir,
+    runsDir: runsDir(sailDir),
+    env,
+    emit: expect.any(Function),
+    refreshCredential: expect.any(Function),
+  });
   expect(seen.context.env).toBe(env);
   // What the adapter emits reaches the emit the registry was given.
   const leased = { type: 'workspace:leased', remote: 'fake://codehost/fixture', branch: 'sail/FAKE-1' };
@@ -1163,6 +1170,38 @@ test('an unset LINEAR_API_KEY that its source fills creates the adapter on the f
   expect(resolved.credentials).toEqual({ LINEAR_API_KEY: 'lin_filled' });
 });
 
+/** A ticket-source definition that keeps its context's refreshCredential, as an adapter whose token expires would. */
+const refreshing = (kept: { refresh?: ((name: string) => Promise<string | undefined>) | undefined }) => ({
+  requires: () => ['LINEAR_API_KEY'],
+  create: (_options: unknown, context: { refreshCredential?: (name: string) => Promise<string | undefined> }) => {
+    kept.refresh = context.refreshCredential;
+    return stubAdapter('ticketSource');
+  },
+});
+
+test("refreshCredential reads a source-filled credential again on each call, past the lookup's first answer", async () => {
+  let reads = 0;
+  const lookup: CredentialLookup = async () => ({ value: `lin_${++reads}` });
+  const kept: { refresh?: ((name: string) => Promise<string | undefined>) | undefined } = {};
+  resolvedOrThrow(await withTicketSource(refreshing(kept), lookup));
+  expect([await kept.refresh?.('LINEAR_API_KEY'), await kept.refresh?.('LINEAR_API_KEY')]).toEqual(['lin_2', 'lin_3']);
+});
+
+test('refreshCredential leaves a credential the environment set, and one no source filled, unread', async () => {
+  const asked: string[] = [];
+  const lookup: CredentialLookup = async (name) => {
+    asked.push(name);
+    return { value: 'from-source' };
+  };
+  const kept: { refresh?: ((name: string) => Promise<string | undefined>) | undefined } = {};
+  resolvedOrThrow(await withTicketSource(refreshing(kept), lookup, { LINEAR_API_KEY: 'from-env' }));
+  expect([await kept.refresh?.('LINEAR_API_KEY'), await kept.refresh?.('GITHUB_TOKEN'), asked]).toEqual([
+    undefined,
+    undefined,
+    [],
+  ]);
+});
+
 test('a variable set in the environment is not asked for', async () => {
   const asked: string[] = [];
   const seen: Env[] = [];
@@ -1386,6 +1425,46 @@ test("a repository's credentials name the keychain item an unset variable is rea
     );
     expect(seen[0]?.LINEAR_API_KEY).toBe('lin_web');
     expect(resolved.credentials).toEqual({ LINEAR_API_KEY: 'lin_web' });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test('refreshCredential asks `gh auth token` again through the PATH, where the first lookup answers once', async () => {
+  // A gh whose every call hands out a new token, as one that refreshes an expired token does.
+  const bin = mkdtempSync(join(tmpdir(), 'sail-gh-refresh-'));
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh\nn=$(cat "${bin}/n" 2>/dev/null || echo 0)\nn=$((n + 1))\necho $n > "${bin}/n"\necho gho_$n\n`,
+  );
+  chmodSync(join(bin, 'gh'), 0o755);
+  try {
+    const kept: { refresh?: ((name: string) => Promise<string | undefined>) | undefined } = {};
+    const seen: Env[] = [];
+    const { sailDir } = repo();
+    const definition = {
+      ...refreshing(kept),
+      requires: () => ['GITHUB_TOKEN'],
+      create: (
+        _options: unknown,
+        context: { env: Env; refreshCredential?: (name: string) => Promise<string | undefined> },
+      ) => {
+        seen.push(context.env);
+        kept.refresh = context.refreshCredential;
+        return stubAdapter('ticketSource');
+      },
+    };
+    resolvedOrThrow(
+      await resolveAdapters({
+        sailDir,
+        config: configOf({ ticketSource: { use: 'keyed' } }),
+        builtins: { ...BUILTINS, ...builtin('keyed', 'ticketSource', definition) },
+        env: { PATH: `${bin}:/usr/bin:/bin`, SAIL_CREDENTIAL_LOOKUP: 'on' },
+      }),
+    );
+    expect([seen[0]?.GITHUB_TOKEN, await kept.refresh?.('GITHUB_TOKEN'), await kept.refresh?.('GITHUB_TOKEN')]).toEqual(
+      ['gho_1', 'gho_2', 'gho_3'],
+    );
   } finally {
     rmSync(bin, { recursive: true, force: true });
   }

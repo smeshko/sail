@@ -57,6 +57,8 @@ export interface GitHubCodeHostOptions extends ProviderOptions {
   readonly pushTimeoutMs?: number;
   /** The pause before a read's first retry, which the client doubles for the next two. 1 s unless given. */
   readonly retryDelayMs?: number;
+  /** Reads the token again from its source when GitHub answers 401: see `GitHubClientOptions.refreshToken`. */
+  readonly refreshToken?: () => Promise<string | undefined>;
 }
 
 const NUMBER = /^#?([1-9]\d*)$/;
@@ -75,12 +77,21 @@ export function createGitHubCodeHost(options: GitHubCodeHostOptions): CodeHost {
   const { owner, repo } = options;
   const webUrl = (options.webUrl ?? GITHUB_WEB_URL).replace(/\/+$/, '');
   const remote = options.remote ?? 'origin';
-  const redact = redactor([options.token]);
+  // The token a refresh brings replaces the one a push offers, and every token held stays masked.
+  let token = options.token;
+  const seen = [options.token];
+  let redact = redactor(seen);
   const client = createGitHubClient({
     apiUrl: options.apiUrl,
     token: options.token,
     owner,
     repo,
+    ...(options.refreshToken === undefined ? {} : { refreshToken: options.refreshToken }),
+    onToken: (next) => {
+      seen.push(next);
+      redact = redactor(seen);
+      token = next;
+    },
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.retryDelayMs === undefined ? {} : { retryDelayMs: options.retryDelayMs }),
   });
@@ -172,7 +183,7 @@ export function createGitHubCodeHost(options: GitHubCodeHostOptions): CodeHost {
           cwd,
           remote,
           branch,
-          token: options.token,
+          token,
           webUrl,
           env: options.env,
           redact,
@@ -442,7 +453,8 @@ const defined = (env: Readonly<Record<string, string | undefined>>): Record<stri
 
 /**
  * `github` in `project.yaml`: `repository`, `remote`, `draft` and `retryDelayMs` are optional, the token comes from `SAIL_GITHUB_TOKEN`
- * or else `GITHUB_TOKEN` (D7), and the endpoint from `SAIL_GITHUB_API_URL` (D6).
+ * or else `GITHUB_TOKEN` (D7), and the endpoint from `SAIL_GITHUB_API_URL` (D6). A token sail read from its source, such
+ * as `gh auth token`, is read again when GitHub answers 401; one the environment set is not.
  */
 export const githubCodeHost: AdapterDefinition<CodeHost> = {
   requires: () => [['SAIL_GITHUB_TOKEN', 'GITHUB_TOKEN']],
@@ -455,6 +467,8 @@ export const githubCodeHost: AdapterDefinition<CodeHost> = {
     }
     const env = defined(context.env);
     const token = env.SAIL_GITHUB_TOKEN || env.GITHUB_TOKEN || '';
+    const variable = env.SAIL_GITHUB_TOKEN ? 'SAIL_GITHUB_TOKEN' : 'GITHUB_TOKEN';
+    const refresh = context.refreshCredential;
     const remote = parsed.data.remote ?? 'origin';
     let named: { owner: string; repo: string } | undefined;
     if (parsed.data.repository !== undefined) {
@@ -473,6 +487,7 @@ export const githubCodeHost: AdapterDefinition<CodeHost> = {
     return createGitHubCodeHost({
       ...named,
       token,
+      ...(refresh === undefined ? {} : { refreshToken: () => refresh(variable) }),
       apiUrl: env.SAIL_GITHUB_API_URL || GITHUB_API_URL,
       webUrl: GITHUB_WEB_URL,
       remote,

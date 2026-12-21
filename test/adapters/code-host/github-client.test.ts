@@ -309,3 +309,88 @@ test.each<[string, () => Response]>([
   await rejection(github.request('getPullRequest', 'GET', github.repoPath('pulls', 7)));
   expect(sent).toHaveLength(1);
 });
+
+// A token from `gh auth token` expires within hours: a 401 is sent once more with the token a refresh reads.
+
+const FRESH = 'ghp_MARKER_fresh_9c41d7e2';
+
+/** A client like client(), with refreshToken answering `next` and onToken recording what it was told. */
+function refreshingClient(answer: (init: RequestInit) => Response, next: () => Promise<string | undefined>) {
+  const sent: string[] = [];
+  const told: string[] = [];
+  const fetch: Fetch = async (_url, init) => {
+    sent.push(new Headers(init.headers).get('authorization') ?? '');
+    return answer(init);
+  };
+  const github = createGitHubClient({
+    apiUrl: API,
+    token: TOKEN,
+    owner: 'o',
+    repo: 'r',
+    fetch,
+    retryDelayMs: 1,
+    refreshToken: next,
+    onToken: (token) => told.push(token),
+  });
+  return { github, sent, told };
+}
+
+/** 401 for the first token, 200 for any other. */
+const expiredFirst = (init: RequestInit) =>
+  new Headers(init.headers).get('authorization') === `Bearer ${TOKEN}`
+    ? json(401, { message: 'Bad credentials' })
+    : json(200, { ok: true });
+
+test('a 401 is sent once more with the token a refresh brings, which later requests carry too', async () => {
+  const { github, sent, told } = refreshingClient(expiredFirst, async () => FRESH);
+  expect(await github.request<unknown>('getPullRequest', 'GET', github.repoPath('pulls', 1))).toEqual({ ok: true });
+  await github.request('getPullRequest', 'GET', github.repoPath('pulls', 2));
+  expect([sent, told]).toEqual([[`Bearer ${TOKEN}`, `Bearer ${FRESH}`, `Bearer ${FRESH}`], [FRESH]]);
+});
+
+test('a write answered 401 is sent once more after the refresh, since GitHub acted on nothing', async () => {
+  const { github, sent } = refreshingClient(expiredFirst, async () => FRESH);
+  expect(
+    await github.request<unknown>('addLabel', 'POST', github.repoPath('issues', 1, 'labels'), { labels: ['x'] }),
+  ).toEqual({
+    ok: true,
+  });
+  expect(sent).toEqual([`Bearer ${TOKEN}`, `Bearer ${FRESH}`]);
+});
+
+test('a refresh that brings the same token, none, or fails leaves the 401 as it is, sent once', async () => {
+  for (const next of [async () => TOKEN, async () => undefined, async () => Promise.reject(new Error('gh gone'))]) {
+    const { github, sent } = refreshingClient(expiredFirst, next);
+    const error = await rejection(github.request('getPullRequest', 'GET', github.repoPath('pulls', 1)));
+    expect([failure(error), sent]).toEqual([
+      { code: 'unauthorized', message: 'codeHost.getPullRequest: GitHub 401: Bad credentials' },
+      [`Bearer ${TOKEN}`],
+    ]);
+  }
+});
+
+test('the refreshed token is masked in what GitHub answers, as the first one still is', async () => {
+  const { github } = refreshingClient(
+    (init) =>
+      new Headers(init.headers).get('authorization') === `Bearer ${TOKEN}`
+        ? json(401, { message: 'Bad credentials' })
+        : json(404, { message: `no pull for ${FRESH} or ${TOKEN}` }),
+    async () => FRESH,
+  );
+  const error = await rejection(github.request('getPullRequest', 'GET', github.repoPath('pulls', 1)));
+  expect(failure(error)).toEqual({
+    code: 'not_found',
+    message: 'codeHost.getPullRequest: GitHub 404: no pull for [redacted] or [redacted]',
+  });
+});
+
+test('concurrent 401s share one refresh', async () => {
+  let reads = 0;
+  const { github, sent } = refreshingClient(expiredFirst, async () => {
+    reads += 1;
+    await Bun.sleep(5);
+    return FRESH;
+  });
+  await Promise.all([1, 2, 3].map((n) => github.request('getPullRequest', 'GET', github.repoPath('pulls', n))));
+  expect([reads, sent.filter((each) => each === `Bearer ${FRESH}`).length]).toEqual([1, 3]);
+});
