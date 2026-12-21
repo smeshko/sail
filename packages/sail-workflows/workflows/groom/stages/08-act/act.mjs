@@ -8,15 +8,17 @@
 // tried three times, a second apart, as open.sh does for its comment, so a short provider failure after the report is
 // posted does not fail the step. The report ends with a line naming the run, and the step reads the ticket first and
 // comments only when no comment holds that line: a later try has a fresh $STAGE_OUT, so the guard lives on the ticket.
+// A seeded run takes the runs it was seeded from as its own (packages/sail-workflows/lib/own-runs.mjs), so rerunning act
+// after a source's act failed past its comment posts no second report.
 // When the report was already posted, `comment` in the output is the ticket's URL, and a plan already attached under
-// this run's title is not attached again. An action
+// an own run's title is not attached again. An action
 // the port refuses is listed as failed and stops nothing. The comment goes before the labels, so a run that fails before
 // the end leaves the ticket designated. A `related` the port kept as `blocks` is listed with the block. Every action sets a whole value (a description, a state, a relation, a label), so
 // a retry that applies it again changes nothing. A `split` files each slice with `create` (the designation label, the
 // original's type, platform and source labels, and a body ending with the line `Split from <KEY> (slice <i> of <n>) by
 // sail run <RUN_ID>.`), relates each to the original, blocks each by the slice before it and the original by the last. It
 // runs after the other actions, and a failure of it stops the step, so the original keeps its label and gets no report.
-// A slice is filed once per run: a later try finds the ones this run filed by their line and reuses them, and a ticket an
+// A slice is filed once per run: a later try finds the ones this run or its source filed by their line and reuses them, and a ticket an
 // earlier run split, whose slices are still open, stops the step.
 // A `groomed` verdict with `waitsOn` is a held plan: the comment gets a `## Waits on` section before `## Actions` and
 // ends with the `<!-- sail:groom-waits KEY… -->` marker (packages/sail-workflows/lib/prerequisites.mjs) just before the run's line.
@@ -39,6 +41,9 @@ const renamed = process.env.INPUT_LABELS ? JSON.parse(read('INPUT_LABELS')) : {}
 const as = (role) => renamed[role] ?? role;
 const routesLib = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'ticket-routes.mjs')).href);
 const { waitsMarker } = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'prerequisites.mjs')).href);
+const { ownRuns } = await import(pathToFileURL(join(process.env.SAIL_PACKAGE, 'lib', 'own-runs.mjs')).href);
+/** This run and the runs it was seeded from: what any of them posted, attached or filed counts as this run's. */
+const OWN_RUNS = ownRuns();
 const planDoc = process.env.INPUT_PLAN ? read('INPUT_PLAN').trimEnd() : null;
 if (verdict.outcome === 'planned' && (planDoc === null || verdict.plan === null)) {
   throw new Error('a planned verdict needs its plan.md and its plan');
@@ -162,7 +167,7 @@ function earlier() {
       for (const line of (listed.description ?? '').split('\n')) {
         const found = ORIGIN.exec(line.trim());
         if (found === null || found[1] !== ticketKey) continue;
-        if (found[3] === process.env.RUN_ID) mine.set(Number(found[2]), listed);
+        if (OWN_RUNS.includes(found[3])) mine.set(Number(found[2]), listed);
         else others.push({ key: listed.ticketKey, run: found[3] });
       }
     }
@@ -312,7 +317,8 @@ const current = port(['ticket-source', 'get', ticketKey]);
  */
 function attachPlan() {
   const title = `plan.md (sail run ${process.env.RUN_ID})`;
-  const already = current.attachments.find((each) => each.name === title);
+  const titles = OWN_RUNS.map((run) => `plan.md (sail run ${run})`);
+  const already = current.attachments.find((each) => titles.includes(each.name));
   if (already !== undefined) return already.url;
   const base = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
   if (base.status !== 0) throw new Error(`git rev-parse HEAD: ${base.stderr.trim()}`);
@@ -357,7 +363,8 @@ writeFileSync(
   body,
   `${report}\n\n${[...planned(), ...questioned(verdict.questions)].join('\n')}\n\n${routed}${waits}${section.join('\n')}\n\n${waitsOn.length === 0 ? '' : `${waitsMarker(waitsOn)}\n`}${marker}\n`,
 );
-const posted = current.comments.some((each) => each.body.split('\n').some((line) => line.trim() === marker));
+const markers = OWN_RUNS.map((run) => `sail run ${run} groomed this ticket.`);
+const posted = current.comments.some((each) => each.body.split('\n').some((line) => markers.includes(line.trim())));
 const comment = posted ? { url: current.url } : port(['ticket-source', 'comment', ticketKey, '--body-file', body]);
 for (const name of outcomeLabels) tried(['ticket-source', 'add-label', ticketKey, name]);
 // A regroomed ticket can carry the labels of another ticket route, and a `routed` or `planned` one drops them, with a
