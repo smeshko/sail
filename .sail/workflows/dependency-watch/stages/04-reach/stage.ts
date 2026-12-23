@@ -3,7 +3,7 @@
 // sail doesn't run on.
 // It reads the repository and `node_modules` and changes no file.
 import { agent, value } from 'sail';
-import { readonly } from 'sail-workflows/lib/permissions';
+import { reader } from 'sail-workflows/lib/permissions';
 import { Fixes, Reach } from '../../schemas';
 
 export const reach = agent('reach', {
@@ -12,6 +12,6 @@ export const reach = agent('reach', {
   output: Reach,
   model: 'default',
   conventions: ['AGENTS.md'],
-  permissions: readonly,
+  permissions: reader,
   budget: { maxTurns: 60, maxUsd: 2, maxMinutes: 30 },
 });
