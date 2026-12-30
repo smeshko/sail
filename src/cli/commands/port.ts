@@ -44,7 +44,7 @@
 // and is found from the working directory otherwise. A `.sail/` in a run's `definition/`, the copy a run started from
 // committed definitions works on, works on the clone that holds the run, as the run's own adapters do. Only the port
 // asked for is resolved, so no other adapter is loaded or asked for its credentials. `render` is a helper beside the ports: it needs no `.sail/`.
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { downloadAttachments } from '../../engine/attachments';
@@ -356,6 +356,7 @@ const attachOperation: PortOperation<TicketSource> = {
     if (ticketKey === undefined) return { refused: notATicket(ref, source.name) };
     const named = typeof values.file === 'string' ? values.file : '';
     const path = resolve(cwd, named);
+    if (isSymlink(path)) return { refused: `--file names ${named}, which is a symbolic link` };
     if (!isFile(path)) return { refused: `--file names ${named}, which is no file` };
     const given = values['content-type'];
     const contentType = typeof given === 'string' ? given : Bun.file(path).type;
@@ -481,6 +482,15 @@ function ownersOf(option: string): string {
 function isFile(path: string): boolean {
   try {
     return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `path` itself is a symbolic link, which `isFile` would follow. */
+function isSymlink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
   } catch {
     return false;
   }

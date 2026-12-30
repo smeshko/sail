@@ -4,7 +4,7 @@
 // attach`, then a comment lists each criterion with whether it was shown and its evidence, and links the attachments
 // and the pull request. Prints the Shared.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 const read = (name) => readFileSync(process.env[name], 'utf8');
@@ -36,17 +36,26 @@ function demonstrateCalls() {
     );
 }
 
+/** Whether `path` itself, never a link's target, is a regular file or a directory, as `kind` names. */
+function isPlain(path, kind) {
+  try {
+    return lstatSync(path)[kind]();
+  } catch {
+    return false;
+  }
+}
+
 /** Each demo repository's transcript and screenshots, with the title each is attached under. */
 function artifacts() {
   const found = [];
   for (const call of demonstrateCalls()) {
     for (const demo of readdirSync(call).filter((name) => /^demo(-\d+)?$/.test(name))) {
       const dir = join(call, demo);
-      if (!statSync(dir).isDirectory()) continue;
+      if (!isPlain(dir, 'isDirectory')) continue;
       const transcript = join(dir, 'transcript.txt');
-      if (existsSync(transcript)) found.push({ path: transcript, title: `Demonstration transcript (${demo})` });
+      if (isPlain(transcript, 'isFile')) found.push({ path: transcript, title: `Demonstration transcript (${demo})` });
       for (const name of readdirSync(dir)
-        .filter((each) => each.endsWith('.png'))
+        .filter((each) => each.endsWith('.png') && isPlain(join(dir, each), 'isFile'))
         .sort()) {
         found.push({ path: join(dir, name), title: `Demonstration: ${name} (${demo})` });
       }
