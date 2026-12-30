@@ -10,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -913,6 +914,18 @@ test("attach puts --file on the ticket under --title, typed by its extension or 
         base64: Buffer.from('<main>total $1.35</main>').toString('base64'),
       },
     ]);
+  });
+});
+
+test('attach refuses a --file that is a symlink, so no link uploads its target (ADW-716)', async () => {
+  await withTempRepo(async (repo) => {
+    fixtureWithLinked(repo.dir);
+    writeFileSync(join(repo.dir, 'secret.txt'), 'token');
+    symlinkSync(join(repo.dir, 'secret.txt'), join(repo.dir, 'shot.png'));
+    const refused = await runCaptured(['port', 'ticket-source', 'attach', 'FAKE-1', '--file', 'shot.png'], repo.dir);
+    expect({ code: refused.code, stdout: refused.stdout }).toEqual({ code: EXIT_REFUSED, stdout: '' });
+    expect(refused.stderr).toBe('sail port: --file names shot.png, which is a symbolic link\n');
+    expect(existsSync(join(repo.dir, '.sail-runs', 'fake', 'tickets.json'))).toBe(false);
   });
 });
 
